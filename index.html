@@ -1641,7 +1641,7 @@ const K8B='naesaba8_board';
 const board={posts:[],cmts:[],loaded:false,tag:'all',view:'list',postId:null,open:false,draftTag:'자유글',draftImgs:[],slides:[],carIdx:0,editId:null,editCmtId:null};
 if(typeof lastSnap==='object'&&lastSnap)lastSnap.board='';
 const boardSheetEl=$('boardSheet'),boardPreviewEl=$('boardPreview');
-function bTag(t){t=String(t==null?'':t).trim();if(t==='질문'||t==='건의')t='자유글';return BTAGS.indexOf(t)>=0?t:'자유글';}
+function bTag(t){t=String(t==null?'':t).trim();if(t==='질문'||t==='건의')t='자유글';if(t==='오늘 카페소식')t='카페 소식';if(t==='오늘 멍냥소식')t='멍냥 신문';return BTAGS.indexOf(t)>=0?t:'자유글';}
 function boardLinkSources(p){const txt=String((p&&p.body)||'')+' '+String((p&&p.image_url)||'');return {insta:/instagram\.com\//i.test(txt),cafe:/cafe\.naver\.com\//i.test(txt)};}
 function bTagHtml(t,p){t=bTag(t);return '<span class="btag" data-t="'+t+'">'+esc(t)+'</span>';}
 function bSrcBadgeHtml(p){if(!p)return '';const tg=bTag(p.tag);const s=boardLinkSources(p);let h='';if(s.insta&&tg!=='인스타')h+='<span class="btag src-inst">인스타</span>';if(s.cafe&&tg!=='카페 소식')h+='<span class="btag src-cafe">네이버 카페</span>';return h;}
@@ -1673,7 +1673,7 @@ function boardImageEntries(raw){
     let url='',cap='';
     if(v&&typeof v==='object'){url=String(v.url||v.src||'').trim();cap=String(v.caption||v.title||'').trim().slice(0,90);}
     else url=String(v==null?'':v).trim();
-    if(!url||seen[url])return;seen[url]=1;out.push({url:url,caption:cap});
+    if(!url||seen[url])return;if(!/^(https?:\/\/|data:)/i.test(url))return;seen[url]=1;out.push({url:url,caption:cap});
   };
   if(Array.isArray(raw)){raw.forEach(push);return out;}
   if(typeof raw!=='string')return out;
