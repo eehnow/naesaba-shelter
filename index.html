@@ -529,6 +529,8 @@ body.walk-mode .walk-toggle{background:var(--card);color:var(--text);box-shadow:
 .wds-sec{margin-top:14px;}
 .wds-sec-h{font-size:12.5px;font-weight:800;color:var(--quiet);padding:2px 2px 6px;display:flex;justify-content:space-between;}
 .bw-photo-item video{display:block;width:104px;height:104px;object-fit:cover;border-radius:12px;background:#000;}
+.bw-tag[disabled]{opacity:.38;cursor:not-allowed;}
+.bw-tag-note{margin-top:5px;font-size:11px;color:var(--quiet);line-height:1.35;}
 /* 6) 아이 사진 삭제 버튼 */
 .ig-phdel{position:absolute;top:8px;left:10px;z-index:4;height:32px;padding:0 10px;border-radius:999px;background:rgb(0 0 0 / .5);color:#fff;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;gap:3px;}
 /* 7) 출처별 연한 배지 · 링크 색 (인스타 / 네이버 카페 / 유튜브 / 멍냥소식 뉴스) */
@@ -2043,7 +2045,7 @@ function boardCanEditCmt(c){return !!c&&canModifyAuthor(c.author);}
 function boardOpenEdit(){
   const p=boardPostOf(board.postId);if(!p||!boardCanEditPost(p)){toast('작성자나 운영자만 수정할 수 있어요');return;}
   board.editId=String(p.id);board.editCmtId=null;
-  board.draftTag=bTag(p.tag);
+  board.draftTag=isAdmin()?bTag(p.tag):'자유글';
   board.draftImgs=boardImageUrls(p.image_url).filter(u=>!ytIdFromUrl(u));
   board.ogTried=[];
   board.view='write';
@@ -2180,8 +2182,9 @@ function renderBoardWrite(){
   const eTitle=ep?String(ep.title||''):'';const eBody=ep?String(ep.body||''):'';
   let h='<div class="field" style="margin-top:0"><label class="flabel" for="bwTitle">제목</label><input class="input" id="bwTitle" type="text" autocomplete="off" maxlength="80" placeholder="제목을 입력해 주세요" value="'+esc(eTitle)+'"><div class="bw-err" id="bwErr">제목과 내용을 모두 입력해 주세요.</div></div>';
   h+='<div class="field"><span class="flabel">태그</span><div class="bw-tags" id="bwTags">';
-  BTAGS.forEach(t=>{h+='<button type="button" class="bw-tag'+(board.draftTag===t?' on':'')+'" data-btagpick="'+esc(t)+'">'+esc(t)+'</button>';});
-  h+='</div></div>';
+  const adm=isAdmin();
+  BTAGS.forEach(t=>{const dis=(!adm&&t!=='자유글');h+='<button type="button" class="bw-tag'+(board.draftTag===t&&!dis?' on':'')+'" data-btagpick="'+esc(t)+'"'+(dis?' disabled aria-disabled="true"':'')+'>'+esc(t)+'</button>';});
+  h+='</div>'+(adm?'':'<div class="bw-tag-note">공지·카페 소식·멍냥 신문·유튜브·인스타는 운영자만 고를 수 있어요. 일반 글은 자유글로 올라가요.</div>')+'</div>';
   h+='<div class="field"><label class="flabel" for="bwBody">내용</label><textarea class="textarea btextarea" id="bwBody" placeholder="보호소 소식, 궁금한 점, 자유롭게 적어 주세요">'+esc(eBody)+'</textarea></div>';
   h+='<div class="field"><span class="flabel">사진 첨부 <span class="opt">선택 · 여러 장</span></span><div class="bw-photo-row"><label class="bw-photo-btn">📷 사진 고르기<input type="file" accept="image/*" id="bwPhotoInput" multiple hidden></label><input class="input bw-photo-url" id="bwPhotoUrl" type="url" autocomplete="off" placeholder="또는 사진·기사 링크 주소(https://…)" aria-label="사진 주소"><button type="button" class="bw-photo-add" data-bact="addphotourl">추가</button><span class="bw-photo-hint">사진은 자동으로 가볍게 줄여 올라가고, 본문에 기사·블로그 링크를 넣으면 대표 사진(og:image)을 찾아 사진 첨부에 넣어요</span></div><div id="bwPhotoPrev"></div></div>';
   h+='<div class="field"><span class="flabel">작성자</span><div class="who-fixed" id="bwWho">'+levelBadgeHtml(nick)+'<span>'+esc(nick)+'</span><span class="who-tag">내 닉네임으로 고정</span></div></div>';
@@ -2294,7 +2297,7 @@ async function boardSubmitPost(){
   const tEl=$('bwTitle'),bEl=$('bwBody'),err=$('bwErr');
   const title=tEl?tEl.value.trim():'';const body=bEl?bEl.value.trim():'';
   if(!title||!body){if(err)err.classList.add('on');if(!title&&tEl)tEl.focus();else if(bEl)bEl.focus();return;}
-  const tag=bTag(board.draftTag);const who=auth.profile.nickname;
+  const tag=(isAdmin()?bTag(board.draftTag):'자유글');const who=auth.profile.nickname;
   const imgs=(board.draftImgs||[]).map(s=>String(s||'').trim()).filter(Boolean);
   const editId=board.editId||null;
   const payload={title,body,author:who,tag};
@@ -2381,7 +2384,7 @@ if(boardSheetEl){
     const bz=e.target.closest('[data-bzoom]');if(bz){openBpLightbox(parseInt(bz.getAttribute('data-bzoom'),10)||0);return;}
     const pdel=e.target.closest('[data-bw-photo-del]');if(pdel){const di=parseInt(pdel.getAttribute('data-bw-photo-del'),10);if(di>=0&&di<(board.draftImgs||[]).length){board.draftImgs.splice(di,1);renderBwPhotoPrev();}return;}
     const bp=e.target.closest('[data-bpost]');if(bp){boardOpenPost(bp.dataset.bpost);return;}
-    const pick=e.target.closest('[data-btagpick]');if(pick){board.draftTag=pick.dataset.btagpick;boardSheetEl.querySelectorAll('#bwTags .bw-tag').forEach(b=>b.classList.toggle('on',b===pick));return;}
+    const pick=e.target.closest('[data-btagpick]');if(pick){if(pick.disabled||(!isAdmin()&&pick.dataset.btagpick!=='자유글'))return;board.draftTag=pick.dataset.btagpick;boardSheetEl.querySelectorAll('#bwTags .bw-tag').forEach(b=>b.classList.toggle('on',b===pick));return;}
     const tag=e.target.closest('[data-btag]');if(tag){board.tag=(tag.dataset.btag==='전체')?'all':tag.dataset.btag;renderBoardChips();renderBoardList();const sb=boardSheetEl.querySelector('#boardListView .bsheet-body');if(sb)sb.scrollTop=0;return;}
     const act=e.target.closest('[data-bact]');if(!act)return;const a=act.dataset.bact;
     if(a==='back')boardBackFromSub();
@@ -2446,7 +2449,8 @@ function levelFromExp(exp){return Math.floor(Math.max(0,exp||0)/EXP_STEP)+1;}
 function profileOfNick(nick){const k=String(nick||'').trim();return auth.byNick[k]||null;}
 function levelBadgeHtml(nick){const p=profileOfNick(nick);if(!p)return '';return '<span class="lvb" title="레벨">Lv.'+esc(p.level||1)+'</span>';}
 function authorHtml(nick){const n=String(nick||'').trim()||'봉사자';return levelBadgeHtml(n)+'<span class="aname">'+esc(n)+'</span>';}
-function isAdmin(){try{const p=auth.profile||{};if(p.role==='admin')return true;const em=String((auth.user&&auth.user.email)||p.email||'').toLowerCase();return em==='eehnoweel@gmail.com';}catch(e){return false;}}
+function isAdmin(){try{const p=auth.profile||{};if(p.role==='admin')return true;const em=String((auth.user&&auth.user.email)||p.email||'').toLowerCase();return em==='eehnoweel@gmail.com'||em==='luvdogtv@gmail.com';}catch(e){return false;}}
+const ADMIN_ONLY_TAGS=['공지','카페 소식','멍냥 신문','유튜브','인스타'];
 function canModifyAuthor(nick){if(isAdmin())return true;const n=String(nick||'').trim()||'봉사자';const me=(auth.profile&&auth.profile.nickname)?String(auth.profile.nickname).trim():'';return !!(me&&me===n);}
 function authSaveSession(s){auth.session=s||null;if(s)LS.set(AUTH_SESS_KEY,JSON.stringify(s));else LS.del(AUTH_SESS_KEY);}
 function authLoadSession(){try{const s=JSON.parse(LS.get(AUTH_SESS_KEY)||'null');return s&&s.access_token?s:null;}catch(e){return null;}}
