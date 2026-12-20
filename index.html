@@ -7573,8 +7573,9 @@ function v20LeaveGameCleanup(){
       }catch(e){}
     };
     document.addEventListener('visibilitychange',function(){if(hiddenNow())window.v20BgmPauseForBg();else window.v20BgmResumeFromBg();});
-    window.addEventListener('pagehide',window.v20BgmPauseForBg);
-    window.addEventListener('blur',window.v20BgmPauseForBg);
+    /* v21.5: 등록 시점 함수 객체를 잡아 두면 v21.2/v21.5의 페이드 함수로 교체되지 않으므로, 호출 시점의 window.v20BgmPauseForBg를 쓰게 한다(탭 백그라운드·pagehide·blur 모두 같은 페이드 경로) */
+    window.addEventListener('pagehide',function(){try{window.v20BgmPauseForBg();}catch(e){}});
+    window.addEventListener('blur',function(){try{window.v20BgmPauseForBg();}catch(e){}});
     window.addEventListener('focus',function(){if(!hiddenNow())window.v20BgmResumeFromBg();});
   })();
   /* 게임 모드 HUD */
@@ -10722,9 +10723,10 @@ document.addEventListener('click',function(e){
   if(cp){ e.preventDefault(); e.stopPropagation(); var did=cp.getAttribute('data-v212companion'); v212SetCompanion(did); return; }
 },true);
 
-/* ---------- 10) BGM: 모든 경로 공통 0.3초 페이드 인/아웃 (팝노이즈 제거) + 한글 버튼 ---------- */
+/* ---------- 10) BGM: 모든 경로 공통 0.35초 선형 페이드 인/아웃 (v21.5 — GainNode 앵커링 수정) + 한글 버튼 ---------- */
 (function(){
-  var FADE_MS=300;
+  var FADE_MS=350;        /* 켜기/끄기 페이드 길이 (0.35초) */
+  var STOP_DELAY_MS=420;  /* 페이드 완료(350ms) 뒤 ctx.suspend()/audio.pause()까지 여유 70ms */
   function clamp01(v){ v=Number(v)||0; return v<0?0:(v>1?1:v); }
   function cancelFade(){
     try{ if(BGMM._ft){ clearInterval(BGMM._ft); BGMM._ft=null; } }catch(e){}
@@ -10740,95 +10742,119 @@ document.addEventListener('click',function(e){
     }
     return BGMM.el;
   }
-  function webRamp(to){
+  /* GainNode 페이드 (v21.5 수정).
+     예전 코드는 cancelScheduledValues(now) 뒤 cancelAndHoldAtTime(now)에 기대었는데,
+     직전 linearRamp가 과거 시각에 끝나 있으면 Chrome은 now 지점에 앵커 이벤트를 만들지 않아
+     새 램프가 '이전 램프 시점'부터 계산됐다 → 끄면 0.35→0.07로 즉시 튄 뒤 1.3초에 걸쳐 서서히 줄고(뚝 끊김),
+     켜면 0에서 0.22로 튀었다. 이제 cancelScheduledValues(now) → setValueAtTime(현재값, now) 앵커 →
+     linearRampToValueAtTime(to, now+FADE) 순서로 항상 now에서 시작한다. */
+  function webRamp(to, durMs, from){
     try{
       var ctx=BGMM.ctx, g=BGMM.master&&BGMM.master.gain; if(!ctx||!g) return false;
-      var now=ctx.currentTime, cur=Number(g.value)||0;
+      var now=ctx.currentTime;
+      var cur=(from===undefined||from===null||!isFinite(from))?Number(g.value):Number(from);
+      if(!isFinite(cur)) cur=0;
       try{ g.cancelScheduledValues(now); }catch(e){}
-      if(g.cancelAndHoldAtTime){ try{ g.cancelAndHoldAtTime(now); }catch(e){ try{ g.setValueAtTime(cur,now); }catch(_e){} } }
-      else { try{ g.setValueAtTime(cur,now); }catch(_e){} }
-      g.linearRampToValueAtTime(to, now+FADE_MS/1000);
+      try{ g.setValueAtTime(cur, now); }catch(e){}
+      if(!(durMs>0)){ g.setValueAtTime(to, now); }
+      else { g.linearRampToValueAtTime(to, now+(durMs/1000)); }
       return true;
     }catch(e){ return false; }
   }
-  function webSet(v){ try{ if(BGMM.master&&BGMM.master.gain){ BGMM.master.gain.cancelScheduledValues(BGMM.ctx.currentTime); BGMM.master.gain.setValueAtTime(v,BGMM.ctx.currentTime); } }catch(e){} }
-  function elFade(to, done){
+  function webSet(v){ try{ if(BGMM.master&&BGMM.master.gain&&BGMM.ctx){ BGMM.master.gain.cancelScheduledValues(BGMM.ctx.currentTime); BGMM.master.gain.setValueAtTime(v,BGMM.ctx.currentTime); } }catch(e){} }
+  function elFade(to, seq, done){
     var el=BGMM.el; if(!el){ if(done) done(); return; }
-    var from=clamp01(el.volume); var t0=performance.now(); var seq=cancelFade();
-    if(BGMM._ft){ clearInterval(BGMM._ft); BGMM._ft=null; }
-    el.volume=clamp01(from);
+    var from=clamp01(el.volume); var t0=performance.now();
+    if(BGMM._ft){ try{ clearInterval(BGMM._ft); }catch(e){} BGMM._ft=null; }
+    try{ el.volume=clamp01(from); }catch(e){}
     BGMM._ft=setInterval(function(){
-      if(seq!==BGMM._fseq){ try{clearInterval(BGMM._ft);}catch(e){} BGMM._ft=null; return; }
+      if(seq!==BGMM._fseq){ try{ clearInterval(BGMM._ft); }catch(e){} BGMM._ft=null; return; }
       var k=Math.min(1,(performance.now()-t0)/FADE_MS);
       try{ el.volume=clamp01(from+(to-from)*k); }catch(e){}
       if(k>=1){ clearInterval(BGMM._ft); BGMM._ft=null; if(done) done(); }
     },16);
+  }
+  function keepScheduling(){
+    var ctx=BGMM.ctx; if(!ctx) return;
+    if(ctx.state==='suspended' && !BGMM.held){ try{ var p=ctx.resume(); if(p&&p.catch)p.catch(function(){}); }catch(e){} }
+    if(!BGMM.timer){ BGMM.timer=setInterval(v18BgmTick,500); }
+    if(!BGMM.sources.length){ BGMM.nextAt=0; }
+    if(!BGMM.nextAt){ try{ v18BgmTick(); }catch(e){} }
   }
   function fadeInCore(){
     var seq=cancelFade();
     BGMM.held=!!($('ytModal')&&$('ytModal').classList.contains('open'));
     if(BGMM.fallback){
       var el=ensureEl(); el.muted=false;
-      if(!BGMM.started){ try{ el.pause(); }catch(e){} try{ el.currentTime=0; }catch(e){} el.volume=0; try{ el.play(); }catch(e){} BGMM.started=true; }
+      if(!BGMM.started){ try{ el.pause(); }catch(e){} try{ el.currentTime=0; }catch(e){} try{ el.volume=0; }catch(e){} try{ el.play(); }catch(e){} BGMM.started=true; }
       else { if(el.paused){ try{ el.play(); }catch(e){} } }
-      elFade(BGMM.VOL, function(){ try{ BGMM.el.volume=clamp01(BGMM.VOL); }catch(e){} });
+      elFade(BGMM.VOL, seq, function(){ try{ BGMM.el.volume=clamp01(BGMM.VOL); }catch(e){} });
       return;
     }
-    if(BGMM.started && BGMM.ctx){
-      if(BGMM.ctx.state==='suspended' && !BGMM.held){ try{ BGMM.ctx.resume(); }catch(e){} }
-      if(BGMM.held){ webSet(0); try{ BGMM.ctx.suspend(); }catch(e){} }
-      else webRamp(BGMM.VOL);
+    if(BGMM.started && BGMM.ctx && BGMM.master){
+      if(BGMM.held){ webSet(0); try{ BGMM.ctx.suspend(); }catch(e){} return; }
+      if(!BGMM.buf){ scheduleAfterLoad(seq); return; }   /* 아직 mp3 로딩 중이면 로드가 끝난 뒤 페이드 인 */
+      keepScheduling();
+      webRamp(BGMM.VOL, FADE_MS);   /* 현재 gain.value에서 0.35까지 0.35초 페이드 인 */
       return;
     }
+    if(!BGMM.on) return;
     BGMM.started=true;
+    /* 제스처 안에서 AudioContext를 즉시 만들고 resume을 걸어 둔다(모바일 자동재생 정책) */
+    try{ v18BgmEnsureCtx(); }catch(e){}
+    if(BGMM.ctx && BGMM.ctx.state==='suspended' && !BGMM.held){ try{ var rp=BGMM.ctx.resume(); if(rp&&rp.catch)rp.catch(function(){}); }catch(e){} }
+    scheduleAfterLoad(seq);
+  }
+  function scheduleAfterLoad(seq){
     Promise.resolve(v18BgmLoad()).then(function(buf){
       if(seq!==BGMM._fseq) return;
       if(!buf||BGMM.fallback){
         BGMM.started=false;
-        if(BGMM.on){ fadeInCore(); }
+        if(BGMM.on && !BGMM.held){ fadeInCore(); }
         return;
       }
       var ctx=BGMM.ctx;
-      if(ctx.state==='suspended'){ try{ ctx.resume(); }catch(e){} }
-      webSet(0);
+      if(ctx.state==='suspended' && !BGMM.held){ try{ var pr=ctx.resume(); if(pr&&pr.catch)pr.catch(function(){}); }catch(e){} }
       BGMM.nextAt=0; try{ v18BgmTick(); }catch(e){}
       if(BGMM.timer) clearInterval(BGMM.timer);
       BGMM.timer=setInterval(v18BgmTick,500);
       if(BGMM.held){ webSet(0); try{ ctx.suspend(); }catch(e){} }
-      else webRamp(BGMM.VOL);
+      else { webRamp(BGMM.VOL, FADE_MS, 0); }   /* 0에서 0.35까지 0.35초 페이드 인 */
     });
   }
   function fadeOutCore(stop){
     var seq=cancelFade();
     if(BGMM.fallback||!BGMM.ctx){
       if(BGMM.el){
-        elFade(0, function(){
+        elFade(0, seq, function(){
           if(seq!==BGMM._fseq) return;
-          try{ if(stop){ BGMM.el.pause(); BGMM.started=false; } else if(BGMM._bgPaused||BGMM.held||!BGMM.on){ BGMM.el.pause(); } }catch(e){}
+          try{ BGMM.el.pause(); }catch(e){}
+          if(stop){ BGMM.started=false; }
         });
       } else if(stop){ BGMM.started=false; }
       return;
     }
     var ctx=BGMM.ctx;
-    if(ctx.state==='running' && BGMM.master){ webRamp(0); }
+    if(ctx.state==='running' && BGMM.master){ webRamp(0, FADE_MS); }   /* 0.35→0, 0.35초 페이드 아웃 — suspend는 완료 뒤 */
     else if(BGMM.master){ webSet(0); }
-    if(stop && BGMM.timer){ clearInterval(BGMM.timer); BGMM.timer=null; }
     BGMM._fto=setTimeout(function(){
       if(seq!==BGMM._fseq) return;
       BGMM._fto=null;
       try{ if(BGMM.master) webSet(0); }catch(e){}
       try{ ctx.suspend(); }catch(e){}
+      if(BGMM.timer){ clearInterval(BGMM.timer); BGMM.timer=null; }
       if(stop){
         var srcs=BGMM.sources.slice(); BGMM.sources=[];
         srcs.forEach(function(s){ try{ s.stop(); }catch(e){} });
         BGMM.nextAt=0; BGMM.started=false;
       }
-    }, FADE_MS+20);
+    }, STOP_DELAY_MS);
   }
   /* 공개: 모든 켜짐/꺼짐 경로가 이 두 함수만 사용 */
   window.v212BgmFadeIn=function(){ return fadeInCore(); };
   window.v212BgmFadeOut=function(stop){ return fadeOutCore(stop!==false); };
   window.v212BgmCancel=function(){ return cancelFade(); };
+  window.v215BgmFadeMs=FADE_MS;
 
   v18BgmStart=function(){ if(BGMM.on) fadeInCore(); return Promise.resolve(); };
   v18BgmStop=function(){ fadeOutCore(true); };
@@ -10849,7 +10875,8 @@ document.addEventListener('click',function(e){
   window.v20BgmPauseForBg=function(){
     try{
       if(typeof BGMM==='undefined'||!BGMM) return;
-      if(!BGMM.on||!BGMM.started) return;
+      if(!BGMM.on||!BGMM.started||BGMM.held) return;
+      if(BGMM._bgPaused) return;
       BGMM._bgPaused=true;
       fadeOutCore(false);
     }catch(e){}
