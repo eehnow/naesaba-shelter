@@ -493,6 +493,7 @@ body.walk-mode .bcard{display:none;}
 .bp-car.v916{width:min(100%,calc(80vh * 9 / 16));width:min(100%,calc(80dvh * 9 / 16));aspect-ratio:9/16;max-height:80vh;max-height:80dvh;margin:0 auto;border-radius:14px;}
 .bp-car.v34{width:min(100%,calc(72vh * 3 / 4));width:min(100%,calc(72dvh * 3 / 4));aspect-ratio:3/4;max-height:72vh;max-height:72dvh;margin:0 auto;border-radius:14px;}
 .bp-slide[data-bzoom]{cursor:zoom-in;}
+.bp-cap{position:absolute;left:10px;top:10px;z-index:2;max-width:calc(100% - 60px);padding:4px 10px;border-radius:999px;background:rgb(0 0 0 / .42);color:rgb(255 255 255 / .92);font-size:12px;font-weight:700;letter-spacing:-.01em;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);pointer-events:none;}
 /* 3) 사진 전체화면 라이트박스 */
 .bp-light{position:fixed;inset:0;z-index:80;background:#050706;display:flex;flex-direction:column;}
 .bp-light[hidden]{display:none !important;}
@@ -1645,9 +1646,14 @@ function boardMediaSrc(src){
   if(SB.mode==='proxy'&&/^https?:\/\//i.test(src))return 'api/img?url='+encodeURIComponent(src);
   return src;
 }
-function boardImageUrls(raw){
-  const out=[];
-  const push=v=>{v=String(v==null?'':v).trim();if(v&&out.indexOf(v)<0)out.push(v);};
+function boardImageEntries(raw){
+  const out=[];const seen={};
+  const push=v=>{
+    let url='',cap='';
+    if(v&&typeof v==='object'){url=String(v.url||v.src||'').trim();cap=String(v.caption||v.title||'').trim().slice(0,90);}
+    else url=String(v==null?'':v).trim();
+    if(!url||seen[url])return;seen[url]=1;out.push({url:url,caption:cap});
+  };
   if(Array.isArray(raw)){raw.forEach(push);return out;}
   if(typeof raw!=='string')return out;
   const s=raw.trim();if(!s)return out;
@@ -1659,20 +1665,34 @@ function boardImageUrls(raw){
   if(!out.length)push(s);
   return out;
 }
+function boardImageUrls(raw){return boardImageEntries(raw).map(e=>e.url);}
+function boardBodyCaptionMap(body){
+  const map={};let cur=null;
+  String(body||'').split(/\r?\n/).forEach(ln=>{
+    let m=ln.match(/^\s*(\d+)[.)]\s*(.+)$/);
+    if(m){cur=m[1]+'. '+m[2].trim();return;}
+    m=ln.match(/^\s*[•·]\s+(.+)$/);
+    if(m){cur='• '+m[1].trim();return;}
+    if(cur){boardExtractLinks(ln).forEach(u=>{let x=u;while(/[.,!?)\]}]+$/.test(x))x=x.slice(0,-1);if(!map[x])map[x]=cur;});}
+  });
+  return map;
+}
 function boardIsVideoUrl(u){return /\.(?:mp4|webm|mov|m4v)(?:[?#].*)?$/i.test(String(u||''));}
 function boardIsImageUrl(u){return /\.(?:jpe?g|png|gif|webp|avif|bmp)(?:[?#].*)?$/i.test(String(u||''));}
 function boardMediaOf(p){
   const slides=[];const seen={};
-  const addYt=(id,vert)=>{id=String(id||'').trim();if(!/^[A-Za-z0-9_-]{11}$/.test(id))return;if(seen['y:'+id])return;seen['y:'+id]=1;slides.push({type:'yt',id:id,vertical:!!vert});};
-  const addVid=src=>{src=String(src||'').trim();if(!src)return;if(seen['i:'+src])return;seen['i:'+src]=1;slides.push({type:'video',src:src});};
-  const addImg=src=>{src=String(src||'').trim();if(!src)return;const yt=ytIdFromUrl(src);if(yt){addYt(yt,ytIsShortsUrl(src));return;}if(boardIsVideoUrl(src)){addVid(src);return;}if(seen['i:'+src])return;seen['i:'+src]=1;slides.push({type:'img',src:src});};
-  boardImageUrls(p&&p.image_url).forEach(v=>{const yt=ytIdFromUrl(v);if(yt)addYt(yt,ytIsShortsUrl(v));else addImg(v);});
+  const addYt=(id,vert,cap)=>{id=String(id||'').trim();if(!/^[A-Za-z0-9_-]{11}$/.test(id))return;if(seen['y:'+id]){if(cap){const s0=slides.find(x=>x.type==='yt'&&x.id===id);if(s0&&!s0.caption)s0.caption=cap;}return;}seen['y:'+id]=1;slides.push({type:'yt',id:id,vertical:!!vert,caption:String(cap||'').slice(0,90)});};
+  const addVid=(src,cap)=>{src=String(src||'').trim();if(!src)return;if(seen['i:'+src])return;seen['i:'+src]=1;slides.push({type:'video',src:src,caption:String(cap||'').slice(0,90)});};
+  const addImg=(src,cap)=>{src=String(src||'').trim();if(!src)return;const yt=ytIdFromUrl(src);if(yt){addYt(yt,ytIsShortsUrl(src),cap);return;}if(boardIsVideoUrl(src)){addVid(src,cap);return;}if(seen['i:'+src]){if(cap){const s0=slides.find(x=>x.type==='img'&&x.src===src);if(s0&&!s0.caption)s0.caption=String(cap).slice(0,90);}return;}seen['i:'+src]=1;slides.push({type:'img',src:src,caption:String(cap||'').slice(0,90)});};
+  boardImageEntries(p&&p.image_url).forEach(e=>{const yt=ytIdFromUrl(e.url);if(yt)addYt(yt,ytIsShortsUrl(e.url),e.caption);else addImg(e.url,e.caption);});
   const body=String((p&&p.body)||'');
+  const capMap=boardBodyCaptionMap(body);
   body.replace(/https?:\/\/[^\s<>"')]+/g,u=>{
     let url=u;while(/[.,!?)\]}]$/.test(url))url=url.slice(0,-1);
-    const yt=ytIdFromUrl(url);if(yt){addYt(yt,ytIsShortsUrl(url));return u;}
-    if(boardIsVideoUrl(url))addVid(url);
-    else if(boardIsImageUrl(url))addImg(url);
+    const cap=capMap[url]||'';
+    const yt=ytIdFromUrl(url);if(yt){addYt(yt,ytIsShortsUrl(url),cap);return u;}
+    if(boardIsVideoUrl(url))addVid(url,cap);
+    else if(boardIsImageUrl(url))addImg(url,cap);
     return u;
   });
   return slides;
@@ -1844,13 +1864,14 @@ function renderBoardDetail(){
     h+='<div class="'+carCls+'" id="bpCar" aria-label="미디어 '+total+'개, 좌우로 넘겨 보세요">';
     h+='<div class="bp-track" id="bpTrack" style="transform:translateX('+(-idx*100)+'%)">';
     slides.forEach((s,i)=>{
+      const cap=s.caption?'<span class="bp-cap">'+esc(s.caption)+'</span>':'';
       if(s.type==='yt'){
-        h+='<div class="bp-slide"><img class="bp-ytthumb" data-ytid="'+esc(s.id)+'" src="'+ytThumbUrl(s.id,s.vertical)+'" alt="유튜브 영상 썸네일 '+(i+1)+'" draggable="false" loading="lazy" onerror="this.onerror=null;this.style.opacity=0"><button type="button" class="bp-ytplay" data-yta="'+esc(s.id)+'"'+(s.vertical?' data-ytv="1"':'')+' aria-label="유튜브 영상 재생"></button><span class="bp-yttag">▶ '+(s.vertical?'쇼츠':'유튜브')+'</span></div>';
+        h+='<div class="bp-slide"><img class="bp-ytthumb" data-ytid="'+esc(s.id)+'" src="'+ytThumbUrl(s.id,s.vertical)+'" alt="유튜브 영상 썸네일 '+(i+1)+'" draggable="false" loading="lazy" onerror="this.onerror=null;this.style.opacity=0"><button type="button" class="bp-ytplay" data-yta="'+esc(s.id)+'"'+(s.vertical?' data-ytv="1"':'')+' aria-label="유튜브 영상 재생"></button><span class="bp-yttag">▶ '+(s.vertical?'쇼츠':'유튜브')+'</span>'+cap+'</div>';
       }else if(s.type==='video'){
-        h+='<div class="bp-slide" data-bzoom="'+i+'" role="button" tabindex="0" aria-label="영상 크게 보기"><video src="'+esc(boardMediaSrc(s.src))+'" controls playsinline preload="metadata" onloadedmetadata="recalcBpAspect()"></video></div>';
+        h+='<div class="bp-slide" data-bzoom="'+i+'" role="button" tabindex="0" aria-label="영상 크게 보기"><video src="'+esc(boardMediaSrc(s.src))+'" controls playsinline preload="metadata" onloadedmetadata="recalcBpAspect()"></video>'+cap+'</div>';
       }else{
         const src=boardMediaSrc(s.src);const external=(SB.mode==='proxy'&&/^https?:\/\//i.test(src));
-        h+='<div class="bp-slide" data-bzoom="'+i+'" role="button" tabindex="0" aria-label="사진 크게 보기"><img src="'+esc(external?('api/img?url='+encodeURIComponent(String(s.src).trim())):src)+'" alt="첨부 사진 '+(i+1)+'" draggable="false" loading="lazy" onload="recalcBpAspect()" onerror="this.dataset.err=1;recalcBpAspect()"></div>';
+        h+='<div class="bp-slide" data-bzoom="'+i+'" role="button" tabindex="0" aria-label="사진 크게 보기"><img src="'+esc(external?('api/img?url='+encodeURIComponent(String(s.src).trim())):src)+'" alt="첨부 사진 '+(i+1)+'" draggable="false" loading="lazy" onload="recalcBpAspect()" onerror="this.dataset.err=1;recalcBpAspect()">'+cap+'</div>';
       }
     });
     h+='</div>';
