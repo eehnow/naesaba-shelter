@@ -531,12 +531,16 @@ body.walk-mode .walk-toggle{background:var(--card);color:var(--text);box-shadow:
 .bw-photo-item video{display:block;width:104px;height:104px;object-fit:cover;border-radius:12px;background:#000;}
 /* 6) 아이 사진 삭제 버튼 */
 .ig-phdel{position:absolute;top:8px;left:10px;z-index:4;height:32px;padding:0 10px;border-radius:999px;background:rgb(0 0 0 / .5);color:#fff;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;gap:3px;}
-/* 7) 출처별 연한 배지 · 링크 색 (인스타 / 네이버 카페) */
+/* 7) 출처별 연한 배지 · 링크 색 (인스타 / 네이버 카페 / 유튜브 / 멍냥소식 뉴스) */
 .btag[data-t="오늘 카페소식"],.btag.src-cafe{background:linear-gradient(135deg,#EAFBF2,#DAF6E6);color:#067D44;}
-.btag.src-inst{background:linear-gradient(135deg,#F3ECFF 0%,#FFE7F2 55%,#FFEEE0 100%);color:#8A3A8C;}
+.btag.src-inst,.btag[data-t="인스타"]{background:linear-gradient(135deg,#F3ECFF 0%,#FFE7F2 55%,#FFEEE0 100%);color:#8A3A8C;}
+.btag[data-t="유튜브"]{background:linear-gradient(135deg,#FFEFEF,#FFE3E3);color:#C4302B;}
+.btag[data-t="오늘 멍냥소식"]{background:linear-gradient(135deg,#EAF4FF,#DDECFF);color:#1B5AA6;}
 @media (prefers-color-scheme:dark){
   .btag[data-t="오늘 카페소식"],.btag.src-cafe{background:rgb(3 199 90 / .18);color:#6FE3A2;}
-  .btag.src-inst{background:linear-gradient(135deg,rgb(155 110 255 / .26),rgb(255 99 172 / .2),rgb(255 160 102 / .17));color:#F3B4DD;}
+  .btag.src-inst,.btag[data-t="인스타"]{background:linear-gradient(135deg,rgb(155 110 255 / .26),rgb(255 99 172 / .2),rgb(255 160 102 / .17));color:#F3B4DD;}
+  .btag[data-t="유튜브"]{background:rgb(255 80 80 / .18);color:#FF9A94;}
+  .btag[data-t="오늘 멍냥소식"]{background:rgb(110 170 255 / .2);color:#9CC6FF;}
 }
 .bdetail-body a[href*="cafe.naver.com"],.bcmt-body a[href*="cafe.naver.com"]{background:#E8FAF0;color:#067D44;text-decoration:none;padding:1px 5px;border-radius:6px;font-weight:700;box-decoration-break:clone;-webkit-box-decoration-break:clone;}
 .bdetail-body a[href*="instagram.com"],.bcmt-body a[href*="instagram.com"]{background:linear-gradient(135deg,#F3ECFF 0%,#FFE7F2 55%,#FFEEE0 100%);color:#8A3A8C;text-decoration:none;padding:1px 5px;border-radius:6px;font-weight:700;box-decoration-break:clone;-webkit-box-decoration-break:clone;}
@@ -1614,8 +1618,8 @@ const NH=(function(){
 })();
 
 /* ---------- 게시판 (Supabase board_posts · board_comments) ---------- */
-const BTAGS=['공지','자유글','오늘 카페소식','오늘 멍냥소식'];
-const BCHIPS=['전체','오늘 카페소식','오늘 멍냥소식','자유글','공지'];
+const BTAGS=['공지','자유글','오늘 카페소식','오늘 멍냥소식','유튜브','인스타'];
+const BCHIPS=['전체','오늘 카페소식','오늘 멍냥소식','유튜브','인스타','자유글','공지'];
 const K8B='naesaba8_board';
 const board={posts:[],cmts:[],loaded:false,tag:'all',view:'list',postId:null,open:false,draftTag:'자유글',draftImgs:[],slides:[],carIdx:0,editId:null,editCmtId:null};
 if(typeof lastSnap==='object'&&lastSnap)lastSnap.board='';
@@ -1623,7 +1627,7 @@ const boardSheetEl=$('boardSheet'),boardPreviewEl=$('boardPreview');
 function bTag(t){t=String(t==null?'':t).trim();if(t==='질문'||t==='건의')t='자유글';return BTAGS.indexOf(t)>=0?t:'자유글';}
 function boardLinkSources(p){const txt=String((p&&p.body)||'')+' '+String((p&&p.image_url)||'');return {insta:/instagram\.com\//i.test(txt),cafe:/cafe\.naver\.com\//i.test(txt)};}
 function bTagHtml(t,p){t=bTag(t);return '<span class="btag" data-t="'+t+'">'+esc(t)+'</span>';}
-function bSrcBadgeHtml(p){if(!p)return '';const s=boardLinkSources(p);let h='';if(s.insta)h+='<span class="btag src-inst">인스타</span>';if(s.cafe&&bTag(p.tag)!=='오늘 카페소식')h+='<span class="btag src-cafe">네이버 카페</span>';return h;}
+function bSrcBadgeHtml(p){if(!p)return '';const tg=bTag(p.tag);const s=boardLinkSources(p);let h='';if(s.insta&&tg!=='인스타')h+='<span class="btag src-inst">인스타</span>';if(s.cafe&&tg!=='오늘 카페소식')h+='<span class="btag src-cafe">네이버 카페</span>';return h;}
 function boardSorted(){return board.posts.slice().sort((a,b)=>(Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0));}
 function kstYmdOf(ts){try{const d=new Date((ts||0)+9*3600000);if(isNaN(d.getTime()))return '';return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0');}catch(e){return '';}}
 /* v15: 저장 제목은 [MM/DD (요일)] · 오늘(KST) 쓴 글이면 [MM/DD 오늘]로 보여 준다 */
@@ -1798,7 +1802,9 @@ function boardPreviewRender(){
   if(!board.loaded){boardPreviewEl.innerHTML='<div class="bempty">게시판을 불러오는 중…</div>';return;}
   const cafe=boardLatestOf(['오늘 카페소식']);
   const mung=boardLatestOf(['오늘 멍냥소식']);
-  boardPreviewEl.innerHTML=boardPreviewRow('오늘 카페소식',cafe)+boardPreviewRow('오늘 멍냥소식',mung)+boardLiveRow();
+  const ytube=boardLatestOf(['유튜브']);
+  const insta=boardLatestOf(['인스타']);
+  boardPreviewEl.innerHTML=boardPreviewRow('오늘 카페소식',cafe)+boardPreviewRow('오늘 멍냥소식',mung)+boardPreviewRow('인스타',insta)+boardPreviewRow('유튜브',ytube)+boardLiveRow();
 }
 function renderBoardChips(){
   const el=$('boardChips');if(!el)return;let h='';
