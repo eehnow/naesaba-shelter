@@ -348,6 +348,7 @@ body.walk-mode .bcard{display:none;}
 .yt-frame{position:relative;width:100%;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#000;}
 .yt-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0;}
 .yt-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 2px 0;}
+.yt-note{margin-top:8px;padding:9px 12px;border-radius:12px;background:rgb(255 255 255 / .12);color:#fff;font-size:12.5px;line-height:1.45;font-weight:600;}
 .yt-open{display:inline-flex;align-items:center;height:44px;padding:0 14px;border-radius:12px;background:rgb(255 255 255 / .14);color:#fff;font-size:13.5px;font-weight:700;text-decoration:none;}
 .yt-close{height:44px;padding:0 16px;border-radius:12px;background:var(--key);color:var(--on-key);font-size:14px;font-weight:800;}
 .bw-photo-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
@@ -428,7 +429,7 @@ body.walk-mode .bcard{display:none;}
 <div class="pwa-sheet-wrap" id="pwaSheetWrap" hidden><section class="pwa-sheet" id="pwaSheet" role="dialog" aria-modal="true" aria-label="홈 화면에 추가 안내"></section></div>
 
 <section class="sheet user-sheet" id="userSheet" role="dialog" aria-modal="true" aria-labelledby="userSheetTitle"></section>
-<div class="yt-modal" id="ytModal" role="dialog" aria-modal="true" aria-label="유튜브 영상"><div class="yt-box"><div class="yt-frame" id="ytFrame"></div><div class="yt-bar"><a class="yt-open" id="ytOpen" href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer">유튜브에서 열기</a><button type="button" class="yt-close" id="ytClose">✕ 닫기</button></div></div></div>
+<div class="yt-modal" id="ytModal" role="dialog" aria-modal="true" aria-label="유튜브 영상"><div class="yt-box"><div class="yt-frame" id="ytFrame"></div><div class="yt-note" id="ytNote" hidden></div><div class="yt-bar"><a class="yt-open" id="ytOpen" href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer">유튜브에서 열기</a><button type="button" class="yt-close" id="ytClose">✕ 닫기</button></div></div></div>
 <div class="toast" id="toast" role="status"></div>
 
 <div class="fs" id="fsView" role="dialog" aria-modal="true" aria-label="도면 전체화면" hidden><div class="fs-bar"><button type="button" class="fs-btn" id="fsClose" aria-label="전체화면 닫기">✕ 닫기</button><div class="lblseg" id="fsLblSeg" role="group" aria-label="도면 표시 방식"><button type="button" class="lbtn on" data-lbl="name" aria-pressed="true">이름</button><button type="button" class="lbtn" data-lbl="num" aria-pressed="false">방 번호</button></div><button type="button" class="fs-btn" id="fsReset" hidden>1x</button></div><div class="fs-canvas" id="fsCanvas"></div><div class="fs-hint">칸 눌러 보기 · 두 손가락으로 확대 · 빈 곳 두 번 탭 → 1x</div></div>
@@ -1404,14 +1405,18 @@ function boardYtHtml(ids){
   return h+'</div>';
 }
 function openYt(id){
-  const m=$('ytModal'),f=$('ytFrame'),o=$('ytOpen');if(!m||!f)return;
+  const m=$('ytModal'),f=$('ytFrame'),o=$('ytOpen'),nt=$('ytNote');if(!m||!f)return;
+  const mini=(SB.mode==='proxy'||IN_FRAME);
   f.innerHTML='<iframe src="https://www.youtube.com/embed/'+encodeURIComponent(id)+'?autoplay=1&playsinline=1&rel=0" title="유튜브 영상" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>';
+  if(mini){try{f.style.backgroundImage='url("'+ytThumbUrl(id)+'")';f.style.backgroundSize='cover';f.style.backgroundPosition='center';}catch(e){}}
+  else {f.style.backgroundImage='';}
+  if(nt){if(mini){nt.hidden=false;nt.textContent='앱 안 화면(미니앱)에서는 유튜브 영상이 바로 재생되지 않을 수 있어요. 아래 “유튜브에서 열기”를 눌러 주세요.';}else{nt.hidden=true;nt.textContent='';}}
   if(o)o.href='https://www.youtube.com/watch?v='+encodeURIComponent(id);
   m.classList.add('open');document.body.classList.add('sheet-open');
   NH.open('yt',closeYt);
 }
 function closeYt(){
-  const m=$('ytModal'),f=$('ytFrame');if(f)f.innerHTML='';if(m)m.classList.remove('open');
+  const m=$('ytModal'),f=$('ytFrame');if(f){f.innerHTML='';f.style.backgroundImage='';}if(m)m.classList.remove('open');
   if(!allOpen&&!sheetEl.classList.contains('open')&&!(board&&board.open)&&!($('userSheet')&&$('userSheet').classList.contains('open')))document.body.classList.remove('sheet-open');
   NH.close('yt');
 }
