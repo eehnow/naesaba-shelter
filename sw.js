@@ -1,0 +1,43 @@
+/* 내사바 1보호소 · PWA service worker
+   - GitHub Pages 처럼 하위 경로(/naesaba-shelter/)에 놓여도 동작하도록 모든 주소를 상대 경로로 다룬다.
+   - 페이지·사진·아이콘만 캐시하고 Supabase 등 외부 요청은 건드리지 않는다. (network-first: 항상 새 내용 우선, 오프라인일 때만 캐시) */
+const CACHE = 'naesaba-shell-v10';
+const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(
+    caches.open(CACHE)
+      .then((c) => Promise.all(SHELL.map((u) => c.add(new Request(u, { cache: 'reload' })).catch(() => {}))))
+      .then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k.indexOf('naesaba-shell-') === 0).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  let url;
+  try { url = new URL(req.url); } catch (err) { return; }
+  if (url.origin !== self.location.origin) return; // Supabase·외부 CDN 등은 그대로 통과
+
+  e.respondWith(
+    fetch(req)
+      .then((res) => {
+        if (res && res.status === 200 && (res.type === 'basic' || res.type === 'default')) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
+        }
+        return res;
+      })
+      .catch(() =>
+        caches.match(req, { ignoreSearch: true }).then((hit) => hit || (req.mode === 'navigate' ? caches.match('./index.html') : undefined) || Response.error())
+      )
+  );
+});
