@@ -1,8 +1,8 @@
 /* 내사바 1보호소 · PWA service worker
    - GitHub Pages 처럼 하위 경로(/naesaba-shelter/)에 놓여도 동작하도록 모든 주소를 상대 경로로 다룬다.
    - 페이지·사진·아이콘만 캐시하고 Supabase 등 외부 요청은 건드리지 않는다. (network-first: 항상 새 내용 우선, 오프라인일 때만 캐시) */
-const CACHE = 'naesaba-shell-v19';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
+const CACHE = 'naesaba-shell-v20';
+const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './assets/avatars/girl.webp', './assets/avatars/boy.webp', './assets/avatars/girl_tshirt.webp', './assets/avatars/boy_tshirt.webp', './assets/avatars/girl_vest.webp', './assets/avatars/boy_vest.webp', './assets/avatars/girl_suit.webp', './assets/avatars/boy_suit.webp', './assets/items/gold_crown.webp', './assets/pets/dog_white.webp', './assets/pets/dog_golden.webp', './assets/pets/dog_poodle.webp', './assets/pets/dog_bichon.webp', './assets/pets/dog_pomeranian.webp', './assets/pets/cat_cheese.webp', './assets/pets/cat_mackerel.webp'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
