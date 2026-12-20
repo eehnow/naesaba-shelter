@@ -1,7 +1,7 @@
 /* 내사바 1보호소 · PWA service worker
    - GitHub Pages 처럼 하위 경로(/naesaba-shelter/)에 놓여도 동작하도록 모든 주소를 상대 경로로 다룬다.
    - 페이지·사진·아이콘만 캐시하고 Supabase 등 외부 요청은 건드리지 않는다. (network-first: 항상 새 내용 우선, 오프라인일 때만 캐시) */
-const CACHE = 'naesaba-shell-v11';
+const CACHE = 'naesaba-shell-v12';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
