@@ -1825,6 +1825,98 @@ body.fs-rot{overflow:hidden;}
 .map-wrap .v20-bgm-player .v20-bgm-spk:focus-visible{ outline:2px solid rgba(215,65,65,.75); outline-offset:1px; }
 
 </style>
+<style id="v216css">
+/* ===================== v21.6: 전체화면 가로 회전 통일(모든 UI) · 산책·낮잠 시트 사진/남은 시간/상세 이동 ===================== */
+/* 1) 산책 대기열 행: 사진 썸네일 · 이름 · 남은 시간 · 탭해서 아이 상세로 */
+.v21-qrow{width:100%;border:0;text-align:left;font:inherit;color:var(--text);cursor:pointer;font-family:inherit;}
+.v21-qrow:active{opacity:.78;}
+.v21-qrow .v216-thumb{flex:0 0 32px;width:32px;height:32px;border-radius:10px;overflow:hidden;background:var(--card);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;color:var(--quiet);}
+.v21-qrow .v216-thumb img{width:100%;height:100%;object-fit:cover;display:block;}
+.v21-qrow .v21-qmain{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px;text-align:left;}
+.v21-qrow .qnm{font-weight:800;font-size:13px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.v21-qrow .qst{margin-left:0;font-size:11px;font-weight:800;color:var(--quiet);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3;text-align:left;}
+.v21-qrow.now .qst{color:#D45B5B;}
+.v21-qrow .v216-more{flex:0 0 auto;font-size:17px;line-height:1;font-weight:800;color:var(--faint);}
+/* 2) 낮잠 카드: 왼쪽 실제 프로필 사진 썸네일 + 상태 배지(💤/🎁), 탭하면 상세로 */
+.nap-card .nap-open{display:flex;align-items:center;gap:10px;flex:1 1 auto;min-width:0;padding:0;border:0;background:transparent;text-align:left;color:inherit;font:inherit;font-family:inherit;cursor:pointer;}
+.nap-card .nap-open:active{opacity:.75;}
+.nap-card .nap-info{display:block;flex:1;min-width:0;}
+.nap-card .nap-name{display:block;}
+.nap-card .nap-sub{display:block;}
+.nap-card .nap-bar{display:block;}
+.nap-card .nap-ic.nap-thumb{position:relative;overflow:hidden;padding:0;}
+.nap-card .nap-ic.nap-thumb img{width:100%;height:100%;object-fit:cover;display:block;}
+.nap-card .nap-ic.nap-thumb .nap-ini{font-weight:800;font-size:16px;color:var(--quiet);}
+.nap-card .nap-thumb .nap-z{position:absolute;right:-2px;bottom:-2px;width:18px;height:18px;display:block;font-style:normal;line-height:1;filter:drop-shadow(0 1px 1.5px rgb(0 0 0 / .22));}
+.nap-card .nap-thumb .nap-z svg{width:100%;height:100%;display:block;}
+.nap-card.ready .nap-thumb .nap-z{right:-1px;bottom:-1px;}
+.nap-sub[data-naprem]{font-weight:800;color:var(--text);}
+.nap-card.ready .nap-sub[data-naprem]{color:#9A6400;}
+
+/* 3) 모바일 세로 → 전체화면(90도 회전, fs-rot): #fsView 안으로 옮겨진 모든 전체화면 UI(실시간 채팅·BGM 플레이어·시트·안내·토스트)가
+      도면·HUD 와 함께 회전한다. 회전한 #fsView 로컬 크기는 가로=100dvh · 세로=100vw 이므로 세로 기준 vw/vh 규격을 서로 바꿔 준다. */
+body.game-mode.fs-rot #fsView .sheet{max-height:90vw !important;max-width:min(94dvh,600px) !important;}
+body.game-mode.fs-rot #fsView #napSheet{max-height:92vw !important;}
+body.game-mode.fs-rot #fsView .sheet.v18-sheet{max-height:92vw !important;}
+body.game-mode.fs-rot #fsView .sheet.board-sheet{max-height:94vw !important;}
+body.game-mode.fs-rot #fsView .sheet.user-sheet{max-height:92vw !important;}
+body.game-mode.fs-rot #fsView #avMenu{max-height:90vw !important;}
+body.game-mode.fs-rot #fsView .sheet.ig-mode{height:100vw !important;max-height:100vw !important;max-width:min(100%,560px) !important;}
+body.game-mode.fs-rot #fsView .sheet.ig-mode .ig-photo{aspect-ratio:auto !important;height:min(56vw,300px) !important;}
+body.game-mode.fs-rot #fsView .v21-gift-box{max-height:90vw !important;}
+body.game-mode.fs-rot #fsView .toast{bottom:calc(30px + env(safe-area-inset-bottom)) !important;}
+body.game-mode.fs-rot #fsView .v21-notice{bottom:calc(30px + env(safe-area-inset-bottom)) !important;}
+body.game-mode.fs-rot #fsView .bp-light.igpost .bpl-arrow{top:38vw !important;}
+body.game-mode.fs-rot #fsView .v20-hud-reset{left:auto !important;right:8px !important;bottom:8px !important;}
+body.game-mode.fs-rot #fsView .yt-modal.vert .yt-box{height:100vw !important;}
+body.game-mode.fs-rot #fsView .yt-modal.vert .yt-frame{max-width:calc((100vw - 136px) * 9 / 16) !important;}
+/* 실시간 채팅(입력창 포함): 회전 화면 왼쪽 아래 구석, 가로 방향으로 읽기 좋게 */
+body.game-mode.fs-rot #fsView .v18-chat{left:10px !important;bottom:10px !important;width:min(34dvh,252px) !important;max-width:252px !important;}
+body.game-mode.fs-rot #fsView .v18-chat.collapsed{width:auto !important;min-width:84px;}
+body.game-mode.fs-rot #fsView .v18-chat .v18-chat-title{font-size:11px !important;}
+body.game-mode.fs-rot #fsView .v18-chat .v18-chat-toggle{font-size:10px !important;min-height:20px !important;padding:0 8px !important;}
+body.game-mode.fs-rot #fsView .v18-chat .v18-chat-list{max-height:calc(16px * 3 + 4px) !important;}
+body.game-mode.fs-rot #fsView .v18-chat .v18-chat-line{height:16px !important;line-height:16px !important;font-size:11.5px !important;}
+body.game-mode.fs-rot #fsView .v18-chat .v18-chat-nick,
+body.game-mode.fs-rot #fsView .v18-chat .v18-chat-tx{line-height:16px !important;font-size:11.5px !important;}
+body.game-mode.fs-rot #fsView .v18-chat .v18-chat-empty{height:16px !important;line-height:16px !important;font-size:11px !important;}
+body.game-mode.fs-rot #fsView .v18-chat .v18-chat-form input{height:26px !important;font-size:11.5px !important;padding:0 8px !important;}
+body.game-mode.fs-rot #fsView .v18-chat .v18-chat-form button{height:26px !important;font-size:11px !important;padding:0 8px !important;}
+/* BGM 미니 플레이어: 회전 화면 아래 가운데에 가로 방향으로(흐르는 제목 + 스피커 1개) */
+body.game-mode.fs-rot #fsView .v20-bgm-player{position:absolute !important;left:50% !important;right:auto !important;top:auto !important;bottom:6px !important;transform:translateX(-50%) !important;display:flex !important;flex-direction:row !important;align-items:center !important;gap:2px !important;height:16px;pointer-events:none;z-index:7;}
+body.game-mode.fs-rot #fsView .v20-bgm-player .v20-bgm-board,
+body.game-mode.fs-rot #fsView .v20-bgm-player.off .v20-bgm-board{display:flex !important;align-items:center !important;justify-content:flex-start !important;width:104px !important;height:12px !important;min-height:0 !important;margin:0 !important;padding:0 !important;overflow:hidden !important;flex:0 0 auto !important;background:transparent !important;background-image:none !important;border:none !important;box-shadow:none !important;color:#4C8B6F !important;}
+body.game-mode.fs-rot #fsView .v20-bgm-player.off .v20-bgm-board{color:#7F958C !important;}
+body.game-mode.fs-rot #fsView .v20-bgm-player .v20-bgm-marquee,
+body.game-mode.fs-rot #fsView .v20-bgm-player.off .v20-bgm-marquee{height:12px !important;line-height:12px !important;}
+body.game-mode.fs-rot #fsView .v20-bgm-player .v20-bgm-track span,
+body.game-mode.fs-rot #fsView .v20-bgm-player.off .v20-bgm-track span{font-size:8.5px !important;line-height:12px !important;font-weight:800 !important;letter-spacing:.015em !important;padding-right:18px !important;color:currentColor !important;text-shadow:none !important;opacity:.92;}
+body.game-mode.fs-rot #fsView .v20-bgm-player .v20-bgm-spk,
+body.game-mode.fs-rot #fsView .v20-bgm-player.off .v20-bgm-spk{pointer-events:auto !important;display:inline-flex !important;align-items:center !important;justify-content:center !important;width:18px !important;height:18px !important;flex:0 0 18px !important;padding:0 !important;margin:0 !important;border-radius:0 !important;background:transparent !important;background-image:none !important;border:none !important;box-shadow:none !important;color:rgba(215,65,65,.85) !important;}
+body.game-mode.fs-rot #fsView .v20-bgm-player.off .v20-bgm-spk{color:rgba(215,65,65,.46) !important;}
+body.game-mode.fs-rot #fsView .v20-bgm-player .v20-bgm-spk svg{width:100% !important;height:100% !important;}
+body.game-mode.fs-rot #fsView .v20-bgm-player .v20-bgm-spk .v20-spk-on{display:block !important;}
+body.game-mode.fs-rot #fsView .v20-bgm-player .v20-bgm-spk .v20-spk-off{display:none !important;}
+body.game-mode.fs-rot #fsView .v20-bgm-player.off .v20-bgm-spk .v20-spk-on{display:none !important;}
+body.game-mode.fs-rot #fsView .v20-bgm-player.off .v20-bgm-spk .v20-spk-off{display:block !important;}
+/* 4) 도면 이름 옆 zzz: 더 작고 이름에 딱 붙여, 살짝 커졌다 작아지며 둥실거리는 모션 (reduced-motion 에서도 은은하게) */
+#napLayer .v213-bdg .v213-zzz{stroke-width:.68px;letter-spacing:-.4px;}
+#napLayer .v213-bdg .v213-zzz-in{transform-origin:20% 100%;animation:v213zzz 1.9s ease-in-out infinite;}
+@keyframes v213zzz{0%,100%{opacity:.78;transform:translateY(0) scale(.9) rotate(-4deg)}50%{opacity:1;transform:translateY(-1.3px) scale(1.16) rotate(0deg)}}
+@media (prefers-reduced-motion:reduce){
+  #napLayer .v213-bdg .v213-zzz-in{animation:v213zzzSoft 3.2s ease-in-out infinite !important;}
+  @keyframes v213zzzSoft{0%,100%{opacity:.86;transform:scale(.96) rotate(-3deg)}50%{opacity:1;transform:scale(1.07) rotate(-1deg)}}
+}
+/* 5) 산책 버튼 상태 표시: 낮잠 중 · 산책 중 · 예약 중인 아이는 활성 '산책시키기' 대신 상태 배지(비활성) */
+.v21-walkbtn[disabled]{cursor:default;opacity:.95;pointer-events:none;}
+.v21-walkbtn[data-walkstate="napping"]{color:#5D7896;font-weight:800;}
+.v21-walkbtn[data-walkstate="walking"]{color:#C8643F;font-weight:800;}
+.v21-walkbtn[data-walkstate="queued"]{color:#B07A3A;font-weight:800;}
+.v21-walkbtn[data-walkstate="finishing"]{color:#8A7B6B;font-weight:800;}
+.v21-walkbtn[data-walkstate="ready"]{color:#C68A00;font-weight:800;}
+/* 버튼 폭이 좁은 목록 행에서도 글자가 잘리지 않게 살짝 여유 */
+.row.v21-row .v21-rowsp[data-walkstate],.fhead .v21-walkbtn[data-walkstate],.v21-namebar .v21-walkbtn[data-walkstate]{padding-left:6px;padding-right:6px;font-size:11.5px;}
+</style>
 </head><body><svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><symbol id="glyph-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol><symbol id="glyph-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol><symbol id="glyph-heart" viewBox="0 0 24 24"><path d="M12 20.6l-1.4-1.3C5.4 14.8 2 11.6 2 8 2 5.1 4.2 2.9 7 2.9c1.6 0 3.1.7 4 2 .9-1.3 2.4-2 4-2 2.8 0 5 2.2 5 5.1 0 3.6-3.4 6.8-8.6 11.3L12 20.6z"/></symbol><symbol id="glyph-cmt" viewBox="0 0 24 24"><path d="M4.2 4h15.6A2.2 2.2 0 0 1 22 6.2v8.6a2.2 2.2 0 0 1-2.2 2.2H9.6L4 21.2V6.2A2.2 2.2 0 0 1 4.2 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol><symbol id="glyph-pin" viewBox="0 0 24 24"><path d="M12 22s6.5-5.6 6.5-11a6.5 6.5 0 1 0-13 0C5.5 16.4 12 22 12 22z"/><circle cx="12" cy="11" r="2.4" fill="var(--card)"/></symbol><symbol id="glyph-paw" viewBox="0 0 24 24" fill="currentColor"><circle cx="6.6" cy="10" r="2.1"/><circle cx="10.4" cy="6.2" r="2.1"/><circle cx="14.8" cy="6.2" r="2.1"/><circle cx="18.6" cy="10" r="2.1"/><path d="M12.6 11.4c-2.6 0-6.2 3.4-6.2 5.9 0 1.6 1.3 2.5 2.8 2.5 1.2 0 2.1-.6 3.4-.6s2.2.6 3.4.6c1.5 0 2.8-.9 2.8-2.5 0-2.5-3.6-5.9-6.2-5.9z"/></symbol></svg><div class="wrap"><header class="top"><svg class="paw" aria-hidden="true"><use href="#glyph-paw"></use></svg><h1>내사바 1보호소</h1><span class="sub">내사랑바둑이 · 김포 누산리</span><button type="button" class="share-chip" id="shareBtn" aria-label="앱 공유 · 친구 초대">🔗 공유</button><button type="button" class="auth-chip" id="authChip" aria-label="로그인 · 내 정보">로그인</button></header>
 
 <div class="addrbar"><div class="searchbox"><input id="q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="이름, 게시글 검색" aria-label="이름, 게시글 검색"><button type="button" class="qclear" id="qClear" hidden>지우기</button></div><button type="button" class="add-fab" id="addBtn" aria-label="새 아이 추가"><svg class="glyph" aria-hidden="true"><use href="#glyph-plus"></use></svg></button><button type="button" class="pwa-mini" id="pwaMini" hidden><img src="icon-192.png" alt="" width="24" height="24"><span id="pwaMiniTxt">앱 설치</span></button></div>
@@ -9148,7 +9240,7 @@ async function v21WalkRequest(dogId, opts){
   var nap=v19MyNap(dogId);
   if(nap){
     if(v19RemainMs(nap)<=0){ v19Harvest(dogId); return; }
-    toast(d.name+v19Josa(d.name,'은','는')+' 낮잠 자는 중 · '+v19FmtLeft(v19RemainMs(nap))+' 남았어요');
+    toast(d.name+v19Josa(d.name,'은','는')+' 낮잠 자는 중 · '+v21FmtLeft(v19RemainMs(nap))+' 남았어요');
     return;
   }
   if(v21PipelineCount()>=3 && !opts.noCap){ toast('산책·낮잠은 3마리까지예요 · 선물을 받고 다시 시작해요'); return; }
@@ -9215,7 +9307,7 @@ function v21NapActionHtml(dogId){
   if(act){
     var rem=v19RemainMs(act);
     if(rem<=0) return '<button type="button" class="nap-cta ready" data-napact="harvest" data-dog="'+esc(dogId)+'">'+esc(d.name)+v19Josa(d.name,'이','가')+' 일어났어요 · 선물 받기</button>';
-    return '<button type="button" class="nap-cta sleep" data-napact="napsheet" data-dog="'+esc(dogId)+'">낮잠 자는 중 · '+v19FmtLeft(rem)+' 남음</button>';
+    return '<button type="button" class="nap-cta sleep" data-napact="napsheet" data-dog="'+esc(dogId)+'">낮잠 자는 중 · '+v21FmtLeft(rem)+' 남음</button>';
   }
   if(!auth.user||!auth.profile||!auth.profile.nickname) return '<button type="button" class="nap-cta" data-v21walk="'+esc(dogId)+'" data-v21stay="1">산책시키기 · 로그인하고 시작해요</button>';
   if(v21PipelineCount()>=3) return '<button type="button" class="nap-cta busy" data-v21walk="'+esc(dogId)+'">산책·낮잠이 가득 찼어요 (3/3)</button>';
@@ -9242,6 +9334,17 @@ function v21UpdateRowButtons(){
     document.querySelectorAll('.v21-walkbtn[data-v21walk], .v21-pickrow [data-v21walk]').forEach(function(b){ v21UpdateWalkBtnState(b); });
   }catch(e){}
 }
+function v21NapBadgeHtml(ready){
+  if(ready) return '<i class="nap-z ready" aria-hidden="true"><svg viewBox="0 0 16 16"><rect x="3.4" y="6.2" width="9.2" height="6.6" rx="1.3" fill="#5B3A00"/><rect x="2.4" y="4.4" width="11.2" height="2.4" rx="1" fill="#5B3A00"/><rect x="7.2" y="4.4" width="1.6" height="8.4" fill="#FFE070"/><rect x="6.4" y="7.4" width="3.2" height="1.5" rx=".6" fill="#FFE070"/></svg></i>';
+  return '<i class="nap-z sleep" aria-hidden="true"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="7.4" fill="#EAF1FA"/><text x="5.7" y="8.6" text-anchor="middle" font-size="7.6" font-weight="900" fill="#4E6A8A" font-family="system-ui,sans-serif">z</text><text x="10.6" y="11.8" text-anchor="middle" font-size="5.8" font-weight="900" fill="#4E6A8A" font-family="system-ui,sans-serif">z</text></svg></i>';
+}
+function v21DogThumbHtml(d){
+  try{
+    var id=(d&&d.id)||''; var arr=(typeof photosOf==='function')?(photosOf(id)||[]):[];
+    if(arr&&arr.length){ var src=(typeof v212PhotoSrc==='function')?v212PhotoSrc(id,arr,0):arr[0]; if(src) return '<img src="'+esc(src)+'" alt="" loading="lazy" decoding="async">'; }
+  }catch(e){}
+  return '<span class="nap-ini">'+esc(String((d&&d.name)||'?').trim().charAt(0)||'?')+'</span>';
+}
 function v21QueueHtml(){
   var h='<div class="v21-qlist">';
   if(!V21.walks.length){
@@ -9251,8 +9354,12 @@ function v21QueueHtml(){
       var d=getDog(w.dog_id)||{name:'아이'};
       var now=v21Now(), st=v21Date(w.start_at), en=v21Date(w.end_at);
       var on=(now>=st&&now<en);
-      var txt=on?('산책 중 · '+v21FmtLeft(en-now)+' 남음'):(now<st?('대기 · '+v21FmtLeft(st-now)+' 뒤 출발'):'출발 준비 중');
-      h+='<div class="v21-qrow'+(on?' now':'')+'"><span class="num">'+(i+1)+'</span><span class="qnm">'+esc(d.name)+'</span><span class="qst">'+txt+'</span></div>';
+      var txt=on?('산책 중 · '+v21FmtLeft(en-now)+' 남음'):(now<st?('예약 · '+v21FmtLeft(st-now)+' 뒤 출발'):'출발 준비 중');
+      h+='<button type="button" class="v21-qrow'+(on?' now':'')+'" data-napopen="'+esc(w.dog_id)+'" aria-label="'+esc(d.name)+' 상세 보기">'
+        +'<span class="num">'+(i+1)+'</span>'
+        +'<span class="v216-thumb">'+v21DogThumbHtml(d)+'</span>'
+        +'<span class="v21-qmain"><span class="qnm">'+esc(d.name)+'</span><span class="qst" data-walkrem="'+esc(w.dog_id)+'">'+txt+'</span></span>'
+        +'<span class="v216-more" aria-hidden="true">›</span></button>';
     });
   }
   return h+'</div>';
@@ -9289,10 +9396,12 @@ function v21NapSheetHtml(){
     var start=v21Date(n.started_at),readyAt=v21Date(n.ready_at);var total=Math.max(1,readyAt-start);
     var pct=Math.max(0,Math.min(100,((v19Now()-start)/total)*100));
     h+='<div class="nap-card'+(ready?' ready':'')+'" data-napcard="'+esc(n.dog_id)+'">'
-      +'<div class="nap-ic">'+(ready?'🎁':'😴')+'</div>'
-      +'<div class="nap-info"><div class="nap-name">'+esc(d.name)+'<small>'+esc(cellFull(d.cell))+'</small></div>'
-      +'<div class="nap-sub" data-naprem="'+esc(n.dog_id)+'">'+(ready?'일어났어요! 선물을 기다려요':'쿨쿨 · '+v21FmtLeft(rem)+' 남았어요')+'</div>'
-      +'<div class="nap-bar"><i data-napbar="'+esc(n.dog_id)+'" style="width:'+pct.toFixed(1)+'%"></i></div></div>'
+      +'<button type="button" class="nap-open" data-napopen="'+esc(n.dog_id)+'" aria-label="'+esc(d.name)+' 상세 보기">'
+      +'<span class="nap-ic nap-thumb">'+v21DogThumbHtml(d)+v21NapBadgeHtml(ready)+'</span>'
+      +'<span class="nap-info"><span class="nap-name">'+esc(d.name)+'<small>'+esc(cellFull(d.cell))+'</small></span>'
+      +'<span class="nap-sub" data-naprem="'+esc(n.dog_id)+'">'+(ready?'일어났어요! 선물을 기다려요':('낮잠 '+v21FmtLeft(rem)+' 남음'))+'</span>'
+      +'<span class="nap-bar"><i data-napbar="'+esc(n.dog_id)+'" style="width:'+pct.toFixed(1)+'%"></i></span></span>'
+      +'</button>'
       +'<button type="button" class="nap-btn'+(ready?' go':'')+'" data-napact="'+(ready?'harvest':'naptoast')+'" data-dog="'+esc(n.dog_id)+'">'+(ready?'선물 받기':'자는 중')+'</button>'
       +'</div>';
   });
@@ -11151,7 +11260,7 @@ function v213BuildBadges(){
       var placedLocal=[];
       grp.items.forEach(function(n){
         var ready=v19RemainMs(n)<=0;
-        var fz=Math.max(9.6,Math.min(13.2,G.fs*1.10));
+        var fz=Math.max(7.4,Math.min(11.0,G.fs*0.86));
         var g=document.createElementNS('http://www.w3.org/2000/svg','g');
         g.setAttribute('class','napmark v213-bdg'+(ready?' ready':''));
         g.setAttribute('data-napmark',String(n.dog_id));
@@ -11168,8 +11277,8 @@ function v213BuildBadges(){
         var by0=(bb&&isFinite(bb.y))?bb.y:(-fz*0.7);
         var pad=G.fs*0.20;
         var cands=[];
-        /* C1: 이름 오른쪽 위(윗첨자) */
-        cands.push([G.x1+pad, (G.top+G.bot)/2 - bh*0.60]);
+        /* C1: 이름 바로 오른쪽에 딱 붙여(이름 높이 가운데 정렬) */
+        cands.push([G.x1+G.fs*0.06, (G.top+G.bot)/2 - bh*0.52]);
         /* 같은 글자에 여러 마리면 앞 배지 오른쪽 옆 */
         placedLocal.forEach(function(p){ cands.push([p.bx+p.bw+pad*0.7, p.by]); });
         /* C2: 이름 바로 위(오른쪽 정렬) */
@@ -11195,6 +11304,8 @@ function v213BuildBadges(){
           var inside=true;
           if(cellPts){ var ccx=(rb[0]+rb[2])/2, ccy=(rb[1]+rb[3])/2; inside=v213PointInPoly(ccx,ccy,cellPts); }
           if(hit===0){
+            /* C1(이름 바로 오른쪽에 딱 붙는 자리)이 다른 글자와 겹치지 않으면 칸 경계에 걸쳐도 우선 채택 */
+            if(ci===0){ bestInside={bx:bx,by:by,rb:rb}; break; }
             if(!bestAny) bestAny={bx:bx,by:by,rb:rb};
             if(inside&&!bestInside) bestInside={bx:bx,by:by,rb:rb};
             if(bestInside) break;
@@ -11300,5 +11411,164 @@ document.addEventListener('click',function(e){
   try{ if(typeof v20SyncBgmPlayer==='function') v20SyncBgmPlayer(); }catch(e){}
 })();
 
+</script>
+<script id="v216js">
+/* ============================================================================
+   v21.6: 전체화면 가로 회전 시 모든 UI(실시간 채팅·입력창·BGM 플레이어·시트·안내·토스트) 함께 회전 통일
+        + 산책·낮잠 시트: 실제 프로필 사진 썸네일 · 남은 시간 · 탭해서 아이 상세로 이동
+   ========================================================================== */
+(function(){
+  /* ---------- 1) 산책·낮잠 시트에서 아이를 누르면 해당 아이 상세 시트로 바로 이동 ---------- */
+  function v216OpenDogDetail(dogId){
+    var d=(typeof getDog==='function')?getDog(dogId):null; if(!d) return;
+    try{ if(typeof V19NAP!=='undefined'&&V19NAP.sheetOpen) v19CloseNapSheet(); }catch(e){}
+    try{ if(typeof sheetEl!=='undefined'&&sheetEl&&sheetEl.classList.contains('open')){ returnToCell=null;sheetCellId=null;closeSheet(); } }catch(e){}
+    try{
+      state.selected=null; state.photoDog=null;
+      returnToCell=null; sheetCellId=null; sheetDogId=String(dogId);
+      drawDogSheet();
+      try{ buildMap(); }catch(e){}
+    }catch(e){}
+  }
+  window.v216OpenDogDetail=v216OpenDogDetail;
+  document.addEventListener('click',function(e){
+    var b=(e.target&&e.target.closest)?e.target.closest('[data-napopen]'):null;
+    if(!b) return;
+    e.preventDefault(); e.stopPropagation();
+    v216OpenDogDetail(b.getAttribute('data-napopen'));
+  },true);
+
+  /* ---------- 2) 남은 시간 실시간 표기: 낮잠 카드('낮잠 4시간 23분 남음') + 산책 대기열('산책 42분 남음') ---------- */
+  var _v216Tick=v19TickTimers;
+  v19TickTimers=function(){
+    try{
+      var el=$('napSheet');
+      if(el&&el.classList.contains('open')){
+        el.querySelectorAll('[data-naprem]').forEach(function(sub){
+          var id=sub.getAttribute('data-naprem');var n=v19MyNap(id);if(!n)return;
+          var rem=v19RemainMs(n);
+          var txt=rem<=0?'일어났어요! 선물을 기다려요 ✨':('낮잠 '+v21FmtLeft(rem)+' 남음');
+          if(sub.textContent!==txt) sub.textContent=txt;
+        });
+        el.querySelectorAll('[data-napbar]').forEach(function(bar){
+          var id=bar.getAttribute('data-napbar');var n=v19MyNap(id);if(!n)return;
+          var start=Date.parse(n.started_at)||0,readyAt=Date.parse(n.ready_at)||0;
+          var pct=Math.max(0,Math.min(100,((v19Now()-start)/Math.max(1,readyAt-start))*100));
+          bar.style.width=pct.toFixed(1)+'%';
+        });
+        el.querySelectorAll('[data-walkrem]').forEach(function(sub){
+          var id=sub.getAttribute('data-walkrem');var w=(typeof v21WalkOf==='function')?v21WalkOf(id):null;if(!w)return;
+          var now=v21Now(),st=v21Date(w.start_at),en=v21Date(w.end_at);
+          var txt=(now>=st&&now<en)?('산책 중 · '+v21FmtLeft(en-now)+' 남음'):(now<st?('예약 · '+v21FmtLeft(st-now)+' 뒤 출발'):'출발 준비 중');
+          if(sub.textContent!==txt) sub.textContent=txt;
+        });
+      }
+      try{ v21UpdateRowButtons(); }catch(e){}
+      if(typeof sheetMode!=='undefined'&&sheetMode==='dog'&&sheetDogId){
+        var day=v19MyNap(sheetDogId);
+        if(day&&v19RemainMs(day)>0){var btn=document.querySelector('#igNapWrap .nap-cta.sleep');if(btn){var t='낮잠 자는 중 · '+v21FmtLeft(v19RemainMs(day))+' 남음';if(btn.textContent!==t)btn.textContent=t;}}
+      }
+    }catch(e){ try{ _v216Tick.apply(this,arguments); }catch(e2){} }
+  };
+
+  /* ---------- 2-b) 낮잠 중 / 산책 중·예약 중인 아이는 활성 '산책시키기' 버튼 대신 상태(비활성) 표시 ---------- */
+  v21UpdateWalkBtnState=function(btn){
+    if(!btn) return;
+    var id=btn.getAttribute('data-v21walk'); if(!id) return;
+    if(!btn.classList.contains('v21-walkbtn')){
+      var bz=!!((typeof v21WalkOf==='function'&&v21WalkOf(id))||(typeof v19MyNap==='function'&&v19MyNap(id)));
+      btn.classList.toggle('busy',bz); return;
+    }
+    var label='산책시키기', state='', dis=false;
+    var w=(typeof v21WalkOf==='function')?v21WalkOf(id):null;
+    if(w){
+      var now=v21Now(), st=v21Date(w.start_at), en=v21Date(w.end_at);
+      if(now>=st&&now<en){ state='walking'; label='산책 중 · '+v21FmtLeft(en-now)+' 남음'; dis=true; }
+      else if(now<st){ state='queued'; label='산책 예약 · '+v21FmtLeft(st-now)+' 뒤 출발'; dis=true; }
+      else { state='finishing'; label='산책 마무리 중'; dis=true; }
+    }else{
+      var nap=(typeof v19MyNap==='function')?v19MyNap(id):null;
+      if(nap){
+        var rem=v19RemainMs(nap);
+        if(rem>0){ state='napping'; label='자는 중 · '+v21FmtLeft(rem)+' 남음'; dis=true; }
+        else { state='ready'; label='일어났어요 · 선물 받기'; dis=false; }
+      }
+    }
+    if(btn.textContent!==label) btn.textContent=label;
+    if(btn.disabled!==dis) btn.disabled=dis;
+    var has=!!state;
+    if(btn.classList.contains('busy')!==has) btn.classList.toggle('busy',has);
+    if(state){ if(btn.getAttribute('data-walkstate')!==state) btn.setAttribute('data-walkstate',state); }
+    else if(btn.hasAttribute('data-walkstate')) btn.removeAttribute('data-walkstate');
+    if(dis) btn.setAttribute('aria-disabled','true'); else if(btn.hasAttribute('aria-disabled')) btn.removeAttribute('aria-disabled');
+    if(btn.getAttribute('aria-label')!==label) btn.setAttribute('aria-label',label);
+  };
+  window.v216UpdateWalkBtnState=v21UpdateWalkBtnState;
+  function v216SyncWalkBtns(){ try{ v21UpdateRowButtons(); }catch(e){} try{ if(typeof v21RefreshDogSheetButtons==='function') v21RefreshDogSheetButtons(); }catch(e){} }
+  window.v216SyncWalkBtns=v216SyncWalkBtns;
+  var _v216OpenSheet=openSheet;
+  openSheet=function(){ var r=_v216OpenSheet.apply(this,arguments); try{ v216SyncWalkBtns(); setTimeout(v216SyncWalkBtns,0); setTimeout(v216SyncWalkBtns,80); }catch(e){} return r; };
+  var _v216RenderList=renderList;
+  renderList=function(){ var r=_v216RenderList.apply(this,arguments); try{ setTimeout(v216SyncWalkBtns,0); }catch(e){} return r; };
+  if(typeof renderFeed==='function'){
+    var _v216RenderFeed=renderFeed;
+    renderFeed=function(){ var r=_v216RenderFeed.apply(this,arguments); try{ setTimeout(v216SyncWalkBtns,0); }catch(e){} return r; };
+  }
+
+  /* ---------- 3) 전체화면 90도 회전(fs-rot): #fsView 밖에 있던 고정 UI를 #fsView 안으로 옮겨 함께 회전 ---------- */
+  var SEL=['#overlay','#sheet','#walkDateSheet','#bpLight','#allSheet','#boardSheet','#confirmWrap','#pwaSheetWrap','#userSheet','#ytModal','#shopSheet','#pubSheet','#avMenu','#napSheet','#photoFocusModal','#napRareOverlay','#toast','#v21GiftSheet','#v21Notice','#v18Chat','#v20BgmPlayer'];
+  var ROT={active:false,moved:[],fs:null};
+  function rotWanted(){
+    try{ return document.body.classList.contains('game-mode')&&document.body.classList.contains('fs-rot')&&typeof fsOpen!=='undefined'&&fsOpen; }catch(e){ return false; }
+  }
+  function moveIn(){
+    var fs=$('fsView'); if(!fs) return;
+    for(var i=0;i<SEL.length;i++){
+      var el=document.querySelector(SEL[i]); if(!el) continue;
+      if(el.parentNode===fs) continue;
+      var dup=false; for(var k=0;k<ROT.moved.length;k++){ if(ROT.moved[k].el===el){dup=true;break;} }
+      if(dup) continue;
+      ROT.moved.push({el:el,parent:el.parentNode,next:el.nextSibling});
+      try{ fs.appendChild(el); }catch(e){ ROT.moved.pop(); }
+    }
+  }
+  function restoreAll(){
+    for(var i=ROT.moved.length-1;i>=0;i--){
+      var m=ROT.moved[i],el=m.el; if(!el) continue;
+      try{
+        if(m.parent&&m.parent.isConnected){
+          if(m.next&&m.next.parentNode===m.parent) m.parent.insertBefore(el,m.next);
+          else m.parent.appendChild(el);
+        }else document.body.appendChild(el);
+      }catch(e){}
+    }
+    ROT.moved=[]; ROT.fs=null;
+  }
+  function sync(){
+    /* 전체화면을 나가면(fsOpen=false) fs-rot 클래스가 남지 않도록 정리(뒤로가기·나가기 버튼 모두) */
+    try{ if(document.body.classList.contains('fs-rot') && !(typeof fsOpen!=='undefined'&&fsOpen)) document.body.classList.remove('fs-rot'); }catch(e){}
+    var want=rotWanted(), fs=$('fsView');
+    if(want&&fs){
+      if(!ROT.active||ROT.fs!==fs){
+        if(ROT.active) restoreAll();
+        ROT.active=true; ROT.fs=fs;
+      }
+      moveIn();
+    }else if(ROT.active){
+      restoreAll(); ROT.active=false;
+    }
+  }
+  window.v216SyncFsRotUI=sync;
+  var _apply=v212ApplyFsRot;
+  v212ApplyFsRot=function(){ var r=_apply.apply(this,arguments); try{ sync(); }catch(e){} return r; };
+  try{
+    var mo=new MutationObserver(function(){ sync(); });
+    mo.observe(document.body,{attributes:true,attributeFilter:['class'],childList:true});
+    window.__v216mo=mo;
+  }catch(e){}
+  window.addEventListener('orientationchange',function(){ setTimeout(sync,80); setTimeout(sync,400); });
+  window.addEventListener('resize',function(){ setTimeout(sync,50); });
+  setTimeout(sync,60); setTimeout(sync,400);
+})();
 </script>
 </body></html>
