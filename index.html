@@ -4530,7 +4530,7 @@ function v18ItemPreview(item,cfg){
 }
 
 /* ===================== v18: 황금동전 상점 · 프로필 · 공개 프로필 ===================== */
-const V18_TABS=[{k:'dog',t:'🐶 강아지 입양'},{k:'cat',t:'🐱 고양이 입양'},{k:'person',t:'👕 사람 꾸미기'},{k:'petitem',t:'🐾 펫 꾸미기'},{k:'motion',t:'✨ 모션'},{k:'rare',t:'🌟 프리미엄·희귀'}];
+const V18_TABS=[{k:'dog',t:'🐶 강아지 입양'},{k:'cat',t:'🐱 고양이 입양'},{k:'person',t:'👤 사람 꾸미기'},{k:'petitem',t:'🐾 펫 꾸미기'},{k:'motion',t:'✨ 모션'}];
 const V18={quiet:LS.get('naesaba_quiet')==='1',social:LS.get('naesaba_social')!=='0',chatCollapsed:LS.get('naesaba_chat_collapsed')==='1',tab:'dog'};
 const PUB={nick:'',uid:'',members:null,membersAt:0};
 let v18ShopEl=null,v18PubEl=null,v18MenuEl=null;
@@ -6579,24 +6579,21 @@ function v18ShopCard(it,cfg){
 }
 function v18ShopGridHtml(){
   var cfg=v18MeCfg();var h='';
-  if(V18.tab==='rare'){
-    var prem=SHOP_ITEMS.filter(function(i){return i.limited&&!i.rare;});
-    var rares=SHOP_ITEMS.filter(function(i){return i.rare;});
-    h+='<div class="v18-sec-h">⭐ 프리미엄 <span>황금 동전으로 만나는 특별 아이템</span></div><div class="v18-grid">';
-    prem.forEach(function(it){h+=v18ShopCard(it,cfg);});
-    h+='</div><div class="v18-sec-h">🌟 낮잠 희귀 보상 <span>아이와 놀아주고 낮잠 수확 시 18% 확률로 찾아와요</span></div><div class="v18-grid">';
-    rares.forEach(function(it){h+=v18ShopCard(it,cfg);});
-    h+='</div>';
-    var ownedRare=rares.filter(function(i){return cfg.owned.indexOf(i.id)>=0;}).length;
-    h+='<div class="v18-donor-note">🌟 <b>희귀 컬렉션 '+ownedRare+' / '+rares.length+'</b> · 낮잠 자는 아이가 깨어날 때 희귀 반응이 터지면 미보유 희귀 아이템 1종을 찾아와요. 모두 모으면 대신 <b>+2🪙</b> 보너스 동전을 받아요.</div>';
-    return h;
-  }
+  var isPerson=(V18.tab==='person'),isPetItem=(V18.tab==='petitem');
   var list;
-  if(V18.tab==='person')list=SHOP_ITEMS.filter(function(i){return !i.rare&&!i.limited&&i.kind==='any';});
-  else list=SHOP_ITEMS.filter(function(i){return !i.rare&&!i.limited&&i.kind===V18.tab;});
+  if(isPerson)list=SHOP_ITEMS.filter(function(i){return i.kind==='any';});
+  else if(isPetItem)list=SHOP_ITEMS.filter(function(i){return i.kind==='petitem';});
+  else list=SHOP_ITEMS.filter(function(i){return !i.rare&&i.kind===V18.tab;});
   h+='<div class="v18-grid">';
   list.forEach(function(it){h+=v18ShopCard(it,cfg);});
-  return h+'</div>';
+  h+='</div>';
+  if(isPerson||isPetItem){
+    var rares=SHOP_ITEMS.filter(function(i){return i.rare&&((isPerson&&i.kind==='any')||(isPetItem&&i.kind==='petitem'));});
+    var gotR=rares.filter(function(i){return cfg.owned.indexOf(i.id)>=0;}).length;
+    h+='<div class="v18-sec-h">🌟 낮잠 희귀 보상 <span>아이와 놀아주고 낮잠 수확 시 18% 확률로 찾아와요 · '+gotR+' / '+rares.length+' 보유</span></div>';
+    h+='<div class="v18-donor-note">🌟 '+(isPerson?'사람용':'펫용')+' <b>김장 조끼 3색</b>'+(isPerson?' · 펫용 김장 조끼 3색 · 황금색 목줄':'')+'은 상점에서 팔지 않고 <b>낮잠 희귀 선물</b>로만 얻을 수 있어요. 희귀 선물을 모두 모으면 대신 <b>+2🪙</b> 보너스 동전을 받아요.</div>';
+  }
+  return h;
 }
 function v18ShopHtml(){
   var cfg=v18MeCfg();
