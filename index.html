@@ -13773,26 +13773,32 @@ function v226PersonSvg(base, equip){
       return h;
     }
     if(p.base==='outfit_suit'){
-      /* 회색 전신 방진복: 아래 옷을 전부 가림 */
-      if(walk) return img(base+'_walk.webp','v20-av-img')+img('ov_'+base+'_suit.webp','v202-ov',p.variant||null);
+      /* 회색 전신 방진복: 아래 옷을 전부 가림 (v24.2: 걷기 전용 방진복 이미지 + 변이 오버레이) */
+      if(walk){
+        if(!p.variant) return img(base+'_suit_walk.webp','v20-av-img');
+        return img(base+'_suit_walk.webp','v20-av-img')+img('ov_'+base+'_suit_walk.webp','v202-ov',p.variant);
+      }
       if(!p.variant) return img(base+'_suit.webp','v20-av-img');
       return img(base+'.webp','v20-av-img')+img('ov_'+base+'_suit.webp','v202-ov',p.variant);
     }
     return img(base+(walk?'_walk.webp':'.webp'),'v20-av-img');
   }
-  function drawOver(p){
+  function drawOver(p, walk){
     if(!p) return '';
     var ok=p.base==='outfit_kimchi'?'kimchi':'vest';
     var vv=(p.variant&&!(p.base==='outfit_kimchi'&&p.variant==='red'))?p.variant:'';
-    return img('ov_'+base+'_'+ok+'.webp','v202-ov',vv||null);
+    /* v24.2: 걷기 프레임은 걷기 자세에 맞춰 만든 ov_*_walk 오버레이를 쓴다 */
+    return img('ov_'+base+'_'+ok+(walk?'_walk':'')+'.webp','v202-ov',vv||null);
   }
-  var f1=drawUnder(L.under,false)+drawOver(L.over);
-  var f2=drawUnder(L.under,true)+drawOver(L.over);
+  var f1=drawUnder(L.under,false)+drawOver(L.over,false);
+  var f2=drawUnder(L.under,true)+drawOver(L.over,true);
   if(L.hat&&(L.hat.base==='hat_dog'||L.hat.base==='hat_cat')){
     var hk=L.hat.base==='hat_dog'?'dog':'cat';
     if(!L.hat.variant) f1+=img(base+'_hat_'+hk+'.webp','v20-hat-img');
     else f1+=img('ov_'+base+'_hat_'+hk+'.webp','v20-hat-img v202-ov',L.hat.variant);
-    f2+=img('ov_'+base+'_hat_'+hk+'.webp','v20-hat-img v202-ov',L.hat.variant||null);
+    /* v24.2: 걷기 프레임은 걷기 머리 각도에 맞춘 모자 걷기 이미지/오버레이 */
+    if(!L.hat.variant) f2+=img(base+'_hat_'+hk+'_walk.webp','v20-hat-img');
+    else f2+=img('ov_'+base+'_hat_'+hk+'_walk.webp','v20-hat-img v202-ov',L.hat.variant);
   }
   if(equip.hat==='item_crown') f2+=v20CrownSvg(base);
   return '<g class="v21f1">'+f1+'</g><g class="v21f2">'+f2+'</g>';
@@ -16948,7 +16954,7 @@ var MAX_START = 360;       /* 최대 시작 속도 상한 */
 var MIN_END = 18;          /* 이 밑으로 느려지면 멈춤 */
 var WINDOW_MS = 150;       /* 마지막 속도 측정 구간 */
 
-var V240 = window.V240 = { version:'24.1', inertia:null, lastRelease:null, lastInertia:null, count:0, stops:0,
+var V240 = window.V240 = { version:'24.2', inertia:null, lastRelease:null, lastInertia:null, count:0, stops:0,
   tau:TAU, minStart:MIN_START, transfer:TRANSFER, maxStart:MAX_START, minEnd:MIN_END,
   isRunning:function(){ return !!V240.inertia; },
   cancel:function(){ return v240Cancel(true); }
@@ -17190,7 +17196,7 @@ window.addEventListener('resize', function(){ setTimeout(function(){ try{ if(typ
    ========================================================================== */
 (function(){
 'use strict';
-var VERSION='24.1';
+var VERSION='24.2';
 var V241=window.V241=window.V241||{};
 V241.version=VERSION;
 V241.noticePostId='';
