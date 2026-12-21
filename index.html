@@ -3664,13 +3664,42 @@ if(typeof lastSnap==='object'&&lastSnap)lastSnap.board='';
 const boardSheetEl=$('boardSheet'),boardPreviewEl=$('boardPreview');
 function bTag(t){t=String(t==null?'':t).trim();if(t==='질문'||t==='건의')t='자유글';if(t==='오늘 카페소식')t='카페 소식';if(t==='오늘 멍냥소식')t='멍냥 신문';return BTAGS.indexOf(t)>=0?t:'자유글';}
 function boardLinkSources(p){const txt=String((p&&p.body)||'')+' '+String((p&&p.image_url)||'');return {insta:/instagram\.com\//i.test(txt),cafe:/cafe\.naver\.com\//i.test(txt),tt:/tiktok\.com\//i.test(txt)};}
-function bTagHtml(t,p){t=bTag(t);return '<span class="btag" data-t="'+t+'">'+esc(t)+'</span>';}
+/* v23.8: 과거 카페 구조 글 말머리 배지 — 라벨은 이 상수 한 곳만 바꾸면 된다 */
+const PAST_RESCUE_BADGE_LABEL='역대 구조기';
+const PAST_RESCUE_FLAME_SVG='<svg class="v238-flame" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8.7 1.1c.5 2.2-.5 3.2-1.5 4.5C6.1 7 4.8 8.2 4.8 10.1a3.7 3.7 0 0 0 7.4.1c0-1.6-.7-2.8-1.5-3.9-.4.9-.9 1.3-1.6 1.5.8-1.6.6-3.6-.4-6.7Z" fill="#F2643D"/><path d="M8.5 8.3c1 .7 1.6 1.6 1.6 2.7a2 2 0 0 1-4 0c0-1.1.8-2 2.4-2.7Z" fill="#FFC844"/></svg>';
+try{ if(typeof window!=='undefined') window.PAST_RESCUE_BADGE_LABEL=PAST_RESCUE_BADGE_LABEL; }catch(e){}
+function v238PastRescueTitle(v){
+  var raw=String(v==null?'':v);
+  var TOK='(?:그\\s*때\\s*그\\s*구\\s*조|그\\s*때|과\\s*거|레\\s*전\\s*드|역\\s*대|구\\s*조\\s*기)';
+  var BR='[\\[［【〔]\\s*'+TOK+'\\s*[\\]］】〕]';
+  var DATE=/^\s*\[\s*\d{1,2}\s*\/\s*\d{1,2}\s*\([가-힣]\)\s*\]/;
+  var hit=false, pre='', rest=raw;
+  var dm=raw.match(DATE); if(dm){ pre=dm[0]; rest=raw.slice(pre.length); }
+  var leadRe=new RegExp('^\\s*(?:'+BR+'|🔥\\uFE0F?)\\s*','u');
+  var guard=0;
+  while(guard++<8){ var m=rest.match(leadRe); if(!m) break; hit=true; rest=rest.slice(m[0].length); }
+  if(!hit){
+    if(/🔥/u.test(raw)||new RegExp(BR,'i').test(raw)) hit=true;
+  }
+  if(hit){
+    rest=rest.replace(new RegExp('\\s*'+BR+'\\s*','gi'),' ').replace(/🔥\uFE0F?/gu,' ').replace(/\s{2,}/g,' ').trim();
+  }
+  var clean=((pre?pre.trim()+' ':'')+rest).replace(/\s{2,}/g,' ').trim();
+  return {hit:hit,clean:clean||raw};
+}
+function v238PastRescueBadgeHtml(p){
+  if(!p) return '';
+  var info; try{ info=v238PastRescueTitle(p.title); }catch(e){ return ''; }
+  if(!info.hit) return '';
+  return '<span class="btag v238-pastbadge" data-pastrescue="1">'+PAST_RESCUE_FLAME_SVG+'<span>'+esc(PAST_RESCUE_BADGE_LABEL)+'</span></span>';
+}
+function bTagHtml(t,p){t=bTag(t);return '<span class="btag" data-t="'+t+'">'+esc(t)+'</span>'+v238PastRescueBadgeHtml(p);}
 function bSrcBadgeHtml(p){if(!p)return '';const tg=bTag(p.tag);const s=boardLinkSources(p);let h='';if(s.insta&&tg!=='인스타')h+='<span class="btag src-inst">인스타</span>';if(s.cafe&&tg!=='카페 소식')h+='<span class="btag src-cafe">네이버 카페</span>';if(s.tt&&tg!=='틱톡')h+='<span class="btag src-tt">틱톡</span>';return h;}
 function boardSorted(){return board.posts.slice().sort((a,b)=>(Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0));}
 function kstYmdOf(ts){try{const d=new Date((ts||0)+9*3600000);if(isNaN(d.getTime()))return '';return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0');}catch(e){return '';}}
 /* v15: 저장 제목은 [MM/DD (요일)] · 오늘(KST) 쓴 글이면 [MM/DD 오늘]로 보여 준다 */
 function boardDisplayTitle(p){
-  const t=String((p&&p.title)||'');const ts=Date.parse((p&&p.created_at)||0)||0;
+  const t=v238PastRescueTitle((p&&p.title)||'').clean;const ts=Date.parse((p&&p.created_at)||0)||0;
   return t.replace(/\[(\d{1,2})\/(\d{1,2})\s*\(([가-힣])\)\]/,function(m,mm,dd,wd){
     if(ts&&kstYmdOf(ts)===todayYmd())return '['+mm+'/'+dd+' 오늘]';
     return '['+mm+'/'+dd+' ('+wd+')]';
@@ -14403,14 +14432,16 @@ var LAND_FRAC_Y = 0.44; /* v23.3: 가로화면에서 카메라 초점이 화면 
 var DEAD_X = 0.045;     /* 데드존: 카메라 폭의 ±4.5% (세로 전용) */
 var DEAD_Y = 0.050;     /* 데드존: 카메라 높이의 ±5% (세로 전용) */
 var TAU_CAM = 0.15;     /* 카메라(viewBox) 스무딩 시정수(초) */
+var TAU_CAM_RETURN = 0.40; /* v23.8: 5초 자동 복귀 보간 시정수 — 기존 0.15의 약 37.5% 속도로 천천히 스르륵 (메인·세로 전체화면·가로 전체화면·fs-rot 공통 camFrame) */
 var TAU_FOCUS = 0.20;   /* 시선(초점) 추적 시정수(초) */
+try{ window.v238CamTau = {cam:TAU_CAM, ret:TAU_CAM_RETURN}; }catch(e){}
 var WALK_HOLD = 380;    /* 새 걷기 시작 판정(ms) */
 var AUTO_RETURN_MS = 5000; /* v23.3: 지도를 둘러본 뒤 마지막 조작을 뗀 때부터 자동 복귀까지 5초 */
 var MAPW = 584, MAPH = 448;
 
 var CAM = { follow:true, focus:null, settle:false, walkPrev:false, walkAt:0, idleAt:0, relAt:0,
             lastTs:0, t0:null, p0:null,
-            autoAt:0, modalOpen:false, touching:false };
+            autoAt:0, modalOpen:false, touching:false, softReturn:false, softAt:0 };
 
 function isLandscapeCam(){
   /* v23.5: 실제 가로 화면은 물론 fs-rot(CSS 90도 회전)에서도 캔버스 비율(fsAr<1)이 가로이므로 한 기준으로 판별 */
@@ -14438,9 +14469,9 @@ function camTargetAt(f, s){
   var y = (s.h >= MAPH) ? (MAPH - s.h)/2 : Math.min(MAPH - s.h, Math.max(0, fy2 - camAnchorY()*s.h));
   return {x:x, y:y, w:s.w, h:s.h};
 }
-function camAttach(){
+function camAttach(soft){
   try{
-    CAM.follow = true; CAM.settle = true;
+    CAM.follow = true; CAM.settle = true; CAM.softReturn = !!soft; CAM.softAt = Date.now();
     CAM.focus = {x: AVME.x, y: AVME.y};
     CAM.relAt = 0; CAM.autoAt = 0;
     try{ if(window.V234){ V234.overview = false; V234.overviewTween = false; } }catch(e){}
@@ -14448,7 +14479,7 @@ function camAttach(){
   }catch(e){}
 }
 function camRelease(){
-  try{ if(window.V234){ V234.overview = false; V234.overviewTween = false; } }catch(e){}
+  try{ CAM.softReturn = false; if(window.V234){ V234.overview = false; V234.overviewTween = false; } }catch(e){}
   if(!CAM.follow){ CAM.relAt = Date.now(); CAM.t0 = null; CAM.p0 = null; return; }
   CAM.follow = false; CAM.settle = false; CAM.relAt = Date.now();
   CAM.t0 = null; CAM.p0 = null;
@@ -14458,7 +14489,7 @@ function camRelease(){
 /* v23.5: 모드에 들어가거나 전환할 때 그 모드의 기본 줌 폭(350/315/560)으로 깔끔하게 맞춘다 (아바타 중심·추적 ON) */
 function v235SnapDefault(){
   try{
-    CAM.follow = true; CAM.settle = false;
+    CAM.follow = true; CAM.settle = false; CAM.softReturn = false;
     CAM.focus = {x: AVME.x, y: AVME.y};
     CAM.relAt = 0; CAM.autoAt = 0; CAM.t0 = null; CAM.p0 = null;
     CAM.modalOpen = v233ModalOpen();
@@ -14644,7 +14675,7 @@ function camFrame(ts){
     if(!modalNow && !v233Browsing()){
       if(!CAM.autoAt) CAM.autoAt = now;
       else if((now - CAM.autoAt) >= AUTO_RETURN_MS){
-        camAttach();
+        camAttach(true);
         CAM.autoAt = 0;
       }
     }
@@ -14708,12 +14739,13 @@ function camFrame(ts){
   }
   var t = camTargetAt(CAM.focus, s);
   var ar = mapAspect();
-  var kc = 1 - Math.exp(-dt / TAU_CAM);
+  if(CAM.softReturn && (now - (CAM.softAt || 0)) > 4000) CAM.softReturn = false; /* v23.8: 완만한 복귀는 최대 4초 구간에만 적용 후 평소 추적 속도로 복귀 */
+  var kc = 1 - Math.exp(-dt / (CAM.softReturn ? TAU_CAM_RETURN : TAU_CAM));
   var nx = vb.x + (t.x - vb.x) * kc;
   var ny = vb.y + (t.y - vb.y) * kc;
   var nw = vb.w + (t.w - vb.w) * kc;
   if(Math.abs(t.x - nx) < 0.015 && Math.abs(t.y - ny) < 0.015 && Math.abs(t.w - nw) < 0.015){
-    nx = t.x; ny = t.y; nw = t.w;
+    nx = t.x; ny = t.y; nw = t.w; CAM.softReturn = false;
   }
   if(nx !== vb.x || ny !== vb.y || nw !== vb.w || Math.abs(vb.h - nw*ar) > 1e-6){
     vb = {x:nx, y:ny, w:nw, h:nw*ar};
@@ -16538,5 +16570,30 @@ window.v236 = {
 };
 })();
 </script>
+
+<style id="v238css">
+/* ===================== v23.8: 게시판 '역대 구조기' 말머리 배지 (불꽃 인라인 SVG) ===================== */
+.btag.v238-pastbadge{
+  position:relative;overflow:hidden;display:inline-flex;align-items:center;gap:3px;
+  padding:0 8px 0 5px;
+  background:linear-gradient(135deg,#FFE9C7 0%,#FFD0A0 48%,#FFB37A 100%);
+  color:#7A2E0A;
+  box-shadow:inset 0 0 0 1px #EFA05C,0 1px 0 rgb(255 255 255/.6);
+  animation:v238-badgeglow 2.8s ease-in-out infinite;
+}
+.btag.v238-pastbadge::after{content:'';position:absolute;top:0;bottom:0;left:-60%;width:55%;background:linear-gradient(110deg,transparent,rgba(255,255,255,.7),transparent);transform:skewX(-18deg);animation:v238-badge-shine 3.2s ease-in-out infinite;pointer-events:none;}
+.btag.v238-pastbadge .v238-flame{width:12px;height:12px;flex:0 0 auto;display:block;filter:drop-shadow(0 0 1.5px rgb(242 100 61/.45));transform-origin:50% 85%;animation:v238-flame 1.8s ease-in-out infinite;}
+.bp-name .v238-pastbadge,.brow .v238-pastbadge,.bpost-top .v238-pastbadge{flex:0 0 auto;}
+@keyframes v238-badgeglow{0%,100%{box-shadow:inset 0 0 0 1px #EFA05C,0 1px 0 rgb(255 255 255/.6),0 0 0 rgb(255 160 90/0)}50%{box-shadow:inset 0 0 0 1px #EFA05C,0 1px 0 rgb(255 255 255/.6),0 0 8px rgb(255 150 80/.55)}}
+@keyframes v238-badge-shine{0%{left:-60%}55%,100%{left:130%}}
+@keyframes v238-flame{0%,100%{transform:scale(1) rotate(-2deg)}50%{transform:scale(1.14,1.08) rotate(3deg)}}
+@media (prefers-color-scheme:dark){
+  .btag.v238-pastbadge{background:linear-gradient(135deg,rgb(255 168 100/.34),rgb(255 110 74/.24));color:#FFC493;box-shadow:inset 0 0 0 1px rgb(255 150 90/.55);}
+}
+@media (prefers-reduced-motion:reduce){
+  .btag.v238-pastbadge::after{animation:none;}
+  .btag.v238-pastbadge .v238-flame{animation:none;}
+}
+</style>
 
 </body></html>
