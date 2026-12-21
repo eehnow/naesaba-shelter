@@ -16933,14 +16933,17 @@ body.game-mode.fs-rot #fsView .v236-layout{ position:fixed !important; inset:0 !
    ========================================================================== */
 (function(){
 'use strict';
-var TAU = 0.34;            /* 감속 시정수(초) — 자연스럽게 스르륵 */
-var MIN_START = 70;        /* 관성 시작 최소 속도(맵 단위/초) */
-var MAX_START = 1100;      /* 최대 시작 속도 상한 */
-var MIN_END = 8;           /* 이 밑으로 느려지면 멈춤 */
+/* v24.0.1 (실기기 피드백): 관성 대폭 완화 — 보통 드래그는 관성 0(손 뗀 자리에 딱 멈춤),
+   휙 밀었을 때만 짧고 묵직한 여운(0.15~0.25초 안에 착 정지) */
+var TAU = 0.12;            /* 감속 시정수(초) — 짧고 묵직하게 착 멈춤 */
+var MIN_START = 190;       /* 관성 시작 최소 속도(맵 단위/초) — 보통 드래그엔 관성 없음 */
+var TRANSFER = 0.38;       /* 손 떼는 순간 속도 전달 배율 */
+var MAX_START = 360;       /* 최대 시작 속도 상한 */
+var MIN_END = 18;          /* 이 밑으로 느려지면 멈춤 */
 var WINDOW_MS = 150;       /* 마지막 속도 측정 구간 */
 
-var V240 = window.V240 = { version:'24.0', inertia:null, lastRelease:null, lastInertia:null, count:0, stops:0,
-  tau:TAU, minStart:MIN_START, maxStart:MAX_START,
+var V240 = window.V240 = { version:'24.0.1', inertia:null, lastRelease:null, lastInertia:null, count:0, stops:0,
+  tau:TAU, minStart:MIN_START, transfer:TRANSFER, maxStart:MAX_START, minEnd:MIN_END,
   isRunning:function(){ return !!V240.inertia; },
   cancel:function(){ return v240Cancel(true); }
 };
@@ -16981,15 +16984,18 @@ function v240ScreenVel(list, endX, endY){
 function v240Start(vbVx, vbVy, src){
   if(tPinch) return false;
   try{ if(typeof V236 !== 'undefined' && V236 && V236.open) return false; }catch(e){}
-  var speed = Math.hypot(vbVx, vbVy);
-  if(!(speed >= MIN_START)){ V240.lastRelease = {src:src, v0:+speed.toFixed(1), started:false}; return false; }
+  var rawSpeed = Math.hypot(vbVx, vbVy);
+  if(!(rawSpeed >= MIN_START)){ V240.lastRelease = {src:src, v0:+rawSpeed.toFixed(1), started:false}; return false; }
+  /* v24.0.1: 전달 배율(0.38) 축소 + 최대 360 상한 — 짧고 묵직한 여운만 */
+  vbVx *= TRANSFER; vbVy *= TRANSFER;
+  var speed = rawSpeed * TRANSFER;
   if(speed > MAX_START){ var k = MAX_START / speed; vbVx *= k; vbVy *= k; speed = MAX_START; }
   var cur = previewVb || vb;
   if(!cur) return false;
   if(!previewVb) applyPreview({ x:cur.x, y:cur.y, w:cur.w, h:cur.h });
   var I = V240.inertia = { vx:vbVx, vy:vbVy, v0:speed, t0:v240Now(), last:v240Now(), src:src, samples:[] };
   V240.count++;
-  V240.lastRelease = {src:src, v0:+speed.toFixed(1), started:true};
+  V240.lastRelease = {src:src, raw:+rawSpeed.toFixed(1), v0:+speed.toFixed(1), started:true};
   function frame(now){
     if(V240.inertia !== I) return;
     try{
