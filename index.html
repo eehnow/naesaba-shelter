@@ -2536,21 +2536,33 @@ lastBgTap=now;lastBgPt={x:e.clientX,y:e.clientY};if(viewMode==='page'){clearTime
 function setLabelMode(mode){const names=mode!=='num';try{sessionStorage.removeItem('naesaba_lbl');}catch(e){}
 const wasWalk=state.walkMode;if(wasWalk){try{setTab('map');}catch(e){}}
 if(state.names===names){if(wasWalk)buildMap();return;}state.names=names;syncLblButtons();buildMap();}
-if($('lblSeg'))$('lblSeg').addEventListener('click',e=>{const b=e.target.closest('[data-lbl]');if(!b)return;setLabelMode(b.dataset.lbl);});mapEl.addEventListener('wheel',e=>{e.preventDefault();const rect=(typeof rectSnap==='function'?rectSnap():mapEl.getBoundingClientRect());const lp3=(typeof v212Pt==='function')?v212Pt(e.clientX,e.clientY,rect):{x:e.clientX-rect.left,y:e.clientY-rect.top};const px=lp3.x/rect.width,py=lp3.y/rect.height;const wx=vb.x+px*vb.w,wy=vb.y+py*vb.h;const f=e.deltaY>0?1.15:1/1.15;zoomAt(vb.w*f,wx,wy,px,py);},{passive:false});let previewVb=null;function applyPreview(vbN,rect0){if(!rect0||!rect0.width||!rect0.height)return;const s=vb.w/vbN.w;const px=(vbN.x-vb.x)/vb.w*rect0.width;const py=(vbN.y-vb.y)/vb.h*rect0.height;mapEl.style.transformOrigin='0 0';mapEl.style.transform='translate3d('+(-s*px).toFixed(2)+'px,'+(-s*py).toFixed(2)+'px,0)scale('+s.toFixed(4)+')';previewVb=vbN;}
+if($('lblSeg'))$('lblSeg').addEventListener('click',e=>{const b=e.target.closest('[data-lbl]');if(!b)return;setLabelMode(b.dataset.lbl);});mapEl.addEventListener('wheel',e=>{e.preventDefault();const wp=v235WorldAt(e.clientX,e.clientY,v235InvCTM());const px=(wp.x-vb.x)/vb.w,py=(wp.y-vb.y)/vb.h;const f=e.deltaY>0?1.15:1/1.15;zoomAt(vb.w*f,wp.x,wp.y,px,py);},{passive:false});let previewVb=null;function applyPreview(vbN){const ld=v235LocalDim();const s=vb.w/vbN.w;const px=(vbN.x-vb.x)/vb.w*ld.w;const py=(vbN.y-vb.y)/vb.h*ld.h;mapEl.style.transformOrigin='0 0';mapEl.style.transform='translate3d('+(-s*px).toFixed(2)+'px,'+(-s*py).toFixed(2)+'px,0) scale('+s.toFixed(4)+')';previewVb=vbN;}
 function clearPreview(commit){mapEl.style.transform='';mapEl.style.transformOrigin='';if(commit&&previewVb)vb=previewVb;previewVb=null;if(commit)setVB();}
-function rectSnap(){if(typeof v212MapRect==='function')return v212MapRect();const r=mapEl.getBoundingClientRect();return{left:r.left,top:r.top,width:r.width,height:r.height};}
+/* v23.5: 하나의 카메라·핀치·드래그 엔진 — 메인 세로 · 세로 전체화면 · 가로 전체화면 · fs-rot(CSS 90도 회전) 모두에서
+   화면 좌표를 getScreenCTM().inverse()로 SVG(viewBox) 좌표로 바로 바꿔 쓰므로 회전·여백·배율과 무관하게 똑같이 동작한다. */
+function v235InvCTM(){try{var m=mapEl.getScreenCTM();if(m&&m.inverse)return m.inverse();}catch(e){}return null;}
+function v235WorldAt(cx,cy,inv){try{if(inv){var wx=inv.a*cx+inv.c*cy+inv.e,wy=inv.b*cx+inv.d*cy+inv.f;if(isFinite(wx)&&isFinite(wy))return{x:wx,y:wy};}}catch(e){}
+  var r=mapEl.getBoundingClientRect();return{x:vb.x+(cx-r.left)/Math.max(1,r.width)*vb.w,y:vb.y+(cy-r.top)/Math.max(1,r.height)*vb.h};}
+function v235LocalDim(){try{return{w:Math.max(1,mapEl.clientWidth||1),h:Math.max(1,mapEl.clientHeight||1)};}catch(e){return{w:1,h:1};}}
+window.v235InvCTM=v235InvCTM;window.v235WorldAt=v235WorldAt;
+function rectSnap(){const r=mapEl.getBoundingClientRect();return{left:r.left,top:r.top,width:r.width,height:r.height};}
 const pointers=new Map();let dragMoved=false,dragStart=null;function midOf(a,b){return{x:(a.x+b.x)/2,y:(a.y+b.y)/2};}
 function distOf(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
-mapEl.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')return;if(pointers.size===0)dragMoved=false;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.size===1){dragStart={x:e.clientX,y:e.clientY,vb:{x:vb.x,y:vb.y,w:vb.w,h:vb.h},rect:rectSnap()};}});window.addEventListener('pointermove',e=>{if(!pointers.has(e.pointerId))return;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.size===1&&dragStart){let dx=e.clientX-dragStart.x,dy=e.clientY-dragStart.y;if(typeof v212FsRot==='function'&&v212FsRot()){const __t=dx;dx=dy;dy=-__t;}if(Math.abs(dx)+Math.abs(dy)>6)dragMoved=true;if(!dragMoved)return;if(!(viewMode==='fs'||isZoomedView()))return;const rect=dragStart.rect;const sx=dragStart.vb.w/rect.width,sy=dragStart.vb.h/rect.height;const vbN=clampVB({x:dragStart.vb.x-dx*sx,y:dragStart.vb.y-dy*sy,w:dragStart.vb.w,h:dragStart.vb.h});applyPreview(vbN,rect);}});function pointerEnd(e){if(!pointers.has(e.pointerId))return;pointers.delete(e.pointerId);if(pointers.size===0){if(previewVb)clearPreview(true);dragStart=null;}}
+function v235NewDrag(p){var inv=v235InvCTM();return{x:p.x,y:p.y,inv:inv,w0:v235WorldAt(p.x,p.y,inv),vb:{x:vb.x,y:vb.y,w:vb.w,h:vb.h}};}
+mapEl.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')return;if(pointers.size===0)dragMoved=false;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.size===1)dragStart=v235NewDrag({x:e.clientX,y:e.clientY});});
+window.addEventListener('pointermove',e=>{if(!pointers.has(e.pointerId))return;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.size===1&&dragStart){var ddx=e.clientX-dragStart.x,ddy=e.clientY-dragStart.y;if(Math.abs(ddx)+Math.abs(ddy)>6)dragMoved=true;if(!dragMoved)return;if(!(viewMode==='fs'||isZoomedView()))return;var w=v235WorldAt(e.clientX,e.clientY,dragStart.inv);var vbN=clampVB({x:dragStart.vb.x-(w.x-dragStart.w0.x),y:dragStart.vb.y-(w.y-dragStart.w0.y),w:dragStart.vb.w,h:dragStart.vb.h});applyPreview(vbN);}});
+function pointerEnd(e){if(!pointers.has(e.pointerId))return;pointers.delete(e.pointerId);if(pointers.size===0){if(previewVb)clearPreview(true);dragStart=null;}}
 window.addEventListener('pointerup',pointerEnd);window.addEventListener('pointercancel',pointerEnd);let touchMoved=false,tPinch=null,tDrag=null,touchClearTimer=null;function touchesArr(list){const a=[];for(let i=0;i<list.length;i++)a.push(list[i]);return a;}
 function touchPt(t){return{x:t.clientX,y:t.clientY};}
 function isZoomedView(){return vb.w<VB0.w-0.5;}
-function startPinch(ts){const rect=rectSnap();const a=touchPt(ts[0]),b=touchPt(ts[1]);const m=midOf(a,b);const lp=(typeof v212Pt==='function')?v212Pt(m.x,m.y,rect):{x:m.x-rect.left,y:m.y-rect.top};tPinch={d0:Math.max(1,distOf(a,b)),vb0:{x:vb.x,y:vb.y,w:vb.w,h:vb.h},rect:rect,wx:vb.x+lp.x/rect.width*vb.w,wy:vb.y+lp.y/rect.height*vb.h};tDrag=null;touchMoved=true;}
+function startPinch(ts){const a=touchPt(ts[0]),b=touchPt(ts[1]);const inv=v235InvCTM();const m=midOf(a,b);const w0=v235WorldAt(m.x,m.y,inv);tPinch={d0:Math.max(1,distOf(a,b)),vb0:{x:vb.x,y:vb.y,w:vb.w,h:vb.h},inv:inv,wx:w0.x,wy:w0.y};tDrag=null;touchMoved=true;}
 mapEl.addEventListener('touchstart',e=>{const ts=touchesArr(e.touches);clearTimeout(touchClearTimer);if(ts.length>=2){e.preventDefault();if(previewVb)clearPreview(true);if(!tPinch)startPinch(ts);return;}
-if(ts.length===1){touchMoved=false;tPinch=null;tDrag={x:ts[0].clientX,y:ts[0].clientY,vb:{x:vb.x,y:vb.y,w:vb.w,h:vb.h},rect:rectSnap()};}},{passive:false});mapEl.addEventListener('touchmove',e=>{const ts=touchesArr(e.touches);if(ts.length>=2){e.preventDefault();if(!tPinch)startPinch(ts);const rect=tPinch.rect;const a=touchPt(ts[0]),b=touchPt(ts[1]);const d1=Math.max(1,distOf(a,b));const m=midOf(a,b);const lp2=(typeof v212Pt==='function')?v212Pt(m.x,m.y,rect):{x:m.x-rect.left,y:m.y-rect.top};const nw=clampW(tPinch.vb0.w*tPinch.d0/d1);const nh=nw*mapAspect();const vbN=clampVB({w:nw,h:nh,x:tPinch.wx-lp2.x/rect.width*nw,y:tPinch.wy-lp2.y/rect.height*nh});touchMoved=true;applyPreview(vbN,rect);return;}
-if(ts.length===1&&tDrag&&!tPinch){let dx=ts[0].clientX-tDrag.x,dy=ts[0].clientY-tDrag.y;if(typeof v212FsRot==='function'&&v212FsRot()){const __t2=dx;dx=dy;dy=-__t2;}if(Math.abs(dx)+Math.abs(dy)>6)touchMoved=true;if(!touchMoved)return;if(!(viewMode==='fs'||isZoomedView()))return;e.preventDefault();const rect=tDrag.rect;const sx=tDrag.vb.w/rect.width,sy=tDrag.vb.h/rect.height;const vbN=clampVB({x:tDrag.vb.x-dx*sx,y:tDrag.vb.y-dy*sy,w:tDrag.vb.w,h:tDrag.vb.h});applyPreview(vbN,rect);}},{passive:false});function touchEndHandler(e){const ts=touchesArr(e.touches);if(e.type==='touchcancel'){if(previewVb)clearPreview(true);tPinch=null;tDrag=null;return;}
+if(ts.length===1){touchMoved=false;tPinch=null;tDrag=v235NewDrag(touchPt(ts[0]));}},{passive:false});
+mapEl.addEventListener('touchmove',e=>{const ts=touchesArr(e.touches);if(ts.length>=2){e.preventDefault();if(!tPinch)startPinch(ts);const a=touchPt(ts[0]),b=touchPt(ts[1]);const d1=Math.max(1,distOf(a,b));const m=midOf(a,b);const wm=v235WorldAt(m.x,m.y,tPinch.inv);const px=(wm.x-tPinch.vb0.x)/tPinch.vb0.w,py=(wm.y-tPinch.vb0.y)/tPinch.vb0.h;const nw=clampW(tPinch.vb0.w*tPinch.d0/d1);const nh=nw*mapAspect();const vbN=clampVB({w:nw,h:nh,x:tPinch.wx-px*nw,y:tPinch.wy-py*nh});touchMoved=true;applyPreview(vbN);return;}
+if(ts.length===1&&tDrag&&!tPinch){const p=touchPt(ts[0]);const ddx=p.x-tDrag.x,ddy=p.y-tDrag.y;if(Math.abs(ddx)+Math.abs(ddy)>6)touchMoved=true;if(!touchMoved)return;if(!(viewMode==='fs'||isZoomedView()))return;e.preventDefault();const w=v235WorldAt(p.x,p.y,tDrag.inv);const vbN=clampVB({x:tDrag.vb.x-(w.x-tDrag.w0.x),y:tDrag.vb.y-(w.y-tDrag.w0.y),w:tDrag.vb.w,h:tDrag.vb.h});applyPreview(vbN);}},{passive:false});
+function touchEndHandler(e){const ts=touchesArr(e.touches);if(e.type==='touchcancel'){if(previewVb)clearPreview(true);tPinch=null;tDrag=null;return;}
 if(tPinch&&ts.length<2){clearPreview(true);tPinch=null;}else if(tDrag&&ts.length===0&&previewVb){clearPreview(true);}
-if(ts.length===1){tDrag={x:ts[0].clientX,y:ts[0].clientY,vb:{x:vb.x,y:vb.y,w:vb.w,h:vb.h},rect:rectSnap()};}else if(ts.length===0){tDrag=null;if(touchMoved){clearTimeout(touchClearTimer);touchClearTimer=setTimeout(()=>{touchMoved=false;},400);}}}
+if(ts.length===1){tDrag=v235NewDrag(touchPt(ts[0]));}else if(ts.length===0){tDrag=null;if(touchMoved){clearTimeout(touchClearTimer);touchClearTimer=setTimeout(()=>{touchMoved=false;},400);}}}
 mapEl.addEventListener('touchend',touchEndHandler,{passive:true});mapEl.addEventListener('touchcancel',touchEndHandler,{passive:true});document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(typeof v18HandleBack==='function'&&v18HandleBack())return;if(confirmWrap.classList.contains('open'))closeConfirm();else if(bpLight.open)closeBpLight();else if($('walkDateSheet')&&$('walkDateSheet').classList.contains('open'))closeWalkDateSheet();else if($('ytModal')&&$('ytModal').classList.contains('open'))closeYt();else if(board.open)closeBoard();else if(sheetEl.classList.contains('open'))fullClose();else if(allOpen)closeAll();else if(fsOpen)closeFs();});
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
 /* ===================== v8: 명부 · 공용 DB(실시간) ===================== */
@@ -10287,39 +10299,8 @@ async function v19CommitPhotoUploads(d,items){
 }
 
 /* ---------- 13) 전체화면(게임 모드) 100vw×100dvh 꽉 채우기 + 힌트 위치 ---------- */
-const _v21FitView=fitView;
-fitView=function(){
-  if(viewMode==='fs'&&fsAr>0){
-    var ar=Math.max(0.05,fsAr);
-    var h=V22H, w=h/ar;
-    if(w<V22W){ w=V22W; h=w*ar; if(h>V22H){ h=V22H; w=h/ar; } }
-    return {w:w,h:h,x:(V22W-w)/2,y:(V22H-h)/2};
-  }
-  return _v21FitView.apply(this,arguments);
-};
-maxW=function(){
-  if(viewMode==='fs'&&fsAr>0) return Math.max(V22W,V22H/Math.max(0.05,fsAr));
-  return VB0.w;
-};
-const _v21ClampVB=clampVB;
-clampVB=function(v){
-  if(viewMode==='fs'&&fsAr>0){
-    var ar=fsAr; var maxw=Math.max(V22W,V22H/ar);
-    /* v23.4: 전체 지도(줌아웃) — 세로 화면에서도 지도 전체(584×448)가 한눈에 들어오도록 일시 허용 */
-    if(window.V234 && V234.overview){
-      var ow,oh;
-      if(ar < V22H/V22W){ oh=V22H; ow=oh/ar; } else { ow=V22W; oh=ow*ar; }
-      return {w:ow,h:oh,x:(V22W-ow)/2,y:(V22H-oh)/2};
-    }
-    var w=Math.min(maxw,Math.max(MINW,v.w)); var h=w*ar;
-    if(!(window.V234 && V234.overviewTween) && h>V22H){ h=V22H; w=Math.min(maxw,h/ar); }
-    var x=v.x,y=v.y;
-    if(w>=V22W-0.01)x=(V22W-w)/2; else x=Math.min(V22W-w,Math.max(0,x));
-    if(h>=V22H-0.01)y=(V22H-h)/2; else y=Math.min(V22H-h,Math.max(0,y));
-    return {w:w,h:h,x:x,y:y};
-  }
-  return _v21ClampVB.apply(this,arguments);
-};
+/* v23.5: 전체화면 전용 fitView/maxW/clampVB 오버라이드 제거 — 메인과 똑같은 단일 클램프(clampVB·maxW·fitView)를
+   모든 모드에서 그대로 쓴다. (세로 전체화면 207 과확대·핀치 줌아웃 제한의 원인이던 h<=448 강제 캡을 없앰) */
 function v20UpdateGameHint(){
   var h=$('v20GameHint'); if(!h) return;
   var portrait=false; try{portrait=window.matchMedia&&window.matchMedia('(orientation: portrait)').matches;}catch(e){}
@@ -14235,6 +14216,7 @@ body.walk-mode .map-bar .walk-toggle{
 'use strict';
 
 var CAM_W = 350;        /* 세로 메인 화면 배율 (보호소 절반~2/3가 보이는 배율, 584 의 약 60%) */
+var PORT_FS_W = 315;    /* v23.5: 세로 전체화면 기본 배율 — 기존 207 과확대를 없애고 메인과 비슷한 시원한 비율 */
 var LAND_W = 560;       /* v23.4: 가로 레트로 모드 전용 추천 줌아웃 배율 — 봉성포천·보호소·논 경치가 한눈에 들어옴 */
 var LAND_SAFE = 0.19;   /* v23.3: 가로화면 가장자리 안전 여백 19% — 아바타가 이 안을 벗어나려 할 때만 따라감 */
 var FRAC_X = 0.50;      /* 아바타를 화면 가로 정중앙 */
@@ -14253,20 +14235,26 @@ var CAM = { follow:true, focus:null, settle:false, walkPrev:false, walkAt:0, idl
             autoAt:0, modalOpen:false, touching:false };
 
 function isLandscapeCam(){
-  try{ return (typeof viewMode !== 'undefined' && viewMode === 'fs' && typeof fsAr !== 'undefined' && fsAr > 0 && document.body.classList.contains('v234-land-mode')); }catch(e){ return false; }
+  /* v23.5: 실제 가로 화면은 물론 fs-rot(CSS 90도 회전)에서도 캔버스 비율(fsAr<1)이 가로이므로 한 기준으로 판별 */
+  try{ return (typeof viewMode !== 'undefined' && viewMode === 'fs' && typeof fsAr !== 'undefined' && fsAr > 0 && fsAr < 1); }catch(e){ return false; }
 }
 function camAnchorY(){ return isLandscapeCam() ? LAND_FRAC_Y : FRAC_Y; }
+function camDefaultW(){
+  /* v23.5: 모드별 차이는 오직 기본 줌 폭 하나뿐 — 메인 350 / 세로 전체화면 315 / 가로 전체화면 560 */
+  if(typeof viewMode !== 'undefined' && viewMode === 'fs') return isLandscapeCam() ? LAND_W : PORT_FS_W;
+  return CAM_W;
+}
 function camSize(){
   var ar = (typeof mapAspect==='function') ? mapAspect() : (MAPH/MAPW);
   if(!(ar>0.05)) ar = MAPH/MAPW;
-  var w = isLandscapeCam() ? LAND_W : CAM_W, h = w*ar;
-  if(h > MAPH){ h = MAPH; w = h/ar; }   /* 세로가 넘치면 높이 기준으로 맞춤 */
-  if(w > MAPW){ w = MAPW; h = w*ar; }
+  var w = camDefaultW(), h = w*ar;
+  /* v23.5: 높이/폭을 448·584 로 잘라 207 같은 과확대를 만들지 않는다. 세로 전체화면(315×약681)은 지도 위아래로
+     시원한 여백을 두고 세로 중앙 정렬한다. */
   return {w:w, h:h};
 }
 function camTargetAt(f, s){
-  var x = Math.min(MAPW - s.w, Math.max(0, f.x - FRAC_X*s.w));
-  var y = Math.min(MAPH - s.h, Math.max(0, f.y - camAnchorY()*s.h));
+  var x = (s.w >= MAPW) ? (MAPW - s.w)/2 : Math.min(MAPW - s.w, Math.max(0, f.x - FRAC_X*s.w));
+  var y = (s.h >= MAPH) ? (MAPH - s.h)/2 : Math.min(MAPH - s.h, Math.max(0, f.y - camAnchorY()*s.h));
   return {x:x, y:y, w:s.w, h:s.h};
 }
 function camAttach(){
@@ -14274,15 +14262,29 @@ function camAttach(){
     CAM.follow = true; CAM.settle = true;
     CAM.focus = {x: AVME.x, y: AVME.y};
     CAM.relAt = 0; CAM.autoAt = 0;
+    try{ if(window.V234){ V234.overview = false; V234.overviewTween = false; } }catch(e){}
     setVB();
   }catch(e){}
 }
 function camRelease(){
-  if(!CAM.follow) return;
+  try{ if(window.V234){ V234.overview = false; V234.overviewTween = false; } }catch(e){}
+  if(!CAM.follow){ CAM.relAt = Date.now(); CAM.t0 = null; CAM.p0 = null; return; }
   CAM.follow = false; CAM.settle = false; CAM.relAt = Date.now();
   CAM.t0 = null; CAM.p0 = null;
   CAM.autoAt = 0;
   try{ setVB(); }catch(e){}
+}
+/* v23.5: 모드에 들어가거나 전환할 때 그 모드의 기본 줌 폭(350/315/560)으로 깔끔하게 맞춘다 (아바타 중심·추적 ON) */
+function v235SnapDefault(){
+  try{
+    CAM.follow = true; CAM.settle = false;
+    CAM.focus = {x: AVME.x, y: AVME.y};
+    CAM.relAt = 0; CAM.autoAt = 0; CAM.t0 = null; CAM.p0 = null;
+    CAM.modalOpen = v233ModalOpen();
+    try{ if(window.V234){ V234.overview = false; V234.overviewTween = false; } }catch(e){}
+    vb = camTargetAt(CAM.focus, camSize());
+    setVB();
+  }catch(e){}
 }
 /* ---------- v23.3: 시트/모달 열림 감지 · 5초 자동 복귀 ---------- */
 function v233ModalOpen(){
@@ -14298,8 +14300,12 @@ function v233Browsing(){
   return !!(CAM.touching || CAM.p0 || (typeof previewVb !== 'undefined' && previewVb));
 }
 function v233NoteEnd(){
-  CAM.autoAt = (!CAM.follow && !v233ModalOpen() && !v233Browsing()) ? Date.now() : 0;
+  /* v23.5: 마지막 손가락이 떨어진 바로 그 순간부터 5초 — previewVb 정리(같은 이벤트의 뒤 핸들러)를 기다리지 않는다 */
+  CAM.autoAt = (!CAM.follow && !v233ModalOpen()) ? Date.now() : 0;
 }
+window.v235NoteEnd = v233NoteEnd;
+window.v235SnapDefault = v235SnapDefault;
+window.v235CamDefaultW = function(){ try{ return camSize().w; }catch(e){ return 0; } };
 window.v231Cam = CAM;
 window.v231Attach = camAttach;
 window.v231Release = camRelease;
@@ -14367,10 +14373,27 @@ try{
 
 /* ---------- 수동 조작(드래그·핀치·휠) 시작 즉시 추적 해제 ---------- */
 function moved(ax, ay, bx, by){ return Math.hypot(ax-bx, ay-by) > 6; }
+/* v23.5: 손가락 개수와 '마지막 손가락이 떨어진 순간'은 Pointer Events(TPTR)로 정확히 센다.
+   touchend 의 e.touches 는 두 손가락을 떼는 순간 어긋날 수 있어, 모든 손가락이 완전히 떨어지면 그 즉시 5000ms 타이머를 시작한다. */
+var TPTR = (typeof Set !== 'undefined') ? new Set() : null;
+function tptrCount(){ return TPTR ? TPTR.size : 0; }
+window.addEventListener('pointerdown', function(e){
+  if(e.pointerType !== 'touch') return;
+  if(TPTR) TPTR.add(e.pointerId);
+  CAM.touching = true; CAM.autoAt = 0;
+}, true);
+function tptrEnd(e){
+  if(e.pointerType !== 'touch') return;
+  if(TPTR) TPTR.delete(e.pointerId);
+  if(tptrCount() === 0){ CAM.touching = false; CAM.t0 = null; v233NoteEnd(); }
+  else { CAM.touching = true; CAM.autoAt = 0; }
+}
+window.addEventListener('pointerup', tptrEnd, true);
+window.addEventListener('pointercancel', tptrEnd, true);
 mapEl.addEventListener('touchstart', function(e){
   var ts = e.touches;
   if(!ts) return;
-  CAM.touching = ts.length > 0; CAM.autoAt = 0;
+  CAM.touching = true; CAM.autoAt = 0;
   if(ts.length >= 2){ camRelease(); CAM.t0 = null; }
   else if(ts.length === 1){ CAM.t0 = {x:ts[0].clientX, y:ts[0].clientY}; }
 }, {capture:true, passive:true});
@@ -14384,10 +14407,9 @@ mapEl.addEventListener('touchmove', function(e){
   }
 }, {capture:true, passive:true});
 function tEnd(e){
+  /* 타이머·touching 은 TPTR(pointerup/pointercancel)이 담당 — 여기서는 남은 손가락이 없을 때만 기준점을 비운다 */
   var n = (e && e.touches) ? e.touches.length : 0;
-  CAM.touching = n > 0;
-  if(n === 0){ CAM.t0 = null; v233NoteEnd(); }
-  else CAM.autoAt = 0;
+  if(n === 0){ CAM.t0 = null; if(tptrCount() === 0){ CAM.touching = false; if(!CAM.autoAt && !CAM.follow && !v233ModalOpen()) v233NoteEnd(); } }
 }
 mapEl.addEventListener('touchend', tEnd, {capture:true, passive:true});
 mapEl.addEventListener('touchcancel', tEnd, {capture:true, passive:true});
@@ -14397,10 +14419,12 @@ mapEl.addEventListener('pointerdown', function(e){
   CAM.autoAt = 0;
 }, true);
 window.addEventListener('pointermove', function(e){
+  if(e.pointerType === 'touch') return;
   if(!CAM.p0 || e.pointerId !== CAM.p0.id) return;
   if(moved(e.clientX, e.clientY, CAM.p0.x, CAM.p0.y) && (viewMode === 'fs' || isZoomedView())) camRelease();
 }, true);
 function pEnd(e){
+  if(e && e.pointerType === 'touch') return;   /* 터치는 TPTR 이 담당 — 핀치 중 한 손가락만 떼도 타이머가 시작되지 않게 */
   if(!CAM.p0 || (e && e.pointerId === CAM.p0.id)){ CAM.p0 = null; v233NoteEnd(); }
 }
 window.addEventListener('pointerup', pEnd, true);
@@ -14548,7 +14572,7 @@ try{ v231PaintBgm(); }catch(e){}
 /* ---------- v23.3: 가로화면 진입 시 넓은 가로 카메라로 맞춤 · 나올 때 수동 상태면 5초 타이머 재시작 ---------- */
 try{
   var _v233OpenFs = openFs;
-  openFs = function(){ var r = _v233OpenFs.apply(this, arguments); try{ if(fsOpen){ camAttach(); } }catch(e){} return r; };
+  openFs = function(){ var r = _v233OpenFs.apply(this, arguments); try{ if(fsOpen){ v235SnapDefault(); } }catch(e){} return r; };
 }catch(e){}
 try{
   var _v233CloseFs = closeFs;
@@ -15072,55 +15096,28 @@ function v234Overview(){
     clearTimeout(V234.ovTimer);
     V234.overview = true; V234.overviewTween = false;
     var CAM = window.v231Cam;
-    if(CAM){ CAM.follow = false; CAM.settle = false; CAM.relAt = Date.now(); CAM.autoAt = Date.now() + 3600000; CAM.t0 = null; CAM.p0 = null; }
+    if(CAM){ CAM.follow = false; CAM.settle = false; CAM.relAt = Date.now(); CAM.autoAt = 0; CAM.t0 = null; CAM.p0 = null; }
     var ar = (typeof mapAspect === 'function') ? mapAspect() : (448/584);
     if(!(ar > 0.05)) ar = 448/584;
     var w = 584, h = w * ar;
     if(h < 448){ h = 448; w = h / ar; }
     vb = clampVB({x:(584 - w)/2, y:(448 - h)/2, w:w, h:h});
     setVB();
+    /* v23.5: 다른 수동 조작과 똑같이 '마지막 조작을 뗀 순간부터 5초' 단일 타이머로 복귀 (시트 열림 중 일시정지 포함) */
+    if(typeof window.v235NoteEnd === 'function') window.v235NoteEnd();
     v234RenderHud();
-    V234.ovTimer = setTimeout(function(){
-      try{
-        if(V234.overview && window.v231Cam && !window.v231Cam.follow){
-          if(typeof v233ModalOpen === 'function' && v233ModalOpen()){ V234.ovTimer = setTimeout(function(){ try{ if(V234.overview && window.v231Cam && !window.v231Cam.follow) v234ExitOverview(); }catch(e){} }, 600); return; }
-          v234ExitOverview();
-        }
-      }catch(e){}
-    }, 5000);
   }catch(e){}
 }
 function v234ExitOverview(){
   try{
     clearTimeout(V234.ovTimer);
-    if(!isOverview()){ V234.overview = false; V234.overviewTween = false; v234RenderHud(); return; }
-    V234.overview = false; V234.overviewTween = true;
-    var start = {x:vb.x, y:vb.y, w:vb.w, h:vb.h};
-    var info = (typeof v231CamInfo === 'function') ? v231CamInfo() : null;
-    var s = info ? {w:info.camW, h:info.camH} : {w:560, h:397};
-    var ar = (typeof mapAspect === 'function') ? mapAspect() : (448/584);
-    var land = document.body.classList.contains('v234-land-mode');
-    var fracY = land ? 0.44 : 0.43;
-    var tx = Math.min(584 - s.w, Math.max(0, AVME.x - 0.50 * s.w));
-    var ty = Math.min(448 - s.h, Math.max(0, AVME.y - fracY * s.h));
-    var target = {x:tx, y:ty, w:s.w, h:s.w * ar};
-    var t0 = performance.now(), DUR = 420;
-    function step(ts){
-      if(!V234.overviewTween) return;
-      var k = Math.min(1, (ts - t0) / DUR);
-      var e = 1 - Math.pow(1 - k, 3);
-      vb = {x:start.x + (target.x - start.x)*e, y:start.y + (target.y - start.y)*e, w:start.w + (target.w - start.w)*e, h:start.h + (target.h - start.h)*e};
-      setVB();
-      if(k < 1) requestAnimationFrame(step);
-      else{
-        V234.overviewTween = false;
-        try{ if(typeof v231Attach === 'function') v231Attach(); }catch(e2){}
-        try{ v234RenderHud(); }catch(e2){}
-      }
-    }
-    requestAnimationFrame(step);
-  }catch(e){ V234.overviewTween = false; try{ resetZoom(); }catch(err){} }
+    V234.overview = false; V234.overviewTween = false;
+    /* v23.5: camFrame 의 스무스 카메라가 기본 폭(350/315/560)으로 부드럽게 되돌아온다 */
+    if(typeof v231Attach === 'function') v231Attach();
+    v234RenderHud();
+  }catch(e){}
 }
+
 try{
   mapEl.addEventListener('click', function(e){
     if(!isOverview()) return;
@@ -15165,7 +15162,7 @@ function v234SyncMode(){
     lastLand = land;
     if(changed){
       try{ v212RefitFs(); }catch(e){}
-      try{ if(typeof v231Attach === 'function') v231Attach(); }catch(e){}
+      try{ if(typeof window.v235SnapDefault === 'function') window.v235SnapDefault(); else if(typeof v231Attach === 'function') v231Attach(); }catch(e){}
     }
     v234RenderHud();
   }catch(e){}
@@ -15399,6 +15396,7 @@ try{
       if(chat && wrap && chat.parentNode !== wrap) wrap.appendChild(chat);
       document.body.classList.remove('v234-land-mode','v234-port-mode');
     }catch(e){}
+    setTimeout(function(){ try{ if(typeof window.v235SnapDefault === 'function') window.v235SnapDefault(); }catch(e){} try{ v234RenderHud(); }catch(e){} }, 0);
     return r;
   };
 }catch(e){}
