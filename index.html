@@ -2340,20 +2340,12 @@ body.game-mode.fs-rot #fsView .v20-hud-top #fsClose.v20-hud-btn .v2210-exit-ico{
 </div></div>
 
 <div class="v236-layout" id="v236Layout" hidden role="dialog" aria-modal="true" aria-label="2D 배치도">
- <div class="v236-l-head">
-  <div class="v236-l-title"><b>배치도</b><span>내사바 1보호소 · 방 배치표</span></div>
-  <div class="v236-l-tools">
-   <button type="button" class="v236-l-lbl" id="v236LblToggle" aria-label="이름과 방 번호 전환"><b class="on">이름</b> · <b>방번호</b></button>
-   <button type="button" class="v236-l-close" id="v236LayoutClose" aria-label="배치도 닫기">✕ 닫기</button>
-  </div>
- </div>
  <div class="v236-l-canvas" id="v236PlanWrap">
   <svg id="v236Plan" viewBox="0 0 584 448" role="img" aria-label="내사바 1보호소 2D 배치도"></svg>
  </div>
- <div class="v236-l-foot">
-  <div class="v236-l-hint">두 손가락으로 확대 · 끌어서 이동 · 빈 곳 두 번 탭하면 전체 보기</div>
-  <button type="button" class="v236-l-walk" id="v236WalkBtn">산책일지</button>
- </div>
+ <button type="button" class="v236-l-lbl v240-fbtn v240-fbtn-tl" id="v236LblToggle" aria-label="이름과 방 번호 전환"><b class="on">이름</b> · <b>방번호</b></button>
+ <button type="button" class="v236-l-close v240-fbtn v240-fbtn-tr" id="v236LayoutClose" aria-label="배치도 닫기">✕ 닫기</button>
+ <button type="button" class="v236-l-walk v240-fbtn v240-fbtn-br" id="v236WalkBtn">산책일지</button>
 </div>
 
 <div class="v236-hist-ov" id="v236HistModal" hidden role="dialog" aria-modal="true" aria-label="획득 히스토리 전체 보기">
@@ -3788,7 +3780,7 @@ function v238PastRescueBadgeHtml(p){
   return '<span class="btag v238-pastbadge" data-pastrescue="1">'+PAST_RESCUE_FLAME_SVG+'<span>'+esc(PAST_RESCUE_BADGE_LABEL)+'</span></span>';
 }
 function bTagHtml(t,p){t=bTag(t);return '<span class="btag" data-t="'+t+'">'+esc(t)+'</span>'+v238PastRescueBadgeHtml(p);}
-function bSrcBadgeHtml(p){if(!p)return '';const tg=bTag(p.tag);const s=boardLinkSources(p);let h='';if(s.insta&&tg!=='인스타')h+='<span class="btag src-inst">인스타</span>';if(s.cafe&&tg!=='카페 소식')h+='<span class="btag src-cafe">네이버 카페</span>';if(s.tt&&tg!=='틱톡')h+='<span class="btag src-tt">틱톡</span>';return h;}
+function bSrcBadgeHtml(p){if(!p)return '';try{if(v238PastRescueTitle(p&&p.title).hit)return '';}catch(e){}const tg=bTag(p.tag);const s=boardLinkSources(p);let h='';if(s.insta&&tg!=='인스타')h+='<span class="btag src-inst">인스타</span>';if(s.cafe&&tg!=='카페 소식')h+='<span class="btag src-cafe">네이버 카페</span>';if(s.tt&&tg!=='틱톡')h+='<span class="btag src-tt">틱톡</span>';return h;}
 function boardSorted(){return board.posts.slice().sort((a,b)=>(Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0));}
 function kstYmdOf(ts){try{const d=new Date((ts||0)+9*3600000);if(isNaN(d.getTime()))return '';return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0');}catch(e){return '';}}
 /* v15: 저장 제목은 [MM/DD (요일)] · 오늘(KST) 쓴 글이면 [MM/DD 오늘]로 보여 준다 */
@@ -4436,6 +4428,7 @@ function renderBoardDetail(){
   el.innerHTML=h;
   bindBpSwipe();
   bindBpMediaExtras();
+  try{ requestAnimationFrame(bpFitCarHeight); setTimeout(bpFitCarHeight,80); }catch(e){}
 }
 /* v16: 틱톡 슬라이드 썸네일·해석(짧은 링크 → 영상 ID) 채우기 */
 async function enrichTiktokSlides(){
@@ -4511,6 +4504,33 @@ function recalcBpAspect(){
   car.classList.toggle('v916',vDom&&avg>=1.6);
   car.classList.toggle('v34',vDom&&avg<1.6);
   car.classList.toggle('r43',!vDom&&slides.every(s=>s.type==='yt'));
+  try{ bpFitCarHeight(); }catch(e){}
+}
+/* v24.0: 가로·세로 사진이 섞인 글 — 현재 활성 슬라이드의 실제 높이에 맞춰 #bpCar 높이를 부드럽게(180ms) 맞춘다 */
+function bpFitCarHeight(){
+  const car=$('bpCar');if(!car)return;
+  if(car.classList.contains('v916')||car.classList.contains('v34')||car.classList.contains('r43')){ car.style.removeProperty('--v240-carh'); return; }
+  const els=car.querySelectorAll('.bp-slide');if(!els.length){ car.style.removeProperty('--v240-carh'); return; }
+  const idx=Math.max(0,Math.min(board.carIdx||0,els.length-1));
+  const sl=els[idx];if(!sl)return;
+  const sw=sl.clientWidth||car.clientWidth;if(!(sw>0))return;
+  let hgt=0;
+  const img=sl.querySelector('img:not(.bp-ytthumb):not(.bp-ttthumb):not(.bp-igthumb)');
+  const vid=sl.querySelector('video');
+  if(img&&!img.dataset.err){
+    const w=img.naturalWidth||0,h=img.naturalHeight||0;
+    if(w>0&&h>0) hgt=sw*h/w;
+  }else if(vid){
+    const w=vid.videoWidth||0,h=vid.videoHeight||0;
+    if(w>0&&h>0) hgt=Math.min(sw*h/w, Math.round(window.innerHeight*0.78));
+  }else if(img&&img.dataset.err){
+    hgt=Math.round(sl.getBoundingClientRect().height);
+  }else{
+    hgt=Math.round(sl.getBoundingClientRect().height);
+  }
+  if(!(hgt>0)) return;
+  hgt=Math.max(40,Math.round(hgt));
+  if(car.style.getPropertyValue('--v240-carh')!==(hgt+'px')) car.style.setProperty('--v240-carh', hgt+'px');
 }
 const bpLight={open:false,items:[],idx:0};
 function bpLightList(){return (board.slides||[]).map((s,i)=>({s:s,i:i})).filter(o=>o.s.type!=='yt'&&o.s.type!=='tt'&&o.s.type!=='ig');}
@@ -4587,6 +4607,7 @@ function bpGo(idx){
     const l=car.querySelector('.bp-arrow.l'),r=car.querySelector('.bp-arrow.r');
     if(l)l.disabled=(idx===0);if(r)r.disabled=(idx===slides.length-1);
     car.querySelectorAll('.bp-slide img').forEach((im,i)=>{if(i===idx)im.setAttribute('loading','eager');});
+    try{ bpFitCarHeight(); }catch(e){}
   }
 }
 function bpPointerDown(e){
@@ -15211,11 +15232,14 @@ body.game-mode.v234-land-mode.fs-rot #fsView .fs-canvas{left:var(--v234-sl,121px
 /* ---------- 5) 게시판 상세: 첨부 사진 크롭 해제(전체 이미지 보기) ---------- */
 #bpCar.bp-car .bp-slide img{object-fit:contain !important;}
 #bpCar.bp-car:not(.v916):not(.v34){
-  aspect-ratio:auto !important;max-height:none !important;height:auto !important;border-radius:14px;
-  background:#0b0d0c;overflow:hidden;
+  aspect-ratio:auto !important;max-height:none !important;height:var(--v240-carh,auto) !important;border-radius:14px;
+  background:var(--fill);overflow:hidden;transition:height 180ms ease;
 }
 #bpCar.bp-car:not(.v916):not(.v34) .bp-track{height:auto !important;align-items:flex-start !important;}
-#bpCar.bp-car:not(.v916):not(.v34) .bp-slide{height:auto !important;background:#0b0d0c;display:flex;align-items:flex-start;justify-content:center;}
+#bpCar.bp-car:not(.v916):not(.v34) .bp-slide{height:auto !important;background:var(--fill);display:flex;align-items:flex-start;justify-content:center;}
+#bpCar.bp-car:not(.v916):not(.v34) .bp-slide img{background:var(--fill) !important;}
+#bpCar.bp-car:not(.v916):not(.v34) .bp-slide.bp-ttslide{background:#140d10;}
+#bpCar.bp-car:not(.v916):not(.v34) .bp-slide.bp-igslide{background:#140b17;}
 #bpCar.bp-car:not(.v916):not(.v34) .bp-slide img:not(.bp-ytthumb):not(.bp-ttthumb):not(.bp-igthumb){
   width:100% !important;height:auto !important;max-height:none !important;object-fit:contain !important;display:block;
 }
@@ -16339,33 +16363,81 @@ function v236VbStr(v){ return [num(v.x), num(v.y), num(v.w), num(v.h)].join(' ')
 function v236ApplyVb(){
   var svg = $('v236Plan'); if(svg && V236.vb) svg.setAttribute('viewBox', v236VbStr(V236.vb));
 }
+/* v24.0: 실무용 기본 크롭 — 견사(좌) 왼쪽 창고 끝 ~ 견사(우) 오른쪽 창고·3-3 끝이 좌우 화면 끝에 닿도록 */
+function v236KennelCrop(){
+  var g = v236Geo();
+  var x0=Infinity, x1=-Infinity, ky0=Infinity, ky1=-Infinity;
+  CELLS.forEach(function(c){
+    if(c.offmap || !c.pts || !c.pts.length) return;
+    if(!/^(L|R)-/.test(c.id)) return;
+    c.pts.forEach(function(p){ if(p[0]<x0)x0=p[0]; if(p[0]>x1)x1=p[0]; if(p[1]<ky0)ky0=p[1]; if(p[1]>ky1)ky1=p[1]; });
+  });
+  g.extras.forEach(function(x){
+    if(!/wh-(l1|l2|r1)$/.test(x.id)) return;
+    x.pts.forEach(function(p){ if(p[0]<x0)x0=p[0]; if(p[0]>x1)x1=p[0]; if(p[1]<ky0)ky0=p[1]; if(p[1]>ky1)ky1=p[1]; });
+  });
+  var byId={}; CELLS.forEach(function(c){ byId[c.id]=c; });
+  ['3-3'].forEach(function(id){ var c=byId[id]; if(c&&c.pts) c.pts.forEach(function(p){ if(p[0]>x1)x1=p[0]; }); });
+  return { x0:x0, x1:x1, y0:ky0, y1:ky1 };
+}
 function v236FitVb(){
   var wrap = $('v236PlanWrap'); if(!wrap) return null;
   var W = Math.max(1, wrap.clientWidth), H = Math.max(1, wrap.clientHeight);
   var ar = H / W; V236.ar = ar;
-  var g = v236Geo().bounds;
-  var bw = g.x1 - g.x0, bh = g.y1 - g.y0, pad = 6;
-  var w = bw + pad*2, h = bh + pad*2;
-  if(w*ar < h) w = h/ar; else h = w*ar;
-  var cx = (g.x0+g.x1)/2, cy = (g.y0+g.y1)/2;
+  var c = v236KennelCrop();
+  var pad = 2.5;
+  var w = (c.x1 - c.x0) + pad*2;
+  var h = w * ar;
+  /* 아주 납작한 화면에서도 견사 두 줄은 통째로 보이게 */
+  var kennelH = (c.y1 - c.y0) + pad*2 + 4;
+  if(h < kennelH){ w = kennelH / Math.max(0.05, ar); h = w * ar; }
+  var cx = (c.x0 + c.x1) / 2;
+  var cy = (c.y0 + c.y1) / 2;
+  var fullBot = 352.8;   /* 3-3 끝 */
+  if(h >= (fullBot - c.y0) + 10){
+    cy = (c.y0 + fullBot) / 2;   /* 세로가 충분히 길면 3-3까지 한눈에 */
+  }else{
+    /* 오른쪽 아래 '산책일지' 버튼이 '정문' 글자·선과 겹치지 않도록 보이는 아래 끝을 250 으로 제한 */
+    var maxBot = 250;
+    if(cy + h/2 > maxBot) cy = maxBot - h/2;
+    if(cy - h/2 > c.y0 - 6) cy = (c.y0 - 6) + h/2;   /* 그래도 견사 위쪽 줄은 다 보이게 */
+  }
   return { x: cx - w/2, y: cy - h/2, w: w, h: h };
 }
 function v236ClampVb(v){
   var fit = V236.fit; if(!fit) return v;
   var ar = V236.ar;
   var w = Math.min(fit.w, Math.max(V236.minW, v.w));
-  if(w >= fit.w - 0.01) return { x: fit.x, y: fit.y, w: fit.w, h: fit.h };
   var h = w * ar;
   var g = v236Geo().bounds;
   var cx = v.x + w/2, cy = v.y + h/2;
   cx = Math.min(g.x1, Math.max(g.x0, cx));
   cy = Math.min(g.y1, Math.max(g.y0, cy));
+  /* v24.0: 기본 크롭에서도 사무실·3-3 쪽을 끌어 볼 수 있게 경계 안에서 이동 허용(최대 줌아웃은 유지) */
+  if(w >= fit.w - 0.01){
+    var fc = { x: fit.x + fit.w/2, y: fit.y + fit.h/2 };
+    if(Math.abs(cx - fc.x) < 0.001 && Math.abs(cy - fc.y) < 0.001) return { x: fit.x, y: fit.y, w: fit.w, h: fit.h };
+  }
   return { x: cx - w/2, y: cy - h/2, w: w, h: h };
 }
 function v236ResetVb(){
   V236.fit = v236FitVb();
   if(V236.fit) V236.vb = { x: V236.fit.x, y: V236.fit.y, w: V236.fit.w, h: V236.fit.h };
   v236ApplyVb();
+}
+/* v24.0: 모바일 세로(폭<높이)에서 배치도를 열면 90도 가로 회전 풀스크린으로 */
+function v240PlanNeedRot(){
+  try{
+    if(document.body.classList.contains('fs-rot')) return false;   /* 이미 #fsView 가 회전 중이면 부모 회전을 따른다 */
+    return window.innerWidth < window.innerHeight;
+  }catch(e){ return false; }
+}
+function v240PlanSyncRot(){
+  try{
+    var on = !!V236.open && v240PlanNeedRot();
+    document.body.classList.toggle('v240-plan-rot', on);
+    return on;
+  }catch(e){ return false; }
 }
 
 /* 배치도 팬·줌 (한 손가락 끌기 · 두 손가락 핀치 · 마우스 휠 · 두 번 탭 전체 보기) */
@@ -16506,19 +16578,27 @@ function v236OpenLayout(){
   el.hidden = false;
   V236.open = true;
   try{ document.body.classList.add('v236-layout-open'); }catch(e){}
+  try{ v240PlanSyncRot(); }catch(e){}
   try{ if(typeof window.v216SyncFsRotUI === 'function') window.v216SyncFsRotUI(); }catch(e){}
   v236BuildPlan();
   v236ResetVb();
-  requestAnimationFrame(function(){ try{ v236ResetVb(); }catch(e){} });
-  setTimeout(function(){ try{ if(V236.open) v236ResetVb(); }catch(e){} }, 80);
-  setTimeout(function(){ try{ if(V236.open) v236ResetVb(); }catch(e){} }, 340);
+  requestAnimationFrame(function(){ try{ v240PlanSyncRot(); v236ResetVb(); }catch(e){} });
+  setTimeout(function(){ try{ if(V236.open){ v240PlanSyncRot(); v236ResetVb(); } }catch(e){} }, 80);
+  setTimeout(function(){ try{ if(V236.open){ v240PlanSyncRot(); v236ResetVb(); } }catch(e){} }, 340);
 }
 function v236CloseLayout(){
   var el = $('v236Layout'); if(!el) return;
   el.hidden = true;
   V236.open = false;
   try{ document.body.classList.remove('v236-layout-open'); }catch(e){}
+  try{ document.body.classList.remove('v240-plan-rot'); }catch(e){}
 }
+window.addEventListener('resize', function(){
+  try{ if(V236.open){ v240PlanSyncRot(); setTimeout(function(){ try{ if(V236.open) v236ResetVb(); }catch(e){} }, 60); } }catch(e){}
+});
+window.addEventListener('orientationchange', function(){
+  try{ if(V236.open){ setTimeout(function(){ try{ v240PlanSyncRot(); v236ResetVb(); }catch(e){} }, 120); setTimeout(function(){ try{ v240PlanSyncRot(); v236ResetVb(); }catch(e){} }, 420); } }catch(e){}
+});
 function v236WalkDiary(){
   var wasWalk = !!(typeof state!=='undefined' && state.walkMode);
   v236CloseLayout();
@@ -16686,6 +16766,9 @@ try{
 try{ v236PaintLblToggle(); v236PaintWalkBtn(); }catch(e){}
 window.v236 = {
   openLayout: v236OpenLayout,
+  kennelCrop: v236KennelCrop,
+  syncRot: v240PlanSyncRot,
+  isRotated: function(){ return document.body.classList.contains('v240-plan-rot'); },
   closeLayout: v236CloseLayout,
   isLayoutOpen: function(){ return !!V236.open; },
   buildPlan: v236BuildPlan,
@@ -16776,6 +16859,260 @@ body.game-mode #fsView .fs-canvas{ overscroll-behavior: contain; }
   try{ window.addEventListener('load', function(){ setTimeout(refit,60); setTimeout(refit,300); }); }catch(e){}
   setTimeout(refit, 30); setTimeout(refit, 350); setTimeout(refit, 1200);
   window.V239.refit=refit;
+})();
+</script>
+
+<style id="v240css">
+/* ===================== v24.0: 지도 드래그 관성 · 느긋한 걷기 통통 모션 · 실무용 2D 배치도 풀스크린 ===================== */
+
+/* ---------- 1) 2D 배치도: 위아래 바 없이 화면 100% + 모서리 플로팅 알약 3개 ---------- */
+.v236-layout{ padding-top:0 !important; display:block !important; background:#FFFFFF !important; }
+.v236-layout .v236-l-canvas{ position:absolute !important; inset:0 !important; width:auto !important; height:auto !important; flex:none !important; }
+#v236Layout .v240-fbtn{
+  position:absolute !important; z-index:6 !important; height:44px !important; min-height:44px !important;
+  width:auto !important; margin:0 !important; padding:0 15px !important; border-radius:999px !important;
+  display:inline-flex !important; align-items:center !important; justify-content:center !important; gap:4px !important;
+  font-family:inherit !important; font-size:14.5px !important; font-weight:900 !important; letter-spacing:-.02em !important;
+  line-height:1 !important; white-space:nowrap !important; cursor:pointer !important; pointer-events:auto !important;
+  transition:transform 110ms ease-out !important;
+}
+#v236Layout .v240-fbtn:active{ transform:translateY(1px) !important; }
+#v236Layout #v236LblToggle.v240-fbtn{
+  left:10px !important; top:10px !important; background:#FFF4D9 !important; border:1.5px solid #EFD9A2 !important;
+  box-shadow:0 2px 0 #E9D3A0, 0 2px 8px rgb(20 40 35 / .10) !important; color:#7A5A16 !important;
+}
+#v236Layout #v236LblToggle.v240-fbtn b{ color:#A58A4E; font-weight:900; }
+#v236Layout #v236LblToggle.v240-fbtn b.on{ color:#7A5200; }
+#v236Layout #v236LayoutClose.v240-fbtn{
+  right:10px !important; top:10px !important; background:#FFFFFF !important; border:1.5px solid #DCE3E5 !important;
+  box-shadow:0 2px 0 #DCE3E5, 0 2px 8px rgb(20 40 35 / .10) !important; color:#3E4A47 !important;
+}
+#v236Layout #v236WalkBtn.v240-fbtn{
+  right:10px !important; bottom:10px !important; height:46px !important;
+  background:linear-gradient(180deg,#17A090,#0E8577) !important; border:1.5px solid #0B6B5F !important; color:#FFFFFF !important;
+  box-shadow:0 3px 0 #0A5E54, 0 4px 12px rgb(14 133 119 / .28) !important;
+}
+#v236Layout #v236WalkBtn.v240-fbtn.is-walk{
+  background:linear-gradient(180deg,#FFE88A,#FFD34E) !important; border-color:#D9A21E !important; color:#6B4500 !important;
+  box-shadow:0 3px 0 #C8921A, 0 4px 12px rgb(200 150 30 / .25) !important;
+}
+/* 모바일 세로(폭<높이): 배치도 자체를 90도 회전해 가로 풀스크린으로 연다 */
+body.v240-plan-rot{ overflow:hidden !important; }
+body.v240-plan-rot #v236Layout:not([hidden]){
+  position:fixed !important; inset:auto !important; top:0 !important; left:0 !important;
+  width:100vh !important; width:100dvh !important; height:100vw !important;
+  transform:translate(100vw,0) rotate(90deg) !important; transform-origin:top left !important;
+  z-index:10006 !important;
+}
+/* #fsView 안(이미 회전된 전체화면)에서는 부모 회전을 그대로 따른다 */
+body.game-mode.fs-rot #fsView .v236-layout{ position:fixed !important; inset:0 !important; z-index:40 !important; width:auto !important; height:auto !important; transform:none !important; }
+
+/* ---------- 2) 동물의 숲 스타일 느긋한 걷기 통통 모션 (~1.0s 주기 · 1~1.5px) ---------- */
+@keyframes v240walkbob{ 0%,100%{ transform:translateY(0); } 50%{ transform:translateY(-1.4px); } }
+@keyframes v240walkbobpet{ 0%,100%{ transform:translateY(0); } 50%{ transform:translateY(-1.1px); } }
+.mav.walking:not(.v21-walkdog):not(.mav-lucky):not(.mo-jump):not(.mo-heart):not(.mo-hug):not(.mo-broom):not(.mo-cheer) .mav-bob{
+  animation:v240walkbob 1.02s ease-in-out infinite !important;
+}
+.mav.walking.v21-walkdog .mav-bob,
+.mav.walking.mav-lucky .mav-bob{
+  animation:v240walkbobpet 1.06s ease-in-out infinite !important;
+}
+@media (prefers-reduced-motion:reduce){
+  .mav.walking .mav-bob{ animation:none !important; }
+}
+</style>
+
+<script id="v240js">
+/* ============================================================================
+   v24.0: 지도 드래그 관성(Momentum / Inertia) — 손을 떼면 마지막 속도로 스르륵 감속
+   - 기존 v23.5/v23.9 카메라(previewVb · applyPreview · clearPreview · v239ApplyCam) 위에서 동작
+   - 관성이 도는 동안 previewVb 를 유지하므로 camFrame 의 5초 자동 복귀·edge-push 는 잠시 멈추고,
+     관성이 끝난 순간부터 v235NoteEnd() 로 5초 타이머를 새로 시작한다.
+   - 핀치 줌 직후(두 손가락)에는 절대 관성이 생기지 않는다(단일 손가락 드래그만).
+   - 새로 손을 대거나 휠·리사이즈 시 즉시 관성을 거둔다.
+   ========================================================================== */
+(function(){
+'use strict';
+var TAU = 0.34;            /* 감속 시정수(초) — 자연스럽게 스르륵 */
+var MIN_START = 70;        /* 관성 시작 최소 속도(맵 단위/초) */
+var MAX_START = 1100;      /* 최대 시작 속도 상한 */
+var MIN_END = 8;           /* 이 밑으로 느려지면 멈춤 */
+var WINDOW_MS = 150;       /* 마지막 속도 측정 구간 */
+
+var V240 = window.V240 = { version:'24.0', inertia:null, lastRelease:null, lastInertia:null, count:0, stops:0,
+  tau:TAU, minStart:MIN_START, maxStart:MAX_START,
+  isRunning:function(){ return !!V240.inertia; },
+  cancel:function(){ return v240Cancel(true); }
+};
+
+var tSamples = [];         /* 최근 단일 손가락 터치 샘플 [{x,y,t}] */
+var mSamples = [];         /* 마우스 샘플 */
+var tPinched = false;      /* 이번 터치 제스처에서 핀치가 있었는지 */
+
+function v240Now(){ try{ return performance.now(); }catch(e){ return Date.now(); } }
+
+function v240Push(list, p){
+  var now = v240Now();
+  list.push({x:p.x, y:p.y, t:now});
+  while(list.length && (now - list[0].t) > 400) list.shift();
+  if(list.length > 16) list.shift();
+}
+
+/* 마지막 WINDOW_MS 구간의 화면 좌표 속도(px/s) */
+function v240ScreenVel(list, endX, endY){
+  if(!list.length) return null;
+  var now = v240Now();
+  var last = list[list.length - 1];
+  if((now - last.t) > 130) return null;             /* 손을 떼기 전에 한참 멈춰 있었으면 관성 없음 */
+  var first = null;
+  for(var i = list.length - 1; i >= 0; i--){
+    if((now - list[i].t) <= WINDOW_MS){ first = list[i]; } else break;
+  }
+  if(!first || first === last){
+    /* 최근 구간에 샘플이 하나뿐이면 바로 이전 샘플 하나를 더 거슬러 쓴다 */
+    if(list.length >= 2 && (last.t - list[list.length - 2].t) <= 260) first = list[list.length - 2];
+    else return null;
+  }
+  var dt = (last.t - first.t) / 1000;
+  if(dt < 0.008) return null;
+  return { vx: ((endX - first.x) / dt), vy: ((endY - first.y) / dt) };
+}
+
+function v240Start(vbVx, vbVy, src){
+  if(tPinch) return false;
+  try{ if(typeof V236 !== 'undefined' && V236 && V236.open) return false; }catch(e){}
+  var speed = Math.hypot(vbVx, vbVy);
+  if(!(speed >= MIN_START)){ V240.lastRelease = {src:src, v0:+speed.toFixed(1), started:false}; return false; }
+  if(speed > MAX_START){ var k = MAX_START / speed; vbVx *= k; vbVy *= k; speed = MAX_START; }
+  var cur = previewVb || vb;
+  if(!cur) return false;
+  if(!previewVb) applyPreview({ x:cur.x, y:cur.y, w:cur.w, h:cur.h });
+  var I = V240.inertia = { vx:vbVx, vy:vbVy, v0:speed, t0:v240Now(), last:v240Now(), src:src, samples:[] };
+  V240.count++;
+  V240.lastRelease = {src:src, v0:+speed.toFixed(1), started:true};
+  function frame(now){
+    if(V240.inertia !== I) return;
+    try{
+      if(document.hidden || !mapEl || !mapEl.isConnected){ V240.inertia = null; return; }
+      if(typeof V236 !== 'undefined' && V236 && V236.open){ v240Finish(I); return; }
+      var cur = previewVb || vb;
+      if(!cur){ V240.inertia = null; return; }
+      var dt = (now - I.last) / 1000; I.last = now;
+      if(!(dt > 0)) dt = 0.016; if(dt > 0.05) dt = 0.05;
+      var decay = Math.exp(-dt / TAU);
+      var f = (1 - decay) * TAU;                    /* 이번 프레임 이동 비율 */
+      var nv = clampVB({ x: cur.x + I.vx * f, y: cur.y + I.vy * f, w: cur.w, h: cur.h });
+      var movedX = nv.x - cur.x, movedY = nv.y - cur.y;
+      /* 벽에 닿으면 그 축 속도를 0으로 */
+      if(Math.abs(movedX) < 1e-4) I.vx = 0;
+      if(Math.abs(movedY) < 1e-4) I.vy = 0;
+      I.vx *= decay; I.vy *= decay;
+      var sp = Math.hypot(I.vx, I.vy);
+      if(Math.hypot(movedX, movedY) > 1e-5){
+        applyPreview(nv);
+        I.samples.push({ t:Math.round(now - I.t0), x:+nv.x.toFixed(2), y:+nv.y.toFixed(2), v:+sp.toFixed(1) });
+      }
+      if(sp < MIN_END || (I.vx === 0 && I.vy === 0)){ v240Finish(I); return; }
+      requestAnimationFrame(frame);
+    }catch(e){ V240.inertia = null; }
+  }
+  requestAnimationFrame(frame);
+  return true;
+}
+
+function v240Finish(I){
+  if(V240.inertia !== I) return;
+  V240.inertia = null; V240.stops++;
+  V240.lastInertia = { src:I.src, v0:+I.v0.toFixed(1), frames:I.samples.slice(), ms:Math.round(v240Now() - I.t0) };
+  if(previewVb) clearPreview(true);
+  try{ if(typeof window.v235NoteEnd === 'function') window.v235NoteEnd(); }catch(e){}
+  if(V240.lastRelease) V240.lastRelease.endAt = Date.now();
+}
+
+function v240Cancel(commit){
+  var I = V240.inertia; if(!I) return false;
+  V240.inertia = null; V240.stops++;
+  if(commit && previewVb) clearPreview(true);
+  try{ if(typeof window.v235NoteEnd === 'function') window.v235NoteEnd(); }catch(e){}
+  return true;
+}
+
+/* ---------- 터치: 창 캡처 단계에서 관성 즉시 거둠(새 드래그가 현재 화면에서 시작되도록) ---------- */
+window.addEventListener('touchstart', function(e){
+  if(V240.inertia) v240Cancel(true);
+  var ts = e.touches ? e.touches.length : 0;
+  if(ts === 1){ tPinched = false; tSamples = []; }
+  else if(ts >= 2){ tPinched = true; tSamples = []; }
+}, { capture:true, passive:true });
+
+mapEl.addEventListener('touchmove', function(e){
+  var ts = e.touches ? e.touches.length : 0;
+  if(ts >= 2){ tPinched = true; tSamples = []; return; }
+  if(ts !== 1 || tPinched || tPinch) return;
+  if(!tDrag || !previewVb) return;
+  var t = e.touches[0];
+  v240Push(tSamples, { x:t.clientX, y:t.clientY });
+}, { passive:true });
+
+mapEl.addEventListener('touchend', function(e){
+  var ts = e.touches ? e.touches.length : 0;
+  if(ts !== 0) return;
+  var wasPinched = tPinched; tPinched = false;
+  var samples = tSamples; tSamples = [];
+  if(wasPinched || tPinch) return;
+  if(!samples.length) return;
+  var ct = (e.changedTouches && e.changedTouches[0]) ? e.changedTouches[0] : null;
+  var endX = ct ? ct.clientX : samples[samples.length-1].x;
+  var endY = ct ? ct.clientY : samples[samples.length-1].y;
+  /* 손을 떼는 순간의 좌표도 마지막 샘플로 넣는다(멈춘 채 떼면 속도 0 → 관성 없음) */
+  samples.push({ x:endX, y:endY, t:v240Now() });
+  var sv = v240ScreenVel(samples, endX, endY);
+  if(!sv) return;
+  var inv = v235InvCTM(); if(!inv) return;
+  /* 화면 px/s → 맵 단위/s (회전·배율 포함 CTM 선형부 역변환) */
+  var wvx = inv.a * sv.vx + inv.c * sv.vy;
+  var wvy = inv.b * sv.vx + inv.d * sv.vy;
+  /* 손가락을 오른쪽으로 밀면 vb.x 는 왼쪽으로 이동 */
+  v240Start(-wvx, -wvy, 'touch');
+}, { passive:true });
+
+mapEl.addEventListener('touchcancel', function(){
+  tSamples = []; tPinched = false;
+  if(V240.inertia) v240Cancel(true);
+}, { passive:true });
+
+/* ---------- 마우스(데스크톱) ---------- */
+mapEl.addEventListener('pointerdown', function(e){
+  if(e.pointerType === 'touch') return;
+  if(V240.inertia) v240Cancel(true);
+  mSamples = [];
+}, true);
+window.addEventListener('pointermove', function(e){
+  if(e.pointerType === 'touch') return;
+  if(!dragStart || !dragMoved || !previewVb) return;
+  if(pointers.size !== 1) return;
+  v240Push(mSamples, { x:e.clientX, y:e.clientY });
+});
+window.addEventListener('pointerup', function(e){
+  if(e.pointerType === 'touch') return;
+  var samples = mSamples; mSamples = [];
+  if(!samples.length) return;
+  samples.push({ x:e.clientX, y:e.clientY, t:v240Now() });
+  var sv = v240ScreenVel(samples, e.clientX, e.clientY);
+  if(!sv) return;
+  var inv = v235InvCTM(); if(!inv) return;
+  var wvx = inv.a * sv.vx + inv.c * sv.vy;
+  var wvy = inv.b * sv.vx + inv.d * sv.vy;
+  v240Start(-wvx, -wvy, 'mouse');
+});
+window.addEventListener('pointercancel', function(e){ if(e.pointerType !== 'touch') mSamples = []; }, true);
+mapEl.addEventListener('wheel', function(){ if(V240.inertia) v240Cancel(true); }, { capture:true, passive:true });
+
+/* 화면 크기 변경·전체화면 전환 시 관성 정리 */
+window.addEventListener('resize', function(){ if(V240.inertia) v240Cancel(true); });
+
+/* 게시판 캐러셀(가로·세로 혼합) 높이 — 창 크기 바뀌면 다시 맞춤 */
+window.addEventListener('resize', function(){ setTimeout(function(){ try{ if(typeof bpFitCarHeight === 'function' && document.getElementById('bpCar')) bpFitCarHeight(); }catch(e){} }, 80); });
 })();
 </script>
 
