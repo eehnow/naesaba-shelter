@@ -6519,7 +6519,7 @@ authRenderAll=function(){var r=_v18AuthRenderAll.apply(this,arguments);try{v18On
 })();
 
 </script><script id="v19js">
-/* ===================== v19: 🎾 산책시키기 & 6시간 낮잠 보상 · 사진 초점 · 피드 최신 활동 ===================== */
+/* ===================== v19: 🎾 산책시키기 & 3시간 낮잠 보상 · 사진 초점 · 피드 최신 활동 ===================== */
 const V19_RARES=[
   {k:'golden_heart',emoji:'💛',label:'황금 하트',phrase:'황금 하트를 뿜었어요!'},
   {k:'wink',emoji:'😉',label:'황금 윙크',phrase:'황금빛 윙크를 날렸어요!'},
@@ -6529,6 +6529,7 @@ const V19_RARES=[
 ];
 const V19_RARE_MAP={};V19_RARES.forEach(function(r){V19_RARE_MAP[r.k]=r;});
 const V19NAP={my:[],rares:{},busy:{},busyPoll:false,readySig:'',trip:null,sheetOpen:false,focusOpen:false,focusAbort:null,actMap:null,skew:0,tickInit:false};
+const V21_NAP_MS=10800000; /* 낮잠 3시간 — 서버 RPC(naesaba_walk_sweep·naesaba_nap_start)와 같은 값 */
 
 function v19Esc(s){if(typeof v18Esc==='function')return v18Esc(s);return String(s==null?'':s).replace(/[&<>"']/g,function(ch){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch];});}
 function v19Clamp(v,a,b){v=Number(v);if(!isFinite(v))return a;return Math.max(a,Math.min(b,v));}
@@ -6845,14 +6846,14 @@ if(typeof feedEl!=='undefined'&&feedEl){
   }
 })();
 
-/* ---------- 내 아바타: 아이에게 걸어가 🎾 산책시키기 → 6시간 낮잠 ---------- */
+/* ---------- 내 아바타: 아이에게 걸어가 🎾 산책시키기 → 3시간 낮잠 ---------- */
 function v19MyNap(dogId){for(var i=0;i<V19NAP.my.length;i++){if(String(V19NAP.my[i].dog_id)===String(dogId))return V19NAP.my[i];}return null;}
 function v19RemainMs(n){if(!n)return 0;var rt=Date.parse(n.ready_at||'')||0;return Math.max(0,rt-v19Now());}
 function v19NapReadyCount(){var c=0;V19NAP.my.forEach(function(n){if(v19RemainMs(n)<=0)c++;});return c;}
 function v19UpsertNap(nap){
   if(!nap||!nap.dog_id)return;
   var i=-1;for(var k=0;k<V19NAP.my.length;k++){if(String(V19NAP.my[k].dog_id)===String(nap.dog_id)){i=k;break;}}
-  var row={id:nap.id||'',dog_id:String(nap.dog_id),started_at:nap.started_at||new Date().toISOString(),ready_at:nap.ready_at||new Date(Date.now()+21600000).toISOString(),status:'napping'};
+  var row={id:nap.id||'',dog_id:String(nap.dog_id),started_at:nap.started_at||new Date().toISOString(),ready_at:nap.ready_at||new Date(Date.now()+V21_NAP_MS).toISOString(),status:'napping'};
   if(i>=0)V19NAP.my[i]=row;else V19NAP.my.push(row);
 }
 function v19NapActionHtml(dogId){
@@ -6869,7 +6870,7 @@ function v19NapActionHtml(dogId){
   }
   if(!auth.user||!auth.profile||!auth.profile.nickname)return '<button type="button" class="nap-cta" data-napact="play" data-dog="'+esc(dogId)+'">🎾 산책시키기 · 로그인하고 시작해요</button>';
   if(V19NAP.my.length>=3)return '<button type="button" class="nap-cta busy" data-napact="play" data-dog="'+esc(dogId)+'">😴 돌보기 슬롯이 가득 찼어요 (3/3)</button>';
-  return '<button type="button" class="nap-cta" data-napact="play" data-dog="'+esc(dogId)+'">🎾 산책시키기 <span style="font-weight:600;font-size:12px;opacity:.9">· 6시간 뒤 감사 선물</span></button>';
+  return '<button type="button" class="nap-cta" data-napact="play" data-dog="'+esc(dogId)+'">🎾 산책시키기 <span style="font-weight:600;font-size:12px;opacity:.9">· 3시간 뒤 감사 선물</span></button>';
 }
 function v19RefreshDogSheetNapBtn(){
   if(typeof sheetMode==='undefined'||sheetMode!=='dog'||!sheetDogId)return;
@@ -7039,12 +7040,12 @@ async function v19FinishPlay(t){
     try{v18SyncMeDom();v18PresenceSend(true);}catch(e){}
   }
   if(res&&res.ok){
-    var nap=res.nap||{dog_id:dogId,started_at:new Date().toISOString(),ready_at:new Date(Date.now()+21600000).toISOString()};
+    var nap=res.nap||{dog_id:dogId,started_at:new Date().toISOString(),ready_at:new Date(Date.now()+V21_NAP_MS).toISOString()};
     if(res.server_now){var st=Date.parse(res.server_now);if(st)V19NAP.skew=st-Date.now();}
     v19UpsertNap(nap);
     reset();
     v19RefreshNapUI();
-    var msg='신나게 놀고 '+name+v19Josa(name,'이','가')+' 쿨쿨 낮잠에 들었어요! 😴 (6시간 뒤 일어나면 감사 선물을 줄 거예요)';
+    var msg='신나게 놀고 '+name+v19Josa(name,'이','가')+' 쿨쿨 낮잠에 들었어요! 😴 (3시간 뒤 일어나면 감사 선물을 줄 거예요)';
     v19Toast(msg,3600);
     try{if(navigator.vibrate)navigator.vibrate(16);}catch(e){}
   }else{
@@ -7060,7 +7061,7 @@ async function v19FinishPlay(t){
 /* ---------- 낮잠 현황 시트 · 수확 · 희귀 반응 ---------- */
 function v19NapSheetHtml(){
   var cfg=(typeof v18MeCfg==='function')?v18MeCfg():{coins:0};
-  var h='<div class="sheet-head"><div><div class="sheet-title" id="napTitle">🐾 낮잠 돌봄</div><div class="sheet-sub">동시에 3마리까지 · 6시간 뒤 감사 선물</div></div><button type="button" class="closebtn" data-napact="closenap">닫기</button></div>';
+  var h='<div class="sheet-head"><div><div class="sheet-title" id="napTitle">🐾 낮잠 돌봄</div><div class="sheet-sub">동시에 3마리까지 · 3시간 뒤 감사 선물</div></div><button type="button" class="closebtn" data-napact="closenap">닫기</button></div>';
   h+='<div class="nap-top"><span class="nap-coin">🪙 '+esc(cfg.coins||0)+'</span><span class="nap-note">'+(auth.user&&auth.profile?('내 낮잠 '+V19NAP.my.length+' / 3 · 앱을 꺼 두어도 시간은 흘러가요'):'로그인하면 낮잠 돌봄과 선물을 저장할 수 있어요')+'</span></div>';
   h+='<div class="sheet-body">';
   h+='<div class="nap-slots">';
@@ -7086,7 +7087,7 @@ function v19NapSheetHtml(){
   h+='<div class="nap-rare"><div class="nap-rare-h"><div>🌟 희귀 반응 도감</div><span>'+got+' / 5 발견</span></div><div class="nap-rare-grid">';
   V19_RARES.forEach(function(r){var c=(V19NAP.rares&&V19NAP.rares[r.k])||0;h+='<div class="nap-rare-it'+(c?' got':'')+'" title="'+esc(r.label)+'"><b>'+(c?r.emoji:'❔')+'</b>'+(c?esc(r.label)+'<small>×'+c+'</small>':'???')+'</div>';});
   h+='</div></div>';
-  h+='<div class="nap-foot">아이와 신나게 산책시키면 6시간 동안 쿨쿨 낮잠을 자요. 앱을 꺼 두어도 시간은 그대로 흘러가고, 깨어나면 🎁 감사 선물(5~8🪙)을 받을 수 있어요.<br>15% 확률로 희귀 반응이 터지면 2~3배 보너스 동전을 줘요!</div>';
+  h+='<div class="nap-foot">아이와 신나게 산책시키면 3시간 동안 쿨쿨 낮잠을 자요. 앱을 꺼 두어도 시간은 그대로 흘러가고, 깨어나면 🎁 감사 선물(5~8🪙)을 받을 수 있어요.<br>15% 확률로 희귀 반응이 터지면 2~3배 보너스 동전을 줘요!</div>';
   h+='</div>';
   return h;
 }
@@ -7810,7 +7811,7 @@ function v18ProfileAvatarHtml(){
 function v20RareItems(){return SHOP_ITEMS.filter(function(i){return i.rare;});}
 function v19NapSheetHtml(){
   var cfg=(typeof v18MeCfg==='function')?v18MeCfg():{coins:0};
-  var h='<div class="sheet-head"><div><div class="sheet-title" id="napTitle">🐾 낮잠 돌봄</div><div class="sheet-sub">동시에 3마리까지 · 6시간 뒤 감사 선물</div></div><button type="button" class="closebtn" data-napact="closenap">닫기</button></div>';
+  var h='<div class="sheet-head"><div><div class="sheet-title" id="napTitle">🐾 낮잠 돌봄</div><div class="sheet-sub">동시에 3마리까지 · 3시간 뒤 감사 선물</div></div><button type="button" class="closebtn" data-napact="closenap">닫기</button></div>';
   h+='<div class="nap-top"><span class="nap-coin">'+v20CoinSvg(14)+' '+esc(cfg.coins||0)+'</span><span class="nap-note">'+(auth.user&&auth.profile?('내 낮잠 '+V19NAP.my.length+' / 3 · 앱을 꺼 두어도 시간은 흘러가요'):'로그인하면 낮잠 돌봄과 선물을 저장할 수 있어요')+'</span></div>';
   h+='<div class="sheet-body">';
   h+='<div class="nap-slots">';
@@ -7845,7 +7846,7 @@ function v19NapSheetHtml(){
     h+='<div class="v20-rareit'+(own?' got':'')+'"><div class="v20-rareit-prev">'+v18ItemPreview(it,{base:cfg.base,equip:cfg.equip,pet:cfg.pet,petEquip:cfg.petEquip})+'</div><div class="v20-rareit-n">'+esc(it.name)+'</div>'+(own?'<button type="button" class="v20-rareit-b'+(on?' on':'')+'" data-napact="equiprare" data-item="'+it.id+'">'+(on?'벗기':'착용')+'</button>':'<span class="v20-rareit-lock">미보유</span>')+'</div>';
   });
   h+='</div></div>';
-  h+='<div class="nap-foot">아이와 신나게 산책시키면 6시간 동안 쿨쿨 낮잠을 자요. 앱을 꺼 두어도 시간은 그대로 흘러가고, 깨어나면 🎁 감사 선물(1🪙)을 받을 수 있어요.<br>15% 확률로 희귀 반응이 터지면 <b>김장 조끼 3색 · 펫 김장 조끼 3색 · 황금색 목줄</b> 중 미보유 1종을 찾아와요. 모두 모으면 대신 <b>+2🪙</b> 보너스를 드려요!</div>';
+  h+='<div class="nap-foot">아이와 신나게 산책시키면 3시간 동안 쿨쿨 낮잠을 자요. 앱을 꺼 두어도 시간은 그대로 흘러가고, 깨어나면 🎁 감사 선물(1🪙)을 받을 수 있어요.<br>15% 확률로 희귀 반응이 터지면 <b>김장 조끼 3색 · 펫 김장 조끼 3색 · 황금색 목줄</b> 중 미보유 1종을 찾아와요. 모두 모으면 대신 <b>+2🪙</b> 보너스를 드려요!</div>';
   h+='</div>';
   return h;
 }
@@ -8642,7 +8643,7 @@ function v18MenuHtml(){
 /* ---------- 낮잠 시트 · 희귀 선물 축하 카드 ---------- */
 function v19NapSheetHtml(){
   var cfg=(typeof v18MeCfg==='function')?v18MeCfg():{coins:0};
-  var h='<div class="sheet-head"><div><div class="sheet-title" id="napTitle">🐾 낮잠 돌봄</div><div class="sheet-sub">동시에 3마리까지 · 6시간 뒤 감사 선물</div></div><button type="button" class="closebtn" data-napact="closenap">닫기</button></div>';
+  var h='<div class="sheet-head"><div><div class="sheet-title" id="napTitle">🐾 낮잠 돌봄</div><div class="sheet-sub">동시에 3마리까지 · 3시간 뒤 감사 선물</div></div><button type="button" class="closebtn" data-napact="closenap">닫기</button></div>';
   h+='<div class="nap-top"><span class="nap-coin">'+v20CoinSvg(14)+' '+esc(cfg.coins||0)+'</span><span class="nap-note">'+(auth.user&&auth.profile?('내 낮잠 '+V19NAP.my.length+' / 3 · 앱을 꺼 두어도 시간은 흘러가요'):'로그인하면 낮잠 돌봄과 선물을 저장할 수 있어요')+'</span></div>';
   h+='<div class="sheet-body">';
   h+='<div class="nap-slots">';
@@ -8682,7 +8683,7 @@ function v19NapSheetHtml(){
     h+='<div class="v202-nap-q"><b>?</b><span class="v202-nap-qt">'+esc(d.label)+'</span><small>'+c+' / '+V202_VARIANT_ORDER.length+'종</small></div>';
   });
   h+='</div><div class="v18-donor-note" style="margin-top:6px">기본템(하얀 티셔츠 · 봉사 조끼 · 회색 방진복 · 강아지 모자 · 고양이 모자)의 특이 색상·이로치 변이도 낮잠 희귀 보상에서 찾아와요. 자세한 색상은 <b>내 프로필 → 👗 내 보유함(희귀 도감)</b>에서 확인!</div></div>';
-  h+='<div class="nap-foot">아이와 신나게 산책시키면 6시간 동안 쿨쿨 낮잠을 자요. 앱을 꺼 두어도 시간은 그대로 흘러가고, 깨어나면 🎁 감사 선물(1🪙)을 받을 수 있어요.<br>15% 확률로 희귀 반응이 터지면 <b>김장 조끼 · 펫 김장 조끼 · 펫 목줄 · 펫 황금 왕관 · 기본템 변이</b> 중 미보유 1종을 찾아와요. (희귀 70% · 특수 변이 22% · 초희귀 이로치 8%) 모두 모으면 대신 <b>+2🪙</b> 보너스를 드려요!</div>';
+  h+='<div class="nap-foot">아이와 신나게 산책시키면 3시간 동안 쿨쿨 낮잠을 자요. 앱을 꺼 두어도 시간은 그대로 흘러가고, 깨어나면 🎁 감사 선물(1🪙)을 받을 수 있어요.<br>15% 확률로 희귀 반응이 터지면 <b>김장 조끼 · 펫 김장 조끼 · 펫 목줄 · 펫 황금 왕관 · 기본템 변이</b> 중 미보유 1종을 찾아와요. (희귀 70% · 특수 변이 22% · 초희귀 이로치 8%) 모두 모으면 대신 <b>+2🪙</b> 보너스를 드려요!</div>';
   h+='</div>';
   return h;
 }
@@ -9518,7 +9519,7 @@ function v21EndAnim(noCheck){
 }
 function v21FinishAnimWalk(a){
   var d=getDog(a.dogId)||{name:'아이'};
-  try{ v19Toast(d.name+'가 6시간 낮잠에 들었어요 · 깨어나면 선물을 받아요', 3000); }catch(e){}
+  try{ v19Toast(d.name+'가 3시간 낮잠에 들었어요 · 깨어나면 선물을 받아요', 3000); }catch(e){}
   try{ if(navigator.vibrate) navigator.vibrate(16); }catch(e){}
   v21SyncWalks(true);
 }
@@ -9708,7 +9709,7 @@ function v21NapActionHtml(dogId){
   }
   if(!auth.user||!auth.profile||!auth.profile.nickname) return '<button type="button" class="nap-cta" data-v21walk="'+esc(dogId)+'" data-v21stay="1">산책시키기 · 로그인하고 시작해요</button>';
   if(v21PipelineCount()>=3) return '<button type="button" class="nap-cta busy" data-v21walk="'+esc(dogId)+'">산책·낮잠이 가득 찼어요 (3/3)</button>';
-  return '<button type="button" class="nap-cta" data-v21walk="'+esc(dogId)+'" data-v21stay="1">산책시키기 <span style="font-weight:600;font-size:12px;opacity:.9">· 1시간 산책 후 6시간 낮잠</span></button>';
+  return '<button type="button" class="nap-cta" data-v21walk="'+esc(dogId)+'" data-v21stay="1">산책시키기 <span style="font-weight:600;font-size:12px;opacity:.9">· 1시간 산책 후 3시간 낮잠</span></button>';
 }
 function v19NapActionHtml(dogId){ return v21NapActionHtml(dogId); }
 function v21RefreshDogSheetButtons(){
@@ -9777,7 +9778,7 @@ function v21PickHtml(){
 function v21NapSheetHtml(){
   var cfg=(typeof v18MeCfg==='function')?v18MeCfg():{coins:0};
   var pipe=v21PipelineCount();
-  var h='<div class="sheet-head"><div><div class="sheet-title" id="napTitle">산책·낮잠 돌봄</div><div class="sheet-sub">동시에 3마리까지 · 1시간 산책 후 6시간 낮잠</div></div><button type="button" class="closebtn" data-napact="closenap">닫기</button></div>';
+  var h='<div class="sheet-head"><div><div class="sheet-title" id="napTitle">산책·낮잠 돌봄</div><div class="sheet-sub">동시에 3마리까지 · 1시간 산책 후 3시간 낮잠</div></div><button type="button" class="closebtn" data-napact="closenap">닫기</button></div>';
   h+='<div class="nap-top"><span class="nap-coin">'+v20CoinSvg(14)+' '+esc(cfg.coins||0)+'</span><span class="nap-note">'+(auth.user&&auth.profile?('진행 중 '+pipe+' / 3 · 앱을 꺼 두어도 차례대로 진행돼요'):'로그인하면 산책과 낮잠 선물을 저장할 수 있어요')+'</span></div>';
   h+='<div class="sheet-body">';
   h+='<div class="v21-queue"><div class="v21-queue-h"><div>산책 대기열</div><span>최대 3마리 · 한 번에 1마리씩 1시간 산책</span></div>';
@@ -9818,7 +9819,7 @@ function v21NapSheetHtml(){
     h+='<div class="v202-nap-q"><b>?</b><span class="v202-nap-qt">'+esc(dd.label)+'</span><small>'+c+' / '+V202_VARIANT_ORDER.length+'종</small></div>';
   });
   h+='</div><div class="v18-donor-note" style="margin-top:6px">산책 보상에는 희귀 색상과 <b>0.2% 초희귀 전설 변이</b>가 숨어 있어요! (일반 희귀 10% · 특이 변이 4% · 이로치 0.8% · 무지개 프리즘 전설 0.2%) 자세한 색상은 <b>내 프로필 → 내 보유함(희귀 도감)</b>에서 확인!</div></div>';
-  h+='<div class="nap-foot">아이를 산책시켜 1시간 산책을 마치면 6시간 동안 쿨쿨 낮잠을 자요. 앱을 꺼 두어도 시간은 그대로 흘러가고, 깨어나면 🎁 선물(동전 1~3🪙, 15% 확률로 희귀 색상·이로치·무지개 전설 변이!)을 받을 수 있어요. 산책은 한 번에 1마리씩, 대기열은 3마리까지 차례대로 진행돼요.</div>';
+  h+='<div class="nap-foot">아이를 산책시켜 1시간 산책을 마치면 3시간 동안 쿨쿨 낮잠을 자요. 앱을 꺼 두어도 시간은 그대로 흘러가고, 깨어나면 🎁 선물(동전 1~3🪙, 15% 확률로 희귀 색상·이로치·무지개 전설 변이!)을 받을 수 있어요. 산책은 한 번에 1마리씩, 대기열은 3마리까지 차례대로 진행돼요.</div>';
   h+='</div>';
   return h;
 }
