@@ -2293,57 +2293,94 @@ body.game-mode.fs-rot #fsView .v20-hud-top #fsClose.v20-hud-btn .v2210-exit-ico{
 <script src="photos.js"></script>
 <script>
 'use strict';const LS={get(k){try{return localStorage.getItem(k);}catch(e){return null;}},set(k,v){try{localStorage.setItem(k,v);return true;}catch(e){return false;}},del(k){try{localStorage.removeItem(k);}catch(e){}}};const K_DOG='naesaba_dog_';const K_PHOTO='naesaba_photo_';const K_PHOTOS='naesaba_photos_';const K_LIKE='naesaba_like_';const K_CMT='naesaba_comments_';const K_ADDED='naesaba_added_ids';const K_REMOVED='naesaba_removed_ids';const RAD=Math.PI/180;function frame(ox,oy,ang){const c=Math.cos(ang*RAD),s=Math.sin(ang*RAD);return(u,v)=>[ox+u*c-v*s,oy+u*s+v*c];}
-const OBQ=[[111,180],[281,268],[277,301],[80,222]];function obf(u,v){var a=OBQ[0],b=OBQ[1],c=OBQ[2],d=OBQ[3];return[(1-u)*(1-v)*a[0]+u*(1-v)*b[0]+u*v*c[0]+(1-u)*v*d[0],(1-u)*(1-v)*a[1]+u*(1-v)*b[1]+u*v*c[1]+(1-u)*v*d[1]];}function obInv(x,y){var u=0.5,v=0.5,a=OBQ[0],b=OBQ[1],c=OBQ[2],d=OBQ[3];for(var i=0;i<9;i++){var p=obf(u,v),fx=p[0]-x,fy=p[1]-y;if(Math.abs(fx)+Math.abs(fy)<0.01)break;var ux=(1-v)*(b[0]-a[0])+v*(c[0]-d[0]),uy=(1-v)*(b[1]-a[1])+v*(c[1]-d[1]),vx=(1-u)*(d[0]-a[0])+u*(c[0]-b[0]),vy=(1-u)*(d[1]-a[1])+u*(c[1]-b[1]),det=ux*vy-uy*vx;if(Math.abs(det)<1e-6)break;u-=(fx*vy-fy*vx)/det;v-=(-fx*uy+fy*ux)/det;u=Math.max(0,Math.min(1,u));v=Math.max(0,Math.min(1,v));}return[u,v];}const F2=function(u,v){return obf(u/218,v/56);};const G2=F2;const FO=F2;const r1=v=>Math.round(v*10)/10;function quad(f,s0,t0,s1,t1){return[f(s0,t0),f(s1,t0),f(s1,t1),f(s0,t1)];}
+const OBQ=[[215.96,221.3],[310.41,279.52],[291.1,310.85],[196.64,252.63]];function obf(u,v){var a=OBQ[0],b=OBQ[1],c=OBQ[2],d=OBQ[3];return[(1-u)*(1-v)*a[0]+u*(1-v)*b[0]+u*v*c[0]+(1-u)*v*d[0],(1-u)*(1-v)*a[1]+u*(1-v)*b[1]+u*v*c[1]+(1-u)*v*d[1]];}function obInv(x,y){var u=0.5,v=0.5,a=OBQ[0],b=OBQ[1],c=OBQ[2],d=OBQ[3];for(var i=0;i<9;i++){var p=obf(u,v),fx=p[0]-x,fy=p[1]-y;if(Math.abs(fx)+Math.abs(fy)<0.01)break;var ux=(1-v)*(b[0]-a[0])+v*(c[0]-d[0]),uy=(1-v)*(b[1]-a[1])+v*(c[1]-d[1]),vx=(1-u)*(d[0]-a[0])+u*(c[0]-b[0]),vy=(1-u)*(d[1]-a[1])+u*(c[1]-b[1]),det=ux*vy-uy*vx;if(Math.abs(det)<1e-6)break;u-=(fx*vy-fy*vx)/det;v-=(-fx*uy+fy*ux)/det;u=Math.max(0,Math.min(1,u));v=Math.max(0,Math.min(1,v));}return[u,v];}const F2=function(u,v){return obf(u/205,v/68);};const G2=F2;const FO=F2;const r1=v=>Math.round(v*10)/10;function quad(f,s0,t0,s1,t1){return[f(s0,t0),f(s1,t0),f(s1,t1),f(s0,t1)];}
 function ptsStr(p){return p.map(q=>r1(q[0])+','+r1(q[1])).join(' ');}
 function rpath(p,r){const n=p.length;if(!r)return'M'+p.map(q=>r1(q[0])+' '+r1(q[1])).join(' L')+' Z';let d='';for(let i=0;i<n;i++){const a=p[(i+n-1)%n],b=p[i],c=p[(i+1)%n];const v1x=a[0]-b[0],v1y=a[1]-b[1],v2x=c[0]-b[0],v2y=c[1]-b[1];const l1=Math.hypot(v1x,v1y)||1,l2=Math.hypot(v2x,v2y)||1;const rr=Math.min(r,l1/2,l2/2);const p1=[b[0]+v1x/l1*rr,b[1]+v1y/l1*rr],p2=[b[0]+v2x/l2*rr,b[1]+v2y/l2*rr];d+=(i?' L':'M')+r1(p1[0])+' '+r1(p1[1])+' Q'+r1(b[0])+' '+r1(b[1])+' '+r1(p2[0])+' '+r1(p2[1]);}return d+' Z';}
 function wavyLine(x0,y0,x1,y1,amp,period,phase){const dx=x1-x0,dy=y1-y0,L=Math.hypot(dx,dy),ux=dx/L,uy=dy/L,nx=-uy,ny=ux;const n=Math.max(10,Math.round(L/(period/4)));const pts=[];for(let i=0;i<=n;i++){const t=i/n,d=t*L,o=Math.sin(t*L/period*Math.PI*2+phase)*amp*(0.3+0.7*Math.sin(Math.PI*t));pts.push([x0+ux*d+nx*o,y0+uy*d+ny*o]);}return pts;}
 function smoothPath(pts,withMove){let d=withMove===false?'':'M'+r1(pts[0][0])+' '+r1(pts[0][1]);for(let i=1;i<pts.length-1;i++){const mx=(pts[i][0]+pts[i+1][0])/2,my=(pts[i][1]+pts[i+1][1])/2;d+=' Q'+r1(pts[i][0])+' '+r1(pts[i][1])+' '+r1(mx)+' '+r1(my);}const e=pts[pts.length-1];return d+' L'+r1(e[0])+' '+r1(e[1]);}
 function ctr(p){let x=0,y=0;p.forEach(q=>{x+=q[0];y+=q[1];});return[x/p.length,y/p.length];}
 function bbox(p){let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;p.forEach(q=>{x0=Math.min(x0,q[0]);y0=Math.min(y0,q[1]);x1=Math.max(x1,q[0]);y1=Math.max(y1,q[1]);});return{x0,y0,x1,y1,cx:(x0+x1)/2,cy:(y0+y1)/2,w:x1-x0,h:y1-y0};}
-/* ===== v22.3: hd_v2 3D 일러스트 배경(584×448) 위 좌표 geometry ===== */
+/* ===== v23.0: 확정 마스터 도면(build_v2.py 1079×810) → 584×448 SVG 좌표 ===== */
 const V22W=584,V22H=448;
-function v22ln(xa,ya,xb,yb){return function(x){return ya+(yb-ya)*(x-xa)/(xb-xa);};}
-const V22LX={panel_top:v22ln(19,70.0,285,53.91),mesh_top:v22ln(19,92.06,285,75.41),mesh_bot:v22ln(19,100.60,285,82.78),corr_bot:v22ln(19,108.51,285,93.21),bpanel_bot:v22ln(19,135.67,285,118.43),bmesh_bot:v22ln(19,140.36,285,124.40)};
-const V22RX={panel_top:v22ln(327,52.10,566,36.90),mesh_top:v22ln(327,73.05,566,58.54),mesh_bot:v22ln(327,81.72,566,66.02),corr_bot:v22ln(327,90.83,566,75.80),bpanel_bot:v22ln(327,116.05,566,100.51),bmesh_bot:v22ln(327,124.56,566,109.63)};
-const B1ANG=-3.6,B2ANG=24.0;const B2LEN=218,B2DEP=56,B2P1=89,B2P2=157;
-const YARD=[[44,146],[300,127],[540,108],[568,128],[528,213],[505,270],[470,338],[432,394],[400,422],[300,364],[100,246],[22,201],[34,172]];
+const V23_SX=584/1079,V23_OY=4.8,V23_OK=[233.0,299.5],V23_KU=[0.99794,-0.06418],V23_KN=[0.06418,0.99794],V23_OO=[399.0,400.0],V23_EU=[0.8513,0.5247],V23_EV=[-0.5247,0.8513];
+const V23_KL0=0,V23_KR0=307.5,V23_KRLEN=257;
+function v230W(x,y){return [x*V23_SX,y*V23_SX+V23_OY];}
+function v23K(s,d){var p=v230W(V23_OK[0]+s*V23_KU[0]+d*V23_KN[0],V23_OK[1]+s*V23_KU[1]+d*V23_KN[1]);return [Math.round(p[0]*100)/100,Math.round(p[1]*100)/100];}
+function v23O(u,v){var p=v230W(V23_OO[0]+u*V23_EU[0]+v*V23_EV[0],V23_OO[1]+u*V23_EU[1]+v*V23_EV[1]);return [Math.round(p[0]*100)/100,Math.round(p[1]*100)/100];}
+function v23band(s0,s1,d0,d1){return [v23K(s0,d0),v23K(s1,d0),v23K(s1,d1),v23K(s0,d1)];}
+function v23qO(u0,v0,u1,v1){return [v23O(u0,v0),v23O(u1,v0),v23O(u1,v1),v23O(u0,v1)];}
+const B1ANG=-3.68,B2ANG=31.65;const B2LEN=205,B2DEP=68,B2P1=131.2,B2P2=180.2;
+const YARD=[[62.78,174.53],[108.25,163.65],[481.38,139.68],[418.49,241.86],[391.21,286.14],[350.13,352.76]];
 const GRP={L:'견사(좌)',R:'견사(우)',KKOMUL:'꼬물이방',JJOKOMI:'쪼코미방',CAT:'고양이방',OFFICE:'사무실',GANI:'간이견사',YARD:'운동장',MUNGKEU:'뭉크방',EXT2:'외부 2칸',EXT3:'외부 3칸',AWAY:'부재중',STAR:'별이 된 아이',ADOPTED:'입양간 아이'};const GROUP_ORDER=[GRP.L,GRP.R,GRP.KKOMUL,GRP.JJOKOMI,GRP.CAT,GRP.OFFICE,GRP.GANI,GRP.YARD,GRP.MUNGKEU,GRP.EXT2,GRP.EXT3,GRP.AWAY,GRP.STAR,GRP.ADOPTED];const CHIP_ORDER=[GRP.L,GRP.R,GRP.KKOMUL,GRP.JJOKOMI,GRP.CAT,GRP.OFFICE,GRP.GANI,GRP.YARD,GRP.MUNGKEU,GRP.EXT2,GRP.EXT3,GRP.AWAY,GRP.STAR,GRP.ADOPTED];const CELLS=[],CMAP={};function addCell(c){CELLS.push(c);CMAP[c.id]=c;}
-function v22bandq(top,bot,x0,x1){return [[x0,top(x0)],[x1,top(x1)],[x1,bot(x1)],[x0,bot(x0)]];}
-function addKennel(id,group,num,pts,pb,rot){addCell({id,group,num,label:num+'번',full:group+' '+num+'번',kind:'kennel',pts,pb,rot:rot==null?B1ANG:rot});}
-/* 견사(좌) 윗줄 13칸 (x 38..285) */
-(function(){for(let i=1;i<=13;i++){const x0=19.4+19.15*(i-1),x1=x0+19.15;addKennel('L-T'+i,GRP.L,i,v22bandq(V22LX.panel_top,V22LX.mesh_bot,x0,x1),v22bandq(V22LX.panel_top,V22LX.mesh_top,x0,x1),-3.5);}})();
-addCell({id:'L-C',group:GRP.L,label:'통로',full:'견사(좌) 복도',kind:'corridor',pass:true,pts:v22bandq(V22LX.mesh_bot,V22LX.corr_bot,38.55,287.5),rot:-3.5});
-addCell({id:'L-W',group:GRP.L,label:'창고 통로',full:'견사(좌) 창고 통로',kind:'corridor',special:'corrW',pts:[[19.4,100.57],[38.55,99.29],[38.55,107.38],[19.4,108.48]],rot:-3.5});
-/* 견사(좌) 아랫줄 14칸: 1~13번은 x 23..251.7, 14번(보라 외 2)은 251.7..287 두 칸 폭 */
-(function(){function xb(k){return k<=0?21.0:(42.0+17.65*(k-1));}
-for(let i=1;i<=13;i++){const x0=xb(i-1),x1=xb(i);addKennel('L-B'+i,GRP.L,13+i,v22bandq(V22LX.corr_bot,V22LX.bmesh_bot,x0,x1),v22bandq(V22LX.corr_bot,V22LX.bpanel_bot,x0,x1),-3.5);}
-addKennel('L-B14',GRP.L,27,v22bandq(V22LX.corr_bot,V22LX.bmesh_bot,253.8,288.0),v22bandq(V22LX.corr_bot,V22LX.bpanel_bot,270.6,288.0),-3.5);})();
-/* 견사(우) 윗줄 12칸 (x 325.9..549.1) */
-(function(){for(let i=1;i<=12;i++){const x0=328.4+18.57*(i-1),x1=x0+18.57;addKennel('R-T'+i,GRP.R,i,v22bandq(V22RX.panel_top,V22RX.mesh_bot,x0,x1),v22bandq(V22RX.panel_top,V22RX.mesh_top,x0,x1),-3.5);}})();
-addCell({id:'R-C',group:GRP.R,label:'통로',full:'견사(우) 복도',kind:'corridor',pass:true,pts:v22bandq(V22RX.mesh_bot,V22RX.corr_bot,328.4,541.5),rot:-3.5});
-addCell({id:'R-W',group:GRP.R,label:'문앞',num:'문',kind:'kennel',pts:v22bandq(V22RX.mesh_bot,V22RX.corr_bot,541.5,565.0),pb:v22bandq(V22RX.mesh_bot,V22RX.corr_bot,541.5,565.0),rot:-3.5});
-(function(){for(let i=1;i<=10;i++){const x0=329.5+18.3*(i-1),x1=x0+18.3;addKennel('R-B'+i,GRP.R,12+i,v22bandq(V22RX.corr_bot,V22RX.bmesh_bot,x0,x1),v22bandq(V22RX.corr_bot,V22RX.bpanel_bot,x0,x1),-3.5);}
-addKennel('R-B11',GRP.R,23,v22bandq(V22RX.corr_bot,V22RX.bmesh_bot,512.5,540.8),v22bandq(V22RX.corr_bot,V22RX.bpanel_bot,512.5,540.8),-3.5);
-addKennel('R-B12',GRP.R,24,v22bandq(V22RX.corr_bot,V22RX.bmesh_bot,541.0,565.0),v22bandq(V22RX.corr_bot,V22RX.bpanel_bot,541.0,565.0),-3.5);})();
-/* 사무실 동 (v22.3: bilinear quad u 0..218, v 0..56) — 방 이름 글자는 SVG 벡터 텍스트 */
-addCell({id:'kkomul',group:GRP.KKOMUL,label:'꼬물이방',kind:'room',bgName:true,pts:quad(FO,0,0,65,28),rot:B2ANG,labelCtr:[129.5,205.5],cntCtr:[125.4,214.6],nameFs:10.6,cntFs:6.2});
-addCell({id:'jjokomi',group:GRP.JJOKOMI,label:'쪼꼬미방',kind:'room',bgName:true,pts:quad(FO,0,28,65,56),rot:B2ANG,labelCtr:[108.5,228.5],cntCtr:[104.3,237.6],nameFs:10.6,cntFs:6.2});
-addCell({id:'cat',group:GRP.CAT,label:'고양이방',kind:'room',bgName:true,pts:quad(FO,65,0,153,56),rot:B2ANG,labelCtr:[198,247.5],cntCtr:[193.8,256.6],nameFs:11.6,cntFs:6.4});
-addCell({id:'office',group:GRP.OFFICE,label:'사무실',kind:'room',bgName:true,pts:quad(FO,153,0,218,56),rot:B2ANG,labelCtr:[252.5,272.5],cntCtr:[248.3,281.6],nameFs:12.2,cntFs:6.6});
-/* 간이견사 2칸 (v22.3 좌표) */
-addCell({id:'gani',group:GRP.GANI,label:'간이견사 1',full:'간이견사 1',kind:'room',pts:[[36,163.5],[51,176],[39,203.5],[20,189]],rot:32,labelCtr:[36.5,183.0]});
-addCell({id:'gani2',group:GRP.GANI,label:'간이견사 2',full:'간이견사 2',kind:'room',pts:[[51,176],[72,195.5],[56,212],[39,204]],rot:32,labelCtr:[54.5,196.8]});
-addCell({id:'yard',group:GRP.YARD,label:'운동장',kind:'yard',special:'yardcell',pts:YARD,rot:0});
-/* 뭉크 개집 */
-addCell({id:'mungkeu',group:GRP.MUNGKEU,label:'뭉크',full:'뭉크방',kind:'room',mung:true,special:'mungroom',pts:[[345,377],[372,356],[397,378],[372,401]],rot:24,labelCtr:[371,379]});
-/* 외부견사 2 (마름모 2칸) */
-(function(){const O=[310,285],U=[26,24],V=[-25,48];const f=function(u,v){return[O[0]+u*U[0]+v*V[0],O[1]+u*U[1]+v*V[1]];};
-[['2-1',0,0.5],['2-2',0.5,1]].forEach(function(a){const id=a[0],v0=a[1],v1=a[2];const pts=quad(f,0,v0,1,v1);const cc=ctr(pts);
-addCell({id:id,group:GRP.EXT2,label:id,kind:'ext',special:'ext',pts:pts,rot:0,labP:[cc[0],cc[1]-3.4],numP:[cc[0],cc[1]+4.0]});});})();
-/* 외부견사 3 (3칸) */
-(function(){const O=[411,327],U=[-19,22.5],V=[30,13];const f=function(u,v){return[O[0]+u*U[0]+v*V[0],O[1]+u*U[1]+v*V[1]];};
-for(let i=0;i<3;i++){const pts=quad(f,i,0,i+1,1);const cc=ctr(pts);const id='3-'+(i+1);
-addCell({id:id,group:GRP.EXT3,label:id,kind:'ext',special:'ext',pts:pts,rot:0,labP:[cc[0],cc[1]-3.0],numP:[cc[0],cc[1]+3.4]});}})();
+function addKennel(id,group,num,pts,pb,rot,extra){addCell(Object.assign({id,group,num,label:(num==null?'':num+'번'),full:(num==null?group+'':group+' '+num+'번'),kind:'kennel',pts,pb,rot:rot==null?B1ANG:rot},extra||{}));}
+addCell({id:"L-T1",group:GRP.L,num:1,label:"1번",full:"견사(좌) 1번",kind:"kennel",pts:[[137.99,166.14],[148.13,165.49],[149.1,180.61],[138.96,181.26]],pb:[[137.99,166.14],[148.13,165.49],[149.1,180.61],[138.96,181.26]],rot:-3.68,ks:31.384615384615387,block:"L"});
+addCell({id:"L-T2",group:GRP.L,num:2,label:"2번",full:"견사(좌) 2번",kind:"kennel",pts:[[148.13,165.49],[158.27,164.83],[159.24,179.96],[149.1,180.61]],pb:[[148.13,165.49],[158.27,164.83],[159.24,179.96],[149.1,180.61]],rot:-3.68,ks:50.15384615384616,block:"L"});
+addCell({id:"L-T3",group:GRP.L,num:3,label:"3번",full:"견사(좌) 3번",kind:"kennel",pts:[[158.27,164.83],[168.41,164.18],[169.38,179.31],[159.24,179.96]],pb:[[158.27,164.83],[168.41,164.18],[169.38,179.31],[159.24,179.96]],rot:-3.68,ks:68.92307692307692,block:"L"});
+addCell({id:"L-T4",group:GRP.L,num:4,label:"4번",full:"견사(좌) 4번",kind:"kennel",pts:[[168.41,164.18],[178.54,163.53],[179.52,178.65],[169.38,179.31]],pb:[[168.41,164.18],[178.54,163.53],[179.52,178.65],[169.38,179.31]],rot:-3.68,ks:87.6923076923077,block:"L"});
+addCell({id:"L-T5",group:GRP.L,num:5,label:"5번",full:"견사(좌) 5번",kind:"kennel",pts:[[178.54,163.53],[188.68,162.88],[189.65,178.0],[179.52,178.65]],pb:[[178.54,163.53],[188.68,162.88],[189.65,178.0],[179.52,178.65]],rot:-3.68,ks:106.46153846153845,block:"L"});
+addCell({id:"L-T6",group:GRP.L,num:6,label:"6번",full:"견사(좌) 6번",kind:"kennel",pts:[[188.68,162.88],[198.82,162.23],[199.79,177.35],[189.65,178.0]],pb:[[188.68,162.88],[198.82,162.23],[199.79,177.35],[189.65,178.0]],rot:-3.68,ks:125.23076923076923,block:"L"});
+addCell({id:"L-T7",group:GRP.L,num:7,label:"7번",full:"견사(좌) 7번",kind:"kennel",pts:[[198.82,162.23],[208.96,161.57],[209.93,176.7],[199.79,177.35]],pb:[[198.82,162.23],[208.96,161.57],[209.93,176.7],[199.79,177.35]],rot:-3.68,ks:144.0,block:"L"});
+addCell({id:"L-T8",group:GRP.L,num:8,label:"8번",full:"견사(좌) 8번",kind:"kennel",pts:[[208.96,161.57],[219.09,160.92],[220.07,176.05],[209.93,176.7]],pb:[[208.96,161.57],[219.09,160.92],[220.07,176.05],[209.93,176.7]],rot:-3.68,ks:162.76923076923077,block:"L"});
+addCell({id:"L-T9",group:GRP.L,num:9,label:"9번",full:"견사(좌) 9번",kind:"kennel",pts:[[219.09,160.92],[229.23,160.27],[230.2,175.39],[220.07,176.05]],pb:[[219.09,160.92],[229.23,160.27],[230.2,175.39],[220.07,176.05]],rot:-3.68,ks:181.53846153846155,block:"L"});
+addCell({id:"L-T10",group:GRP.L,num:10,label:"10번",full:"견사(좌) 10번",kind:"kennel",pts:[[229.23,160.27],[239.37,159.62],[240.34,174.74],[230.2,175.39]],pb:[[229.23,160.27],[239.37,159.62],[240.34,174.74],[230.2,175.39]],rot:-3.68,ks:200.30769230769232,block:"L"});
+addCell({id:"L-T11",group:GRP.L,num:11,label:"11번",full:"견사(좌) 11번",kind:"kennel",pts:[[239.37,159.62],[249.51,158.97],[250.48,174.09],[240.34,174.74]],pb:[[239.37,159.62],[249.51,158.97],[250.48,174.09],[240.34,174.74]],rot:-3.68,ks:219.07692307692307,block:"L"});
+addCell({id:"L-T12",group:GRP.L,num:12,label:"12번",full:"견사(좌) 12번",kind:"kennel",pts:[[249.51,158.97],[259.65,158.31],[260.62,173.44],[250.48,174.09]],pb:[[249.51,158.97],[259.65,158.31],[260.62,173.44],[250.48,174.09]],rot:-3.68,ks:237.84615384615384,block:"L"});
+addCell({id:"L-T13",group:GRP.L,num:13,label:"13번",full:"견사(좌) 13번",kind:"kennel",pts:[[259.65,158.31],[269.78,157.66],[270.76,172.78],[260.62,173.44]],pb:[[259.65,158.31],[269.78,157.66],[270.76,172.78],[260.62,173.44]],rot:-3.68,ks:256.61538461538464,block:"L"});
+addCell({id:"L-C",group:GRP.L,label:"통로",full:"견사(좌) 복도",kind:"corridor",pass:true,pts:[[138.96,181.26],[283.72,171.95],[284.17,178.97],[139.42,188.28]],rot:-3.68});
+addCell({id:"L-W",group:GRP.L,label:"창고 통로",full:"견사(좌) 창고 통로",kind:"corridor",pts:[[127.08,182.03],[138.96,181.26],[139.42,188.28],[127.53,189.05]],rot:-3.68,special:"corrW"});
+addCell({id:"L-B1",group:GRP.L,num:14,label:"14번",full:"견사(좌) 14번",kind:"kennel",pts:[[139.42,188.28],[148.6,187.69],[149.61,203.36],[140.42,203.95]],pb:[[139.42,188.28],[148.6,187.69],[149.61,203.36],[140.42,203.95]],rot:-3.68,ks:30.5,block:"L"});
+addCell({id:"L-B2",group:GRP.L,num:15,label:"15번",full:"견사(좌) 15번",kind:"kennel",pts:[[148.6,187.69],[157.78,187.1],[158.79,202.77],[149.61,203.36]],pb:[[148.6,187.69],[157.78,187.1],[158.79,202.77],[149.61,203.36]],rot:-3.68,ks:47.5,block:"L"});
+addCell({id:"L-B3",group:GRP.L,num:16,label:"16번",full:"견사(좌) 16번",kind:"kennel",pts:[[157.78,187.1],[166.96,186.51],[167.97,202.17],[158.79,202.77]],pb:[[157.78,187.1],[166.96,186.51],[167.97,202.17],[158.79,202.77]],rot:-3.68,ks:64.5,block:"L"});
+addCell({id:"L-B4",group:GRP.L,num:17,label:"17번",full:"견사(좌) 17번",kind:"kennel",pts:[[166.96,186.51],[176.14,185.92],[177.15,201.58],[167.97,202.17]],pb:[[166.96,186.51],[176.14,185.92],[177.15,201.58],[167.97,202.17]],rot:-3.68,ks:81.5,block:"L"});
+addCell({id:"L-B5",group:GRP.L,num:18,label:"18번",full:"견사(좌) 18번",kind:"kennel",pts:[[176.14,185.92],[185.33,185.33],[186.33,200.99],[177.15,201.58]],pb:[[176.14,185.92],[185.33,185.33],[186.33,200.99],[177.15,201.58]],rot:-3.68,ks:98.5,block:"L"});
+addCell({id:"L-B6",group:GRP.L,num:19,label:"19번",full:"견사(좌) 19번",kind:"kennel",pts:[[185.33,185.33],[194.51,184.74],[195.52,200.4],[186.33,200.99]],pb:[[185.33,185.33],[194.51,184.74],[195.52,200.4],[186.33,200.99]],rot:-3.68,ks:115.5,block:"L"});
+addCell({id:"L-B7",group:GRP.L,num:20,label:"20번",full:"견사(좌) 20번",kind:"kennel",pts:[[194.51,184.74],[203.69,184.15],[204.7,199.81],[195.52,200.4]],pb:[[194.51,184.74],[203.69,184.15],[204.7,199.81],[195.52,200.4]],rot:-3.68,ks:132.5,block:"L"});
+addCell({id:"L-B8",group:GRP.L,num:21,label:"21번",full:"견사(좌) 21번",kind:"kennel",pts:[[203.69,184.15],[212.87,183.56],[213.88,199.22],[204.7,199.81]],pb:[[203.69,184.15],[212.87,183.56],[213.88,199.22],[204.7,199.81]],rot:-3.68,ks:149.5,block:"L"});
+addCell({id:"L-B9",group:GRP.L,num:22,label:"22번",full:"견사(좌) 22번",kind:"kennel",pts:[[212.87,183.56],[222.06,182.97],[223.06,198.63],[213.88,199.22]],pb:[[212.87,183.56],[222.06,182.97],[223.06,198.63],[213.88,199.22]],rot:-3.68,ks:166.5,block:"L"});
+addCell({id:"L-B10",group:GRP.L,num:23,label:"23번",full:"견사(좌) 23번",kind:"kennel",pts:[[222.06,182.97],[231.24,182.38],[232.25,198.04],[223.06,198.63]],pb:[[222.06,182.97],[231.24,182.38],[232.25,198.04],[223.06,198.63]],rot:-3.68,ks:183.5,block:"L"});
+addCell({id:"L-B11",group:GRP.L,num:24,label:"24번",full:"견사(좌) 24번",kind:"kennel",pts:[[231.24,182.38],[240.42,181.79],[241.43,197.45],[232.25,198.04]],pb:[[231.24,182.38],[240.42,181.79],[241.43,197.45],[232.25,198.04]],rot:-3.68,ks:200.5,block:"L"});
+addCell({id:"L-B12",group:GRP.L,num:25,label:"25번",full:"견사(좌) 25번",kind:"kennel",pts:[[240.42,181.79],[249.6,181.2],[250.61,196.86],[241.43,197.45]],pb:[[240.42,181.79],[249.6,181.2],[250.61,196.86],[241.43,197.45]],rot:-3.68,ks:217.5,block:"L"});
+addCell({id:"L-B13",group:GRP.L,num:26,label:"26번",full:"견사(좌) 26번",kind:"kennel",pts:[[249.6,181.2],[258.78,180.61],[259.79,196.27],[250.61,196.86]],pb:[[249.6,181.2],[258.78,180.61],[259.79,196.27],[250.61,196.86]],rot:-3.68,ks:234.5,block:"L"});
+addCell({id:"L-B14",group:GRP.L,label:"보라 외 2",full:"견사(좌) 보라 외 2",kind:"kennel",pts:[[258.78,180.61],[271.21,179.81],[272.21,195.47],[259.79,196.27]],pb:[[258.78,180.61],[271.21,179.81],[272.21,195.47],[259.79,196.27]],rot:-3.68,ks:254.5,block:"L"});
+addCell({id:"R-T1",group:GRP.R,num:1,label:"1번",full:"견사(우) 1번",kind:"kennel",pts:[[292.2,156.22],[302.6,155.55],[303.57,170.67],[293.17,171.34]],pb:[[292.2,156.22],[302.6,155.55],[303.57,170.67],[293.17,171.34]],rot:-3.68,ks:9.625,block:"R"});
+addCell({id:"R-T2",group:GRP.R,num:2,label:"2번",full:"견사(우) 2번",kind:"kennel",pts:[[302.6,155.55],[312.99,154.88],[313.97,170.01],[303.57,170.67]],pb:[[302.6,155.55],[312.99,154.88],[313.97,170.01],[303.57,170.67]],rot:-3.68,ks:28.875,block:"R"});
+addCell({id:"R-T3",group:GRP.R,num:3,label:"3번",full:"견사(우) 3번",kind:"kennel",pts:[[312.99,154.88],[323.39,154.21],[324.36,169.34],[313.97,170.01]],pb:[[312.99,154.88],[323.39,154.21],[324.36,169.34],[313.97,170.01]],rot:-3.68,ks:48.125,block:"R"});
+addCell({id:"R-T4",group:GRP.R,num:4,label:"4번",full:"견사(우) 4번",kind:"kennel",pts:[[323.39,154.21],[333.79,153.54],[334.76,168.67],[324.36,169.34]],pb:[[323.39,154.21],[333.79,153.54],[334.76,168.67],[324.36,169.34]],rot:-3.68,ks:67.375,block:"R"});
+addCell({id:"R-T5",group:GRP.R,num:5,label:"5번",full:"견사(우) 5번",kind:"kennel",pts:[[333.79,153.54],[344.19,152.88],[345.16,168.0],[334.76,168.67]],pb:[[333.79,153.54],[344.19,152.88],[345.16,168.0],[334.76,168.67]],rot:-3.68,ks:86.625,block:"R"});
+addCell({id:"R-T6",group:GRP.R,num:6,label:"6번",full:"견사(우) 6번",kind:"kennel",pts:[[344.19,152.88],[354.58,152.21],[355.56,167.33],[345.16,168.0]],pb:[[344.19,152.88],[354.58,152.21],[355.56,167.33],[345.16,168.0]],rot:-3.68,ks:105.875,block:"R"});
+addCell({id:"R-T7",group:GRP.R,num:7,label:"7번",full:"견사(우) 7번",kind:"kennel",pts:[[354.58,152.21],[364.98,151.54],[365.95,166.66],[355.56,167.33]],pb:[[354.58,152.21],[364.98,151.54],[365.95,166.66],[355.56,167.33]],rot:-3.68,ks:125.125,block:"R"});
+addCell({id:"R-T8",group:GRP.R,num:8,label:"8번",full:"견사(우) 8번",kind:"kennel",pts:[[364.98,151.54],[375.38,150.87],[376.35,165.99],[365.95,166.66]],pb:[[364.98,151.54],[375.38,150.87],[376.35,165.99],[365.95,166.66]],rot:-3.68,ks:144.375,block:"R"});
+addCell({id:"R-T9",group:GRP.R,num:9,label:"9번",full:"견사(우) 9번",kind:"kennel",pts:[[375.38,150.87],[385.77,150.2],[386.75,165.32],[376.35,165.99]],pb:[[375.38,150.87],[385.77,150.2],[386.75,165.32],[376.35,165.99]],rot:-3.68,ks:163.625,block:"R"});
+addCell({id:"R-T10",group:GRP.R,num:10,label:"10번",full:"견사(우) 10번",kind:"kennel",pts:[[385.77,150.2],[396.17,149.53],[397.14,164.66],[386.75,165.32]],pb:[[385.77,150.2],[396.17,149.53],[397.14,164.66],[386.75,165.32]],rot:-3.68,ks:182.875,block:"R"});
+addCell({id:"R-T11",group:GRP.R,num:11,label:"11번",full:"견사(우) 11번",kind:"kennel",pts:[[396.17,149.53],[406.57,148.86],[407.54,163.99],[397.14,164.66]],pb:[[396.17,149.53],[406.57,148.86],[407.54,163.99],[397.14,164.66]],rot:-3.68,ks:202.125,block:"R"});
+addCell({id:"R-T12",group:GRP.R,num:12,label:"12번",full:"견사(우) 12번",kind:"kennel",pts:[[406.57,148.86],[416.97,148.19],[417.94,163.32],[407.54,163.99]],pb:[[406.57,148.86],[416.97,148.19],[417.94,163.32],[407.54,163.99]],rot:-3.68,ks:221.375,block:"R"});
+addCell({id:"R-C",group:GRP.R,label:"통로",full:"견사(우) 복도",kind:"corridor",pass:true,pts:[[293.17,171.34],[418.48,163.28],[418.93,170.31],[293.62,178.36]],rot:-3.68});
+addCell({id:"R-W",group:GRP.R,num:"문",label:"문앞",full:"견사(우) 문앞",kind:"kennel",pts:[[418.48,163.28],[431.98,162.42],[432.43,169.44],[418.93,170.31]],pb:[[418.48,163.28],[431.98,162.42],[432.43,169.44],[418.93,170.31]],rot:-3.68,ks:244.5,block:"R"});
+addCell({id:"R-B1",group:GRP.R,num:13,label:"13번",full:"견사(우) 13번",kind:"kennel",pts:[[293.62,178.36],[304.91,177.64],[305.92,193.3],[294.63,194.03]],pb:[[293.62,178.36],[304.91,177.64],[305.92,193.3],[294.63,194.03]],rot:-3.68,ks:10.45,block:"R"});
+addCell({id:"R-B2",group:GRP.R,num:14,label:"14번",full:"견사(우) 14번",kind:"kennel",pts:[[304.91,177.64],[316.2,176.91],[317.21,192.58],[305.92,193.3]],pb:[[304.91,177.64],[316.2,176.91],[317.21,192.58],[305.92,193.3]],rot:-3.68,ks:31.349999999999998,block:"R"});
+addCell({id:"R-B3",group:GRP.R,num:15,label:"15번",full:"견사(우) 15번",kind:"kennel",pts:[[316.2,176.91],[327.49,176.19],[328.5,191.85],[317.21,192.58]],pb:[[316.2,176.91],[327.49,176.19],[328.5,191.85],[317.21,192.58]],rot:-3.68,ks:52.25,block:"R"});
+addCell({id:"R-B4",group:GRP.R,num:16,label:"16번",full:"견사(우) 16번",kind:"kennel",pts:[[327.49,176.19],[338.78,175.46],[339.78,191.12],[328.5,191.85]],pb:[[327.49,176.19],[338.78,175.46],[339.78,191.12],[328.5,191.85]],rot:-3.68,ks:73.15,block:"R"});
+addCell({id:"R-B5",group:GRP.R,num:17,label:"17번",full:"견사(우) 17번",kind:"kennel",pts:[[338.78,175.46],[350.07,174.73],[351.07,190.4],[339.78,191.12]],pb:[[338.78,175.46],[350.07,174.73],[351.07,190.4],[339.78,191.12]],rot:-3.68,ks:94.05,block:"R"});
+addCell({id:"R-B6",group:GRP.R,num:18,label:"18번",full:"견사(우) 18번",kind:"kennel",pts:[[350.07,174.73],[361.35,174.01],[362.36,189.67],[351.07,190.4]],pb:[[350.07,174.73],[361.35,174.01],[362.36,189.67],[351.07,190.4]],rot:-3.68,ks:114.95,block:"R"});
+addCell({id:"R-B7",group:GRP.R,num:19,label:"19번",full:"견사(우) 19번",kind:"kennel",pts:[[361.35,174.01],[372.64,173.28],[373.65,188.95],[362.36,189.67]],pb:[[361.35,174.01],[372.64,173.28],[373.65,188.95],[362.36,189.67]],rot:-3.68,ks:135.85000000000002,block:"R"});
+addCell({id:"R-B8",group:GRP.R,num:20,label:"20번",full:"견사(우) 20번",kind:"kennel",pts:[[372.64,173.28],[383.93,172.56],[384.94,188.22],[373.65,188.95]],pb:[[372.64,173.28],[383.93,172.56],[384.94,188.22],[373.65,188.95]],rot:-3.68,ks:156.75,block:"R"});
+addCell({id:"R-B9",group:GRP.R,num:21,label:"21번",full:"견사(우) 21번",kind:"kennel",pts:[[383.93,172.56],[395.22,171.83],[396.23,187.49],[384.94,188.22]],pb:[[383.93,172.56],[395.22,171.83],[396.23,187.49],[384.94,188.22]],rot:-3.68,ks:177.64999999999998,block:"R"});
+addCell({id:"R-B10",group:GRP.R,num:22,label:"22번",full:"견사(우) 22번",kind:"kennel",pts:[[395.22,171.83],[406.51,171.1],[407.52,186.77],[396.23,187.49]],pb:[[395.22,171.83],[406.51,171.1],[407.52,186.77],[396.23,187.49]],rot:-3.68,ks:198.55,block:"R"});
+addCell({id:"R-B11",group:GRP.R,label:"봄이 외 5",full:"견사(우) 봄이 외 5",kind:"kennel",pts:[[406.51,171.1],[419.47,170.27],[420.48,185.93],[407.52,186.77]],pb:[[406.51,171.1],[419.47,170.27],[420.48,185.93],[407.52,186.77]],rot:-3.68,ks:221.0,block:"R"});
+addCell({id:"R-B12",group:GRP.R,label:"대형방",full:"견사(우) 대형방",kind:"kennel",pts:[[419.47,170.27],[432.43,169.44],[433.44,185.1],[420.48,185.93]],pb:[[419.47,170.27],[432.43,169.44],[433.44,185.1],[420.48,185.93]],rot:-3.68,ks:245.0,block:"R"});
+addCell({id:"kkomul",group:GRP.KKOMUL,label:"꼬물이방",kind:"room",pts:[[225.4,227.12],[248.21,241.18],[241.11,252.7],[218.3,238.64]],rot:31.65,labelCtr:[234.39,238.06],cntCtr:[231.27,243.13],nameFs:4.9,cntFs:2.9,bgName:true});
+addCell({id:"jjokomi",group:GRP.JJOKOMI,label:"쪼꼬미방",kind:"room",pts:[[213.19,246.93],[236.0,260.99],[228.9,272.51],[206.09,258.45]],rot:31.65,labelCtr:[222.04,258.11],cntCtr:[218.91,263.17],nameFs:4.9,cntFs:2.9,bgName:true});
+addCell({id:"cat",group:GRP.CAT,label:"고양이방",kind:"room",pts:[[256.13,246.06],[276.4,258.56],[257.09,289.89],[236.82,277.39]],rot:31.65,labelCtr:[258.46,264.98],cntCtr:[255.33,270.05],nameFs:4.9,cntFs:2.9,bgName:true});
+addCell({id:"office",group:GRP.OFFICE,label:"사무실",kind:"room",pts:[[276.4,258.56],[310.41,279.52],[291.1,310.85],[257.09,289.89]],rot:31.65,labelCtr:[283.39,280.03],cntCtr:[279.84,285.79],nameFs:7.0,cntFs:3.2,bgName:true});
+addCell({id:"gani",group:GRP.GANI,label:"간이견사 1",full:"간이견사 1",kind:"room",pts:[[170.43,216.76],[182.3,224.07],[172.92,239.28],[161.06,231.96]],rot:31.65,labelCtr:[171.12,228.95]});
+addCell({id:"gani2",group:GRP.GANI,label:"간이견사 2",full:"간이견사 2",kind:"room",pts:[[182.3,224.07],[194.16,231.39],[184.79,246.59],[172.92,239.28]],rot:31.65,labelCtr:[182.96,236.25]});
+addCell({id:"yard",group:GRP.YARD,label:"운동장",kind:"yard",pts:[[62.78,174.53],[108.25,163.65],[481.38,139.68],[418.49,241.86],[391.21,286.14],[350.13,352.76]],rot:0,special:"yardcell"});
+addCell({id:"mungkeu",group:GRP.MUNGKEU,label:"뭉크",full:"뭉크방",kind:"room",pts:[[326.87,327.34],[331.71,330.32],[327.59,337.0],[322.75,334.02]],rot:31.65,special:"mungroom",labelCtr:[331.99,324.45],mung:true});
+addCell({id:"2-1",group:GRP.EXT2,label:"2-1",kind:"ext",pts:[[320.54,285.77],[339.9,297.69],[331.52,311.29],[312.17,299.36]],rot:0,special:"ext",labP:[326.03,295.33],numP:[326.03,302.73]});
+addCell({id:"2-2",group:GRP.EXT2,label:"2-2",kind:"ext",pts:[[312.17,299.36],[331.52,311.29],[323.14,324.88],[303.79,312.95]],rot:0,special:"ext",labP:[317.65,308.92],numP:[317.65,316.32]});
+addCell({id:"3-1",group:GRP.EXT3,label:"3-1",kind:"ext",pts:[[363.71,289.49],[382.14,300.85],[371.92,317.43],[353.49,306.07]],rot:0,special:"ext",labP:[367.81,300.46],numP:[367.81,307.46]});
+addCell({id:"3-2",group:GRP.EXT3,label:"3-2",kind:"ext",pts:[[353.49,306.07],[371.92,317.43],[361.69,334.02],[343.26,322.66]],rot:0,special:"ext",labP:[357.59,317.05],numP:[357.59,324.05]});
+addCell({id:"3-3",group:GRP.EXT3,label:"3-3",kind:"ext",pts:[[343.26,322.66],[361.69,334.02],[351.47,350.61],[333.04,339.25]],rot:0,special:"ext",labP:[347.37,333.63],numP:[347.37,340.63]});
 [
 ['away-hospital','병원'],['away-academy','대표님 학원'],['away-ceo-home','대표님 집'],['away-vice-home','부대표님 집']
 ].forEach(([id,label])=>{addCell({id,group:GRP.AWAY,label,full:'부재중 · '+label,kind:'away',special:'away',offmap:true,pts:[]});});addCell({id:'star',group:GRP.STAR,label:'별이 된 아이',full:'별이 된 아이',kind:'away',special:'away',offmap:true,pts:[]});addCell({id:'adopted',group:GRP.ADOPTED,label:'입양간 아이',full:'입양간 아이',kind:'away',special:'away',offmap:true,pts:[]});function cellFull(id){const c=CMAP[id];if(c.full)return c.full;if(c.kind==='room'||c.kind==='yard')return c.label;if(c.kind==='ext')return c.group+' · '+c.label;return c.group+' '+c.label;}
@@ -2399,30 +2436,32 @@ function unitW(s){let w=0;for(const ch of String(s))w+=charUnit(ch);return w||1;
 function cellBox(c){if(c.bw!=null)return c;const rot=c.rot||0;const rad=-rot*RAD,cs=Math.cos(rad),sn=Math.sin(rad);let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;(c.pb||c.pts).forEach(p=>{const lx=p[0]*cs-p[1]*sn,ly=p[0]*sn+p[1]*cs;if(lx<x0)x0=lx;if(ly<y0)y0=ly;if(lx>x1)x1=lx;if(ly>y1)y1=ly;});c.bw=x1-x0;c.bh=y1-y0;const lcx=(x0+x1)/2,lcy=(y0+y1)/2;const rr=rot*RAD,c2=Math.cos(rr),s2=Math.sin(rr);c.bcx=lcx*c2-lcy*s2;c.bcy=lcx*s2+lcy*c2;return c;}
 function svgTextAt(cls,x,y,ox,oy,rot,fs,txt,extra){const tf=rot?' transform="rotate('+rot+' '+r1(ox)+' '+r1(oy)+')"':'';return'<text class="'+cls+'" x="'+r1(x)+'" y="'+r1(y)+'" font-size="'+r1(fs)+'" text-anchor="middle" dominant-baseline="central"'+(extra||'')+tf+'>'+esc(txt)+'</text>';}
 function nameLinesOf(dogs){const names=dogs.map(d=>d.name);if(names.length<=6)return names;return names.slice(0,5).concat(['+'+(names.length-5)+'명']);}
-function nameOneHtml(c,name,cls,cap){const b=cellBox(c);const fs=Math.min(cap,(b.bw-4)/unitW(name),(b.bh-6)/1.2);return svgTextAt(cls,b.bcx,b.bcy,b.bcx,b.bcy,c.rot||0,fs,name);}
-function nameGridHtml(c,lines,cls,cap){const b=cellBox(c);const padX=5,padY=6;const maxU=Math.max.apply(null,lines.map(unitW));let best=null;for(let cols=1;cols<=4&&cols<=lines.length;cols++){const rows=Math.ceil(lines.length/cols);const fsW=(b.bw-padX)/cols/maxU;const fsH=(b.bh-padY)/(rows*1.24);const fs=Math.min(fsW,fsH,cap);if(!best||fs>best.fs+0.01)best={cols,rows,fs};}
+function nameOneHtml(c,name,cls,cap){const b=cellBox(c);const fs=Math.min(cap,(b.bw-1.8)/unitW(name),(b.bh-2.2)/1.15);return svgTextAt(cls,b.bcx,b.bcy,b.bcx,b.bcy,c.rot||0,fs,name);}
+function nameGridHtml(c,lines,cls,cap){const b=cellBox(c);const padX=1.8,padY=2.2;const maxU=Math.max.apply(null,lines.map(unitW));let best=null;for(let cols=1;cols<=4&&cols<=lines.length;cols++){const rows=Math.ceil(lines.length/cols);const fsW=(b.bw-padX)/cols/maxU;const fsH=(b.bh-padY)/(rows*1.24);const fs=Math.min(fsW,fsH,cap);if(!best||fs>best.fs+0.01)best={cols,rows,fs};}
 if(!best||best.fs<=0)return'';const cols=best.cols,rows=best.rows,fs=best.fs;const colW=(b.bw-padX)/cols;const lineH=fs*1.24;let out='';const rrx=(c.rot||0)*RAD,cqx=Math.cos(rrx),sqx=Math.sin(rrx);lines.forEach((ln,i)=>{const col=i%cols,row=Math.floor(i/cols);const dx=(col-(cols-1)/2)*colW;const dy=(row-(rows-1)/2)*lineH;out+=svgTextAt(cls,b.bcx+dx,b.bcy+dy,b.bcx,b.bcy,c.rot||0,fs,ln);});return out;}
-function wstBadgeHtml(c,st){const b=cellBox(c);const isY=c.kind==='yard';const rot=isY?0:(c.rot||0);const rr=isY?11:Math.max(6.5,Math.min(9,Math.min(b.bw,b.bh)*0.16));const cx=isY?398:b.bcx+b.bw/2-rr-2,cy=isY?206:b.bcy-b.bh/2+rr+2;const tf=rot?' transform="rotate('+rot+' '+r1(b.bcx)+' '+r1(b.bcy)+')"':'';let inner='';if(st==='done'){const k=rr*0.6;inner='<circle cx="'+r1(cx)+'" cy="'+r1(cy)+'" r="'+r1(rr)+'" style="fill:var(--c)"/>'+
+function wstBadgeHtml(c,st){const b=cellBox(c);const isY=c.kind==='yard';const rot=isY?0:(c.rot||0);const rr=isY?11:Math.max(6.5,Math.min(9,Math.min(b.bw,b.bh)*0.16));const cx=isY?346:b.bcx+b.bw/2-rr-2,cy=isY?232:b.bcy-b.bh/2+rr+2;const tf=rot?' transform="rotate('+rot+' '+r1(b.bcx)+' '+r1(b.bcy)+')"':'';let inner='';if(st==='done'){const k=rr*0.6;inner='<circle cx="'+r1(cx)+'" cy="'+r1(cy)+'" r="'+r1(rr)+'" style="fill:var(--c)"/>'+
 '<path d="M'+r1(cx-k*0.8)+' '+r1(cy+k*0.02)+' L'+r1(cx-k*0.18)+' '+r1(cy+k*0.62)+' L'+r1(cx+k*0.85)+' '+r1(cy-k*0.6)+'" style="fill:none;stroke:var(--card);stroke-width:'+r1(rr*0.34)+';stroke-linecap:round;stroke-linejoin:round"/>';}else if(st==='twice'){inner='<circle cx="'+r1(cx)+'" cy="'+r1(cy)+'" r="'+r1(rr)+'" style="fill:var(--c)"/>'+
 '<text x="'+r1(cx)+'" y="'+r1(cy)+'" font-size="'+r1(rr*1.5)+'" font-weight="800" text-anchor="middle" dominant-baseline="central" style="fill:var(--card)">2</text>';}else if(st==='miss'){const k=rr*0.38;inner='<circle cx="'+r1(cx)+'" cy="'+r1(cy)+'" r="'+r1(rr)+'" style="fill:var(--c)"/>'+
 '<path d="M'+r1(cx-k)+' '+r1(cy-k)+' L'+r1(cx+k)+' '+r1(cy+k)+' M'+r1(cx+k)+' '+r1(cy-k)+' L'+r1(cx-k)+' '+r1(cy+k)+'" style="fill:none;stroke:var(--card);stroke-width:'+r1(rr*0.32)+';stroke-linecap:round"/>';}else{inner='<circle cx="'+r1(cx)+'" cy="'+r1(cy)+'" r="'+r1(rr*0.62)+'" style="fill:var(--c)"/>';}
 return'<g class="wst-badge"'+tf+'>'+inner+'</g>';}
 function buildMap(){matchCells=new Set();if(state.query)state.dogs.forEach(d=>{if(dogMatches(d,state.query))matchCells.add(d.cell);});let h='';
 const __m2=!!state.map2d;mapEl.classList.toggle('map2d',__m2);
-if(__m2){h+=(typeof v224Map2dBg==='function'?v224Map2dBg():'');}else{h+='<image class="m-bgimg" href="assets/map_3d_v22.webp" x="0" y="0" width="584" height="448" preserveAspectRatio="none" aria-hidden="true"/>';}
+if(__m2){h+=(typeof v224Map2dBg==='function'?v224Map2dBg():'');}else{h+='<image class="m-bgimg" href="assets/map_3d_v23.webp?v=230" x="0" y="0" width="584" height="448" preserveAspectRatio="none" aria-hidden="true"/>';}
 /* v22.2: 배경 그림의 AI 글씨를 전부 지우고 선명한 SVG 벡터 글자로 새로 올린다 */
 h+='<g class="v222-lbl">';
-h+='<text class="v222-hdr v222-river" x="370" y="13" font-size="11.5" letter-spacing="2" text-anchor="middle" dominant-baseline="central">봉성포천</text>';
-h+='<text class="v222-hdr" x="175" y="37" font-size="14" text-anchor="middle" dominant-baseline="central">견사(좌)</text>';
-h+='<text class="v222-hdr" x="447" y="24" font-size="14" text-anchor="middle" dominant-baseline="central">견사(우)</text>';
-h+='<text class="v222-hdr v222-yard" x="285" y="186" font-size="15.5" text-anchor="middle" dominant-baseline="central">운동장</text>';
-h+='<text class="v222-hdr v222-ext" x="320" y="274" font-size="10.6" text-anchor="middle" dominant-baseline="central">외부견사 2</text>';
-h+='<text class="v222-hdr v222-ext" x="432" y="315" font-size="10.6" text-anchor="middle" dominant-baseline="central">외부견사 3</text>';
-h+='<text class="v222-fix" x="297" y="105" font-size="8.6" text-anchor="middle" dominant-baseline="central" transform="rotate(-3.5 297 105)">싱크대</text>';
-h+='<g transform="rotate(-3.5 296.5 67)"><text class="v222-fix" x="296.5" y="62.6" font-size="9" text-anchor="middle" dominant-baseline="central">사료</text><text class="v222-fix" x="296.5" y="72.4" font-size="9" text-anchor="middle" dominant-baseline="central">창고</text></g>';
-h+='<text class="v222-fix" x="557.5" y="46" font-size="8.6" text-anchor="middle" dominant-baseline="central" transform="rotate(-3.5 557.5 46)">창고</text>';
-
-h+='<text class="t-main v221-mung-lb" x="371" y="404" font-size="8.6" text-anchor="middle" dominant-baseline="central" paint-order="stroke" stroke="rgba(255,255,255,.85)" stroke-width="2.2">뭉크</text>';
+h+='<text class="v222-hdr v222-river" x="250.0" y="88.0" font-size="10.5" letter-spacing="1.6" text-anchor="middle" dominant-baseline="central" transform="rotate(-8 250.0 88.0)">봉성포천</text>';
+h+='<text class="v222-hdr v222-river" x="416.0" y="80.5" font-size="10.5" letter-spacing="1.6" text-anchor="middle" dominant-baseline="central" transform="rotate(-3 416.0 80.5)">봉성포천</text>';
+h+='<text class="v222-hdr" x="212.2" y="150.7" font-size="11.5" text-anchor="middle" dominant-baseline="central" transform="rotate(-3.7 212.2 150.7)">견사(좌)</text>';
+h+='<text class="v222-hdr" x="359.4" y="140.1" font-size="11.5" text-anchor="middle" dominant-baseline="central" transform="rotate(-3.7 359.4 140.1)">견사(우)</text>';
+h+='<text class="v222-hdr v222-yard" x="203.5" y="207.2" font-size="8.4" text-anchor="middle" dominant-baseline="central">운동장</text>';
+h+='<text class="v222-hdr v222-ext" x="333.3" y="283.5" font-size="8.2" text-anchor="middle" dominant-baseline="central" transform="rotate(31.65 333.3 283.5)">외부견사 2</text>';
+h+='<text class="v222-hdr v222-ext" x="377.5" y="283.8" font-size="8.2" text-anchor="middle" dominant-baseline="central" transform="rotate(-58.35 377.5 283.8)">외부견사 3</text>';
+h+='<text class="v222-fix" x="278.2" y="187.2" font-size="5.2" text-anchor="middle" dominant-baseline="central" transform="rotate(-3.68 278.2 187.2)">싱크대</text>';
+h+='<g transform="rotate(-3.68 276.8 164.8)"><text class="v222-fix" x="276.8" y="162.1" font-size="5.4" text-anchor="middle" dominant-baseline="central">사료</text><text class="v222-fix" x="276.8" y="167.6" font-size="5.4" text-anchor="middle" dominant-baseline="central">창고</text></g>';
+h+='<text class="v222-fix" x="132.5" y="174.1" font-size="5.4" text-anchor="middle" dominant-baseline="central" transform="rotate(-3.68 132.5 174.1)">창고</text>';
+h+='<text class="v222-fix" x="134.0" y="196.5" font-size="5.4" text-anchor="middle" dominant-baseline="central" transform="rotate(-3.68 134.0 196.5)">창고</text>';
+h+='<text class="v222-fix" x="424.5" y="155.3" font-size="5.2" text-anchor="middle" dominant-baseline="central" transform="rotate(-3.68 424.5 155.3)">창고</text>';
+h+='<text class="t-main v221-mung-lb" x="332.0" y="324.5" font-size="5.6" text-anchor="middle" dominant-baseline="central" paint-order="stroke" stroke="rgba(255,255,255,.85)" stroke-width="2.2">뭉크</text>';
 h+='</g>';
 /* 운동장 (클릭 영역) */
 const yc=CMAP['yard'];const yn=cellCount('yard');const yws=state.walkMode?walkCellState('yard'):null;const yDone=!!(yws&&yws.done);
@@ -2767,7 +2806,7 @@ function walkCellState(id){const dogs=dogListOfCell(id);if(!dogs.length)return n
 function namesSummary(dogs){if(dogs.length<=2)return dogs.map(d=>d.name).join(', ');return dogs[0].name+' 외 '+(dogs.length-1);}
 function nameGridItems(box,items,cls,cap){
   const bcx=box.bcx,bcy=box.bcy,bw=box.bw,bh=box.bh,rot=box.rot||0;
-  const padX=5,padY=6;
+  const padX=1.8,padY=2.2;
   const maxU=Math.max.apply(null,items.map(it=>unitW(it.t)));
   const fsMul=state.walkMode?1.16:1;
   const lineMul=state.walkMode?1.36:1.24;
@@ -2806,7 +2845,7 @@ function nameSummaryTwo(box,dogs,cap,rot,cls){
   const bcx=box.bcx,bcy=box.bcy,bw=box.bw,bh=box.bh;
   const nm=String(dogs[0].name||'');const sub='외 '+(dogs.length-1);
   const u=Math.max(unitW(nm),unitW(sub));
-  const fs=Math.min(cap,(bw-6)/u,(bh-4)/2.1);
+  const fs=Math.min(cap,(bw-2.4)/u,(bh-2.2)/2.05);
   if(fs<=0)return '';
   const dy=fs*0.53;
   return svgTextAt(cls||'t-main',bcx,bcy-dy,bcx,bcy,rot||0,fs,nm)+svgTextAt(cls||'t-main',bcx,bcy+dy,bcx,bcy,rot||0,fs,sub);
@@ -2822,7 +2861,7 @@ function officeWcBadgesHtml(){
       +'<text class="wc-tx" x="'+r1(tx)+'" y="'+r1(-h/2+0.3)+'" font-size="4.3" text-anchor="middle" dominant-baseline="central">화장실</text>'
       +'</g>';
   };
-  return mk(F2(B2P2,B2DEP),'l')+mk(F2(B2LEN,B2DEP),'r');
+  return mk(v23O(138.3,54.0),'l')+mk(v23O(187.3,54.0),'r');
 }
 function bgRoomNameHtml(c,n){
   const lx=c.labelCtr?c.labelCtr[0]:c.bcx,ly=c.labelCtr?c.labelCtr[1]:c.bcy,rot=c.rot||0;
@@ -2838,8 +2877,9 @@ function cellContent(c,n){
   const rotTf=(x,y)=>rot?' transform="rotate('+rot+' '+r1(x)+' '+r1(y)+')"':'';
   if(!state.names){
     if(c.kind==='kennel'){
-      const numP=String(c.num==null?'':c.num);
-      const fs=Math.min(18,(b.bw-4)/unitW(numP),(b.bh-4)/1.15);
+      const isNamed=(c.num==null&&c.label);
+      const numP=isNamed?String(c.label):String(c.num==null?'':c.num);
+      const fs=Math.min(isNamed?7.2:18,(b.bw-1.6)/unitW(numP),(b.bh-2.2)/1.12);
       return '<text class="'+(n?'t-main':'t-empty')+' t-num" x="'+r1(cx)+'" y="'+r1(cy)+'" font-size="'+r1(fs)+'" text-anchor="middle" dominant-baseline="central"'+rotTf(cx,cy)+'>'+esc(numP)+'</text>';
     }
     if(c.mung){return '';}
@@ -2855,7 +2895,7 @@ function cellContent(c,n){
     }
     if(c.kind==='yard'){return '';}
     if(c.kind==='corridor'){const p=ctr(c.pts);const label=n?c.label+' · '+n:c.label;const fs=Math.min(20,(b.bh-2)/1.15,(b.bw-8)/unitW(label));return '<text class="'+(n?'t-main':'t-sub')+'" x="'+r1(p[0])+'" y="'+r1(p[1])+'" font-size="'+r1(fs)+'" font-weight="'+(n?600:500)+'" text-anchor="middle" dominant-baseline="central" transform="rotate('+c.rot+' '+r1(p[0])+' '+r1(p[1])+')">'+esc(label)+'</text>';}
-    if(c.special==='ext'){const lrot='rotate('+rot+' '+r1(c.labP[0])+' '+r1(c.labP[1])+')';const efs=Math.min(8.6,(b.bw-6)/unitW(c.label),b.bh*0.30);let out='<text class="t-ext" x="'+r1(c.labP[0])+'" y="'+r1(c.labP[1])+'" font-size="'+r1(efs)+'" text-anchor="middle" dominant-baseline="central" transform="'+lrot+'">'+esc(c.label)+'</text>';out+='<text class="'+(n?'t-main':'t-empty')+'" x="'+r1(c.numP[0])+'" y="'+r1(c.numP[1])+'" font-size="'+(n?Math.min(10.5,b.bh*0.30):Math.max(6,efs*0.85))+'" text-anchor="middle" dominant-baseline="central" transform="'+lrot+'">'+(n?n:'빈')+'</text>';return out;}
+    if(c.special==='ext'){const lrot='rotate('+rot+' '+r1(c.labP[0])+' '+r1(c.labP[1])+')';const efs=Math.min(8.2,(b.bw-2.4)/unitW(c.label),b.bh*0.30);let out='<text class="t-ext" x="'+r1(c.labP[0])+'" y="'+r1(c.labP[1])+'" font-size="'+r1(efs)+'" text-anchor="middle" dominant-baseline="central" transform="'+lrot+'">'+esc(c.label)+'</text>';out+='<text class="'+(n?'t-main':'t-empty')+'" x="'+r1(c.numP[0])+'" y="'+r1(c.numP[1])+'" font-size="'+(n?Math.min(10.5,b.bh*0.30):Math.max(6,efs*0.85))+'" text-anchor="middle" dominant-baseline="central" transform="'+lrot+'">'+(n?n:'빈')+'</text>';return out;}
     return '';
   }
   if(HIDE_GRP[c.group]){
@@ -2872,11 +2912,11 @@ function cellContent(c,n){
     if(state.namesAll){
       const items=(ws&&ws.checked>0&&!ws.done?[]:[]).concat(dogs.map(d=>({t:d.name,id:d.id})));
       let out='';
-      if(items.length)out+=nameGridItems({bcx:310,bcy:236,bw:250,bh:80,rot:0},items,'t-main',11);
+      if(items.length)out+=nameGridItems({bcx:340,bcy:226,bw:170,bh:56,rot:0},items,'t-main',8);
       return out;
     }
     let out='';
-    if(ws&&ws.checked>0&&!ws.done)out+=svgTextAt('t-wsub',350,228,350,228,0,11,ws.checked+'/'+ws.total+' 산책');
+    if(ws&&ws.checked>0&&!ws.done)out+=svgTextAt('t-wsub',330,230,330,230,0,9.5,ws.checked+'/'+ws.total+' 산책');
     return out;
   }
   if(c.mung){return '';}
@@ -2893,7 +2933,7 @@ function cellContent(c,n){
     const fs=Math.min(18,(b.bw-8)/unitW(txt)*(state.walkMode?0.86:1),(b.bh-2)/1.2);
     return svgTextAt('t-main',cx,cy,cx,cy,rot,fs,txt,' font-weight="600"');
   }
-  if(!n)return'';
+  if(!n){ if(c.kind==='kennel'&&c.num==null&&c.label){const tfs=Math.min(7.2,(b.bw-1.6)/unitW(c.label),(b.bh-2.2)/1.12);return svgTextAt('t-empty',cx,cy,cx,cy,rot,tfs,c.label);} return''; }
   if(state.namesAll)return nameBlock(c,dogs,24);
   if(dogs.length<=2)return nameBlock(c,dogs,24);
   return nameSummaryTwo(b,dogs,24,rot,'t-main');
@@ -5974,15 +6014,15 @@ function v18ProfileAvatarHtml(){
 
 /* ===================== v18: 도면 아바타 · 럭키 NPC · 실시간 접속/채팅 · BGM ===================== */
 const V18_CLS={wave:'mo-wave',cheer:'mo-cheer',mo_hug:'mo-hug',mo_walk:'mo-walk',mo_pat:'mo-pat',mo_broom:'mo-broom',mo_heart:'mo-heart',mo_jump:'mo-jump','vol-clean':'mo-broom','vol-pat':'mo-pat'};
-const V18_S_ME=0.74, V18_S_NPC=0.84;
-const AVME={x:340,y:205,tx:340,ty:205,dir:-1,speed:13,walking:false,motion:'',motionUntil:0,pauseUntil:0,nextVol:Date.now()+9000,
-  pts:[[335,205],[290,182],[240,174],[195,170],[148,168],[345,172],[405,172],[455,182],[440,225],[395,250],[335,258],[285,242],[235,226],[175,203],[120,178]]};
+const V18_S_ME=0.50, V18_S_NPC=0.68;
+const AVME={x:342,y:243,tx:342,ty:243,dir:-1,speed:13,walking:false,motion:'',motionUntil:0,pauseUntil:0,nextVol:Date.now()+9000,
+  pts:[[342,243],[312,220],[278,210],[244,212],[222,218],[300,216],[334,206],[368,212],[392,232],[382,255],[356,268],[326,264],[312,240],[326,224],[352,214]]};
 function v18NewNpc(o){return Object.assign({x:o.px,y:o.py,tx:o.px,ty:o.py,dir:1,speed:11,walking:false,pauseUntil:0,el:null},o);}
 const NPCS=[
-  v18NewNpc({key:'lucky',dogId:'d005',name:'럭키',S:1.06,sprite:'dog_white',petEquip:{},ribbon:false,px:395,py:185,speed:11,pts:[[375,180],[415,200],[455,180],[475,160],[435,160],[395,165],[355,180],[325,200],[295,190],[345,220],[395,230],[445,220]]}),
-  v18NewNpc({key:'semo',dogId:'d009',name:'세모',S:0.98,sprite:'dog_white',petEquip:{},ribbon:true,px:325,py:215,speed:12,pts:[[315,205],[345,190],[375,205],[395,230],[365,240],[325,235],[295,215],[275,195],[335,180]]}),
-  v18NewNpc({key:'leo',dogId:'d130',name:'레오',S:0.8,sprite:'cat_cheese',petEquip:{},ribbon:false,px:250,py:250,speed:8,pts:[[240,240],[252,234],[264,244],[258,258],[244,260],[248,248]]}),
-  v18NewNpc({key:'jhope',dogId:'d131',name:'제이홉',S:0.78,sprite:'cat_mackerel',petEquip:{},ribbon:false,px:315,py:225,speed:7,pts:[[303,217],[317,211],[329,223],[323,237],[307,239],[313,228]]})
+  v18NewNpc({key:'lucky',dogId:'d005',name:'럭키',S:1.06,sprite:'dog_white',petEquip:{},ribbon:false,px:374,py:232,speed:11,pts:[[358,224],[376,216],[392,228],[396,246],[380,258],[362,250],[350,234],[352,214],[372,208],[384,230]]}),
+  v18NewNpc({key:'semo',dogId:'d009',name:'세모',S:0.98,sprite:'dog_white',petEquip:{},ribbon:true,px:332,py:262,speed:12,pts:[[326,258],[342,244],[358,250],[362,266],[344,276],[326,270],[318,252],[336,236],[352,224]]}),
+  v18NewNpc({key:'leo',dogId:'d130',name:'레오',S:0.8,sprite:'cat_cheese',petEquip:{},ribbon:false,px:349,py:290,speed:8,pts:[[345,287],[351,286],[355,291],[351,296],[345,295],[342,290]]}),
+  v18NewNpc({key:'jhope',dogId:'d131',name:'제이홉',S:0.78,sprite:'cat_mackerel',petEquip:{},ribbon:false,px:298,py:222,speed:7,pts:[[292,218],[304,216],[312,221],[306,229],[292,229],[286,224]]})
 ];
 const MAV={others:{},last:0,raf:0,hudAt:0};
 const CHAT={msgs:[],seen:{},lastSend:0,bub:{},pollBusy:false};
@@ -8758,9 +8798,9 @@ const V21={walks:[],skew:0,syncBusy:false,lastSync:0,lastPurge:0,anim:null,walkD
   doorLayer:null,leashLayer:null,leashPath:null,npcSig:''};
 const V21_F1F=null, V21_F2F={ox:90,oy:160,ang:B2ANG};
 const V21_WALK_MS=3600000, V21_WALK_SPEED=28;
-const V21_LOOP=[[80,150],[150,146],[240,136],[317,132],[390,128],[470,120],[528,128],[518,165],[492,205],[462,240],[420,262],[360,268],[300,258],[262,242],[215,218],[160,196],[120,172]];
-const V21_LOOP_HUB={d1:3,d2:3,d3:16,d4:12,d5:0,d6:6};
-const V21_DOOR_PT={d1:{x:306.5,y:86.6,ang:0,inside:[297,86.8],outside:[314,86]},d2:{x:328.4,y:86.2,ang:0,inside:[336,86.4],outside:[320,85.5]},d3:{x:95.5,y:201,ang:23.5,inside:[106,205],outside:[86,192]},d4:{x:279,y:284.5,ang:23.5,inside:[268,280],outside:[288,296]},d5:{x:19.4,y:104.5,ang:0,inside:[28,104.5],outside:[12,103.5]},d6:{x:566,y:70.9,ang:0,inside:[557,71.5],outside:[572,72]}};
+const V21_LOOP=[[140,209],[175,202],[220,199],[262,196],[285,195],[310,192],[340,190],[370,188],[398,194],[412,214],[410,238],[397,258],[377,272],[354,281],[333,276],[317,262],[309,245],[309,228],[318,215],[300,215],[260,215],[215,215],[170,212]];
+const V21_LOOP_HUB={"d1":4,"d2":4,"d3":21,"d4":15,"d5":0,"d6":8};
+const V21_DOOR_PT={d1:{x:283.94,y:175.46,ang:-3.68,inside:[279.08,175.77],outside:[288.27,175.18]},d2:{x:293.4,y:174.85,ang:-3.68,inside:[298.26,174.54],outside:[289.08,175.13]},d3:{x:206.3,y:236.96,ang:31.65,inside:[211.83,240.37],outside:[201.69,234.12]},d4:{x:300.75,y:295.18,ang:31.65,inside:[295.22,291.78],outside:[305.36,298.02]},d5:{x:127.31,y:185.54,ang:-3.68,inside:[132.17,185.22],outside:[122.45,185.85]},d6:{x:432.21,y:165.93,ang:-3.68,inside:[427.35,166.24],outside:[437.07,165.61]}};
 
 function v21Now(){return Date.now()+(V21.skew||0);}
 function v21Date(iso){var t=Date.parse(iso||'');return isNaN(t)?0:t;}
@@ -8769,8 +8809,8 @@ function v21FmtLeft(ms){ms=Math.max(0,ms);if(ms>=3600000){var h=Math.floor(ms/36
 function v21W(f,u,v){if(f===V21_F2F)return obf(u/218,v/56);var a=f.ang*RAD,c=Math.cos(a),s=Math.sin(a);return [f.ox+u*c-v*s, f.oy+u*s+v*c];}
 function v21L(f,x,y){if(f===V21_F2F){var uv=obInv(x,y);return [uv[0]*218, uv[1]*56];}var a=-f.ang*RAD,c=Math.cos(a),s=Math.sin(a),dx=x-f.ox,dy=y-f.oy;return [dx*c-dy*s, dx*s+dy*c];}
 function v21FrameOf(fn){return V21_F2F;}
-function v21GapBottom(){return [317,124];}
-function v21GapMid(){return [317,86.5];}
+function v21GapBottom(){return [289.9,196.4];}
+function v21GapMid(){return [290.2,176.0];}
 
 /* ---------- 1) 문 4개 · 복도 길찾기 ---------- */
 function v21CellOf(x){ if(!x) return null; if(CMAP[x]) return x; var d=getDog(x); return (d&&CMAP[d.cell])?d.cell:null; }
@@ -9370,7 +9410,7 @@ function v21RenderWalkDogInner(){
   h+='<ellipse class="mav-shadow" cx="0" cy="2" rx="'+(w*0.42).toFixed(1)+'" ry="5.5" fill="#12201B" fill-opacity=".16"/>';
   h+='<g class="mav-flip"><g class="mav-bob"><g class="mav-person">'+v20PetHtmlByKey(key,eq,false,{H:H})+'</g></g></g>';
   if(leg) h+=v202AuraSvg(leg,true);
-  h+='</g><g class="mav-tag" transform="translate(0 '+(-(H+9)).toFixed(1)+') scale(1.16)">'+v18TagMarkup(d.name)+'</g>';
+  h+='</g><g class="mav-tag" transform="translate(0 '+(-(H+7)).toFixed(1)+') scale(1.58)">'+v18TagMarkup(d.name)+'</g>';
   el.innerHTML=h;
   el.style.display=(a.dog&&a.dog.on)?'':'none';
 }
@@ -9390,7 +9430,7 @@ function v21PlaceWalkDog(){
   if(!a.dog.on||!V21.walkDog){ if(V21.walkDogEl.style.display!=='none') V21.walkDogEl.style.display='none'; return; }
   V21.walkDog.x=a.dog.x; V21.walkDog.y=a.dog.y;
   V21.walkDogEl.style.display='';
-  V21.walkDogEl.setAttribute('transform','translate('+a.dog.x.toFixed(1)+' '+a.dog.y.toFixed(1)+') scale(0.86)');
+  V21.walkDogEl.setAttribute('transform','translate('+a.dog.x.toFixed(1)+' '+a.dog.y.toFixed(1)+') scale(0.62)');
   var fl=V21.walkDogEl.querySelector('.mav-flip'); if(fl) fl.setAttribute('transform',(a.dog.dir<0)?'scale(-1 1)':'');
   var cls='mav v21-walkdog'+(a.dog.moving?' walking':'');
   if(V21.walkDogEl.getAttribute('class')!==cls) V21.walkDogEl.setAttribute('class',cls);
@@ -9401,8 +9441,8 @@ function v21DrawLeash(a){
   if(!a||!a.dog.on||!(a.phase==='toYard'||a.phase==='yard'||a.phase==='toKennel'||a.phase==='leash')){
     if(p.getAttribute('d')) p.setAttribute('d',''); return;
   }
-  var hx=AVME.x+AVME.dir*9, hy=AVME.y-31;
-  var cx=a.dog.x, cy=a.dog.y-20;
+  var hx=AVME.x+AVME.dir*7, hy=AVME.y-24;
+  var cx=a.dog.x, cy=a.dog.y-14;
   var mx=(hx+cx)/2, my=Math.max(hy,cy)+8;
   var d='M'+hx.toFixed(1)+' '+hy.toFixed(1)+' Q'+mx.toFixed(1)+' '+my.toFixed(1)+' '+cx.toFixed(1)+' '+cy.toFixed(1);
   if(p.getAttribute('d')!==d) p.setAttribute('d',d);
@@ -9412,10 +9452,10 @@ function v21SetWalking(on){
   if(AVME.el){ if(on) AVME.el.classList.add('walking'); else AVME.el.classList.remove('walking'); }
 }
 function v19TripActive(){ return !!V21.anim; }
-function v21LeashSide(a){ return [AVME.x+15*AVME.dir, AVME.y+1]; }
+function v21LeashSide(a){ return [AVME.x+10*AVME.dir, AVME.y+1]; }
 function v21MoveWalkDog(a,dt,now){
   var dd=a.dog, av=AVME;
-  var tx=av.x-a.dirx*20, ty=av.y-a.diry*20;
+  var tx=av.x-a.dirx*14, ty=av.y-a.diry*14;
   var dx=tx-dd.x, dy=ty-dd.y, dist=Math.hypot(dx,dy);
   var sp=Math.max(34, V21_WALK_SPEED*1.6);
   if(dist>0.4){ var st=Math.min(dist,sp*dt); dd.x+=dx/dist*st; dd.y+=dy/dist*st; if(Math.abs(dx)>0.3)dd.dir=dx>0?1:-1; dd.moving=true; }
@@ -9473,7 +9513,7 @@ function v19TripStep(dt,now){
     var done2=stepPath(V21_WALK_SPEED); v21SetWalking(!done2);
     if(done2){
       a.phase='yard'; a.phaseAt=now; a.loopIdx=v21NearestLoopIdx([av.x,av.y]);
-      a.dog.x=av.x-18; a.dog.y=av.y+3;
+      a.dog.x=av.x-13; a.dog.y=av.y+2;
       try{v18SetBubble('me','운동장 한 바퀴 산책!',now+3200);}catch(e){}
     }
   }else if(a.phase==='yard'){
@@ -12233,29 +12273,7 @@ document.addEventListener('click',function(e){
 
   /* ---------- 2D 지도 배경(깔끔한 2D 도면 레이어) ---------- */
   window.v224Map2dBg=function(){
-    var LX=(typeof V22LX!=='undefined')?V22LX:null, RX=(typeof V22RX!=='undefined')?V22RX:null;
-    var h='<defs>'
-      +'<linearGradient id="v224m-lawn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E9F4DC"/><stop offset="1" stop-color="#D5E9BF"/></linearGradient>'
-      +'<linearGradient id="v224m-water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E6F6F2"/><stop offset="1" stop-color="#B3E1E5"/></linearGradient>'
-      +'</defs>';
-    h+='<g class="v224-m2d">';
-    h+='<rect x="0" y="0" width="584" height="448" rx="16" fill="url(#v224m-lawn)"/>';
-    h+='<path d="M0 0 H584 V13 Q562 22 522 16 T442 17 T362 15 T282 17 T202 15 T122 17 T42 15 Q18 14 0 19 Z" fill="url(#v224m-water)"/>';
-    h+='<path d="M0 18 Q18 14 42 15 T122 17 T202 15 T282 17 T362 15 T442 17 T522 16 Q562 22 584 13" fill="none" stroke="#7FC8D3" stroke-width="1.1" opacity=".85"/>';
-    h+='<path d="M-6 384 Q120 358 250 368 T478 402 T592 426" fill="none" stroke="#F2E6CA" stroke-width="13" stroke-linecap="round" opacity=".95"/>';
-    h+='<path d="M592 246 Q524 266 470 300 T378 354" fill="none" stroke="#F2E6CA" stroke-width="9" stroke-linecap="round" opacity=".9"/>';
-    var blocks=[];
-    if(LX&&RX){
-      blocks.push({pts:[[19.4,LX.panel_top(19.4)],[287.5,LX.panel_top(287.5)],[287.5,LX.bmesh_bot(287.5)],[19.4,LX.bmesh_bot(19.4)]],r:8});
-      blocks.push({pts:[[327.5,RX.panel_top(327.5)],[566,RX.panel_top(566)],[566,RX.bmesh_bot(566)],[327.5,RX.bmesh_bot(327.5)]],r:8});
-    }
-    try{ blocks.push({pts:quad(FO,0,0,218,56),r:6}); }catch(e){}
-    ['gani','gani2','mungkeu'].forEach(function(id){ try{ var c=CMAP[id]; if(c&&c.pts&&c.pts.length) blocks.push({pts:c.pts,r:id==='mungkeu'?4:5}); }catch(e){} });
-    ['2-1','2-2','3-1','3-2','3-3'].forEach(function(id){ try{ var c=CMAP[id]; if(c&&c.pts&&c.pts.length) blocks.push({pts:c.pts,r:3,faint:1}); }catch(e){} });
-    blocks.forEach(function(b){ h+='<path d="'+(typeof rpath==='function'?rpath(b.pts,b.r):('M'+b.pts.map(function(p){return p[0]+' '+p[1];}).join(' L')+' Z'))+'" fill="rgba(40,80,55,'+(b.faint?'.10':'.15')+')" transform="translate(1.4,2.6)"/>'; });
-    blocks.forEach(function(b){ h+='<path d="'+(typeof rpath==='function'?rpath(b.pts,b.r):('M'+b.pts.map(function(p){return p[0]+' '+p[1];}).join(' L')+' Z'))+'" fill="'+(b.faint?'#F4FBF8':'#FFFFFF')+'" stroke="'+(b.faint?'#7FB7AE':'#9DB8A6')+'" stroke-width="'+(b.faint?'1.1':'1.6')+'"/>'; });
-    h+='</g>';
-    return h;
+    return '<image class="m-bgimg m-2dbg" href="assets/map_2d_v23.webp?v=230" x="0" y="0" width="584" height="448" preserveAspectRatio="none" aria-hidden="true"/>';
   };
 
   /* ---------- 게임 산책 누적 횟수 · 히스토리 ---------- */
@@ -12509,7 +12527,7 @@ function v226Esc(s){
 /* ======================================================================
    4) 파란 지붕 창고 충돌 회피 (아바타·펫·NPC 가 창고를 밟고 지나가지 않게)
    ====================================================================== */
-var V226_OBST={x0:207,y0:186,x1:263,y1:249};
+var V226_OBST={x0:259.7,y0:231.2,x1:298.8,y1:265.9};
 function v226InObst(x,y,pad){
   pad=pad||0;
   return x>V226_OBST.x0-pad && x<V226_OBST.x1+pad && y>V226_OBST.y0-pad && y<V226_OBST.y1+pad;
@@ -12534,8 +12552,8 @@ function v226PushOut(x,y,pad){
       NPCS.forEach(function(n){
         if(!n.pts) return;
         if(n.key==='leo'){
-          n.pts=[[281,228],[294,236],[302,250],[292,263],[277,257],[273,242]];
-          if(v226InObst(n.x,n.y,8)){ n.x=284; n.y=245; n.tx=284; n.ty=245; }
+          n.pts=[[345,287],[351,286],[355,291],[351,296],[345,295],[342,290]];
+          if(v226InObst(n.x,n.y,8)){ n.x=349; n.y=290; n.tx=349; n.ty=290; }
         } else {
           n.pts=n.pts.filter(function(p){ return !v226InObst(p[0],p[1],8); });
           var q=v226PushOut(n.x,n.y,8); if(q){ n.x=q[0]; n.y=q[1]; n.tx=n.x; n.ty=n.y; }
@@ -12683,22 +12701,10 @@ setTimeout(v226MoveHint,1400);
       + 파란 지붕 창고를 피하는 운동장 안 코스 좌표 보정
    ====================================================================== */
 try{
-  if(typeof V21_LOOP!=='undefined'&&V21_LOOP.length>=17){
-    V21_LOOP[13]=[280,236];
-    V21_LOOP[14]=[272,178];
-    V21_LOOP[15]=[195,172];
-  }
+  /* v23.0: 새 도면 야드 루프(V21_LOOP) 그대로 사용 — 옛 좌표 덮어쓰기 제거 */
 }catch(e){}
 /* 정문 안 → 정문 → 바깥 흙길(오른쪽 논길)을 따라 아래 끝까지 → 되돌아오기 */
-var V226_OUTER_OUT=[
-  [474,196],   /* 운동장 안 출발점 */
-  [489,224],   /* 정문 안쪽으로 접근 */
-  [494,245],   /* 정문 안쪽 대기점 */
-  [507,261],   /* 정문 중앙 (열린 두 문기둥 사이) */
-  [518,271],   /* 정문 밖 → 바깥 흙길 */
-  [512,281],[506,291],[499,303],[491,316],[484,328],[477,340],[469,352],[462,364],
-  [455,376],[448,388],[440,400],[433,412],[425,424],[416,433],[400,436]
-];
+var V226_OUTER_OUT=[[366,238],[380,246],[404.9,264.0],[423.6,275.5],[421.0,296.0],[411.1,307.9],[401.1,324.1],[391.1,340.4],[381.1,356.6],[371.1,372.8],[364.5,383.7],[358.5,394.5],[352.0,406.0],[345.0,418.0],[353.8,369.1],[332.5,355.8],[304.9,338.7],[277.3,321.6],[249.7,304.5],[222.1,287.4],[194.5,270.2],[166.9,253.1],[147.3,241.2],[126.6,230.8],[106.6,220.7],[87.6,209.0],[68.0,196.9],[48.8,184.9]];
 var V226_OUTER_CYCLE=V226_OUTER_OUT.concat(V226_OUTER_OUT.slice(0,-1).reverse());
 function v226TripStep(dt,now){
   var a=V21.anim; if(!a) return;
@@ -12742,7 +12748,7 @@ function v226TripStep(dt,now){
       a.phase='yard'; a.phaseAt=now;
       if(a.routeName==='outer'&&a.route&&a.route.length){ a.loopIdx=0; }
       else { a.route=V21_LOOP; a.loopIdx=v21NearestLoopIdx([av.x,av.y]); }
-      a.dog.x=av.x-18; a.dog.y=av.y+3;
+      a.dog.x=av.x-13; a.dog.y=av.y+2;
       try{v18SetBubble('me', a.routeName==='outer' ? '정문 밖 산책길로 출발!' : '운동장 한 바퀴 산책!', now+3200);}catch(e){}
     }
   }else if(a.phase==='yard'){
@@ -12820,7 +12826,7 @@ v19TripStep=v226TripStep;
             a.route=V226_OUTER_CYCLE;
             if(a.phase==='yard'&&resume){
               AVME.x=V226_OUTER_CYCLE[0][0]; AVME.y=V226_OUTER_CYCLE[0][1];
-              a.loopIdx=1; a.dog.x=AVME.x-14; a.dog.y=AVME.y+3;
+              a.loopIdx=1; a.dog.x=AVME.x-10; a.dog.y=AVME.y+2;
             } else if(a.phase==='yard'){
               a.loopIdx=1;
             } else {
@@ -12849,7 +12855,7 @@ v19TripStep=v226TripStep;
         if(typeof mapEl!=='undefined'&&mapEl){
           mapEl.classList.toggle('v226-num', !state.names);
           var ml=mapEl.querySelector('.v221-mung-lb');
-          if(ml){ ml.setAttribute('x','330'); ml.setAttribute('y','381'); }
+          if(ml){ ml.setAttribute('x','332'); ml.setAttribute('y','324.5'); }
         }
       }catch(e){}
       return r;
@@ -12858,7 +12864,7 @@ v19TripStep=v226TripStep;
 })();
 try{
   if(typeof mapEl!=='undefined'&&mapEl&&typeof state!=='undefined') mapEl.classList.toggle('v226-num', !state.names);
-  var __ml0=mapEl&&mapEl.querySelector('.v221-mung-lb'); if(__ml0){ __ml0.setAttribute('x','330'); __ml0.setAttribute('y','381'); }
+  var __ml0=mapEl&&mapEl.querySelector('.v221-mung-lb'); if(__ml0){ __ml0.setAttribute('x','332'); __ml0.setAttribute('y','324.5'); }
 }catch(e){}
 
 /* ======================================================================
@@ -13647,17 +13653,9 @@ window.v229ToggleChat=function(){
 /* ---------- 2) 산책: 사람·아이 모두 정문(열린 두 문기둥 사이)으로만 안 ↔ 바깥 흙길 ----------
    3D 배경 이미지(map_3d_v22.webp, 584×448)의 둘레 초록 메쉬 펜스 지면선과 정문 문기둥 발치.
    위 문기둥(524,228) → 아래 문기둥(490,293) 구간이 정문 열린 구간이며, 이 구간 가운데로만 통과를 허용한다. */
-var V229_GATE_A=[524,228], V229_GATE_B=[490,293];
-var V229_FENCE=[
-  [584,151],[570,166],[560,177],[550,188],[540,200],[530,212],[524,222],   /* 오른쪽 위 → 정문 위 문기둥 */
-  V229_GATE_A,V229_GATE_B,                                                 /* 정문 열린 구간 (통과 허용) */
-  [480,303],[473,312],[466,321],[460,330],[454,339],[448,348],[441,360],[434,372],
-  [427,383],[420,394],[413,405],[406,416],[399,428],[396,432],             /* 아래 문기둥 → 아래 모서리 */
-  [380,414],[360,403],[340,391],[320,379],[300,367],[280,356],[260,345],[240,334],
-  [220,324],[200,314],[180,303],[160,293],[140,282],[120,272],[100,261],[80,251],
-  [60,240],[40,230],[20,219],[0,208]                                       /* 아래 모서리 → 건물 앞 메쉬 펜스 → 왼쪽 끝 */
-];
-var V229_GATE_I=7; /* V229_FENCE[7] → V229_FENCE[8] 이 정문 열린 구간 */
+var V229_GATE_A=[418.49,241.86], V229_GATE_B=[391.21,286.14];
+var V229_FENCE=[[481.38,139.68],[418.49,241.86],[391.21,286.14],[350.13,352.76],[62.78,174.53],[108.25,163.65],[481.38,139.68]]; /* B→C(울타리) · C→D(정문 열린 구간) · D→E→A→Mtop→B */
+var V229_GATE_I=1; /* V229_FENCE[1]→[2] (C→D) 가 정문 열린 구간 */
 function v229SegInter(x0,y0,x1,y1,ax,ay,bx,by){
   var rx=x1-x0, ry=y1-y0, sx=bx-ax, sy=by-ay;
   var den=rx*sy-ry*sx;
@@ -13708,5 +13706,386 @@ try{
 window.V229=V229;
 
 })();
+</script>
+<style id="v230css">
+/* ===================== v23.0: 새 3D/2D 도면 · 큰 글씨·큰 버튼(40~60대) · 지도 라벨 ===================== */
+/* 1) 지도(3D) 아이 이름: 진한 글씨 + 부드러운 흰 halo (새 파스텔 배경 위에서 깔끔하게) */
+#map:not(.map2d) .cell .t-main:not(.v222-room),
+#map:not(.map2d) .cell .t-sub:not(.v222-cnt),
+#map:not(.map2d) .cell .t-empty:not(.v222-cnt){
+  fill:#17342B !important;stroke:rgba(255,255,255,.95) !important;stroke-width:2.5px !important;
+  paint-order:stroke !important;stroke-linejoin:round !important;
+}
+#map:not(.map2d) .cell .t-ext,
+#map:not(.map2d) .cell .t-yard,
+#map:not(.map2d) .cell .t-num{stroke:rgba(255,255,255,.95) !important;stroke-width:2.4px !important;paint-order:stroke !important;stroke-linejoin:round !important;}
+#map:not(.map2d) .cell.k-kennel .shape,#map:not(.map2d) .cell.k-room .shape,#map:not(.map2d) .cell.k-corridor .shape,
+#map:not(.map2d) .cell.ext .shape,#map:not(.map2d) .cell.gani-faint .shape{fill:transparent !important;stroke:transparent !important;}
+
+/* 2) 2D 지도 모드: 2D 도면(뼈대) 이미지를 그대로 보여 주고 칸 테두리 fill 은 투명 */
+#map.map2d .cell.k-kennel:not(.sel):not(.match):not(.zone):not([data-st]) .shape,
+#map.map2d .cell.k-corridor:not(.sel):not(.match):not(.zone):not([data-st]) .shape,
+#map.map2d .cell.k-room:not(.sel):not(.match):not(.zone):not([data-st]) .shape,
+#map.map2d .cell.gani-faint:not(.sel):not(.match):not(.zone):not([data-st]) .shape,
+#map.map2d .cell.ext:not(.sel):not(.match):not(.zone):not([data-st]) .shape,
+#map.map2d .cell.mung:not(.sel):not(.match):not(.zone):not([data-st]) .shape,
+#map.map2d .cell.yardcell:not(.sel):not(.match):not(.zone):not([data-st]) .shape,
+#map.map2d .cell[data-cell="kkomul"]:not(.sel):not(.match):not(.zone):not([data-st]) .shape,
+#map.map2d .cell[data-cell="jjokomi"]:not(.sel):not(.match):not(.zone):not([data-st]) .shape,
+#map.map2d .cell[data-cell="cat"]:not(.sel):not(.match):not(.zone):not([data-st]) .shape,
+#map.map2d .cell[data-cell="office"]:not(.sel):not(.match):not(.zone):not([data-st]) .shape{
+  fill:transparent !important;stroke:transparent !important;stroke-width:0 !important;
+}
+#map.map2d .m-bgimg{filter:none;}
+
+/* 3) 화단·논 클릭 히트박스 (투명 · 2D 에서만 칸 번호 표시) */
+.v230-garden .gcell{cursor:pointer;}
+.v230-garden .gshape{fill:transparent;stroke:transparent;pointer-events:all;}
+.v230-garden .gcell:active .gshape,.v230-garden .gcell.pressed .gshape{fill:rgba(255,255,255,.25);}
+.v230-garden .g-num{display:none;pointer-events:none;fill:#7A6138;font-weight:700;paint-order:stroke;stroke:rgba(255,255,255,.92);stroke-width:1.6px;stroke-linejoin:round;}
+#map.map2d .v230-garden .g-num{display:block;}
+
+/* 4) 페이지 상단 · 검색 · 도면 아래 버튼 */
+.top h1{font-size:18px !important;}
+.top .sub{font-size:12px !important;}
+.share-chip,.auth-chip{height:38px !important;font-size:13px !important;padding:0 12px !important;}
+.searchbox{height:52px !important;}
+.searchbox input{font-size:17px !important;height:48px !important;}
+.add-fab{width:48px !important;height:48px !important;flex:0 0 48px !important;}
+.pwa-mini{height:48px !important;font-size:14px !important;}
+.fs-open-btn{font-size:12.5px !important;}
+.hint{font-size:12.5px !important;}
+.map-bar{gap:6px !important;flex-wrap:wrap !important;row-gap:5px !important;}
+.bar-all,.bar-mini,.map2d-toggle,.walk-toggle{height:40px !important;font-size:14px !important;padding:0 13px !important;}
+.v18-tgl{height:40px !important;font-size:14px !important;padding:0 13px !important;}
+.v21-shopbtn{height:40px !important;font-size:14px !important;padding:0 14px !important;}
+.bcard-title{font-size:16px !important;}
+.bcard-btn{height:40px !important;font-size:14px !important;padding:0 13px !important;}
+.brow{font-size:15px !important;min-height:42px !important;padding:5px 3px !important;}
+.brow .bmeta{font-size:13px !important;}
+.fheadbtn .fname,.fname{font-size:17px !important;}
+.fheadbtn{font-size:16.5px !important;min-height:46px !important;}
+.v21-walkbtn{min-height:38px !important;height:38px !important;font-size:13.5px !important;padding:0 10px !important;}
+.fopen-btn{font-size:14px !important;}
+.ig-act{font-size:15px !important;}
+.v18-chat .v18-chat-title{font-size:12px !important;}
+.v18-chat .v18-chat-toggle{font-size:11.5px !important;min-height:24px !important;padding:0 9px !important;}
+.v18-chat .v18-chat-form input{font-size:14px !important;height:32px !important;}
+.v18-chat .v18-chat-form button{font-size:13px !important;height:32px !important;}
+.v18-chat-empty{font-size:12.5px !important;}
+
+/* 5) 시트(목록·게시판·프로필·상점·아이 상세) 공통 */
+.sheet-title{font-size:21px !important;}
+.sheet-sub{font-size:14.5px !important;}
+.closebtn{height:48px !important;font-size:15px !important;padding:0 16px !important;}
+.chip{height:46px !important;font-size:16px !important;padding:0 16px !important;}
+.listhead{font-size:17px !important;}
+.listhead .cnt{font-size:15px !important;}
+.grouphead{font-size:15px !important;}
+.row{min-height:64px !important;}
+.row .rname{font-size:17px !important;}
+.row .rmeta{font-size:14px !important;}
+.av{width:44px !important;height:44px !important;flex:0 0 44px !important;font-size:16px !important;}
+.empty{font-size:15px !important;}
+.flabel{font-size:14px !important;}
+.input,.textarea{font-size:16px !important;}
+.seg button{font-size:15px !important;height:46px !important;}
+
+/* 게시판 목록·상세 */
+#boardList .bpost .bpost-title{font-size:18px !important;}
+#boardList .bpost .bpost-ex{font-size:14.5px !important;}
+#boardList .bpost .bpost-sub{font-size:13px !important;opacity:.95 !important;}
+#boardList .bpost .bpost-sub .lvb{height:18px !important;font-size:10.5px !important;padding:0 5px !important;}
+.bp-title{font-size:20px !important;}
+.bdetail-body{font-size:17px !important;}
+.bp-name{font-size:17px !important;}
+.bp-time{font-size:13.5px !important;}
+.bp-cmt-head,.bcmt-head{font-size:15px !important;}
+.bcmt{font-size:16px !important;}
+.bcmt-top{font-size:13px !important;}
+.bcmt-top b{font-size:14px !important;}
+.bcmt-empty{font-size:15px !important;}
+.bcmt-form .nick{font-size:13.5px !important;}
+.bcmt-form .ci{font-size:16px !important;height:46px !important;}
+.bcmt-form .cb{font-size:15px !important;height:46px !important;}
+.bp-ownbtn{height:42px !important;font-size:14px !important;padding:0 14px !important;}
+.bcmt-abtn{height:36px !important;font-size:13px !important;padding:0 10px !important;}
+.bd-vcard-cap{font-size:13px !important;}
+
+/* 아이 상세(인스타 피드) */
+.ig-chip{font-size:15px !important;}
+.ig-meta .ig-ovname{font-size:26px !important;}
+.ig-meta .ig-ovnote{font-size:16px !important;}
+.ig-ovbadge{font-size:14px !important;height:28px !important;}
+.ig-likes{font-size:16px !important;}
+.ig-cnone{font-size:15px !important;}
+.ig-cm{font-size:15.5px !important;}
+.ig-cmtime{font-size:13px !important;}
+.ig-cbar .ig-nickin{font-size:14px !important;}
+.ig-send{font-size:15px !important;}
+.v21-namebar .v21-walkbtn{font-size:13.5px !important;height:38px !important;min-height:38px !important;}
+.nap-cta{font-size:15.5px !important;min-height:50px !important;}
+.nap-name{font-size:16px !important;}
+.nap-name small{font-size:13px !important;}
+.nap-sub{font-size:13.5px !important;}
+.nap-btn{font-size:14px !important;min-height:44px !important;}
+.nap-note,.nap-foot,.nap-empty,.nap-rare-sub,.nap-rare-item .nri-tx{font-size:13.5px !important;}
+.nap-rare-t{font-size:18px !important;}
+.nap-rare-h{font-size:15px !important;}
+.nap-rare-it{font-size:12px !important;}
+.v224-wcount{font-size:15.5px !important;}
+.v224-wnote{font-size:13px !important;}
+.v224-histit{font-size:13px !important;}
+.v226-album-t{font-size:17px !important;}
+.v226-mtitle{font-size:14px !important;}
+.v226-mdetail{font-size:13px !important;}
+.v226-mtime{font-size:12px !important;}
+.v226-album-empty{font-size:14px !important;}
+.v21-gift-btn{min-height:42px !important;font-size:14px !important;}
+.v21-gift-now,.v21-gift-prev{font-size:13.5px !important;}
+
+/* 프로필·상점 */
+.v18-basebtn{height:38px !important;font-size:14px !important;padding:0 14px !important;}
+.v18-shopbtn{height:48px !important;font-size:15.5px !important;padding:0 18px !important;}
+.prof-nick{font-size:20px !important;}
+.prof-lv{font-size:19px !important;}
+.prof-exp-tx,.prof-exp-sub{font-size:14px !important;}
+.prof-grid span{font-size:13px !important;}
+.prof-grid b{font-size:15.5px !important;}
+.prof-cd{font-size:13.5px !important;}
+.prof-exp-pct{font-size:14px !important;}
+.usheet-note{font-size:14.5px !important;}
+.v226-layer-note{font-size:13px !important;}
+.v226-shop-guide{font-size:14px !important;}
+.v18-tab{height:40px !important;font-size:15px !important;padding:0 15px !important;}
+.v18-card-name{font-size:15px !important;min-height:36px !important;}
+.v18-card-price{font-size:13px !important;}
+.v18-cardbtn{height:40px !important;font-size:14.5px !important;}
+.v18-donor-note{font-size:14px !important;}
+.v20-closet-it{font-size:14px !important;}
+.v202-rare-card{font-size:14px !important;}
+
+/* 6) 전체화면(가로 게임 모드) HUD — 큰 버튼·큰 글씨, 도면은 띠 밖에만 */
+body.game-mode:not(.fs-rot) .fs-canvas{top:52px !important;bottom:30px !important;}
+body.game-mode.fs-rot #fsView .fs-canvas{top:44px !important;}
+body.game-mode .v20-hud-top{height:52px !important;padding:5px 8px !important;gap:6px !important;}
+body.game-mode .v20-hud-pill,body.game-mode .v20-hud-btn{height:40px !important;padding:0 13px !important;font-size:14px !important;}
+body.game-mode .v20-hud-pill{font-size:14.5px !important;}
+body.game-mode .v20-hud-pill .v20-ico{width:18px !important;height:18px !important;}
+body.game-mode .v20-hud-lblseg{height:40px !important;padding:3px !important;}
+body.game-mode .v20-hud-lblseg .lbtn{height:34px !important;min-width:44px !important;padding:0 12px !important;font-size:14px !important;}
+body.game-mode .v20-hud-top .v20-hud-reset{height:40px !important;line-height:38px !important;padding:0 13px !important;font-size:14px !important;}
+body.game-mode .v20-hud-top #fsClose.v20-hud-btn{width:40px !important;min-width:40px !important;height:40px !important;}
+body.game-mode .v20-hud-top #fsClose.v20-hud-btn .v2210-exit-ico{width:20px !important;height:20px !important;}
+body.game-mode:not(.fs-rot) .v20-hud-hint{bottom:2px !important;height:26px !important;line-height:24px !important;padding:1px 12px !important;font-size:13px !important;max-width:78% !important;}
+body.game-mode.fs-rot #fsView .v20-hud-top{height:44px !important;padding:4px 6px !important;gap:5px !important;}
+body.game-mode.fs-rot #fsView .v20-hud-top .v20-hud-pill,body.game-mode.fs-rot #fsView .v20-hud-top .v20-hud-btn{height:36px !important;padding:0 11px !important;font-size:13px !important;}
+body.game-mode.fs-rot #fsView .v20-hud-top .v20-hud-pill{font-size:13.5px !important;}
+body.game-mode.fs-rot #fsView .v20-hud-top .v20-hud-pill .v20-ico{width:16px !important;height:16px !important;}
+body.game-mode.fs-rot #fsView .v20-hud-lblseg{height:36px !important;padding:2px !important;}
+body.game-mode.fs-rot #fsView .v20-hud-lblseg .lbtn{height:30px !important;min-width:40px !important;font-size:13px !important;padding:0 9px !important;}
+body.game-mode.fs-rot #fsView .v20-hud-top .v20-hud-reset{height:36px !important;line-height:34px !important;font-size:13px !important;padding:0 11px !important;}
+body.game-mode.fs-rot #fsView .v20-hud-top #fsClose.v20-hud-btn{width:36px !important;min-width:36px !important;height:36px !important;}
+body.game-mode.fs-rot #fsView .v20-hud-top #fsClose.v20-hud-btn .v2210-exit-ico{width:18px !important;height:18px !important;}
+body.game-mode #fsView .v20-bgm-player{top:calc(54px + env(safe-area-inset-top)) !important;}
+body.game-mode.fs-rot #fsView .v20-bgm-player{top:calc(46px + env(safe-area-inset-top)) !important;}
+
+/* 7) 좁은 휴대폰: 상단 부제목·도면 힌트 숨겨 한 줄 더 확보 (버튼은 큰 글씨 유지) */
+@media (max-width:430px){
+  .top .sub{display:none !important;}
+  #mapHint{display:none !important;}
+  .map-bar{justify-content:flex-start !important;}
+}
+.v230-garden .gcell{outline:none !important;}
+.v230-garden .gcell:focus-visible .gshape{stroke:#0E8577 !important;stroke-width:1.6px !important;stroke-dasharray:2.4 1.4;}
+
+</style>
+<script id="v230js">
+/* ============================================================================
+   v23.0: 확정 마스터 도면(build_v2) 좌표 동기화 · 세로 메인 보호소 크롭 뷰 ·
+          화단·논 히트박스 · 상점 '신상품' 빨간 점
+   ========================================================================== */
+(function(){
+'use strict';
+
+/* ---------- 1) 세로 메인 화면: 보호소(견사 양끝)가 좌우 화면 끝까지 차는 크롭 뷰 ---------- */
+var V230_HOME={x:46,y:74,w:452,h:346.76};
+window.v230IsPortraitHome=function(){
+  try{ return (typeof fsOpen!=='undefined') && !fsOpen && viewMode==='page' && window.matchMedia('(max-width:759px)').matches; }catch(e){ return false; }
+};
+window.v230BaseW=function(){ return window.v230IsPortraitHome()?V230_HOME.w:VB0.w; };
+var _v230FitView=fitView;
+fitView=function(){
+  if(window.v230IsPortraitHome()) return {x:V230_HOME.x,y:V230_HOME.y,w:V230_HOME.w,h:V230_HOME.h};
+  return _v230FitView.apply(this,arguments);
+};
+isZoomedView=function(){
+  try{ return vb.w<VB0.w-0.5 && Math.abs(vb.w-window.v230BaseW())>0.75; }catch(e){ return false; }
+};
+setVB=function(){
+  vb=clampVB(vb);
+  mapEl.setAttribute('viewBox',[r1(vb.x),r1(vb.y),r1(vb.w),r1(vb.h)].join(' '));
+  var bw=window.v230BaseW();
+  var zoomedNow=Math.abs(vb.w-bw)>0.75;
+  var zf=document.getElementById('zFit'); if(zf) zf.hidden=!(zoomedNow&&viewMode==='page');
+  var fr=document.getElementById('fsReset'); if(fr) fr.hidden=!(vb.w<VB0.w-0.5&&viewMode==='fs');
+  mapEl.style.touchAction=(viewMode==='fs'||zoomedNow)?'none':'pan-y';
+  var zoomed=(VB0.w/vb.w)>=1.6;
+  if(state.namesAll!==zoomed){state.namesAll=zoomed; if(state.names&&mapEl.firstChild)buildMap();}
+};
+window.v230ApplyHomeView=function(){
+  try{ if(typeof fsOpen!=='undefined'&&!fsOpen&&viewMode==='page'){ vb=fitView(); setVB(); } }catch(e){}
+};
+setTimeout(window.v230ApplyHomeView,30);
+setTimeout(window.v230ApplyHomeView,350);
+setTimeout(window.v230ApplyHomeView,1200);
+try{ window.addEventListener('load',function(){ setTimeout(window.v230ApplyHomeView,40); }); }catch(e){}
+try{ window.addEventListener('resize',function(){ if(typeof fsOpen!=='undefined'&&!fsOpen&&viewMode==='page') setTimeout(window.v230ApplyHomeView,40); }); }catch(e){}
+
+/* ---------- 2) 새 도면 좌표 보조 (svg → K/O 축) ---------- */
+function v230ToK(x,y){ var wx=x/V23_SX, wy=(y-V23_OY)/V23_SX; var dx=wx-233.0, dy=wy-299.5; return [dx*0.99794+dy*(-0.06418), dx*0.06418+dy*0.99794]; }
+function v230ToO(x,y){ var wx=x/V23_SX, wy=(y-V23_OY)/V23_SX; var dx=wx-399.0, dy=wy-400.0; return [dx*0.8513+dy*0.5247, dx*(-0.5247)+dy*0.8513]; }
+
+v21FrontPoint=function(c){
+  if(!c) return null;
+  var b=cellBox(c);
+  if(c.block==='L'||c.block==='R'){
+    var s0=(c.block==='L')?0:307.5; var p=v23K(s0+(c.ks||0),34.5); return [p[0],p[1]];
+  }
+  if(c.id==='cat'){ var p1=v23O(109.2,34); return [p1[0],p1[1]]; }
+  if(c.id==='office'){ var p2=v23O(163,34); return [p2[0],p2[1]]; }
+  if(c.id==='kkomul'){ var p3=v23O(45.25,12.5); return [p3[0],p3[1]]; }
+  if(c.id==='jjokomi'){ var p4=v23O(45.25,54); return [p4[0],p4[1]]; }
+  if(c.id==='mungkeu'){ return [333,318]; }
+  return [b.bcx,b.bcy];
+};
+v21InsideBuilding=function(fname,p){
+  if(fname==='F1'){
+    var sd=v230ToK(p[0],p[1]);
+    if(sd[1]>=25&&sd[1]<=44){
+      if(sd[0]>=0&&sd[0]<=290) return true;
+      if(sd[0]>=307.5&&sd[0]<=564.5) return true;
+    }
+    return false;
+  }
+  var uv=v230ToO(p[0],p[1]);
+  return uv[0]>3&&uv[0]<203&&uv[1]>2&&uv[1]<66;
+};
+v21F2RoomAt=function(p){
+  var uv=v230ToO(p[0],p[1]);
+  if(uv[0]<=87.2) return uv[1]<34?'kkomul':'jjokomi';
+  if(uv[0]<131.2) return 'cat';
+  return 'office';
+};
+v21ExitBuildingPath=function(fname,p){
+  var out=[];
+  if(fname==='F1'){
+    var sd=v230ToK(p[0],p[1]);
+    var dk; if(sd[0]<300){ dk=(sd[0]<=22)?'d5':'d1'; } else { dk=(sd[0]>=540)?'d6':'d2'; }
+    var dd=V21_DOOR_PT[dk]; out.push(dd.inside.slice()); out.push(dd.outside.slice());
+    if(dk==='d1'){ out.push(v21GapMid()); out.push(v21GapBottom()); }
+    else if(dk==='d2'){ out.push(v21GapBottom()); }
+    else if(dk==='d6'){ out.push(v21GapBottom()); }
+    else if(dk==='d5'){ out.push(v21GapBottom()); }
+  }else{
+    var uv=v230ToO(p[0],p[1]);
+    var dk2=(uv[0]>=131.2)?'d4':'d3';
+    var dd2=V21_DOOR_PT[dk2];
+    out.push(dd2.inside.slice()); out.push(dd2.outside.slice());
+  }
+  return out;
+};
+
+/* ---------- 3) 화단(8칸) · 논(좌 31 · 우 23 · 아래 1칸) 히트박스 ---------- */
+var V230_GARDENS=[{"id":"F-01","garden":"F","kind":"flower","num":1,"poly":[[70.36,156.48],[83.05,153.45],[95.73,150.41],[108.42,147.41],[121.1,146.59],[121.1,129.27],[112.65,129.81],[104.19,131.07],[95.73,133.09],[87.28,135.12],[78.82,137.14],[70.36,139.16]],"center":[95.71,142.06],"rot":-13.46},{"id":"F-02","garden":"F","kind":"flower","num":2,"poly":[[121.1,146.59],[133.79,145.78],[146.47,144.96],[159.16,144.15],[171.84,143.33],[171.84,126.01],[163.39,126.55],[154.93,127.1],[146.47,127.64],[138.02,128.18],[129.56,128.73],[121.1,129.27]],"center":[146.47,136.3],"rot":-3.68},{"id":"F-03","garden":"F","kind":"flower","num":3,"poly":[[171.84,143.33],[184.53,142.52],[197.22,141.7],[209.9,140.89],[222.59,140.07],[222.59,122.75],[214.13,123.29],[205.67,123.84],[197.22,124.38],[188.76,124.92],[180.3,125.47],[171.84,126.01]],"center":[197.22,133.04],"rot":-3.68},{"id":"F-04","garden":"F","kind":"flower","num":4,"poly":[[222.59,140.07],[235.27,139.25],[247.96,138.44],[260.64,137.62],[273.33,136.81],[273.33,119.49],[264.87,120.03],[256.41,120.58],[247.96,121.12],[239.5,121.66],[231.04,122.21],[222.59,122.75]],"center":[247.96,129.78],"rot":-3.68},{"id":"F-05","garden":"F","kind":"flower","num":5,"poly":[[273.33,136.81],[286.01,135.99],[298.7,135.18],[311.38,134.36],[324.07,133.55],[324.07,116.23],[315.61,116.77],[307.15,117.32],[298.7,117.86],[290.24,118.4],[281.78,118.95],[273.33,119.49]],"center":[298.7,126.52],"rot":-3.68},{"id":"F-06","garden":"F","kind":"flower","num":6,"poly":[[324.07,133.55],[336.75,132.73],[349.44,131.92],[362.12,131.1],[374.81,130.29],[374.81,112.97],[366.35,113.51],[357.9,114.06],[349.44,114.6],[340.98,115.14],[332.53,115.69],[324.07,116.23]],"center":[349.44,123.26],"rot":-3.68},{"id":"F-07","garden":"F","kind":"flower","num":7,"poly":[[374.81,130.29],[387.5,129.47],[400.18,128.66],[412.87,127.84],[425.55,127.03],[425.55,109.71],[417.09,110.25],[408.64,110.79],[400.18,111.34],[391.72,111.88],[383.27,112.43],[374.81,112.97]],"center":[400.18,120.0],"rot":-3.68},{"id":"F-08","garden":"F","kind":"flower","num":8,"poly":[[425.55,127.03],[438.24,126.21],[450.92,125.4],[463.61,124.58],[476.29,123.77],[476.29,106.45],[467.84,106.99],[459.38,107.53],[450.92,108.08],[442.47,108.62],[434.01,109.16],[425.55,109.71]],"center":[450.92,116.74],"rot":-3.68},{"id":"L-01","garden":"L","kind":"field","num":1,"poly":[[8.66,166.67],[0.0,180.63],[0.0,164.67],[0.0,165.53],[0.41,165.6],[1.55,165.79],[2.66,165.97],[3.7,166.15],[4.68,166.31],[5.67,166.44],[6.61,166.53],[7.44,166.59],[8.16,166.63]],"center":[2.86,171.0],"rot":31.81},{"id":"L-02","garden":"L","kind":"field","num":2,"poly":[[51.52,192.39],[27.55,231.04],[0.0,213.95],[0.0,180.63],[8.66,166.67],[8.76,166.67],[9.26,166.72],[9.69,166.78],[10.09,166.86],[10.5,166.98],[10.97,167.16],[11.52,167.41],[12.16,167.74],[12.87,168.16],[13.64,168.64],[14.48,169.19],[15.37,169.79],[16.31,170.43],[17.31,171.11],[18.36,171.8],[19.44,172.49],[20.52,173.16],[21.61,173.84],[22.74,174.54],[23.9,175.25],[25.07,175.98],[26.25,176.71],[27.44,177.45],[28.62,178.18],[29.8,178.91],[30.96,179.63],[32.12,180.35],[33.3,181.08],[34.48,181.82],[35.67,182.55],[36.85,183.29],[38.02,184.02],[39.18,184.73],[40.31,185.43],[41.4,186.11],[42.46,186.77],[43.46,187.39],[44.41,187.98],[45.32,188.54],[46.19,189.08],[47.06,189.62],[47.92,190.15],[48.8,190.7],[49.71,191.26],[50.66,191.85]],"center":[21.15,198.38],"rot":31.81},{"id":"L-03","garden":"L","kind":"field","num":3,"poly":[[93.98,218.75],[70.01,257.38],[27.55,231.04],[51.52,192.39],[51.66,192.47],[52.71,193.13],[53.81,193.81],[54.94,194.51],[56.09,195.22],[57.26,195.95],[58.45,196.68],[59.63,197.42],[60.82,198.15],[62.0,198.88],[63.16,199.6],[64.31,200.32],[65.46,201.03],[66.61,201.74],[67.76,202.46],[68.91,203.17],[70.06,203.88],[71.21,204.6],[72.36,205.31],[73.51,206.02],[74.66,206.74],[75.8,207.45],[76.95,208.16],[78.1,208.88],[79.25,209.59],[80.4,210.3],[81.55,211.02],[82.7,211.73],[83.85,212.44],[85.0,213.15],[86.15,213.87],[87.31,214.58],[88.48,215.31],[89.66,216.05],[90.84,216.79],[92.03,217.53],[93.2,218.26]],"center":[60.77,224.88],"rot":31.81},{"id":"L-04","garden":"L","kind":"field","num":4,"poly":[[138.37,241.99],[112.48,283.72],[70.01,257.38],[93.98,218.75],[94.36,218.98],[95.5,219.69],[96.62,220.37],[97.69,221.02],[98.7,221.64],[99.65,222.22],[100.57,222.77],[101.47,223.31],[102.36,223.85],[103.27,224.38],[104.19,224.92],[105.16,225.47],[106.17,226.04],[107.25,226.62],[108.38,227.23],[109.56,227.85],[110.77,228.47],[112.0,229.1],[113.26,229.73],[114.52,230.36],[115.79,230.99],[117.06,231.61],[118.31,232.23],[119.55,232.84],[120.8,233.44],[122.05,234.04],[123.3,234.63],[124.55,235.21],[125.78,235.79],[127.01,236.36],[128.23,236.93],[129.44,237.5],[130.63,238.08],[131.82,238.67],[133.02,239.26],[134.23,239.87],[135.42,240.47],[136.62,241.08],[137.81,241.69]],"center":[103.91,250.83],"rot":31.81},{"id":"L-05","garden":"L","kind":"field","num":5,"poly":[[181.21,267.73],[154.95,310.07],[112.48,283.72],[138.37,241.99],[138.99,242.31],[140.17,242.93],[141.34,243.56],[142.51,244.19],[143.66,244.82],[144.86,245.49],[146.13,246.22],[147.46,246.99],[148.8,247.78],[150.12,248.57],[151.39,249.32],[152.56,250.02],[153.61,250.65],[154.51,251.19],[155.13,251.56],[164.33,257.26],[173.53,262.97]],"center":[146.85,275.79],"rot":31.81},{"id":"L-06","garden":"L","kind":"field","num":6,"poly":[[223.68,294.08],[197.42,336.41],[154.95,310.07],[181.21,267.73],[182.73,268.67],[191.92,274.38],[201.12,280.08],[210.32,285.79],[219.52,291.5]],"center":[189.32,302.07],"rot":31.81},{"id":"L-07","garden":"L","kind":"field","num":7,"poly":[[266.15,320.42],[239.89,362.75],[197.42,336.41],[223.68,294.08],[228.72,297.2],[237.92,302.91],[247.12,308.61],[256.32,314.32],[265.52,320.03]],"center":[231.79,328.41],"rot":31.81},{"id":"L-08","garden":"L","kind":"field","num":8,"poly":[[308.62,346.76],[282.36,389.09],[239.89,362.75],[266.15,320.42],[274.72,325.73],[283.91,331.44],[293.11,337.14],[302.31,342.85]],"center":[274.26,354.76],"rot":31.81},{"id":"L-09","garden":"L","kind":"field","num":9,"poly":[[345.41,382.26],[324.83,415.44],[282.36,389.09],[308.62,346.76],[311.51,348.55],[320.71,354.26],[329.91,359.97],[339.11,365.67],[340.19,366.34],[341.84,367.55],[343.28,369.0],[344.47,370.65],[345.4,372.47],[346.02,374.42],[346.33,376.44],[346.32,378.48],[345.99,380.5]],"center":[316.3,381.2],"rot":31.81},{"id":"L-10","garden":"L","kind":"field","num":10,"poly":[[0.0,213.95],[27.55,231.04],[1.2,273.51],[0.0,272.76]],"center":[9.2,240.08],"rot":31.81},{"id":"L-11","garden":"L","kind":"field","num":11,"poly":[[27.55,231.04],[70.01,257.38],[43.67,299.85],[1.2,273.51]],"center":[35.61,265.44],"rot":31.81},{"id":"L-12","garden":"L","kind":"field","num":12,"poly":[[70.01,257.38],[112.48,283.72],[86.14,326.19],[43.67,299.85]],"center":[78.08,291.79],"rot":31.81},{"id":"L-13","garden":"L","kind":"field","num":13,"poly":[[112.48,283.72],[154.95,310.07],[128.61,352.54],[86.14,326.19]],"center":[120.55,318.13],"rot":31.81},{"id":"L-14","garden":"L","kind":"field","num":14,"poly":[[154.95,310.07],[197.42,336.41],[171.08,378.88],[128.61,352.54]],"center":[163.02,344.47],"rot":31.81},{"id":"L-15","garden":"L","kind":"field","num":15,"poly":[[197.42,336.41],[239.89,362.75],[213.55,405.22],[171.08,378.88]],"center":[205.49,370.81],"rot":31.81},{"id":"L-16","garden":"L","kind":"field","num":16,"poly":[[239.89,362.75],[282.36,389.09],[256.02,431.56],[213.55,405.22]],"center":[247.96,397.16],"rot":31.81},{"id":"L-17","garden":"L","kind":"field","num":17,"poly":[[282.36,389.09],[324.83,415.44],[307.61,443.21],[274.79,443.21],[256.02,431.56]],"center":[290.08,420.87],"rot":31.81},{"id":"L-18","garden":"L","kind":"field","num":18,"poly":[[1.2,273.51],[43.67,299.85],[17.33,342.32],[0.0,331.57],[0.0,275.45]],"center":[16.21,308.01],"rot":31.81},{"id":"L-19","garden":"L","kind":"field","num":19,"poly":[[43.67,299.85],[86.14,326.19],[59.8,368.66],[17.33,342.32]],"center":[51.74,334.26],"rot":31.81},{"id":"L-20","garden":"L","kind":"field","num":20,"poly":[[86.14,326.19],[128.61,352.54],[102.27,395.01],[59.8,368.66]],"center":[94.21,360.6],"rot":31.81},{"id":"L-21","garden":"L","kind":"field","num":21,"poly":[[128.61,352.54],[171.08,378.88],[144.74,421.35],[102.27,395.01]],"center":[136.68,386.94],"rot":31.81},{"id":"L-22","garden":"L","kind":"field","num":22,"poly":[[171.08,378.88],[213.55,405.22],[189.99,443.21],[179.98,443.21],[144.74,421.35]],"center":[179.09,413.0],"rot":31.81},{"id":"L-23","garden":"L","kind":"field","num":23,"poly":[[213.55,405.22],[256.02,431.56],[248.8,443.21],[189.99,443.21]],"center":[222.61,429.63],"rot":31.81},{"id":"L-24","garden":"L","kind":"field","num":24,"poly":[[256.02,431.56],[274.79,443.21],[248.8,443.21]],"center":[259.87,439.33],"rot":31.81},{"id":"L-25","garden":"L","kind":"field","num":25,"poly":[[0.0,331.57],[17.33,342.32],[0.0,370.26]],"center":[5.78,348.05],"rot":31.81},{"id":"L-26","garden":"L","kind":"field","num":26,"poly":[[17.33,342.32],[59.8,368.66],[33.46,411.13],[0.0,390.38],[0.0,370.26]],"center":[26.46,376.53],"rot":31.81},{"id":"L-27","garden":"L","kind":"field","num":27,"poly":[[59.8,368.66],[102.27,395.01],[75.93,437.47],[33.46,411.13]],"center":[67.86,403.07],"rot":31.81},{"id":"L-28","garden":"L","kind":"field","num":28,"poly":[[102.27,395.01],[144.74,421.35],[131.18,443.21],[85.17,443.21],[75.93,437.47]],"center":[110.04,424.57],"rot":31.81},{"id":"L-29","garden":"L","kind":"field","num":29,"poly":[[144.74,421.35],[179.98,443.21],[131.18,443.21]],"center":[151.97,435.92],"rot":31.81},{"id":"L-30","garden":"L","kind":"field","num":30,"poly":[[0.0,390.38],[33.46,411.13],[13.56,443.21],[0.0,443.21]],"center":[12.05,418.38],"rot":31.81},{"id":"L-31","garden":"L","kind":"field","num":31,"poly":[[33.46,411.13],[75.93,437.47],[72.37,443.21],[13.56,443.21]],"center":[42.95,432.23],"rot":31.81},{"id":"R-01","garden":"R","kind":"field","num":1,"poly":[[584.0,153.37],[581.55,157.34],[543.37,133.82],[543.69,133.66],[546.4,132.69],[549.26,132.0],[552.28,131.59],[569.39,131.45],[584.0,131.45]],"center":[569.6,140.61],"rot":-58.37},{"id":"R-02","garden":"R","kind":"field","num":2,"poly":[[581.55,157.34],[555.44,199.74],[513.18,173.71],[518.49,165.1],[530.69,145.28],[532.47,142.65],[534.41,140.3],[536.5,138.22],[538.74,136.43],[541.14,134.91],[543.37,133.82]],"center":[547.46,165.83],"rot":-58.37},{"id":"R-03","garden":"R","kind":"field","num":3,"poly":[[584.0,217.33],[555.44,199.74],[581.55,157.34],[584.0,158.85]],"center":[574.42,190.39],"rot":-58.37},{"id":"R-04","garden":"R","kind":"field","num":4,"poly":[[555.44,199.74],[529.32,242.14],[487.07,216.11],[494.07,204.73],[506.28,184.92],[513.18,173.71]],"center":[521.25,207.92],"rot":-58.37},{"id":"R-05","garden":"R","kind":"field","num":5,"poly":[[584.0,248.31],[571.72,268.25],[529.32,242.14],[555.44,199.74],[584.0,217.33]],"center":[561.21,234.33],"rot":-58.37},{"id":"R-06","garden":"R","kind":"field","num":6,"poly":[[584.0,275.81],[571.72,268.25],[584.0,248.31]],"center":[579.91,264.13],"rot":-58.37},{"id":"R-07","garden":"R","kind":"field","num":7,"poly":[[529.32,242.14],[503.21,284.53],[460.95,258.5],[469.65,244.37],[481.86,224.55],[487.07,216.11]],"center":[495.14,250.32],"rot":-58.37},{"id":"R-08","garden":"R","kind":"field","num":8,"poly":[[571.72,268.25],[545.61,310.65],[503.21,284.53],[529.32,242.14]],"center":[537.47,276.39],"rot":-58.37},{"id":"R-09","garden":"R","kind":"field","num":9,"poly":[[584.0,334.3],[545.61,310.65],[571.72,268.25],[584.0,275.81]],"center":[570.21,301.58],"rot":-58.37},{"id":"R-10","garden":"R","kind":"field","num":10,"poly":[[503.21,284.53],[477.1,326.93],[434.84,300.9],[445.24,284.01],[457.45,264.19],[460.95,258.5]],"center":[469.02,292.72],"rot":-58.37},{"id":"R-11","garden":"R","kind":"field","num":11,"poly":[[545.61,310.65],[519.49,353.04],[477.1,326.93],[503.21,284.53]],"center":[511.35,318.79],"rot":-58.37},{"id":"R-12","garden":"R","kind":"field","num":12,"poly":[[584.0,343.26],[561.89,379.16],[519.49,353.04],[545.61,310.65],[584.0,334.3]],"center":[553.52,344.95],"rot":-58.37},{"id":"R-13","garden":"R","kind":"field","num":13,"poly":[[584.0,392.78],[561.89,379.16],[584.0,343.26]],"center":[576.63,371.73],"rot":-58.37},{"id":"R-14","garden":"R","kind":"field","num":14,"poly":[[477.1,326.93],[450.98,369.33],[408.72,343.3],[420.82,323.65],[433.03,303.83],[434.84,300.9]],"center":[442.91,335.11],"rot":-58.37},{"id":"R-15","garden":"R","kind":"field","num":15,"poly":[[519.49,353.04],[493.38,395.44],[450.98,369.33],[477.1,326.93]],"center":[485.24,361.19],"rot":-58.37},{"id":"R-16","garden":"R","kind":"field","num":16,"poly":[[561.89,379.16],[535.77,421.56],[493.38,395.44],[519.49,353.04]],"center":[527.63,387.3],"rot":-58.37},{"id":"R-17","garden":"R","kind":"field","num":17,"poly":[[584.0,438.21],[580.92,443.21],[570.92,443.21],[535.77,421.56],[561.89,379.16],[584.0,392.78]],"center":[565.17,413.37],"rot":-58.37},{"id":"R-18","garden":"R","kind":"field","num":18,"poly":[[450.98,369.33],[424.87,411.72],[382.68,385.74],[382.68,385.73],[383.29,384.67],[383.81,383.79],[384.17,383.13],[384.2,383.11],[396.41,363.29],[408.61,343.47],[408.72,343.3]],"center":[416.8,377.51],"rot":-58.37},{"id":"R-19","garden":"R","kind":"field","num":19,"poly":[[493.38,395.44],[467.26,437.84],[424.87,411.72],[450.98,369.33]],"center":[459.12,403.58],"rot":-58.37},{"id":"R-20","garden":"R","kind":"field","num":20,"poly":[[535.77,421.56],[522.44,443.21],[475.98,443.21],[467.26,437.84],[493.38,395.44]],"center":[501.24,424.77],"rot":-58.37},{"id":"R-21","garden":"R","kind":"field","num":21,"poly":[[522.44,443.21],[535.77,421.56],[570.92,443.21]],"center":[543.05,435.99],"rot":-58.37},{"id":"R-22","garden":"R","kind":"field","num":22,"poly":[[424.87,411.72],[416.19,425.81],[415.54,425.43],[414.33,424.69],[413.13,423.94],[411.92,423.2],[410.71,422.45],[409.49,421.7],[408.26,420.95],[407.01,420.2],[405.75,419.46],[404.46,418.7],[403.15,417.95],[401.84,417.19],[400.53,416.44],[399.24,415.7],[397.97,414.97],[396.73,414.25],[395.51,413.54],[394.28,412.84],[393.07,412.14],[391.88,411.46],[390.71,410.78],[389.59,410.12],[388.53,409.47],[387.53,408.84],[386.59,408.23],[385.69,407.66],[384.83,407.11],[384.03,406.57],[383.27,406.03],[382.56,405.46],[381.91,404.87],[381.3,404.24],[380.75,403.56],[380.23,402.86],[379.76,402.14],[379.34,401.39],[378.98,400.63],[378.69,399.86],[378.47,399.08],[378.33,398.28],[378.27,397.49],[378.29,396.69],[378.38,395.88],[378.54,395.05],[378.75,394.21],[379.02,393.34],[379.33,392.45],[379.68,391.52],[380.12,390.49],[380.69,389.34],[381.33,388.12],[382.01,386.9],[382.68,385.74]],"center":[400.11,406.12],"rot":-58.37},{"id":"R-23","garden":"R","kind":"field","num":23,"poly":[[467.26,437.84],[463.96,443.21],[439.34,443.21],[439.24,443.05],[438.73,442.2],[438.14,441.26],[437.48,440.28],[436.76,439.3],[435.98,438.36],[435.16,437.52],[434.26,436.76],[433.29,436.03],[432.24,435.31],[431.13,434.61],[429.99,433.92],[428.83,433.24],[427.66,432.54],[426.5,431.84],[425.33,431.13],[424.14,430.43],[422.92,429.72],[421.7,429.02],[420.46,428.31],[419.22,427.6],[417.98,426.88],[416.76,426.16],[416.19,425.81],[424.87,411.72]],"center":[440.19,430.36],"rot":-58.37},{"id":"W-01","garden":"W","kind":"field","num":1,"poly":[[348.02,443.21],[348.02,443.21],[348.2,442.36],[348.4,441.46],[348.61,440.53],[348.84,439.6],[349.09,438.68],[349.37,437.79],[349.68,436.95],[350.0,436.13],[350.35,435.32],[350.72,434.53],[351.12,433.73],[351.54,432.92],[351.98,432.1],[352.44,431.28],[352.92,430.45],[353.43,429.63],[353.96,428.83],[354.51,428.05],[355.09,427.3],[355.7,426.56],[356.32,425.84],[356.97,425.12],[357.63,424.42],[358.3,423.72],[359.0,423.01],[359.75,422.28],[360.5,421.56],[361.25,420.86],[361.97,420.23],[362.63,419.66],[363.24,419.18],[363.79,418.75],[364.32,418.38],[364.84,418.05],[365.35,417.76],[365.88,417.5],[366.4,417.25],[366.88,417.02],[367.37,416.82],[367.88,416.69],[368.46,416.63],[369.13,416.69],[369.9,416.86],[370.75,417.15],[371.66,417.51],[372.61,417.94],[373.58,418.39],[374.54,418.85],[375.49,419.33],[376.45,419.84],[377.43,420.39],[378.43,420.95],[379.45,421.53],[380.49,422.1],[381.57,422.67],[382.69,423.25],[383.83,423.84],[384.97,424.43],[386.12,425.03],[387.26,425.62],[388.38,426.21],[389.48,426.8],[390.59,427.39],[391.71,427.98],[392.85,428.56],[394.02,429.13],[395.25,429.69],[396.51,430.24],[397.8,430.77],[399.09,431.31],[400.36,431.84],[401.6,432.38],[402.81,432.92],[404.01,433.46],[405.19,434.0],[406.35,434.55],[407.5,435.09],[408.64,435.63],[409.78,436.18],[410.94,436.73],[412.09,437.29],[413.19,437.83],[414.21,438.37],[415.13,438.88],[415.94,439.36],[416.65,439.82],[417.28,440.26],[417.86,440.7],[418.4,441.14],[418.92,441.58],[419.42,442.03],[419.87,442.46],[420.29,442.9],[420.55,443.21]],"center":[377.98,433.73],"rot":0.0}];
+function v230GardenLabel(gg){
+  var nm=(gg.garden==='F')?'화단':(gg.garden==='L')?'왼쪽 논':(gg.garden==='R')?'오른쪽 논':'아래 작은 논';
+  var desc=(gg.kind==='flower')?'꽃 심기':'작물 밭';
+  return nm+' '+(gg.num||1)+'번 · '+desc;
+}
+function v230AddGardens(){
+  try{
+    if(!mapEl) return;
+    var old=document.getElementById('v230Garden'); if(old&&old.parentNode) old.parentNode.removeChild(old);
+    var g=document.createElementNS('http://www.w3.org/2000/svg','g'); g.setAttribute('id','v230Garden'); g.setAttribute('class','v230-garden');
+    var h='';
+    V230_GARDENS.forEach(function(gg){
+      var lab=v230GardenLabel(gg);
+      var fs=(gg.garden==='W')?4.2:4.6;
+      h+='<g class="gcell g-'+gg.garden+(gg.kind==='flower'?' g-flower':'')+'" data-garden="'+gg.id+'" data-gname="'+esc(lab)+'" role="button" tabindex="0" aria-label="'+esc(lab)+'">';
+      h+='<polygon class="gshape" points="'+ptsStr(gg.poly)+'"/>';
+      h+='<text class="g-num" x="'+r1(gg.center[0])+'" y="'+r1(gg.center[1])+'" font-size="'+fs+'" text-anchor="middle" dominant-baseline="central" transform="rotate('+gg.rot+' '+r1(gg.center[0])+' '+r1(gg.center[1])+')">'+(gg.num||1)+'</text></g>';
+    });
+    g.innerHTML=h;
+    var av=document.getElementById('mapAvatars');
+    if(av&&av.parentNode===mapEl) mapEl.insertBefore(g,av); else mapEl.appendChild(g);
+  }catch(e){}
+}
+var _v230BuildMap=buildMap;
+buildMap=function(){
+  var r=_v230BuildMap.apply(this,arguments);
+  try{ v230AddGardens(); }catch(e){}
+  return r;
+};
+try{
+  mapEl.addEventListener('click',function(e){
+    try{
+      var g=e.target&&e.target.closest?e.target.closest('[data-garden]'):null;
+      if(!g) return;
+      e.preventDefault(); e.stopPropagation();
+      try{ toast(g.getAttribute('data-gname')||'텃밭'); }catch(err){}
+    }catch(err){}
+  },true);
+  mapEl.addEventListener('keydown',function(e){
+    if(e.key!=='Enter'&&e.key!==' ') return;
+    try{
+      var g=e.target&&e.target.closest?e.target.closest('[data-garden]'):null;
+      if(!g) return;
+      e.preventDefault(); e.stopPropagation();
+      try{ toast(g.getAttribute('data-gname')||'텃밭'); }catch(err){}
+    }catch(err){}
+  },true);
+}catch(e){}
+try{ if(mapEl&&mapEl.firstChild) v230AddGardens(); }catch(e){}
+
+/* ---------- 4) 상점 빨간 점: '신상품(카탈로그 변경)'이 들어왔을 때만 ---------- */
+function v230ShopCatalogSig(){
+  try{
+    var arr=[];
+    for(var i=0;i<SHOP_ITEMS.length;i++){
+      var it=SHOP_ITEMS[i];
+      arr.push([it.id,it.kind||'',it.slot||'',it.name||'',String(it.price==null?'':it.price),it.rare?1:0,it.limited?1:0,it.currency||''].join(':'));
+    }
+    arr.sort();
+    var str=arr.join('|'), h=2166136261;
+    for(var j=0;j<str.length;j++){ h^=str.charCodeAt(j); h=Math.imul(h,16777619); }
+    return 'c'+SHOP_ITEMS.length+'-'+((h>>>0).toString(36));
+  }catch(e){ return ''; }
+}
+window.v230ShopSig=v230ShopCatalogSig;
+v21ShopDotOn=function(){
+  try{
+    var sig=v230ShopCatalogSig(); if(!sig) return false;
+    var seen=LS.get('naesaba_shop_seen');
+    if(seen==null){ LS.set('naesaba_shop_seen',sig); return false; }
+    return seen!==sig;
+  }catch(e){ return false; }
+};
+function v230AckShop(){
+  try{ var sig=v230ShopCatalogSig(); if(sig) LS.set('naesaba_shop_seen',sig); }catch(e){}
+  try{ v21UpdateShopDots(); }catch(e){}
+}
+(function(){
+  try{
+    var _o=v18OpenShop;
+    v18OpenShop=function(){ var r=_o.apply(this,arguments); try{ v230AckShop(); }catch(e){} return r; };
+    var _c=v18CloseShop;
+    v18CloseShop=function(){ var r=_c.apply(this,arguments); try{ v230AckShop(); }catch(e){} return r; };
+  }catch(e){}
+})();
+try{ v21UpdateShopDots(); }catch(e){}
+
+})();
+
 </script>
 </body></html>
