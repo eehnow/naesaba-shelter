@@ -2651,7 +2651,7 @@ function getNick(){try{if(typeof auth!=='undefined'&&auth.profile&&auth.profile.
 function setNick(v){try{if(typeof auth!=='undefined'&&auth.profile)return;}catch(e){}LS.set(NICK_KEY,String(v||'').trim());}
 
 function sbAuthToken(){try{if(typeof auth!=='undefined'&&auth.session&&auth.session.access_token)return String(auth.session.access_token);}catch(e){}return '';}
-async function sbDirect(method,path,query,body,prefer){
+async function sbDirect(method,path,query,body,prefer,authRetried){
   const url=SB_URL+'/rest/v1/'+path+(query?('?'+query):'');
   const headers={apikey:SB_KEY,Authorization:'Bearer '+(sbAuthToken()||SB_KEY)};
   if(prefer)headers['Prefer']=prefer;
@@ -2662,16 +2662,31 @@ async function sbDirect(method,path,query,body,prefer){
   const txt=await r.text();
   let data=null;
   if(txt){try{data=JSON.parse(txt);}catch(e){data=txt;}}
-  if(!r.ok){const err=new Error('sb '+r.status);err.status=r.status;err.data=data;throw err;}
+  if(!r.ok){
+    const err=new Error('sb '+r.status);err.status=r.status;err.data=data;
+    /* v23.7: 토큰 만료(401)로 거절되면 세션을 자동 갱신한 뒤 한 번만 다시 요청한다 */
+    if(r.status===401&&!authRetried&&typeof authRefreshSafe==='function'&&(typeof auth!=='undefined')&&auth.session&&auth.session.refresh_token){
+      const s2=await authRefreshSafe('401');
+      if(s2&&s2.access_token)return sbDirect(method,path,query,body,prefer,true);
+    }
+    throw err;
+  }
   return data;
 }
-async function sbProxy(method,path,query,body,prefer){
+async function sbProxy(method,path,query,body,prefer,authRetried){
   const popt={method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({method,path,query:query||'',body:body==null?null:body,prefer:prefer||''})};
   const tk=sbAuthToken();if(tk)popt.headers.Authorization='Bearer '+tk;
   if(typeof AbortSignal!=='undefined'&&AbortSignal.timeout)popt.signal=AbortSignal.timeout(12000);
   const r=await fetch('api/sb',popt);
   let j=null;try{j=await r.json();}catch(e){}
-  if(!j||!j.ok){const err=new Error('proxy '+(j?j.status:r.status));err.status=j?j.status:r.status;err.data=j&&j.data;throw err;}
+  if(!j||!j.ok){
+    const err=new Error('proxy '+(j?j.status:r.status));err.status=j?j.status:r.status;err.data=j&&j.data;
+    if(err.status===401&&!authRetried&&typeof authRefreshSafe==='function'&&(typeof auth!=='undefined')&&auth.session&&auth.session.refresh_token){
+      const s2=await authRefreshSafe('401');
+      if(s2&&s2.access_token)return sbProxy(method,path,query,body,prefer,true);
+    }
+    throw err;
+  }
   return j.data;
 }
 function sbCall(method,path,query,body,prefer){
@@ -4915,11 +4930,17 @@ document.addEventListener('keydown',e=>{
 });
 
 /* ===================== v13: 소셜 로그인 · 프로필 · 레벨 ===================== */
+/* v23.7: 로그인 세션 유지 강화 — Supabase Auth 클라이언트 옵션(persistSession·autoRefreshToken·detectSessionInUrl)과
+   같은 원칙을 이 앱의 자체 인증 코드에 적용한다. storageKey(AUTH_SESS_KEY)는 고정 값이며 버전 문자열을 절대 넣지 않는다. */
 const AUTH_SESS_KEY='naesaba_auth_session';
+const AUTH_SESS_BAK_KEY='naesaba_auth_session_bak'; /* 백업 키 — 버전 갱신·캐시 정리가 한쪽을 지워도 자가 복원 */
+const AUTH_CLIENT_OPTIONS={persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:AUTH_SESS_KEY};
+const AUTH_REFRESH_MARGIN=300;    /* 만료 5분 전부터 미리 갱신 */
+const AUTH_REFRESH_TICK_MS=60000; /* 60초마다 만료 임박 확인 */
 const PKCE_KEY='naesaba_pkce';
 const SITE_URL='https://eehnow.github.io/naesaba-shelter/';
 const IN_FRAME=(function(){try{return window.self!==window.top;}catch(e){return true;}})();
-const auth={session:null,user:null,profile:null,profiles:[],byNick:{},maxLevel:40,ready:false};
+const auth={session:null,user:null,profile:null,profiles:[],byNick:{},maxLevel:40,ready:false,refreshing:null,expired:false,listeners:[],autoTimer:null,_autoHooked:false,lastRefreshError:0};
 const userSheetEl=$('userSheet');
 let userSheetMode='';
 const EXP_STEP=30,EXP_DAILY=10,EXP_CMT=5,EXP_POST=15,EXP_LIKE=1,EXP_LIKE_DAILY_MAX=20;
@@ -4931,14 +4952,118 @@ function authorHtml(nick){const n=String(nick||'').trim()||'봉사자';return '<
 function isAdmin(){try{const p=auth.profile||{};if(p.role==='admin')return true;const em=String((auth.user&&auth.user.email)||p.email||'').toLowerCase();return em==='eehnoweel@gmail.com'||em==='luvdogtv@gmail.com';}catch(e){return false;}}
 const ADMIN_ONLY_TAGS=['공지','카페 소식','멍냥 신문','유튜브','인스타','틱톡'];
 function canModifyAuthor(nick){if(isAdmin())return true;const n=String(nick||'').trim()||'봉사자';const me=(auth.profile&&auth.profile.nickname)?String(auth.profile.nickname).trim():'';return !!(me&&me===n);}
-function authSaveSession(s){auth.session=s||null;if(s)LS.set(AUTH_SESS_KEY,JSON.stringify(s));else LS.del(AUTH_SESS_KEY);}
-function authLoadSession(){try{const s=JSON.parse(LS.get(AUTH_SESS_KEY)||'null');return s&&s.access_token?s:null;}catch(e){return null;}}
-async function authRefresh(){
-  const cur=authLoadSession();if(!cur||!cur.refresh_token)return null;
-  const r=await fetch(SB_URL+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:cur.refresh_token})});
-  if(!r.ok)throw new Error('refresh '+r.status);
-  const j=await r.json();const s2=Object.assign({},cur,j);authSaveSession(s2);return s2;
+/* v23.7: 세션 저장 — 고정 storageKey에 영구 저장(persistSession) + 백업 키로 이중 보관 */
+function authEmit(event,session,reason){try{(auth.listeners||[]).slice().forEach(function(cb){try{cb(event,session||null,reason||'');}catch(e){}});}catch(e){}}
+function authOnStateChange(cb){if(typeof cb!=='function')return function(){};auth.listeners.push(cb);return function(){const i=auth.listeners.indexOf(cb);if(i>=0)auth.listeners.splice(i,1);};}
+function authSaveSession(s){
+  auth.session=s||null;
+  if(s){const raw=JSON.stringify(s);LS.set(AUTH_SESS_KEY,raw);LS.set(AUTH_SESS_BAK_KEY,raw);}
+  else{LS.del(AUTH_SESS_KEY);LS.del(AUTH_SESS_BAK_KEY);}
 }
+function authParseSession(raw){try{const s=JSON.parse(raw||'null');return s&&s.access_token?s:null;}catch(e){return null;}}
+function authLoadSession(){
+  let s=authParseSession(LS.get(AUTH_SESS_KEY));
+  if(!s){const bak=authParseSession(LS.get(AUTH_SESS_BAK_KEY));if(bak){s=bak;try{LS.set(AUTH_SESS_KEY,JSON.stringify(bak));}catch(e){}}} /* v23.7: 백업에서 자가 복원 */
+  return s;
+}
+function authSessionExp(s){if(!s)return 0;if(s.expires_at)return Number(s.expires_at)||0;try{const p=JSON.parse(atob(String(s.access_token||'').split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));return Number(p.exp)||0;}catch(e){return 0;}}
+function authSessionNeedsRefresh(s){const exp=authSessionExp(s);if(!exp)return false;return (exp-Date.now()/1000)<=AUTH_REFRESH_MARGIN;}
+function authRefreshErrorInvalid(r,j){
+  /* 확정 만료(재로그인 필요)와 일시적 오류(네트워크·5xx·속도 제한)를 구분한다 */
+  const txt=String((j&&(j.error_code||j.code||j.error||j.msg||j.error_description||''))||'').toLowerCase();
+  if(r.status===429||/rate.?limit|too.?many|over_request/.test(txt))return false;
+  return r.status===400||r.status===401||r.status===403;
+}
+function authApplyRefreshed(cur,j){
+  const s2=Object.assign({},cur,j||{});
+  if(!s2.expires_at&&j&&j.expires_in)s2.expires_at=Math.floor(Date.now()/1000)+(Number(j.expires_in)||3600);
+  if(!s2.user&&cur&&cur.user)s2.user=cur.user;
+  authSaveSession(s2);auth.user=s2.user||auth.user||null;auth.expired=false;
+  authEmit('TOKEN_REFRESHED',s2,'refresh');
+  return s2;
+}
+async function authRefresh(){
+  const cur=authLoadSession();if(!cur)return null;
+  if(!cur.refresh_token){const e=new Error('no refresh token');e.authInvalid=true;throw e;}
+  const opt={method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:cur.refresh_token})};
+  if(typeof AbortSignal!=='undefined'&&AbortSignal.timeout)opt.signal=AbortSignal.timeout(12000);
+  let r=null;
+  try{r=await fetch(SB_URL+'/auth/v1/token?grant_type=refresh_token',opt);}
+  catch(netErr){
+    /* 직접 연결이 막힌 환경(피클 미니앱)에서는 미니앱 백엔드의 대리 갱신을 시도한다 */
+    try{
+      const r2=await fetch('api/auth/refresh',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refresh_token:cur.refresh_token})});
+      if(r2.ok){const j2=await r2.json();
+        if(j2&&j2.ok&&j2.data&&j2.data.access_token)return authApplyRefreshed(cur,j2.data);
+        if(j2&&j2.auth_invalid){const e2=new Error('refresh invalid');e2.authInvalid=true;throw e2;}
+      }
+    }catch(e2){if(e2&&e2.authInvalid)throw e2;}
+    const e3=new Error('refresh network');e3.transient=true;throw e3; /* 일시적 오류: 세션을 지우지 않는다 */
+  }
+  if(!r.ok){
+    let j=null;try{j=await r.json();}catch(e){}
+    const e=new Error('refresh '+r.status);e.status=r.status;e.authInvalid=authRefreshErrorInvalid(r,j);throw e;
+  }
+  const j=await r.json();
+  return authApplyRefreshed(cur,j);
+}
+async function authRefreshSafe(reason){
+  if(auth.refreshing)return auth.refreshing; /* 동시 갱신 요청은 하나로 합친다 */
+  const cur=authLoadSession();if(!cur)return null;
+  auth.refreshing=(async function(){
+    try{
+      const s2=await authRefresh();
+      if(s2){auth.session=s2;auth.user=s2.user||auth.user||null;auth.expired=false;try{renderAuthChip();}catch(e){}}
+      return s2;
+    }catch(e){
+      if(e&&e.authInvalid){authHandleExpired();} /* 정말 만료된 경우에만 */
+      else{auth.lastRefreshError=Date.now();} /* 일시적 오류: 세션·로그인 상태 유지, 다음 확인 때 재시도 */
+      return null;
+    }finally{auth.refreshing=null;}
+  })();
+  return auth.refreshing;
+}
+function authHandleExpired(){
+  if(auth.expired)return;
+  const had=!!(auth.session||authLoadSession());
+  auth.expired=true;auth.session=null;auth.user=null;auth.profile=null;
+  LS.del(AUTH_SESS_KEY);LS.del(AUTH_SESS_BAK_KEY);
+  authEmit('SIGNED_OUT',null,'expired');
+  try{authRenderAll();}catch(e){}
+  if(had){toast('로그인이 만료됐어요. 다시 로그인해 주세요.');try{openUserSheet('login');}catch(e){}}
+}
+function authAutoTick(reason){
+  try{
+    if(auth.refreshing)return;
+    const s=authLoadSession();if(!s)return;
+    if(!authSessionNeedsRefresh(s))return;
+    return authRefreshSafe(reason||'timer');
+  }catch(e){}
+}
+function authStartAutoRefresh(){
+  if(!AUTH_CLIENT_OPTIONS.autoRefreshToken)return;
+  if(auth.autoTimer){try{clearInterval(auth.autoTimer);}catch(e){}}
+  auth.autoTimer=setInterval(function(){authAutoTick('timer');},AUTH_REFRESH_TICK_MS);
+  if(!auth._autoHooked){
+    auth._autoHooked=true;
+    document.addEventListener('visibilitychange',function(){if(!document.hidden)authAutoTick('visibility');});
+    window.addEventListener('focus',function(){authAutoTick('focus');});
+    window.addEventListener('online',function(){authAutoTick('online');});
+    window.addEventListener('pageshow',function(){authAutoTick('pageshow');});
+  }
+}
+/* v23.7: onAuthStateChange 구독 — 상태별 안전 처리. 로그인 창은 authHandleExpired(정말 만료)에서만 연다.
+   INITIAL_SESSION·SIGNED_IN·TOKEN_REFRESHED·일시적 네트워크 오류·갱신 중에는 로그인 창을 띄우지 않는다. */
+authOnStateChange(function(event,session,reason){
+  if(event==='SIGNED_OUT'){
+    try{renderAuthChip();}catch(e){}
+    return;
+  }
+  if(event==='INITIAL_SESSION'||event==='SIGNED_IN'||event==='TOKEN_REFRESHED'){
+    if(session)auth.expired=false;
+    try{renderAuthChip();}catch(e){}
+  }
+});
 async function authStartOAuth(provider){
   const local=(location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1');
   if(IN_FRAME||!local){toast('앱 안에서는 로그인 창이 막힐 수 있어요');openUserSheet('login');return;}
@@ -4952,15 +5077,30 @@ async function authStartOAuth(provider){
   }catch(e){toast('로그인을 시작하지 못했어요');}
 }
 async function authHandleRedirect(){
-  let q;try{q=new URLSearchParams(location.search);}catch(e){return false;}
-  const code=q.get('code');const errDesc=q.get('error_description')||q.get('error');
+  /* v23.7: detectSessionInUrl — 로그인 후 돌아온 주소(?code= PKCE / #access_token= implicit)에서 세션을 감지한다 */
+  if(!AUTH_CLIENT_OPTIONS.detectSessionInUrl)return false;
+  let q,hq;
+  try{q=new URLSearchParams(location.search);}catch(e){q=new URLSearchParams();}
+  try{hq=new URLSearchParams(String(location.hash||'').replace(/^#/,''));}catch(e){hq=new URLSearchParams();}
+  const errDesc=q.get('error_description')||q.get('error')||hq.get('error_description')||hq.get('error');
   if(errDesc){toast('로그인 실패: '+String(errDesc).slice(0,50));try{history.replaceState(history.state,'',location.pathname);}catch(e){}return false;}
+  const at=hq.get('access_token'),rt=hq.get('refresh_token');
+  if(at&&rt){
+    const expIn=Number(hq.get('expires_in'))||3600;
+    const s={access_token:at,refresh_token:rt,token_type:hq.get('token_type')||'bearer',expires_in:expIn,expires_at:Math.floor(Date.now()/1000)+expIn};
+    try{const p=JSON.parse(atob(at.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));if(p&&p.sub)s.user={id:p.sub,email:p.email||''};}catch(e){}
+    authSaveSession(s);auth.user=s.user||null;auth.expired=false;
+    try{history.replaceState(history.state,'',location.pathname);}catch(e){}
+    return true;
+  }
+  const code=q.get('code');
   if(!code)return false;
   const verifier=LS.get(PKCE_KEY)||'';
   try{
     const r=await fetch(SB_URL+'/auth/v1/token?grant_type=pkce',{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({auth_code:code,code_verifier:verifier})});
     const j=await r.json();
     if(!r.ok)throw new Error(j.error_description||j.msg||('token '+r.status));
+    if(j&&!j.expires_at&&j.expires_in)j.expires_at=Math.floor(Date.now()/1000)+(Number(j.expires_in)||3600);
     authSaveSession(j);LS.del(PKCE_KEY);
     try{history.replaceState(history.state,'',location.pathname);}catch(e){}
     return true;
@@ -4990,24 +5130,34 @@ async function authLoadMe(){
   await authLoadPublic();
 }
 async function authInit(){
+  let justIn=false,expiredNow=false;
   try{
-    await authHandleRedirect();
+    justIn=await authHandleRedirect();
     auth.session=authLoadSession();
     if(auth.session){
-      auth.user=auth.session.user||null;
-      if(auth.session.expires_at&&Date.now()/1000>auth.session.expires_at-60){try{await authRefresh();auth.session=authLoadSession();auth.user=(auth.session&&auth.session.user)||auth.user;}catch(e){authSignOutLocal();}}
+      auth.user=auth.session.user||null;auth.expired=false;
+      if(authSessionNeedsRefresh(auth.session)){
+        const s2=await authRefreshSafe('init');
+        if(s2){auth.session=s2;auth.user=s2.user||auth.user;}
+        else if(auth.expired){auth.session=null;auth.user=null;expiredNow=true;} /* 정말 만료됐을 때만 로그아웃 처리 */
+        else{auth.session=authLoadSession()||auth.session;auth.user=(auth.session&&auth.session.user)||auth.user;} /* 일시적 오류: 저장된 세션 유지 */
+      }
     }
   }catch(e){}
   if(auth.session)await authLoadMe();else await authLoadPublic();
   auth.ready=true;
+  authStartAutoRefresh();
   renderAuthChip();
+  authEmit(justIn?'SIGNED_IN':'INITIAL_SESSION',auth.session,justIn?'oauth':'restore');
   if(auth.session&&!auth.profile)openUserSheet('onboard');
   if(auth.profile){const today=todayYmd();if(auth.profile.last_login_date!==today)authAward('daily');}
 }
-function authSignOutLocal(){auth.session=null;auth.user=null;auth.profile=null;LS.del(AUTH_SESS_KEY);}
+function authSignOutLocal(reason){auth.session=null;auth.user=null;auth.profile=null;LS.del(AUTH_SESS_KEY);LS.del(AUTH_SESS_BAK_KEY);authEmit('SIGNED_OUT',null,reason||'signout');}
 async function authSignOut(){
   try{if(auth.session&&auth.session.access_token)await fetch(SB_URL+'/auth/v1/logout',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+auth.session.access_token}});}catch(e){}
-  authSignOutLocal();closeUserSheet();authRenderAll();toast('로그아웃했어요');
+  auth.expired=false;
+  authSignOutLocal('user'); /* 명시적 로그아웃(SIGNED_OUT) */
+  closeUserSheet();authRenderAll();toast('로그아웃했어요');
 }
 function renderAuthChip(){
   const el=$('authChip');if(!el)return;
