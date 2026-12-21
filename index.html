@@ -2520,9 +2520,40 @@ function wstBadgeHtml(c,st){const b=cellBox(c);const isY=c.kind==='yard';const r
 '<text x="'+r1(cx)+'" y="'+r1(cy)+'" font-size="'+r1(rr*1.5)+'" font-weight="800" text-anchor="middle" dominant-baseline="central" style="fill:var(--card)">2</text>';}else if(st==='miss'){const k=rr*0.38;inner='<circle cx="'+r1(cx)+'" cy="'+r1(cy)+'" r="'+r1(rr)+'" style="fill:var(--c)"/>'+
 '<path d="M'+r1(cx-k)+' '+r1(cy-k)+' L'+r1(cx+k)+' '+r1(cy+k)+' M'+r1(cx+k)+' '+r1(cy-k)+' L'+r1(cx-k)+' '+r1(cy+k)+'" style="fill:none;stroke:var(--card);stroke-width:'+r1(rr*0.32)+';stroke-linecap:round"/>';}else{inner='<circle cx="'+r1(cx)+'" cy="'+r1(cy)+'" r="'+r1(rr*0.62)+'" style="fill:var(--c)"/>';}
 return'<g class="wst-badge"'+tf+'>'+inner+'</g>';}
+var V238_BG={node:null,mode:null};
+function v238BgImage(is2d){
+  /* v23.8: 지도 배경 <image> 는 앱 시작부터 이 한 노드만 재사용한다 — 상태 갱신·buildMap 때 재생성·재삽입·href 재할당 금지(재디코딩 깜빡임 방지) */
+  var mode=is2d?'2d':'3d';
+  var el=V238_BG.node;
+  if(!el){
+    el=document.createElementNS('http://www.w3.org/2000/svg','image');
+    el.setAttribute('x','0'); el.setAttribute('y','0'); el.setAttribute('width','584'); el.setAttribute('height','448');
+    el.setAttribute('preserveAspectRatio','none'); el.setAttribute('aria-hidden','true'); el.setAttribute('decoding','sync');
+    el.setAttribute('data-mapbg','1');
+    V238_BG.node=el;
+  }
+  if(V238_BG.mode!==mode){
+    el.setAttribute('class',is2d?'m-bgimg m-2dbg':'m-bgimg');
+    el.setAttribute('href',is2d?'assets/map_2d_v23.webp?v=234':'assets/map_3d_v23.webp?v=236');
+    V238_BG.mode=mode;
+  }
+  return el;
+}
+window.v238PreloadMapBg=function(){
+  /* v23.8: 지도 배경(3D·2D)을 시작 시 new Image()+decode()로 완전 디코딩해 둔다 */
+  try{
+    var urls=['assets/map_3d_v23.webp?v=236','assets/map_2d_v23.webp?v=234'];
+    return Promise.all(urls.map(function(u){
+      return new Promise(function(res){
+        try{ var im=new Image(); im.onload=function(){ if(im.decode){ im.decode().then(function(){res(true);},function(){res(true);}); } else res(true); }; im.onerror=function(){res(false);}; im.src=u; if(im.complete&&!im.naturalWidth) res(false); }catch(e){ res(false); }
+      });
+    }));
+  }catch(e){ return Promise.resolve([]); }
+};
 function buildMap(){matchCells=new Set();if(state.query)state.dogs.forEach(d=>{if(dogMatches(d,state.query))matchCells.add(d.cell);});let h='';
 const __m2=!!state.map2d;mapEl.classList.toggle('map2d',__m2);
-if(__m2){h+=(typeof v224Map2dBg==='function'?v224Map2dBg():'');}else{h+='<image class="m-bgimg" href="assets/map_3d_v23.webp?v=236" x="0" y="0" width="584" height="448" preserveAspectRatio="none" aria-hidden="true"/>';}
+var __bgNode=v238BgImage(__m2);
+if(__bgNode.parentNode!==mapEl) mapEl.insertBefore(__bgNode,mapEl.firstChild);
 /* v22.2: 배경 그림의 AI 글씨를 전부 지우고 선명한 SVG 벡터 글자로 새로 올린다 */
 h+='<g class="v222-lbl">';
 h+='<text class="v222-hdr v222-river" x="333.0" y="70.5" font-size="11" letter-spacing="1.6" text-anchor="middle" dominant-baseline="central" transform="rotate(-4.1 333.0 70.5)">봉성포천</text>';
@@ -2544,7 +2575,16 @@ CELLS.forEach(c=>{if(c.offmap||c.id==='yard')return;const n=cellCount(c.id);cons
 h+='<g class="'+cellClass(c.id)+'" data-cell="'+c.id+'"'+(wdone?' data-st="done"':'')+' tabindex="0" role="button" aria-label="'+esc(aria)+'">';
 h+='<polygon class="shape" points="'+ptsStr(c.pts)+'"/>';
 h+=cellContent(c,n);if(wdone)h+=wstBadgeHtml(c,'done');h+='</g>';});
-mapEl.innerHTML=h;mapEl.setAttribute('viewBox',[r1(vb.x),r1(vb.y),r1(vb.w),r1(vb.h)].join(' '));}
+/* v23.8: 배경 <image> 노드는 DOM에 그대로 둔 채 나머지 자식만 교체한다 */
+(function(){
+  var cur=mapEl.firstChild;
+  while(cur){ var nx=cur.nextSibling; if(cur!==__bgNode) mapEl.removeChild(cur); cur=nx; }
+  var tmp=document.createElementNS('http://www.w3.org/2000/svg','g'); tmp.innerHTML=h;
+  var frag=document.createDocumentFragment();
+  while(tmp.firstChild) frag.appendChild(tmp.firstChild);
+  mapEl.insertBefore(frag, __bgNode.nextSibling);
+})();
+mapEl.setAttribute('viewBox',[r1(vb.x),r1(vb.y),r1(vb.w),r1(vb.h)].join(' '));}
 
 let lastBgTap=0,lastBgPt=null,bgFsTimer=null;function resetZoom(){vb=fitView();setVB();}
 function openFs(){if(fsOpen)return;const wrap=$('mapWrap'),fsEl=$('fsView'),canvas=$('fsCanvas');if(!wrap||!fsEl||!canvas)return;pageVb={x:vb.x,y:vb.y,w:vb.w,h:vb.h};fsOpen=true;viewMode='fs';document.body.classList.add('fs-open');if(previewVb){previewVb=null;}
@@ -12507,7 +12547,7 @@ document.addEventListener('click',function(e){
 
   /* ---------- 2D 지도 배경(깔끔한 2D 도면 레이어) ---------- */
   window.v224Map2dBg=function(){
-    return '<image class="m-bgimg m-2dbg" href="assets/map_2d_v23.webp?v=234" x="0" y="0" width="584" height="448" preserveAspectRatio="none" aria-hidden="true"/>';
+    return '<image class="m-bgimg m-2dbg" href="assets/map_2d_v23.webp?v=234" x="0" y="0" width="584" height="448" preserveAspectRatio="none" aria-hidden="true" decoding="sync"/>';
   };
 
   /* ---------- 게임 산책 누적 횟수 · 히스토리 ---------- */
@@ -14432,7 +14472,7 @@ var LAND_FRAC_Y = 0.44; /* v23.3: 가로화면에서 카메라 초점이 화면 
 var DEAD_X = 0.045;     /* 데드존: 카메라 폭의 ±4.5% (세로 전용) */
 var DEAD_Y = 0.050;     /* 데드존: 카메라 높이의 ±5% (세로 전용) */
 var TAU_CAM = 0.15;     /* 카메라(viewBox) 스무딩 시정수(초) */
-var TAU_CAM_RETURN = 0.40; /* v23.8: 5초 자동 복귀 보간 시정수 — 기존 0.15의 약 37.5% 속도로 천천히 스르륵 (메인·세로 전체화면·가로 전체화면·fs-rot 공통 camFrame) */
+var TAU_CAM_RETURN = 0.70; /* v23.8: 5초 자동 복귀 보간 시정수 — 1차 0.40에서 실기기 피드백으로 약 1.75배 더 완만(기존 0.15의 약 21% 속도), 메인·세로 전체화면·가로 전체화면·fs-rot 공통 camFrame */
 var TAU_FOCUS = 0.20;   /* 시선(초점) 추적 시정수(초) */
 try{ window.v238CamTau = {cam:TAU_CAM, ret:TAU_CAM_RETURN}; }catch(e){}
 var WALK_HOLD = 380;    /* 새 걷기 시작 판정(ms) */
@@ -14739,7 +14779,7 @@ function camFrame(ts){
   }
   var t = camTargetAt(CAM.focus, s);
   var ar = mapAspect();
-  if(CAM.softReturn && (now - (CAM.softAt || 0)) > 4000) CAM.softReturn = false; /* v23.8: 완만한 복귀는 최대 4초 구간에만 적용 후 평소 추적 속도로 복귀 */
+  if(CAM.softReturn && (now - (CAM.softAt || 0)) > 7500) CAM.softReturn = false; /* v23.8: 완만한 복귀는 최대 7.5초 구간에만 적용 후 평소 추적 속도로 복귀 */
   var kc = 1 - Math.exp(-dt / (CAM.softReturn ? TAU_CAM_RETURN : TAU_CAM));
   var nx = vb.x + (t.x - vb.x) * kc;
   var ny = vb.y + (t.y - vb.y) * kc;
@@ -16569,6 +16609,27 @@ window.v236 = {
   toggleChat: v236ChatToggle
 };
 })();
+</script>
+
+<style id="v238gpu">
+/* v23.8: 지도 깜빡임(repaint flicker) 방지 — 지도 SVG·배경 이미지·캔버스를 GPU 레이어에 통째로 고정 + 안전한 contain */
+#map, #fsCanvas, #map .m-bgimg, #map image.m-bgimg{
+  will-change: transform;
+  transform: translateZ(0);
+  -webkit-transform: translateZ(0);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+#mapWrap, .map-wrap, #fsCanvas, .fs-canvas{
+  overscroll-behavior: contain;
+  -webkit-overscroll-behavior: contain;
+  contain: layout style;
+}
+body.game-mode #fsView .fs-canvas{ overscroll-behavior: contain; }
+</style>
+<script id="v238preload">
+/* v23.8: 지도 배경(3D·2D) 프리로드 — 시작 시 new Image()+decode()로 완전히 디코딩해 둔다 */
+(function(){ try{ if(typeof window.v238PreloadMapBg==='function'){ var p=window.v238PreloadMapBg(); window.v238PreloadReady=p&&p.then?p:Promise.resolve(p); } }catch(e){} })();
 </script>
 
 <style id="v238css">
