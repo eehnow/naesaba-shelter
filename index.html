@@ -5352,6 +5352,7 @@ function authApplyExpResult(res){
   if(auth.profile.nickname)auth.byNick[String(auth.profile.nickname).trim()]={level:patch.level,exp:patch.exp,id:(auth.user&&auth.user.id)||auth.profile.id,avatar_base:auth.profile.avatar_base,avatar_equip:auth.profile.avatar_equip,pet_id:auth.profile.pet_id,pet_equip:auth.profile.pet_equip};
   authRenderAll();
   if(userSheetEl&&userSheetEl.classList.contains('open')&&userSheetMode==='profile'){userSheetEl.innerHTML=userSheetHtml('profile');}
+  if(newLevel>oldLevel){ try{ if(window.V249) V249.play('levelup'); }catch(_e){} }   /* v25.3: 레벨업 — 축하 아르페지오 */
   return {gain:gain,lvUp:Math.max(0,newLevel-oldLevel)};
 }
 async function authAwardRef(kind,refTable,refId){
@@ -5414,6 +5415,7 @@ async function authAward(kind){
     try{await sbCall('PATCH','profiles','id=eq.'+encodeURIComponent(auth.user.id),patch,'return=minimal');}catch(e){}
     if(expanded){auth.maxLevel=maxL;try{await sbCall('PATCH','app_config','key=eq.max_level',{value:maxL,updated_at:new Date().toISOString()},'return=minimal');}catch(e){}}
     authRenderAll();
+    if(patchedLevel>oldLevel){ try{ if(window.V249) V249.play('levelup'); }catch(_e){} }   /* v25.3: 레벨업 — 축하 아르페지오 */
     toast(kind==='daily'?('출석 +'+amt+' EXP'+(coinGain?' · +'+coinGain+' 🪙':'')):kind==='like'?('좋아요 +'+amt+' EXP'+(coinGain?' · +'+coinGain+' 🪙':'')+' · Lv.'+patch.level+(patchedLevel>oldLevel?' 🎉':'')+''):('+'+amt+' EXP'+(coinGain?' · +'+coinGain+' 🪙':'')+' · Lv.'+patch.level+(patchedLevel>oldLevel?' 🎉':'')));
   }finally{delete auth.profile.__awardBusy;}
 }
@@ -6158,6 +6160,7 @@ async function v18Buy(id){
         else toast('🎉 '+it.name+' 입양 완료! 입양비 '+it.price+'🪙');
       }else if(isGem){toast('💎 '+it.name+' 교환 완료!');}
       else{toast('🛍️ '+it.name+' 구매 완료 · 🪙 -'+it.price);}
+      try{ if(window.V249 && !res.already) V249.play('buy'); }catch(_e){}   /* v25.3: 구매/입양 완료 — 딩동! */
       v18OnProfileChanged();
     }else if(res&&res.reason==='coins'){
       toast('🪙 '+(res.need||0)+'개 부족해요 · 활동하면 같은 만큼 동전이 쌓여요');
@@ -6751,6 +6754,7 @@ async function v18ChatSend(){
   CHAT.lastSend=now;inp.value='';
   try{
     await sbCall('POST','chat_messages','',{user_id:String(auth.user.id),content:txt},'return=minimal');
+    try{ if(window.V249) V249.play('chat'); }catch(_e){}   /* v25.3: 채팅 전송 — 뿅 */
     CHAT.seen['']=1;
     v18SetBubble('me',txt,now+8000);
     await v18ChatPoll(true);
@@ -6885,7 +6889,7 @@ function v18BindUi(){
     e.stopPropagation();e.preventDefault();
     var k=av.getAttribute('data-mav');
     if(k==='me'){v18OpenMenu();}
-    else if(k.indexOf('npc:')===0){var nk=k.slice(4);var npc=NPCS.find(function(n){return n.key===nk;});if(npc){try{sheetDogId=npc.dogId;sheetCellId=null;returnToCell=null;drawDogSheet();}catch(err){}}}
+    else if(k.indexOf('npc:')===0){try{ if(window.V249) V249.play('pat'); }catch(_e){}   /* v25.3: NPC/강아지·고양이 교감 — 삐요! */var nk=k.slice(4);var npc=NPCS.find(function(n){return n.key===nk;});if(npc){try{sheetDogId=npc.dogId;sheetCellId=null;returnToCell=null;drawDogSheet();}catch(err){}}}
     else if(k.indexOf('u:')===0){var p=MAV.others[k.slice(2)];if(p)v18OpenPublicProfile(p.nickname,p.uid);}
   },true);
   /* 닉네임 클릭 → 공개 프로필 */
@@ -8083,6 +8087,7 @@ async function v18Buy(id){
         if(res.already)toast('이미 가족이에요 · '+it.name+'와(과) 함께 산책해요');
         else toast('🎉 '+it.name+' 입양 완료! 입양비 '+it.price+'🪙');
       }else{toast('🛍️ '+it.name+' 구매 완료 · 🪙 -'+it.price);}
+      try{ if(window.V249 && !res.already) V249.play('buy'); }catch(_e){}   /* v25.3: 구매/입양 완료 — 딩동! */
       v18OnProfileChanged();
     }else if(res&&res.reason==='coins'){
       toast('🪙 '+(res.need||0)+'개 부족해요 · 활동으로 EXP를 모으면 10 EXP마다 1🪙씩 쌓여요');
@@ -8355,6 +8360,7 @@ async function v19Harvest(dogId){
       }else{
         v19Toast('🎁 '+name+' 감사 선물 · 🪙 +'+(res.reward||1)+' 받았어요!',2400);
       }
+      try{ if(window.V249) V249.play('gift'); }catch(_e){}   /* v25.3: 선물/보상 수령 — 띠리링~ */
       try{authRenderAll();if(typeof v18OnProfileChanged==='function')v18OnProfileChanged();}catch(e){}
       if(typeof sheetMode!=='undefined'&&sheetMode==='dog'&&sheetDogId===dogId&&typeof drawDogSheet==='function'){try{drawDogSheet();}catch(e){}}
       v19RefreshNapUI();
@@ -10013,6 +10019,7 @@ function v21EndAnim(noCheck){
 function v21FinishAnimWalk(a){
   var d=getDog(a.dogId)||{name:'아이'};
   try{ v19Toast(d.name+'가 3시간 낮잠에 들었어요 · 깨어나면 선물을 받아요', 3000); }catch(e){}
+  try{ if(window.V249) V249.play('done'); }catch(_e){}   /* v25.3: 산책 완료 — 딩-동-댕 */
   try{ if(navigator.vibrate) navigator.vibrate(16); }catch(e){}
   v21SyncWalks(true);
 }
@@ -10145,6 +10152,7 @@ async function v21WalkRequest(dogId, opts){
     if(res&&res.ok){
       v21ApplyWalkResult(res);
       if(!res.already){try{v224RecordWalk(dogId);}catch(e){}}
+      if(!res.already){ try{ if(window.V249) V249.play('walk'); }catch(_e){} }   /* v25.3: 산책 시작 — 휘잇! */
       if(res.already) toast('이미 산책 예약된 아이예요');
       else{
         var first=(res.walk&&v21Date(res.walk.start_at)<=v21Now()+1500);
@@ -10179,6 +10187,7 @@ async function v21RandomWalk3(){
       try{ if(typeof sheetEl!=='undefined'&&sheetEl&&sheetEl.classList.contains('open')){returnToCell=null;sheetCellId=null;closeSheet();state.selected=null;buildMap();} }catch(e){}
       v21ScrollToMap();
       v19Toast(added.join(' · ')+' '+added.length+'마리 산책 시작!', 3200);
+      try{ if(window.V249) V249.play('walk'); }catch(_e){}   /* v25.3: 산책 시작 — 휘잇! */
     }else toast('산책 예약을 저장하지 못했어요');
   }finally{ V21.randomBusy=false; }
 }
@@ -10452,18 +10461,8 @@ function v18ShopGridHtml(){
   return h;
 }
 function v21ShopDotOn(){
-  try{
-    var cfg=v18MeCfg(); if(!cfg.logged) return false;
-    var owned=cfg.owned||[];
-    for(var i=0;i<SHOP_ITEMS.length;i++){
-      var it=SHOP_ITEMS[i];
-      if(it.rare||it.kind==='motion') continue;
-      if(it.currency==='gem') continue;
-      if(owned.indexOf(it.id)>=0) continue;
-      if((Number(cfg.coins)||0) >= (Number(it.price)||0)) return true;
-    }
-    return false;
-  }catch(e){return false;}
+  /* v25.3: 코인 개수(coins>=price) 기반 빨간 점 폐지 — 실제 신상품 릴리즈(SHOP_RELEASE_ID) 기준만 사용 · 부팅 중 번쩍임 0 */
+  return false;
 }
 function v21UpdateShopDots(){
   try{
@@ -13085,11 +13084,8 @@ function v226ShopSig(){
   }catch(e){ return ''; }
 }
 v21ShopDotOn=function(){
-  try{
-    if(typeof auth==='undefined'||!auth.user||!auth.profile) return false;
-    var sig=v226ShopSig(); if(!sig) return false;
-    return LS.get(V226_SHOP_KEY)!==sig;
-  }catch(e){ return false; }
+  /* v25.3: v22.6 임시 규칙 폐지 — 고정 릴리즈 ID 규칙(v23.0 블록)이 최종 */
+  return false;
 };
 function v226AckShop(){
   try{ var sig=v226ShopSig(); if(sig) LS.set(V226_SHOP_KEY,sig); }catch(e){}
@@ -13363,6 +13359,7 @@ async function v226RandomWalk3(){
       try{ if(typeof sheetEl!=='undefined'&&sheetEl&&sheetEl.classList.contains('open')){returnToCell=null;sheetCellId=null;closeSheet();state.selected=null;buildMap();} }catch(e){}
       v21ScrollToMap();
       v19Toast(added.join(' · ')+' '+added.length+'마리 산책 시작!', 3200);
+      try{ if(window.V249) V249.play('walk'); }catch(_e){}   /* v25.3: 산책 시작 — 휘잇! */
     } else toast('산책 예약을 저장하지 못했어요');
   } finally { V21.randomBusy=false; }
 }
@@ -14535,16 +14532,24 @@ function v230ShopCatalogSig(){
   }catch(e){ return ''; }
 }
 window.v230ShopSig=v230ShopCatalogSig;
+/* v25.3: 상점 빨간 불 — 동적 문자열 해시 비교 폐기 → 고정 릴리즈 ID 방식.
+   · 최초 실행(seen==null)이면 즉시 저장하고 false — 처음 켤 때는 절대 안 켜짐
+   · seen===SHOP_RELEASE_ID 이면 false
+   · 앞으로 진짜 신상품이 출시될 때만 이 문자열을 새 버전으로 1회 올린다
+   · 상점 열기(v18OpenShop) AND 닫기(v18CloseShop) 둘 다에서 즉시 확인 처리 → 한 번이라도 들어갔다 나오면 영구 OFF */
+var SHOP_RELEASE_ID='v25.1-pets';
+var SHOP_RELEASE_SEEN_KEY='naesaba_shop_release_seen';
+window.SHOP_RELEASE_ID=SHOP_RELEASE_ID;
+window.SHOP_RELEASE_SEEN_KEY=SHOP_RELEASE_SEEN_KEY;
 v21ShopDotOn=function(){
   try{
-    var sig=v230ShopCatalogSig(); if(!sig) return false;
-    var seen=LS.get('naesaba_shop_seen');
-    if(seen==null){ LS.set('naesaba_shop_seen',sig); return false; }
-    return seen!==sig;
+    var seen=LS.get(SHOP_RELEASE_SEEN_KEY);
+    if(seen==null){ LS.set(SHOP_RELEASE_SEEN_KEY,SHOP_RELEASE_ID); return false; }
+    return seen!==SHOP_RELEASE_ID;
   }catch(e){ return false; }
 };
 function v230AckShop(){
-  try{ var sig=v230ShopCatalogSig(); if(sig) LS.set('naesaba_shop_seen',sig); }catch(e){}
+  try{ LS.set(SHOP_RELEASE_SEEN_KEY,SHOP_RELEASE_ID); }catch(e){}
   try{ v21UpdateShopDots(); }catch(e){}
 }
 (function(){
@@ -16938,7 +16943,7 @@ var MAX_START = 360;       /* 최대 시작 속도 상한 */
 var MIN_END = 18;          /* 이 밑으로 느려지면 멈춤 */
 var WINDOW_MS = 150;       /* 마지막 속도 측정 구간 */
 
-var V240 = window.V240 = { version:'25.2', inertia:null, lastRelease:null, lastInertia:null, count:0, stops:0,
+var V240 = window.V240 = { version:'25.3', inertia:null, lastRelease:null, lastInertia:null, count:0, stops:0,
   tau:TAU, minStart:MIN_START, transfer:TRANSFER, maxStart:MAX_START, minEnd:MIN_END,
   isRunning:function(){ return !!V240.inertia; },
   cancel:function(){ return v240Cancel(true); }
@@ -17180,7 +17185,7 @@ window.addEventListener('resize', function(){ setTimeout(function(){ try{ if(typ
    ========================================================================== */
 (function(){
 'use strict';
-var VERSION='25.2';
+var VERSION='25.3';
 var V241=window.V241=window.V241||{};
 V241.version=VERSION;
 V241.noticePostId='';
@@ -17943,7 +17948,7 @@ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded'
 (function(){
   var LOCK_SVG='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill-rule="evenodd" d="M6.4 10.5h11.2a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H6.4a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2Zm5.6 3.1a1.6 1.6 0 0 0-.8 3v1.3a.8.8 0 0 0 1.6 0v-1.3a1.6 1.6 0 0 0-.8-3Z"/><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
   var V243=window.V243={
-    version:'25.2',
+    version:'25.3',
     soon:[]
   };
   function soonById(id){ for(var i=0;i<V243.soon.length;i++){ if(V243.soon[i].id===id) return V243.soon[i]; } return null; }
@@ -18306,7 +18311,7 @@ if(document.readyState==='loading') document.addEventListener('DOMContentLoaded'
 var SOON_MS  = 10 * 60 * 1000;
 var CLOSE_MS = 3 * 60 * 1000;
 var V244 = window.V244 = window.V244 || {};
-V244.version = '25.2';
+V244.version = '25.3';
 V244.soonMs = SOON_MS;
 V244.closeMs = CLOSE_MS;
 
@@ -18880,7 +18885,7 @@ body.game-mode.fs-rot #fsView #v234RareAlbum{ position:fixed !important; inset:0
 /* ===================== v24.5: 버그 수정 · UI · 선물 · 2D 배치도 · 말풍선 (JS) ===================== */
 (function(){
 'use strict';
-var VERSION='25.2';
+var VERSION='25.3';
 var V245 = window.V245 = window.V245 || {};
 V245.version = VERSION;
 
@@ -19844,7 +19849,7 @@ body.v240-plan-rot #v236Layout:not([hidden]){
 'use strict';
 var SCALE = 3; /* viewBox 584×448 → 1752×1344 CSS px */
 var M = window.V2451 = window.V2451 || {};
-M.version = '25.2'; M.mode = 'native';
+M.version = '25.3'; M.mode = 'native';
 M.scrollSets = 0; M.lastScroll = null; M.opens = 0;
 try{ window.V245_LAYOUT = window.V245_LAYOUT || { applied:0, last:null }; window.V245_LAYOUT.mode = 'native'; }catch(e){}
 
@@ -20014,7 +20019,7 @@ body.v246-pet-hidden .mav-me .v22-pettag{ opacity: 0 !important; pointer-events:
 (function(){
 'use strict';
 var M = window.V246 = window.V246 || {};
-M.version = '25.2';
+M.version = '25.3';
 function $(id){ return document.getElementById(id); }
 function escH(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(ch){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]; }); }
 function toastM(t){ try{ toast(t); }catch(e){} }
@@ -20290,6 +20295,7 @@ async function v246PetBuy(id){
         }
       }catch(e){}
       try{ v18OnProfileChanged(); }catch(e){}
+      try{ if(window.V249 && !res.already) V249.play('buy'); }catch(_e){}   /* v25.3: 입양/구매 완료 — 딩동! */
       return {ok:true, already:!!res.already, res:res};
     }else if(res && (res.reason==='item'||res.reason==='nocat') && !it.rare){
       /* v25.1: 서버 상점 목록에 새 친구들이 아직 없을 때 — 도구 구매처럼 프로필에 직접 반영(자동 착용 안 함) */
@@ -20302,6 +20308,7 @@ async function v246PetBuy(id){
       p.coins=ncoins; p.owned_items=nown;
       try{ if(auth.profile){ auth.profile.coins=ncoins; auth.profile.owned_items=nown; } }catch(e){}
       try{ v18OnProfileChanged(); }catch(e){}
+      try{ if(window.V249) V249.play('buy'); }catch(_e){}   /* v25.3: 입양/구매 완료 — 딩동! */
       return {ok:true, already:false, res:{ok:true, coins:ncoins, owned_items:nown}};
     }else if(res && res.reason==='coins'){
       toastM('황금 동전 '+(res.need||0)+'개 부족해요 · 활동으로 EXP를 모으면 10 EXP마다 1개씩 쌓여요');
@@ -20549,6 +20556,7 @@ async function doSaveNick(nick){
     try{ authRenderAll(); }catch(e){}
     var st=nickState();
     toastM('닉네임을 바꿨어요'+(st.canChange?'':(' · '+nickBlockMsg(st))));
+    try{ if(window.V249) V249.play('equip'); }catch(_e){}   /* v25.3: 닉네임 변경 — 짠! */
   }catch(e){ toastM('닉네임을 바꾸지 못했어요'); }
 }
 window.saveNickEdit=async function(){
@@ -20830,7 +20838,7 @@ try{ updateZoomBtns(); }catch(e){}
 (function(){
 'use strict';
 var M = window.V247 = window.V247 || {};
-M.version = '25.2';
+M.version = '25.3';
 M.beatMs = 235;
 M.cycleMs = 940;
 M.order = ['walk', 'stop', 'opp', 'stop'];
@@ -21137,7 +21145,7 @@ window.V248_ASSET_META={"poop":{"w":120,"h":128,"bytes":4112,"raw":"9372-d980b80
 (function(){
 'use strict';
 var V = window.V248 = window.V248 || {};
-V.version = '25.2';
+V.version = '25.3';
 var A = window.V248_ASSET || {};
 
 /* ---------- 0) 작은 유틸 ---------- */
@@ -21305,6 +21313,7 @@ async function buyTool(id, forceVariant){
     await swrite('PATCH','profiles','id=eq.'+encodeURIComponent(curUid()), {coins:p.coins, owned_items:p.owned_items, updated_at:new Date().toISOString()}, 'return=minimal');
     var nm=it.name+(Vr?(' · '+Vr.name):'');
     toastM(nm+' 구매 완료 · 동전 -'+it.price);
+    try{ if(window.V249) V249.play('buy'); }catch(_e){}   /* v25.3: 도구 구매 완료 — 딩동! */
     unlock('shop:'+id, Vr?(Vr.rarity||'rare'):'normal', 1);
     if(Vr && Vr.rarity==='legend'){ grantTitle('전설의 일꾼', ownId, nm, it.asset); }
     try{ v18OnProfileChanged(); }catch(e){}
@@ -21321,7 +21330,11 @@ function unlock(key, rarity, n){
   rarity = rarity||'normal'; n = n||1;
   var now=new Date().toISOString();
   var u=ME.unlocks[key];
-  if(!u){ u=ME.unlocks[key]={key:key, best:rarity, count:n, first_at:now, last_at:now, _new:true}; }
+  if(!u){
+    u=ME.unlocks[key]={key:key, best:rarity, count:n, first_at:now, last_at:now, _new:true};
+    /* v25.3: 일반 도감 새 아이템 첫 발견 — 은은한 반짝! (앞 소리 끝난 뒤에 얹히도록 0.2초 뒤) */
+    if(rarity==='normal'){ try{ setTimeout(function(){ try{ if(window.V249 && V249.isOn && V249.isOn()) V249.play('discover'); }catch(_e){} }, 200); }catch(_e){} }
+  }
   else{
     u.count=(u.count||0)+n; u.last_at=now;
     if(rarityRank(rarity)>rarityRank(u.best)) u.best=rarity;
@@ -21396,6 +21409,7 @@ function grantTitle(title, sourceItem, itemName, artKey){
   var now=new Date().toISOString();
   if(!ME.titles.some(function(t){ return t.title===title; })) ME.titles.unshift({title:title, source_item:sourceItem, earned_at:now});
   ME.activeTitle=title; saveMe();
+  try{ if(window.V249) V249.play('equip'); }catch(_e){}   /* v25.3: 칭호 장착 — 짠! */
   if(isLogged()){
     swrite('POST','user_titles','on_conflict=user_id,title', {user_id:curUid(), title:title, source_item:sourceItem, earned_at:now}, 'resolution=merge-duplicates,return=minimal');
     try{ v18PatchMe({active_title:title}); }catch(e){}
@@ -22848,7 +22862,7 @@ body.fs-portrait .fs-canvas{ background:#E8E3D5 !important; }
 (function(){
 'use strict';
 var V = window.V2482 = window.V2482 || {};
-V.version = '25.2';
+V.version = '25.3';
 
 function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
 function rnd(a,b){ return a + Math.random()*(b-a); }
@@ -23512,20 +23526,24 @@ V.state=function(){
 /* ============================================================================
    v24.9 — ① 소리: 동물의 숲풍 아기자기 효과음 (Web Audio API 합성 · 음원 파일 0 · BGM과 완전 분리)
      · 발소리(톡/사각) · 삽질 톡!톡! · 똥 치우기 띠링! · 씨앗 심기 포옥 · 수확 뾰로롱~ · 전설/칭호 팡파르 · 버튼/팝업 뾱
-     · 효과음 ON/OFF 아이콘 토글(인라인 SVG) · localStorage 'naesaba_sfx_on' · 기본 ON
+     · v25.3 추가 10종: 선물 띠리링~ · 발견 반짝! · 구매 딩동! · 산책 시작 휘잇! · 산책 완료·낮잠 종료 딩-동-댕
+       · 레벨업 아르페지오 · 우체통 톡! · 채팅 뿅 · NPC 교감 삐요! · 닉네임/칭호 짠! (전부 사인·트라이앵글 · 피크 ≤0.075)
+     · 효과음 내부 기본 ON (v25.3: 초록 음표 토글 버튼 제거 — 원래 빨간 음소거 버튼 1개만 남긴다)
      · 첫 사용자 제스처에서 AudioContext unlock · 오디오 미지원 환경 오류 0
    ========================================================================== */
 (function(){
 'use strict';
 var V = window.V249 = window.V249 || {};
-V.version = '25.2';
+V.version = '25.3';
 
 var KEY = 'naesaba_sfx_on';
 var REDUCE = false;
 try{ REDUCE = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }catch(e){}
 var S = { on:true, ctx:null, master:null, noiseBuf:null, lastStep:0, lastTap:0, lastHarvestAt:0,
+          lastGift:0, lastDiscover:0, lastBuy:0, lastWalk:0, lastDone:0, lastLevel:0, lastChat:0, lastPat:0, dedicatedSeq:0,
           osc:0, noise:0, err:0, stats:{}, plays:0, blocked:0 };
-try{ var sv=localStorage.getItem(KEY); S.on = (sv !== '0'); }catch(e){}
+/* v25.3: 토글 버튼 제거 — 효과음은 내부 기본 ON 유지 (예전에 저장된 '0' 값은 무시) */
+S.on = true; try{ localStorage.removeItem(KEY); }catch(e){}
 
 function count(k){ S.stats[k]=(S.stats[k]||0)+1; }
 function AC(){ return window.AudioContext || window.webkitAudioContext || null; }
@@ -23664,10 +23682,112 @@ function sfxFanfare(){           /* 전설 획득 · 칭호 해금 — 짧은 3~
   puffNoise(c,{at:d+0.31, dur:0.3, gain:0.010, freq:5200, q:0.8, type:'bandpass', name:'fanfare'});
   S.plays++; return true;
 }
-var FN={ step:sfxStep, tap:sfxTap, dig:sfxDig, coin:sfxCoin, plant:sfxPlant, harvest:sfxHarvest, fanfare:sfxFanfare };
-function play(name, opt){ try{ var f=FN[name]; if(f) return !!f(opt); }catch(e){ S.err++; } return false; }
+/* ---------- v25.3 추가 효과음 10종 — 부드러운 사인·트라이앵글 · 피크 ≤0.075 · 새 음원 파일 0 ---------- */
+function sfxGift(){              /* 선물/보상 수령 — 짧고 기분 좋은 띠리링~ */
+  if(!S.on){ S.blocked++; return false; }
+  var c=live(); if(!c) return false;
+  var now=Date.now(); if(now-S.lastGift<180) return false; S.lastGift=now;
+  [[1174.66,0],[1567.98,0.07],[2093.0,0.14]].forEach(function(n,i){
+    var last=(i===2);
+    tone(c,{f:n[0], at:n[1], type:'triangle', dur:last?0.42:0.16, gain:last?0.056:0.048, attack:0.008, name:'gift'});
+    tone(c,{f:n[0]*2, at:n[1], type:'sine', dur:last?0.3:0.12, gain:0.013, attack:0.008, name:'gift'});
+  });
+  tone(c,{f:2637.0, at:0.22, type:'sine', dur:0.26, gain:0.016, attack:0.01, name:'gift'});
+  S.plays++; return true;
+}
+function sfxDiscover(){          /* 일반 도감 새 아이템 발견 — 은은한 반짝! */
+  if(!S.on){ S.blocked++; return false; }
+  var c=live(); if(!c) return false;
+  var now=Date.now(); if(now-S.lastDiscover<120) return false; S.lastDiscover=now;
+  tone(c,{f:1567.98, type:'sine', dur:0.16, gain:0.044, attack:0.006, name:'discover'});
+  tone(c,{f:2093.0, at:0.075, type:'sine', dur:0.26, gain:0.040, attack:0.006, name:'discover'});
+  tone(c,{f:3135.96, at:0.075, type:'triangle', dur:0.2, gain:0.012, attack:0.006, name:'discover'});
+  puffNoise(c,{at:0.06, dur:0.16, gain:0.007, freq:5600, q:0.9, type:'bandpass', name:'discover'});
+  S.plays++; return true;
+}
+function sfxBuy(){               /* 상점 입양/구매 완료 — 경쾌한 딩동! */
+  if(!S.on){ S.blocked++; return false; }
+  var c=live(); if(!c) return false;
+  var now=Date.now(); if(now-S.lastBuy<160) return false; S.lastBuy=now;
+  tone(c,{f:1318.51, type:'triangle', dur:0.22, gain:0.054, attack:0.008, name:'buy'});
+  tone(c,{f:2637.02, type:'sine', dur:0.12, gain:0.012, attack:0.006, name:'buy'});
+  tone(c,{f:987.77, at:0.13, type:'triangle', dur:0.36, gain:0.056, attack:0.01, name:'buy'});
+  tone(c,{f:1975.54, at:0.13, type:'sine', dur:0.22, gain:0.013, attack:0.008, name:'buy'});
+  S.plays++; return true;
+}
+function sfxWalk(){              /* 산책 시작 — 경쾌한 2음 휘잇! */
+  if(!S.on){ S.blocked++; return false; }
+  var c=live(); if(!c) return false;
+  var now=Date.now(); if(now-S.lastWalk<220) return false; S.lastWalk=now;
+  tone(c,{f:523.25, to:880.0, type:'sine', dur:0.16, gain:0.054, attack:0.012, name:'walk'});
+  tone(c,{f:659.25, to:1174.66, at:0.12, type:'sine', dur:0.2, gain:0.048, attack:0.012, name:'walk'});
+  tone(c,{f:1046.5, to:1760.0, at:0.12, type:'triangle', dur:0.16, gain:0.016, attack:0.01, name:'walk'});
+  S.plays++; return true;
+}
+function sfxDone(){              /* 산책 완료 / 낮잠 종료 — 따뜻한 완료 차임 딩-동-댕 */
+  if(!S.on){ S.blocked++; return false; }
+  var c=live(); if(!c) return false;
+  var now=Date.now(); if(now-S.lastDone<220) return false; S.lastDone=now;
+  [[659.25,0],[523.25,0.15],[392.0,0.30]].forEach(function(n,i){
+    var last=(i===2);
+    tone(c,{f:n[0], at:n[1], type:'triangle', dur:last?0.5:0.26, gain:last?0.056:0.05, attack:0.014, name:'done'});
+    tone(c,{f:n[0]/2, at:n[1], type:'sine', dur:last?0.42:0.22, gain:last?0.016:0.018, attack:0.014, name:'done'});
+  });
+  S.plays++; return true;
+}
+function sfxLevelUp(){           /* 레벨업 — 짧은 밝은 축하 아르페지오 */
+  if(!S.on){ S.blocked++; return false; }
+  var c=live(); if(!c) return false;
+  var now=Date.now(); if(now-S.lastLevel<260) return false; S.lastLevel=now;
+  [[523.25,0],[659.25,0.075],[783.99,0.15],[1046.5,0.225],[1318.51,0.30]].forEach(function(n,i){
+    var last=(i===4);
+    tone(c,{f:n[0], at:n[1], type:'triangle', dur:last?0.5:0.2, gain:last?0.060:0.05, attack:0.01, name:'levelup'});
+    tone(c,{f:n[0]*2, at:n[1], type:'sine', dur:last?0.4:0.14, gain:0.012, attack:0.008, name:'levelup'});
+  });
+  puffNoise(c,{at:0.30, dur:0.26, gain:0.008, freq:5200, q:0.8, type:'bandpass', name:'levelup'});
+  S.plays++; return true;
+}
+function sfxMail(){              /* 우체통 열기 — 작고 부드러운 톡! */
+  if(!S.on){ S.blocked++; return false; }
+  var c=live(); if(!c) return false;
+  tone(c,{f:520, to:300, type:'sine', dur:0.09, gain:0.05, attack:0.005, name:'mail'});
+  tone(c,{f:780, to:460, type:'triangle', dur:0.06, gain:0.015, attack:0.004, name:'mail'});
+  puffNoise(c,{dur:0.05, gain:0.009, freq:1100, q:0.9, type:'bandpass', name:'mail'});
+  S.plays++; return true;
+}
+function sfxChat(){              /* 채팅 전송 — 작고 부드러운 뿅 */
+  if(!S.on){ S.blocked++; return false; }
+  var c=live(); if(!c) return false;
+  var now=Date.now(); if(now-S.lastChat<120) return false; S.lastChat=now;
+  tone(c,{f:440, to:900, type:'sine', dur:0.13, gain:0.052, attack:0.008, name:'chat'});
+  tone(c,{f:660, to:1320, at:0.055, type:'sine', dur:0.11, gain:0.022, attack:0.006, name:'chat'});
+  S.plays++; return true;
+}
+function sfxPat(){               /* NPC/강아지·고양이 탭(교감) — 귀여운 높은 2음 삐요! (날카롭지 않게) */
+  if(!S.on){ S.blocked++; return false; }
+  var c=live(); if(!c) return false;
+  var now=Date.now(); if(now-S.lastPat<140) return false; S.lastPat=now;
+  tone(c,{f:1174.66, type:'triangle', dur:0.1, gain:0.044, attack:0.01, name:'pat'});
+  tone(c,{f:1567.98, at:0.085, type:'triangle', dur:0.16, gain:0.040, attack:0.01, name:'pat'});
+  tone(c,{f:3135.96, at:0.085, type:'sine', dur:0.12, gain:0.008, attack:0.008, name:'pat'});
+  S.plays++; return true;
+}
+function sfxEquip(){             /* 닉네임 변경 / 칭호 장착 — 산뜻한 짠! */
+  if(!S.on){ S.blocked++; return false; }
+  var c=live(); if(!c) return false;
+  tone(c,{f:783.99, type:'triangle', dur:0.12, gain:0.05, attack:0.008, name:'equip'});
+  tone(c,{f:1174.66, at:0.07, type:'triangle', dur:0.22, gain:0.053, attack:0.008, name:'equip'});
+  tone(c,{f:1567.98, at:0.07, type:'sine', dur:0.18, gain:0.02, attack:0.008, name:'equip'});
+  S.plays++; return true;
+}
+var FN={ step:sfxStep, tap:sfxTap, dig:sfxDig, coin:sfxCoin, plant:sfxPlant, harvest:sfxHarvest, fanfare:sfxFanfare,
+         gift:sfxGift, discover:sfxDiscover, buy:sfxBuy, walk:sfxWalk, done:sfxDone, levelup:sfxLevelUp,
+         mail:sfxMail, chat:sfxChat, pat:sfxPat, equip:sfxEquip };
+function play(name, opt){ try{ var f=FN[name]; if(f){ var ok=!!f(opt); if(ok && name!=='step') S.dedicatedSeq=(S.dedicatedSeq||0)+1; return ok; } }catch(e){ S.err++; } return false; }
 V.play=play;
-V.sfx={ step:sfxStep, tap:sfxTap, dig:sfxDig, coin:sfxCoin, plant:sfxPlant, harvest:sfxHarvest, fanfare:sfxFanfare };
+V.sfx={ step:sfxStep, tap:sfxTap, dig:sfxDig, coin:sfxCoin, plant:sfxPlant, harvest:sfxHarvest, fanfare:sfxFanfare,
+        gift:sfxGift, discover:sfxDiscover, buy:sfxBuy, walk:sfxWalk, done:sfxDone, levelup:sfxLevelUp,
+        mail:sfxMail, chat:sfxChat, pat:sfxPat, equip:sfxEquip };
 V.isOn=function(){ return !!S.on; };
 V.state=function(){
   return { on:!!S.on, ctx:!!S.ctx, ctxState:S.ctx?S.ctx.state:'none', osc:S.osc, noise:S.noise, err:S.err, plays:S.plays, blocked:S.blocked, stats:Object.assign({},S.stats), reduce:REDUCE, btn:!!document.getElementById('v249SfxBtn') };
@@ -23694,43 +23814,36 @@ function setOn(on, opt){
 V.setOn=setOn;
 V.toggle=function(){ return setOn(!S.on); };
 function mountBtn(){
-  try{
-    if(document.getElementById('v249SfxBtn')){ BTN=document.getElementById('v249SfxBtn'); applyBtn(); return; }
-    var pl=document.getElementById('v20BgmPlayer'); if(!pl) return;
-    var b=document.createElement('button');
-    b.type='button'; b.id='v249SfxBtn'; b.className='v249-sfx'+(S.on?'':' off');
-    b.innerHTML='<svg class="v249-on" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
-      +'<path class="v249-spk" d="M3 9.1h4L12 5v14l-5-4.1H3z" fill="currentColor"/>'
-      +'<path d="M16.9 5.0v6.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>'
-      +'<ellipse cx="15.1" cy="11.5" rx="2.25" ry="1.8" fill="currentColor" transform="rotate(-18 15.1 11.5)"/>'
-      +'<path d="M16.9 5.0c1.5.2 2.3.9 2.5 2.3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>'
-      +'</svg>'
-      +'<svg class="v249-off" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
-      +'<path class="v249-spk" d="M3 9.1h4L12 5v14l-5-4.1H3z" fill="currentColor"/>'
-      +'<path d="M15.2 9.6l5.2 5.4M20.4 9.6l-5.2 5.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'
-      +'</svg>';
-    b.addEventListener('click', function(e){ e.stopPropagation(); V.toggle(); });
-    var spk=document.getElementById('v20BgmPlay');
-    if(spk && spk.parentNode===pl) pl.insertBefore(b, spk.nextSibling); else pl.appendChild(b);
-    BTN=b; applyBtn();
-  }catch(e){ S.err++; }
+  /* v25.3: 지도 왼쪽 위의 초록 음표 버튼(#v249SfxBtn) 완전 제거 — 원래 있던 빨간 음소거 버튼 1개만 유지.
+     효과음은 내부 기본 ON 으로 조용히 유지하고, 혹시 남아 있는 과거 버튼 노드도 정리한다. */
+  try{ var old=document.getElementById('v249SfxBtn'); if(old && old.parentNode) old.parentNode.removeChild(old); }catch(e){}
+  BTN=null;
 }
 V.mountBtn=mountBtn;
 try{ mountBtn(); }catch(e){}
-try{ setTimeout(mountBtn, 400); setTimeout(mountBtn, 1400); }catch(e){}
 
 /* ---------- 버튼/팝업 탭 리스너 ----------
    (똥 치움 띠링 · 전설/칭호 팡파르 · 심기/수확 구별 · 모달 뾱은 v24.8 모듈이 IIFE 내부 함수라
-    index.html 안의 해당 함수들에 V249.play(...) 호출을 직접 넣었다: cleanPoop · showCelebration · startPlant · startHarvest · openModal) */
+    index.html 안의 해당 함수들에 V249.play(...) 호출을 직접 넣었다: cleanPoop · showCelebration · startPlant · startHarvest · openModal)
+   v25.3: 선물·발견·구매·산책·완료·레벨업·우체통·채팅·교감·닉네임/칭호 고유 SFX 도 같은 방식으로 직접 연결 */
 try{
   window.addEventListener('click', function(e){
     try{
       if(!S.on) return;
       var t=e.target; if(!t || !t.closest) return;
-      var b=t.closest('button, [role="button"], .v248-btn');
+      /* 일반 모든 버튼·탭 전환·팝업 열기/닫기·줌 +/− 버튼까지 미세 톡/뾱 */
+      var b=t.closest('button, [role="button"], [role="tab"], .v248-btn, .v248-tab, .v248-cat, .v18-tab, .v241-zbtn, .v246-zbtn');
       if(!b) return;
-      if(b.id==='v249SfxBtn') return;     /* 토글 자체는 setOn에서 소리 */
-      sfxTap();
+      if(b.disabled || b.getAttribute('aria-disabled')==='true') return;
+      var seq0=S.dedicatedSeq||0;
+      /* 같은 탭에서 고유 SFX(수확·구매·산책 시작·우체통·채팅 등)가 먼저 울리면 탭 소리와 겹치지 않게 1회만 */
+      setTimeout(function(){
+        try{
+          if(!S.on) return;
+          if((S.dedicatedSeq||0) !== seq0) return;
+          sfxTap();
+        }catch(err){}
+      }, 0);
     }catch(err){}
   }, true);
 }catch(e){}
@@ -23810,7 +23923,7 @@ V.plantTag='';
 (function(){
 'use strict';
 var V = window.V250 = window.V250 || {};
-V.version = '25.2';
+V.version = '25.3';
 
 var ID_AMB='v250Ambient', ID_LIGHT='v250Light', ID_GLOW='v250Glow';
 var ORDER=['v21DoorsLayer','v230Garden','v248Layer','v250Ambient','v251Props','v21LeashLayer','mapAvatars','napLayer','v241BubbleLayer','v250Light','v250Glow'];
@@ -24205,7 +24318,7 @@ init();
 (function(){
 'use strict';
 var V = window.V251 = window.V251 || {};
-V.version = '25.2';
+V.version = '25.3';
 var A = window.V251_ASSET || {};
 var ID_PROPS = 'v251Props';
 var NS = 'http://www.w3.org/2000/svg';
@@ -24316,6 +24429,7 @@ V.SEASON_MONTHS = SEASON_MONTHS;
 /* ---------- 2) 우체통 → 게시판 자유글 ---------- */
 function openMailbox(){
   S.mailClicks++;
+  try{ if(window.V249) V249.play('mail'); }catch(_e){}   /* v25.3: 우체통 열기 — 톡! */
   try{ if(typeof toast==='function') toast('보호소 우체통이에요 · 게시판 자유글에 인사를 남겨 보세요'); }catch(e){}
   try{
     if(typeof board!=='undefined' && board) board.tag = '자유글';
@@ -24533,7 +24647,7 @@ init();
 (function(){
 'use strict';
 var V = window.V252 = window.V252 || {};
-V.version = '25.2';
+V.version = '25.3';
 V.state = function(){
   var plots = document.querySelectorAll('#v248Layer .v248-plot[data-crop]');
   var upright=0, normalCells=0, legendCells=0, twoOk=0, legendOneOk=0, ratioOk=0, squash=0, originOk=0;
@@ -24558,6 +24672,221 @@ V.state = function(){
     twoOk:twoOk, legendOneOk:legendOneOk, ratioOk:ratioOk, squash:squash, originOk:originOk,
     assets:Object.keys(window.V248_ASSET||{}).length };
 };
+})();
+</script>
+
+
+<style id="v253css">
+/* ===================== v25.3: ① 상단 BGM 바 — 실시간 채팅과 한 세트인 반투명 크림 유리 알약 ===================== */
+/* 1) 알약 컨테이너: 빨간 음소거 아이콘 + 곡명을 감싸는 크림 유리(pill) · 세로 정가운데 · 글씨에 딱 맞는 컴팩트 너비 */
+.map-wrap .v20-bgm-player,
+.map-wrap .v20-bgm-player.off{
+  display:inline-flex !important;
+  align-items:center !important;
+  gap:6px !important;
+  width:auto !important;
+  height:auto !important;
+  min-height:0 !important;
+  padding:4px 11px !important;
+  border-radius:999px !important;
+  background:rgba(250,247,238,.72) !important;
+  border:1px solid rgba(255,255,255,.85) !important;
+  box-shadow:0 1px 5px rgb(74 62 50 / .10) !important;
+  -webkit-backdrop-filter:blur(8px) !important;
+  backdrop-filter:blur(8px) !important;
+  box-sizing:border-box !important;
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .map-wrap .v20-bgm-player,
+  .map-wrap .v20-bgm-player.off{ background:rgba(250,247,238,.88) !important; }
+}
+/* 2) 곡명: 검은 외곽선·그림자 제거 → 부드러운 진갈색(#4A3E32) · 작게(11px) · 한 줄 고정 · 말줄임/과한 여백 0 */
+.map-wrap .v20-bgm-player .v20-bgm-board,
+.map-wrap .v20-bgm-player.off .v20-bgm-board{
+  display:flex !important;
+  align-items:center !important;
+  width:auto !important;
+  max-width:none !important;
+  height:auto !important;
+  min-height:0 !important;
+  margin:0 !important; padding:0 !important;
+  overflow:visible !important;
+  flex:0 0 auto !important;
+  background:transparent !important;
+  border:none !important; box-shadow:none !important;
+  color:#4A3E32 !important;
+}
+.map-wrap .v20-bgm-player .v20-bgm-marquee,
+.map-wrap .v20-bgm-player.off .v20-bgm-marquee{
+  display:flex !important; align-items:center !important;
+  width:auto !important; max-width:none !important;
+  height:auto !important; line-height:normal !important;
+  overflow:visible !important;
+  -webkit-mask-image:none !important; mask-image:none !important;
+}
+.map-wrap .v20-bgm-player .v20-bgm-track,
+.map-wrap .v20-bgm-player.off .v20-bgm-track{
+  display:inline-flex !important; align-items:center !important;
+  animation:none !important; transform:none !important; will-change:auto !important;
+  white-space:nowrap !important;
+}
+.map-wrap .v20-bgm-player .v20-bgm-track span,
+.map-wrap .v20-bgm-player.off .v20-bgm-track span{
+  display:block !important;
+  font-size:11px !important;
+  line-height:1.2 !important; height:auto !important;
+  font-weight:700 !important; letter-spacing:.005em !important;
+  color:#4A3E32 !important;
+  -webkit-text-stroke:0 !important;
+  text-shadow:none !important;
+  opacity:1 !important;
+  padding:0 !important;
+  white-space:nowrap !important;
+  flex:0 0 auto !important;
+}
+.map-wrap .v20-bgm-player .v20-bgm-track span[aria-hidden="true"]{ display:none !important; }
+/* 3) 빨간 음소거 아이콘: 알약 안에서 16px · 세로 정가운데 (크림 바탕 위에서도 빨갛게 또렷하게) */
+.map-wrap .v20-bgm-player .v20-bgm-spk,
+.map-wrap .v20-bgm-player.off .v20-bgm-spk{
+  width:16px !important; height:16px !important; flex:0 0 16px !important;
+  display:inline-flex !important; align-items:center !important; justify-content:center !important;
+  padding:0 !important; margin:0 !important;
+  background:transparent !important; border:none !important; box-shadow:none !important;
+}
+.map-wrap .v20-bgm-player .v20-bgm-spk{ color:rgba(215,65,65,.88) !important; }
+.map-wrap .v20-bgm-player.off .v20-bgm-spk{ color:rgba(215,65,65,.78) !important; }
+@media (prefers-color-scheme:dark){
+  .map-wrap .v20-bgm-player .v20-bgm-spk{ color:rgba(255,140,140,.92) !important; }
+  .map-wrap .v20-bgm-player.off .v20-bgm-spk{ color:rgba(255,140,140,.8) !important; }
+}
+.map-wrap .v20-bgm-player .v20-bgm-spk svg{ width:16px !important; height:16px !important; display:block !important; }
+/* 4) 넓은 화면(≥900px) · 좁은 화면(≤340px) 미세 조정 */
+@media (min-width:900px){
+  .map-wrap .v20-bgm-player,
+  .map-wrap .v20-bgm-player.off{ gap:7px !important; padding:5px 13px !important; }
+  .map-wrap .v20-bgm-player .v20-bgm-track span,
+  .map-wrap .v20-bgm-player.off .v20-bgm-track span{ font-size:12px !important; }
+  .map-wrap .v20-bgm-player .v20-bgm-spk,
+  .map-wrap .v20-bgm-player.off .v20-bgm-spk{ width:18px !important; height:18px !important; flex:0 0 18px !important; }
+  .map-wrap .v20-bgm-player .v20-bgm-spk svg{ width:18px !important; height:18px !important; }
+}
+@media (max-width:340px){
+  .map-wrap .v20-bgm-player,
+  .map-wrap .v20-bgm-player.off{ gap:5px !important; padding:3px 9px !important; }
+  .map-wrap .v20-bgm-player .v20-bgm-track span,
+  .map-wrap .v20-bgm-player.off .v20-bgm-track span{ font-size:10.5px !important; }
+  .map-wrap .v20-bgm-player .v20-bgm-spk,
+  .map-wrap .v20-bgm-player.off .v20-bgm-spk{ width:14px !important; height:14px !important; flex:0 0 14px !important; }
+  .map-wrap .v20-bgm-player .v20-bgm-spk svg{ width:14px !important; height:14px !important; }
+}
+</style>
+<script id="v253js">
+/* ============================================================================
+   v25.3 — BGM 크림 유리 알약 검수 API(V253.bgmPill) · 낮잠 종료 차임 감지 · 상점 릴리즈 ID 확인 · V253.state()
+   ========================================================================== */
+(function(){
+'use strict';
+var V = window.V253 = window.V253 || {};
+V.version = '25.3';
+V.SFX_NEW = ['gift','discover','buy','walk','done','levelup','mail','chat','pat','equip'];
+
+function sfx(n){ try{ if(window.V249 && V249.play) return V249.play(n); }catch(e){} return false; }
+
+/* ---------- 1) 낮잠 종료(일어났어요) 감지 → 따뜻한 완료 차임 딩-동-댕 (잠자던 아이가 '일어났어요'로 바뀐 순간만) ---------- */
+var prevNapReadyMap = null;
+try{
+  if(typeof window.v19RefreshNapUI === 'function'){
+    var _refresh = window.v19RefreshNapUI;
+    window.v19RefreshNapUI = function(){
+      var r = _refresh.apply(this, arguments);
+      try{
+        var list = (typeof V19NAP !== 'undefined' && V19NAP.my) ? V19NAP.my : [];
+        var nextMap = {}, id, i;
+        for(i=0;i<list.length;i++){ id = String(list[i].dog_id); nextMap[id] = (v19RemainMs(list[i]) <= 0) ? 1 : 0; }
+        if(prevNapReadyMap !== null){
+          for(id in nextMap){ if(nextMap[id] === 1 && prevNapReadyMap[id] === 0){ sfx('done'); break; } }
+        }
+        prevNapReadyMap = nextMap;
+      }catch(e){}
+      return r;
+    };
+  }
+}catch(e){}
+
+/* ---------- 2) 상점 빨간 점: 상점 열기/닫기 둘 다에서 즉시 확인(영구 OFF) ---------- */
+function v253AckShop(){
+  try{ if(typeof SHOP_RELEASE_ID !== 'undefined') LS.set('naesaba_shop_release_seen', SHOP_RELEASE_ID); }catch(e){}
+  try{ if(typeof v21UpdateShopDots === 'function') v21UpdateShopDots(); }catch(e){}
+}
+V.ackShop = v253AckShop;
+try{
+  if(typeof window.v18OpenShop === 'function' && !window.v18OpenShop.__v253ack){
+    (function(orig){
+      var f = function(){ var r = orig.apply(this, arguments); try{ v253AckShop(); }catch(e){} return r; };
+      f.__v253ack = true; window.v18OpenShop = f;
+    })(window.v18OpenShop);
+  }
+  if(typeof window.v18CloseShop === 'function' && !window.v18CloseShop.__v253ack){
+    (function(orig){
+      var f = function(){ var r = orig.apply(this, arguments); try{ v253AckShop(); }catch(e){} return r; };
+      f.__v253ack = true; window.v18CloseShop = f;
+    })(window.v18CloseShop);
+  }
+}catch(e){}
+
+/* ---------- 3) 검수 API ---------- */
+V.bgmPill = function(){
+  try{
+    var pl = document.getElementById('v20BgmPlayer');
+    if(!pl) return null;
+    function R(e){ if(!e) return null; var r = e.getBoundingClientRect ? e.getBoundingClientRect() : e;
+      return { x:+r.left.toFixed(2), y:+r.top.toFixed(2), w:+r.width.toFixed(2), h:+r.height.toFixed(2), midY:+((r.top+r.bottom)/2).toFixed(2) }; }
+    var spk = document.getElementById('v20BgmPlay');
+    var svgs = pl.querySelectorAll('.v20-bgm-spk svg');
+    var vis = null; for(var i=0;i<svgs.length;i++){ if(getComputedStyle(svgs[i]).display !== 'none') vis = svgs[i]; }
+    var spans = pl.querySelectorAll('.v20-bgm-track span');
+    var shown = null, hidden = 0;
+    for(var j=0;j<spans.length;j++){ if(getComputedStyle(spans[j]).display === 'none') hidden++; else if(!shown) shown = spans[j]; }
+    var tr = null;
+    if(shown){ var rng = document.createRange(); rng.selectNodeContents(shown); tr = rng.getBoundingClientRect(); }
+    var cs = getComputedStyle(pl), scs = shown ? getComputedStyle(shown) : null;
+    var rp = R(pl), ri = R(vis), rs = R(shown), rt = R(tr);
+    return {
+      version: V.version,
+      player: rp, spk: R(spk), icon: ri, span: rs, textRange: rt,
+      iconMidY: ri ? ri.midY : null, textMidY: rs ? rs.midY : null, textInkMidY: rt ? rt.midY : null,
+      dBox: (ri && rs) ? +Math.abs(ri.midY - rs.midY).toFixed(3) : null,
+      dInk: (ri && tr) ? +Math.abs(ri.midY - rt.midY).toFixed(3) : null,
+      padding: cs.paddingTop + ' ' + cs.paddingRight + ' ' + cs.paddingBottom + ' ' + cs.paddingLeft,
+      gap: cs.gap, radius: cs.borderRadius, background: cs.backgroundColor, border: cs.borderTopWidth + ' ' + cs.borderTopColor,
+      backdrop: cs.backdropFilter || cs.webkitBackdropFilter || '',
+      display: cs.display, alignItems: cs.alignItems,
+      fontSize: scs ? scs.fontSize : null, lineHeight: scs ? scs.lineHeight : null,
+      color: scs ? scs.color : null, textShadow: scs ? scs.textShadow : null,
+      textStroke: scs ? (scs.webkitTextStrokeWidth || '0px') : null,
+      hiddenSpans: hidden, shownSpans: spans.length - hidden,
+      trackAnim: getComputedStyle(pl.querySelector('.v20-bgm-track')).animationName,
+      sfxBtn: !!document.getElementById('v249SfxBtn')
+    };
+  }catch(e){ return { err: String(e) }; }
+};
+
+V.state = function(){
+  var out = { version: V.version };
+  try{ out.sfx = (window.V249 && V249.state) ? V249.state() : null; }catch(e){ out.sfx = null; }
+  try{ out.pill = V.bgmPill(); }catch(e){ out.pill = null; }
+  try{
+    out.shop = {
+      dot: document.querySelectorAll('.has-shopdot').length,
+      release: window.SHOP_RELEASE_ID || '',
+      seen: (function(){ try{ return localStorage.getItem('naesaba_shop_release_seen'); }catch(e){ return null; } })(),
+      on: (typeof v21ShopDotOn === 'function') ? !!v21ShopDotOn() : null
+    };
+  }catch(e){ out.shop = null; }
+  return out;
+};
+
+try{ if(typeof v21UpdateShopDots === 'function') v21UpdateShopDots(); }catch(e){}
 })();
 </script>
 
