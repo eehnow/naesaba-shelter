@@ -19202,13 +19202,16 @@ function loggedIn(){ try{ return (typeof auth!=='undefined') && !!(auth.user && 
   function plan(c){
     try{
       var anchor=c.anchor; if(!anchor||!anchor.isConnected||!anchor.getBoundingClientRect) return {ok:false, why:'noanchor'};
-      var r=anchor.getBoundingClientRect(); if(!r||r.width<1||r.height<1) return {ok:false, why:'norect'};
+      var r=anchor.getBoundingClientRect(); if(!r||!isFinite(r.left)||!isFinite(r.top)||!isFinite(r.width)||!isFinite(r.height)||r.width<1||r.height<1) return {ok:false, why:'norect'};
+      if(r.left===0 && r.top===0 && r.width<=1) return {ok:false, why:'zero'};
       var cx=r.left+r.width/2;
       if(typeof mapEl==='undefined'||!mapEl||!mapEl.getScreenCTM) return {ok:false, why:'nomap'};
       var text=pickText(c);
       var uw=(typeof unitW==='function')?unitW(text):text.length;
       var W=Math.max(MINW, Math.min(MAXW, Math.round(uw*12+20)));
       var vis=visibleRect(); if(!vis) return {ok:false, why:'novis'};
+      var acx=r.left+r.width/2, acy=r.top+r.height/2;
+      if(!isFinite(acx)||!isFinite(acy)||acx<vis.left-1||acx>vis.right+1||acy<vis.top-1||acy>vis.bottom+1) return {ok:false, why:'outview'};
       var chats=chatRects(); var ctr=controls();
       var why='edge';
       var tries=[false,true];
@@ -19245,14 +19248,26 @@ function loggedIn(){ try{ return (typeof auth!=='undefined') && !!(auth.user && 
   }
   function track(c){
     try{
-      if(!ST.node||!c||!c.anchor) return;
-      var r=c.anchor.getBoundingClientRect(); if(!r||r.width<1) return;
+      if(!ST.node||!c||!c.anchor) return false;
+      var r=c.anchor.getBoundingClientRect();
+      if(!r || !isFinite(r.left) || !isFinite(r.top) || !isFinite(r.width) || !isFinite(r.height) || r.width<1 || r.height<1) return badAnchor(c,'norect');
+      if(r.left===0 && r.top===0 && r.width<=1) return badAnchor(c,'zero');
+      var vis=visibleRect();
+      if(vis && (r.right<vis.left-1 || r.left>vis.right+1 || r.bottom<vis.top-1 || r.top>vis.bottom+1)) return badAnchor(c,'outview');
       var kind=(c.plan&&c.plan.below)?'below':'above';
-      var p=toLocal(kind, r); if(!p) return;
+      var p=toLocal(kind, r);
+      if(!p || !isFinite(p.x) || !isFinite(p.y)) return badAnchor(c,'nan');
+      var cont=container(); var cw=cont?(cont.clientWidth||0):0, ch=cont?(cont.clientHeight||0):0;
+      if(!(cw>10) || !(ch>10)) return badAnchor(c,'nocont');
+      if(p.x<=-8 || p.y<=-8 || p.x>=cw+8 || p.y>=ch+8) return badAnchor(c,'outlayer');
+      /* 크게 튐(복귀 직후 한 번에 멀리 뛰는 좌표) — 직전 위치와 비교해 비정상이면 숨김 */
+      if(c.trLocal && (Math.abs(p.x-c.trLocal.x)>Math.max(200, cw*0.6) || Math.abs(p.y-c.trLocal.y)>Math.max(200, ch*0.6))) return badAnchor(c,'jump');
+      c.trLocal={x:p.x, y:p.y};
       var tf='translate3d('+p.x.toFixed(2)+'px,'+p.y.toFixed(2)+'px,0)';
       if(ST.node.__v245tf!==tf){ ST.node.__v245tf=tf; ST.node.style.transform=tf; }
       c.tr=tf; c.sx=r.left+r.width/2; c.sy=(kind==='below')?r.bottom+4:r.top-4;
-    }catch(e){}
+      return true;
+    }catch(e){ return false; }
   }
   function loop(){
     if(!ST.cur){ ST.raf=0; return; }
@@ -19267,7 +19282,8 @@ function loggedIn(){ try{ return (typeof auth!=='undefined') && !!(auth.user && 
     if(ST.tx.textContent!==text) ST.tx.textContent=text;
     ST.box.style.maxWidth='none';
     ST.node.classList.remove('on','out');
-    track({anchor:c.anchor, plan:pl});
+    var __tr=track({anchor:c.anchor, plan:pl});
+    if(__tr===false){ if(ST.tx) ST.tx.textContent=''; ST.node.classList.remove('on','out'); ST.nextAt=now+SKIP_RETRY; return; }   /* v25.0: 좌표 비정상이면 표시 자체를 취소 */
     /* 첫 프레임: 시작 상태(opacity 0, 살짝 아래) 강제 → 다음 프레임에 .on 으로 부드럽게 떠오름 */
     void ST.box.offsetWidth;
     requestAnimationFrame(function(){
@@ -19288,6 +19304,38 @@ function loggedIn(){ try{ return (typeof auth!=='undefined') && !!(auth.user && 
   function hideNow(){
     if(!ST.cur) return;
     ST.cur.fadeAt=Date.now(); ST.cur.endAt=Date.now()+FADE_OUT;
+  }
+
+  /* v25.0: 백그라운드 복귀·화면 전환 → 열려 있던 말풍선 즉시 숨김 · DOM 정리 · 대기 큐 초기화 · 쿨다운 재설정 */
+  function wipe(reason){
+    try{
+      if(ST.raf){ try{ cancelAnimationFrame(ST.raf); }catch(e){} ST.raf=0; }
+      var c=ST.cur; ST.cur=null;
+      var node=ST.node || el('v245Bubble');
+      if(node){
+        node.classList.remove('on','out','below');
+        node.style.transform=''; node.__v245tf='';
+      }
+      var box=ST.box || el('v245BubbleBox');
+      if(box){ box.classList.remove('below'); box.style.maxWidth=''; }
+      var tx=ST.tx || (box?box.querySelector('.v245b-tx'):null);
+      if(tx) tx.textContent='';
+      if(c){ ST.fades++; ST.recent.push(c.text); if(ST.recent.length>8) ST.recent.shift(); }
+      ST.rr=0; ST.hiddenAt=0;
+      ST.nextAt=Date.now()+GAP_MIN+Math.round(Math.random()*(GAP_MAX-GAP_MIN));
+      ST.skipped++; ST.lastSkipReason=(reason||'wipe');
+      ST.wipes=(ST.wipes||0)+1;
+      return true;
+    }catch(e){ return false; }
+  }
+  /* v25.0: 앵커가 화면/맵 밖이거나 좌표가 비정상이면 그 자리에 남기지 않고 즉시 숨긴다 */
+  function badAnchor(c, why){
+    try{
+      if(ST.node) ST.node.classList.remove('on','out');
+      if(ST.cur===c){ ST.cur=null; ST.nextAt=Date.now()+SKIP_RETRY*2; ST.skipped++; ST.lastSkipReason=(why||'badanchor'); }
+      ST.badAnchors=(ST.badAnchors||0)+1;
+    }catch(e){}
+    return false;
   }
   function tryShow(now, preferKey){
     var cands=candidates();
@@ -19341,7 +19389,7 @@ function loggedIn(){ try{ return (typeof auth!=='undefined') && !!(auth.user && 
     }catch(e){}
   }
   function state(){
-    return {shown:ST.shown, skipped:ST.skipped, fades:ST.fades, fadesStarted:ST.fadesStarted, created:ST.created,
+    return {shown:ST.shown, skipped:ST.skipped, fades:ST.fades, fadesStarted:ST.fadesStarted, created:ST.created, wipes:ST.wipes||0, badAnchors:ST.badAnchors||0,
       skipReason:ST.lastSkipReason, nextAt:ST.nextAt, lastKey:ST.lastKey, lastTone:ST.lastTone, recent:ST.recent.slice(),
       cur:ST.cur?{key:ST.cur.key,kind:ST.cur.kind,tone:ST.cur.tone,text:ST.cur.text,W:ST.cur.W,showAt:ST.cur.showAt,fadeAt:ST.cur.fadeAt,endAt:ST.cur.endAt,fading:!!ST.cur.fading,sr:ST.cur.sr,pos:ST.cur.pos||'above'}:null,
       log:ST.log.slice(-30)};
@@ -19380,6 +19428,8 @@ function loggedIn(){ try{ return (typeof auth!=='undefined') && !!(auth.user && 
         candidates: candidates,
         showNow: function(preferKey){ if(ST.cur) return false; ST.nextAt=0; return tryShow(Date.now(), preferKey); },
         hideNow: hideNow,
+        wipe: wipe,
+        forceHide: wipe,
         state: state,
         inspect: inspect,
         node: function(){ return el('v245Bubble'); },
@@ -19398,21 +19448,28 @@ function loggedIn(){ try{ return (typeof auth!=='undefined') && !!(auth.user && 
       document.addEventListener('visibilitychange', function(){
         try{
           if(document.hidden){
-            ST.hiddenAt=Date.now();
-            if(ST.cur){ if(ST.node) ST.node.classList.remove('on','out'); ST.cur=null; ST.fades++; }
+            ST.hiddenAt=Date.now(); ST.lastHiddenAt=ST.hiddenAt;
+            wipe('hidden');
             ST.nextAt=Date.now()+1e9;
-          }else if(ST.hiddenAt){
-            ST.nextAt=Date.now()+GAP_MIN+Math.round(Math.random()*(GAP_MAX-GAP_MIN));
-            ST.hiddenAt=0;
+          }else{
+            wipe('visible');
+            ST.lastHiddenAt=0;
           }
         }catch(e){}
+      });
+      /* v25.0: bfcache 복귀(pageshow) · 창 복귀(focus) 에서도 열려 있던 말풍선 즉시 정리 + 쿨다운 */
+      window.addEventListener('pageshow', function(e){
+        try{ if((e && e.persisted) || ST.cur || ST.lastHiddenAt){ wipe('pageshow'); ST.lastHiddenAt=0; } }catch(err){}
+      });
+      window.addEventListener('focus', function(){
+        try{ if(ST.cur || ST.lastHiddenAt){ wipe('focus'); ST.lastHiddenAt=0; } }catch(err){}
       });
     }catch(e){}
     setTimeout(function(){ try{ ensureLayer(); }catch(e){} }, 900);
     setTimeout(function(){ try{ ensureLayer(); }catch(e){} }, 2600);
     window.addEventListener('resize', function(){ setTimeout(function(){ try{ if(ST.cur) track(ST.cur); }catch(e){} }, 60); });
   }
-  V245.bubble = {state:state, inspect:inspect, showNow:function(k){ return V241.bubble.showNow(k); }, hideNow:hideNow, candidates:candidates, stagePools:STAGE, resetNpc:function(){ ST.npcNextAt=0; }, npcNextAt:function(){ return ST.npcNextAt; }};
+  V245.bubble = {state:state, inspect:inspect, showNow:function(k){ return V241.bubble.showNow(k); }, hideNow:hideNow, wipe:wipe, forceHide:wipe, candidates:candidates, stagePools:STAGE, resetNpc:function(){ ST.npcNextAt=0; }, npcNextAt:function(){ return ST.npcNextAt; }};
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
 
@@ -23702,7 +23759,7 @@ V.version = '25.0';
 var ID_AMB='v250Ambient', ID_LIGHT='v250Light', ID_GLOW='v250Glow';
 var ORDER=['v21DoorsLayer','v230Garden','v248Layer','v250Ambient','v21LeashLayer','mapAvatars','napLayer','v241BubbleLayer','v250Light','v250Glow'];
 
-var state = { override:null, hour:-1, phase:'', reduced:false, running:false, stopped:false, raf:0, last:0, frames:0, errors:0, changes:0, lastChange:0 };
+var state = { override:null, hour:-1, phase:'', reduced:false, running:false, stopped:false, raf:0, last:0, frames:0, errors:0, changes:0, lastChange:0, hiddenAt:0, bubbleSweeps:0, lastBubbleSweep:'' };
 var els = { amb:null, light:null, glow:null };
 var bfEls=[], ffEls=[], ptEls=[];
 
@@ -23935,6 +23992,48 @@ try{
   });
 }catch(e){}
 
+/* ---------- v25.0 필수 수정: 백그라운드 복귀 시 말풍선이 하늘에 떠 있던 버그 ----------
+   visibilitychange(visible) · pageshow · focus 복귀 시점에 열려 있던 모든 HTML 말풍선(사람 chatting .mav-bubble · 강아지/NPC #v245Bubble)을
+   즉시 숨김·DOM 정리하고 대기 큐·쿨다운을 초기화한다.
+   (위치 추적은 v245 말풍선 모듈의 track()/plan()/show() 에서 화면·맵 밖 · (0,0) · NaN · 크게 튀는 좌표를 거부하고 즉시 숨기도록 보강) */
+function sanitizeBubbles(reason){
+  var did=0;
+  try{ if(window.V245 && V245.bubble && typeof V245.bubble.wipe==='function'){ if(V245.bubble.wipe(reason)) did++; } }catch(e){ state.errors++; }
+  try{
+    if(typeof CHAT!=='undefined' && CHAT && CHAT.bub){
+      for(var k in CHAT.bub){ if(Object.prototype.hasOwnProperty.call(CHAT.bub,k)){ try{ delete CHAT.bub[k]; }catch(e){} } }
+    }
+  }catch(e){}
+  try{
+    var bubs=document.querySelectorAll('.mav-bubble');
+    for(var i=0;i<bubs.length;i++){
+      var b=bubs[i];
+      try{
+        if(b.__v248t){ clearTimeout(b.__v248t); b.__v248t=0; }
+        b.__v248on=false; b.classList.remove('v248-bub-out');
+        b.style.display='none'; b.style.opacity=''; b.style.transition='';
+        if(b.innerHTML) b.innerHTML='';
+        b.setAttribute('data-tx',''); b.__v248tx='';
+      }catch(e){}
+    }
+  }catch(e){}
+  try{ if(typeof v18PaintBubbles==='function') v18PaintBubbles(); }catch(e){}
+  try{ if(window.V241 && V241.bubble && V241.bubble.node){ var oldN=V241.bubble.node(); if(oldN) oldN.setAttribute('opacity','0'); } }catch(e){}
+  state.bubbleSweeps++; state.lastBubbleSweep=(reason||'');
+  return did;
+}
+V.sanitizeBubbles=sanitizeBubbles;
+try{
+  document.addEventListener('visibilitychange', function(){
+    try{
+      if(document.hidden){ state.hiddenAt=Date.now(); }
+      else { sanitizeBubbles('visible'); state.hiddenAt=0; }
+    }catch(e){ state.errors++; }
+  });
+  window.addEventListener('pageshow', function(){ try{ sanitizeBubbles('pageshow'); state.hiddenAt=0; }catch(e){ state.errors++; } });
+  window.addEventListener('focus', function(){ try{ sanitizeBubbles('focus'); state.hiddenAt=0; }catch(e){ state.errors++; } });
+}catch(e){}
+
 /* ---------- 검수 · 계측 API ---------- */
 V.setHour=function(h){
   if(h===null || h===undefined){ state.override=null; }
@@ -23966,6 +24065,7 @@ V.state=function(){
     counts:{ bf:bfEls.length, fireflies:ffEls.length, windowDots:(els.glow?els.glow.querySelectorAll('.v250-win').length:0), petals:ptEls.length, grass:(els.amb?els.amb.querySelectorAll('.v250-grass').length:0), crops:(document.querySelectorAll('#v248Layer .v248-crop').length) },
     visible:{ bf:vis(els.amb?els.amb.querySelector('.v250-bfs'):null), petals:vis(els.amb?els.amb.querySelector('.v250-petals'):null), fireflies:vis(els.glow?els.glow.querySelector('.v250-fireflies'):null), wins:vis(els.glow?els.glow.querySelector('.v250-wins'):null) },
     order: map ? Array.prototype.slice.call(map.children).map(function(n){ return n.id||''; }).filter(Boolean) : [],
+    bubbleSweeps:state.bubbleSweeps, lastBubbleSweep:state.lastBubbleSweep, hiddenAt:state.hiddenAt,
     lightCss:null, positions:{ bf:[], ff:[], pt:[] }
   };
   try{
