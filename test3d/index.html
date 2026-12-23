@@ -1,0 +1,786 @@
+<!doctype html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#d9c9a6">
+<title>내사바 3D 마당 테스트</title>
+<style>
+  /*
+    세 가지 방향: (1) 마당을 통째로 올려 둔 클레이 디오라마, (2) 폰 카메라로 마당을 비추는 AR 화면,
+    (3) 레벨을 고르는 게임 맵. 이 화면은 (1) 클레이 디오라마 — 일러스트 마당을 바닥으로 깔고
+    두 캐릭터를 그 위에 세운 뒤, 아래에 얇은 조작 독 하나만 띄운다.
+  */
+  :root{
+    --ink:#1b2a23;
+    --emerald:#1e6e5a;
+    --emerald-deep:#165746;
+    --paper:rgba(255,255,255,.88);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{
+    margin:0;width:100%;height:100%;overflow:hidden;background:#d8caa8;
+    font-family:Pretendard,"Pretendard Variable",-apple-system,BlinkMacSystemFont,"Noto Sans KR","Apple SD Gothic Neo",sans-serif;
+    color:var(--ink);
+    -webkit-user-select:none;user-select:none;
+    overscroll-behavior:none;
+  }
+  #stage{position:fixed;inset:0;touch-action:none;background:#d8caa8}
+  #stage canvas{display:block;width:100%;height:100%;outline:none}
+  #vignette{
+    position:fixed;inset:0;pointer-events:none;z-index:2;
+    background:radial-gradient(125% 88% at 50% 44%,rgba(26,20,8,0) 56%,rgba(36,29,16,.18) 100%);
+  }
+  #loading{
+    position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+    background:linear-gradient(160deg,#e9dfc7,#cdbc98);
+    transition:opacity .55s ease,visibility .55s ease;
+  }
+  #loading.done{opacity:0;visibility:hidden;pointer-events:none}
+  #loading .label{font-size:14px;font-weight:600;letter-spacing:-.02em;color:#3b493d}
+  #loading .bar{width:132px;height:3px;border-radius:2px;background:rgba(56,70,58,.16);overflow:hidden}
+  #loading .bar i{display:block;width:38%;height:100%;border-radius:2px;background:var(--emerald);animation:loadslide 1.15s ease-in-out infinite}
+  #loading.error .bar{display:none}
+  #loading.error .label{max-width:280px;text-align:center;line-height:1.6;color:#6b3d2e}
+  @keyframes loadslide{0%{transform:translateX(-110%)}100%{transform:translateX(330%)}}
+
+  #credit{
+    position:fixed;right:14px;bottom:calc(64px + env(safe-area-inset-bottom));z-index:5;
+    font-size:9.5px;line-height:1;letter-spacing:.01em;
+    color:rgba(40,53,42,.62);text-shadow:0 1px 2px rgba(255,252,242,.7);
+    pointer-events:none;white-space:nowrap;
+  }
+  #controls{
+    position:fixed;left:0;right:0;bottom:0;z-index:10;
+    padding:26px 8px calc(10px + env(safe-area-inset-bottom));
+    display:flex;justify-content:center;
+    background:linear-gradient(to top,rgba(30,36,28,.30) 0%,rgba(30,36,28,.10) 52%,rgba(30,36,28,0) 100%);
+    pointer-events:none;
+  }
+  #controls .row{
+    display:flex;align-items:center;gap:2px;
+    max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;
+    scrollbar-width:none;-ms-overflow-style:none;
+    padding:2px 0;pointer-events:auto;touch-action:pan-x;
+  }
+  #controls .row::-webkit-scrollbar{display:none}
+  .btn{
+    flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;
+    height:44px;min-width:44px;padding:0 8px;margin:0;border-radius:22px;
+    border:1px solid rgba(255,255,255,.72);
+    background:rgba(255,255,255,.86);
+    color:#1d2c24;
+    font-family:inherit;font-size:12px;font-weight:600;line-height:1;letter-spacing:-.02em;white-space:nowrap;
+    box-shadow:0 4px 14px rgba(20,28,22,.14);
+    -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+    cursor:pointer;
+    transition:background .18s ease,color .18s ease,border-color .18s ease,transform .1s ease,box-shadow .18s ease;
+  }
+  .btn:active{transform:scale(.95)}
+  .btn:focus-visible{outline:2px solid #fff;outline-offset:2px}
+  .btn.on{
+    background:var(--emerald);color:#fff;border-color:rgba(255,255,255,.25);
+    box-shadow:0 5px 16px rgba(14,57,46,.34);
+  }
+  .sep{flex:0 0 1px;width:1px;height:20px;margin:0 2px;border-radius:1px;background:rgba(255,255,255,.72);box-shadow:0 0 3px rgba(26,38,30,.3)}
+
+  @media (max-width:365px){
+    #controls .row{gap:2px}
+    .btn{padding:0 7px;font-size:11px}
+    .sep{margin:0 1px}
+    #credit{right:10px}
+  }
+</style>
+</head>
+<body>
+<div id="stage" aria-label="내사바 3D 마당"></div>
+<div id="vignette"></div>
+
+<div id="credit">Rigged with Marrow</div>
+
+<div id="controls">
+  <div class="row" role="toolbar" aria-label="3D 마당 조작">
+    <button class="btn" id="btn-walk" type="button" aria-pressed="false">Walk</button>
+    <button class="btn" id="btn-idle" type="button" aria-pressed="false">Idle</button>
+    <button class="btn" id="btn-trot" type="button" aria-pressed="false">Trot/Jog</button>
+    <button class="btn" id="btn-wave" type="button" aria-pressed="false">Wave</button>
+    <span class="sep" aria-hidden="true"></span>
+    <button class="btn" id="btn-stroll" type="button" aria-pressed="false">함께 산책</button>
+    <button class="btn" id="btn-reset" type="button">시점 초기화</button>
+  </div>
+</div>
+
+<div id="loading">
+  <div class="label" id="loading-label">마당을 불러오는 중</div>
+  <div class="bar"><i></i></div>
+  <div id="loading-detail" style="font-size:11px;color:#5a6559;max-width:300px;text-align:center;line-height:1.5;word-break:break-all;padding:0 12px"></div>
+</div>
+
+<script>
+(function(){
+  function showErr(msg){
+    var el = document.getElementById('loading');
+    var lb = document.getElementById('loading-label');
+    var dt = document.getElementById('loading-detail');
+    if(el) el.classList.add('error');
+    if(lb) lb.textContent = '로딩 중 오류가 발생했어요';
+    if(dt) dt.textContent = (dt.textContent ? dt.textContent + ' | ' : '') + msg;
+  }
+  window.__yardShowErr = showErr;
+  window.addEventListener('error', function(e){
+    var msg = (e && (e.message || (e.target && e.target.src))) || 'script error';
+    showErr(String(msg));
+  }, true);
+  window.addEventListener('unhandledrejection', function(e){
+    showErr('promise: ' + String(e && e.reason && (e.reason.message || e.reason)));
+  });
+})();
+</script>
+<script src="vendor/three.min.js" onerror="window.__yardShowErr('three.min.js 실패')"></script>
+<script src="vendor/GLTFLoader.js" onerror="window.__yardShowErr('GLTFLoader.js 실패')"></script>
+<script src="vendor/OrbitControls.js" onerror="window.__yardShowErr('OrbitControls.js 실패')"></script>
+<script src="assets/human_boy_rigged.glb.js" onerror="window.__yardShowErr('human_boy_rigged.glb.js 실패')"></script>
+<script src="assets/baekgu_rigged_v2.glb.js" onerror="window.__yardShowErr('baekgu_rigged_v2.glb.js 실패')"></script>
+<script>
+(function () {
+  'use strict';
+
+  // ---------- assets & constants ----------
+  var MAP_URL   = 'assets/map_3d_v23.webp';
+  // The two models travel inside the mini-app as base64 .js files (the app's
+  // folder takes js/webp/png, not .glb), then go straight into GLTFLoader.parse.
+  var HUMAN_B64 = (typeof window.__HUMAN_GLB_B64 === 'string') ? window.__HUMAN_GLB_B64 : '';
+  var DOG_B64   = (typeof window.__DOG_GLB_B64 === 'string') ? window.__DOG_GLB_B64 : '';
+
+  var MAP_W = 24;                                  // world units (-X..+X)
+  var MAP_H = MAP_W * (1344 / 1752);
+  var FOCUS_U = 0.600, FOCUS_V = 0.570;            // open yard clearing on the map
+  var MAP_X = -(FOCUS_U - 0.5) * MAP_W;
+  var MAP_Z = -(FOCUS_V - 0.5) * MAP_H;
+  var HUMAN_SCALE = 0.56;                          // scaled down to fit kennel door & yard proportions
+  var DOG_SCALE = 0.72 * HUMAN_SCALE;              // ~0.34m on map, at the boy's thigh
+
+  var INITIAL_TARGET = new THREE.Vector3(0.02, 0.80, 0.08);
+  var INITIAL_DIST   = 7.8;
+  var INITIAL_PHI    = THREE.MathUtils.degToRad(48);   // 42 deg above horizon
+  var INITIAL_THETA  = THREE.MathUtils.degToRad(6);
+
+  // walking loop: a long stadium shape inside the open yard clearing
+  var PATH = { cx: 0.05, cz: 0.08, half: 1.45, r: 0.52 };
+  var STRAIGHT = PATH.half * 2;
+  var ARC = Math.PI * PATH.r;
+  var PATH_LEN = STRAIGHT * 2 + ARC * 2;
+
+  var CLIP_MAP = {
+    Walk: { human: 'Walk', dog: 'Walk' },
+    Idle: { human: 'Idle', dog: 'Idle' },
+    Trot: { human: 'Jog', dog: 'Trot' },
+    Wave: { human: 'Wave hello', dog: 'Idle' }
+  };
+
+  var stageEl = document.getElementById('stage');
+  var loadingEl = document.getElementById('loading');
+  var errorEl = loadingEl.querySelector('.label');
+
+  var renderer, scene, camera, controls, clock;
+  var mapMesh = null;
+  var human = null, dog = null;
+  var humanShadow = null, dogShadow = null;
+  var ready = false;
+
+  var state = {
+    mode: 'Idle',
+    strolling: false,
+    strollDist: 0,
+    strollEver: false,
+    strollBlend: 0.55,
+    cameraTween: null
+  };
+
+  var buttons = {
+    Walk: document.getElementById('btn-walk'),
+    Idle: document.getElementById('btn-idle'),
+    Trot: document.getElementById('btn-trot'),
+    Wave: document.getElementById('btn-wave'),
+    stroll: document.getElementById('btn-stroll'),
+    reset: document.getElementById('btn-reset')
+  };
+
+  // ---------- setup ----------
+  function makeSkyTexture() {
+    var c = document.createElement('canvas');
+    c.width = 4; c.height = 256;
+    var g = c.getContext('2d');
+    var grad = g.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0.00, '#a8d5ea');
+    grad.addColorStop(0.42, '#d6e9ef');
+    grad.addColorStop(0.68, '#f0e6cf');
+    grad.addColorStop(1.00, '#e5cb9e');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 4, 256);
+    var tex = new THREE.CanvasTexture(c);
+    tex.encoding = THREE.sRGBEncoding;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = false;
+    return tex;
+  }
+
+  function initRenderer() {
+    var cv = document.createElement('canvas');
+    cv.setAttribute('aria-hidden', 'true');
+    stageEl.appendChild(cv);
+    var optsList = [
+      { antialias: true, alpha: false, powerPreference: 'default' },
+      { antialias: false, alpha: false },
+      { antialias: false, alpha: true, failIfMajorPerformanceCaveat: false }
+    ];
+    var ctx = null;
+    var kinds = ['webgl2', 'webgl', 'experimental-webgl'];
+    for (var o = 0; o < optsList.length && !ctx; o++) {
+      for (var k = 0; k < kinds.length && !ctx; k++) {
+        try {
+          ctx = cv.getContext(kinds[k], optsList[o]);
+        } catch (e) {}
+      }
+    }
+    if (!ctx) {
+      throw new Error('WebGL 비활성(sandbox/브라우저 설정): API=' + (typeof WebGLRenderingContext) + ' / ' + (navigator.userAgent.slice(0, 60)));
+    }
+    renderer = new THREE.WebGLRenderer({ canvas: cv, context: ctx, antialias: false, alpha: false });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.setClearColor(0xe5cb9e, 1);
+
+    scene = new THREE.Scene();
+    scene.background = makeSkyTexture();
+    scene.fog = new THREE.Fog(0xece2cb, 26, 85);
+
+    // warm sand field beyond the illustration so orbiting out never hits a hard void
+    var farGround = new THREE.Mesh(
+      new THREE.PlaneGeometry(260, 260),
+      new THREE.MeshBasicMaterial({ color: 0xe5cb9e, toneMapped: false })
+    );
+    farGround.rotation.x = -Math.PI / 2;
+    farGround.position.set(MAP_X, -0.035, MAP_Z);
+    farGround.renderOrder = -20;
+    scene.add(farGround);
+
+    camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.08, 120);
+
+    var initialPos = cameraPositionFor(INITIAL_TARGET, INITIAL_DIST, INITIAL_PHI, INITIAL_THETA);
+    camera.position.copy(initialPos);
+    camera.lookAt(INITIAL_TARGET);
+
+    controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.target.copy(INITIAL_TARGET);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.085;
+    controls.enablePan = false;
+    controls.rotateSpeed = 0.62;
+    controls.zoomSpeed = 0.9;
+    controls.minDistance = 4.2;
+    controls.maxDistance = 13.5;
+    controls.minPolarAngle = THREE.MathUtils.degToRad(14);
+    controls.maxPolarAngle = THREE.MathUtils.degToRad(82);
+    controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+    controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: null };
+    controls.update();
+    controls.addEventListener('start', function () { state.cameraTween = null; });
+
+    var hemi = new THREE.HemisphereLight(0xffffff, 0xa79e88, 0.92);
+    scene.add(hemi);
+
+    var key = new THREE.DirectionalLight(0xfff5e4, 1.02);
+    key.position.set(-3.2, 7.5, 5.5);
+    scene.add(key);
+
+    var fill = new THREE.DirectionalLight(0xdfe9ff, 0.30);
+    fill.position.set(4.5, 3.0, -3.5);
+    scene.add(fill);
+
+    clock = new THREE.Clock();
+  }
+
+  function cameraPositionFor(target, dist, phi, theta) {
+    var sinPhi = Math.sin(phi);
+    return new THREE.Vector3(
+      target.x + dist * sinPhi * Math.sin(theta),
+      target.y + dist * Math.cos(phi),
+      target.z + dist * sinPhi * Math.cos(theta)
+    );
+  }
+
+  function loadTexture(url) {
+    return new Promise(function (resolve, reject) {
+      new THREE.TextureLoader().load(url, resolve, undefined, reject);
+    });
+  }
+
+  function base64ToArrayBuffer(b64) {
+    var bin = atob(b64);
+    var len = bin.length;
+    var bytes = new Uint8Array(len);
+    for (var i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes.buffer;
+  }
+
+  function parseGlb(loader, b64) {
+    return new Promise(function (resolve, reject) {
+      if (!b64) { reject(new Error('missing embedded GLB')); return; }
+      var buf = base64ToArrayBuffer(b64);
+      loader.parse(buf, '', resolve, reject);
+    });
+  }
+
+  function setupMap(tex) {
+    tex.encoding = THREE.sRGBEncoding;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = true;
+    tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    tex.needsUpdate = true;
+
+    var geo = new THREE.PlaneGeometry(MAP_W, MAP_H, 1, 1);
+    var mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+    mapMesh = new THREE.Mesh(geo, mat);
+    mapMesh.rotation.x = -Math.PI / 2;
+    mapMesh.position.set(MAP_X, 0, MAP_Z);
+    mapMesh.renderOrder = -10;
+    scene.add(mapMesh);
+  }
+
+  function makeShadowTexture() {
+    var c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    var g = c.getContext('2d');
+    var grad = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+    grad.addColorStop(0.00, 'rgba(24,20,12,0.62)');
+    grad.addColorStop(0.34, 'rgba(24,20,12,0.40)');
+    grad.addColorStop(0.68, 'rgba(24,20,12,0.14)');
+    grad.addColorStop(1.00, 'rgba(24,20,12,0.00)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 256, 256);
+    var tex = new THREE.CanvasTexture(c);
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = false;
+    return tex;
+  }
+
+  function makeShadow(w, l) {
+    var mat = new THREE.MeshBasicMaterial({
+      map: makeShadowTexture(),
+      transparent: true,
+      opacity: 0.82,
+      depthWrite: false,
+      toneMapped: false
+    });
+    var mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.scale.set(w, l, 1);
+    mesh.renderOrder = 1;
+    var group = new THREE.Group();
+    group.add(mesh);
+    group.position.y = 0.012;
+    scene.add(group);
+    return group;
+  }
+
+  function prepareModel(gltf) {
+    var model = gltf.scene;
+    model.traverse(function (o) {
+      if (o.isMesh) {
+        o.frustumCulled = false;
+        if (o.material) {
+          o.material.side = THREE.FrontSide;
+          if (o.material.map) o.material.map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+        }
+      }
+    });
+    return model;
+  }
+
+  function setupHuman(gltf) {
+    var root = new THREE.Group();
+    var model = prepareModel(gltf);
+    var box = new THREE.Box3().setFromObject(model);
+    model.position.y -= box.min.y;
+    root.add(model);
+    root.scale.setScalar(HUMAN_SCALE);
+    root.position.set(-0.32, 0, 0.08);
+    root.rotation.y = 0.20;
+    scene.add(root);
+
+    var mixer = new THREE.AnimationMixer(model);
+    var actions = {};
+    gltf.animations.forEach(function (clip) {
+      var a = mixer.clipAction(clip);
+      if (clip.name === 'Wave hello') {
+        a.setLoop(THREE.LoopOnce, 1);
+        a.clampWhenFinished = true;
+      }
+      actions[clip.name] = a;
+    });
+
+    mixer.addEventListener('finished', function (e) {
+      if (e.action === actions['Wave hello'] && state.mode === 'Wave') {
+        state.mode = 'Idle';
+        applyMode();
+        updateUI();
+      }
+    });
+
+    return {
+      root: root, model: model, mixer: mixer, actions: actions, current: null,
+      height: box.getSize(new THREE.Vector3()).y, blendFrom: null
+    };
+  }
+
+  function setupDog(gltf) {
+    var root = new THREE.Group();
+    var model = prepareModel(gltf);
+    var box = new THREE.Box3().setFromObject(model);
+    model.position.y -= box.min.y;
+    root.add(model);
+    root.scale.setScalar(DOG_SCALE);
+    root.position.set(0.36, 0, 0.02);
+    root.rotation.y = -0.22;
+    scene.add(root);
+
+    var mixer = new THREE.AnimationMixer(model);
+    var actions = {};
+    gltf.animations.forEach(function (clip) {
+      var a = mixer.clipAction(clip);
+      actions[clip.name] = a;
+    });
+
+    return {
+      root: root, model: model, mixer: mixer, actions: actions, current: null,
+      height: box.getSize(new THREE.Vector3()).y * DOG_SCALE, blendFrom: null
+    };
+  }
+
+  // ---------- animation control ----------
+  function crossFadeTo(char, name, duration, restart) {
+    var next = char.actions[name];
+    if (!next) return;
+    if (char.current === next && !restart) return;
+    if (char.current && char.current !== next && char.current.isRunning()) {
+      // fade the previous loop out while the new one fades in
+      char.current.fadeOut(duration);
+    }
+    next.reset();
+    next.enabled = true;
+    next.setEffectiveWeight(1);
+    next.setEffectiveTimeScale(1);
+    if (name === 'Wave hello') {
+      next.setLoop(THREE.LoopOnce, 1);
+      next.clampWhenFinished = true;
+    }
+    next.fadeIn(duration);
+    next.play();
+    char.current = next;
+  }
+
+  function applyMode() {
+    if (!human || !dog) return;
+    var m = CLIP_MAP[state.mode];
+    if (!m) return;
+    crossFadeTo(human, m.human, 0.24, false);
+    crossFadeTo(dog, m.dog, 0.24, false);
+    applyTimescales();
+  }
+
+  function applyTimescales() {
+    if (!human || !dog) return;
+    var walking = state.strolling;
+    var walkMode = state.mode === 'Walk';
+    var trotMode = state.mode === 'Trot';
+
+    human.actions['Walk'].setEffectiveTimeScale(walking && walkMode ? 0.90 : 1.0);
+    dog.actions['Walk'].setEffectiveTimeScale(walking && walkMode ? 1.55 : 1.0);
+    human.actions['Jog'].setEffectiveTimeScale(walking && trotMode ? 0.90 : 1.0);
+    dog.actions['Trot'].setEffectiveTimeScale(walking && trotMode ? 1.55 : 1.0);
+    human.actions['Idle'].setEffectiveTimeScale(1.0);
+    dog.actions['Idle'].setEffectiveTimeScale(1.0);
+    if (human.actions['Wave hello']) human.actions['Wave hello'].setEffectiveTimeScale(1.0);
+  }
+
+  function setMode(mode) {
+    if (mode === 'Wave' && state.mode === 'Wave') {
+      // replay the one-shot wave
+      crossFadeTo(human, 'Wave hello', 0.10, true);
+      dog.actions['Idle'].setEffectiveTimeScale(1.0);
+      return;
+    }
+    state.mode = mode;
+    if (state.strolling && (mode === 'Idle' || mode === 'Wave')) {
+      state.strolling = false;
+    }
+    applyMode();
+    updateUI();
+  }
+
+  function startStroll() {
+    if (state.strolling) return;
+    if (!state.strollEver) {
+      state.strollEver = true;
+      state.strollDist = STRAIGHT * 0.5; // begin near the middle of the yard, not at a corner
+    }
+    state.strolling = true;
+    state.strollBlend = 0;
+    human.blendFrom = { x: human.root.position.x, z: human.root.position.z, yaw: human.root.rotation.y };
+    dog.blendFrom = { x: dog.root.position.x, z: dog.root.position.z, yaw: dog.root.rotation.y };
+    if (state.mode !== 'Walk' && state.mode !== 'Trot') {
+      state.mode = 'Walk';
+    }
+    applyMode();
+    updateUI();
+  }
+
+  function stopStroll() {
+    if (!state.strolling) return;
+    state.strolling = false;
+    state.mode = 'Idle';
+    applyMode();
+    updateUI();
+  }
+
+  function updateUI() {
+    ['Walk', 'Idle', 'Trot', 'Wave'].forEach(function (k) {
+      var on = state.mode === k;
+      buttons[k].classList.toggle('on', on);
+      buttons[k].setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    buttons.stroll.classList.toggle('on', state.strolling);
+    buttons.stroll.setAttribute('aria-pressed', state.strolling ? 'true' : 'false');
+  }
+
+  // ---------- yard path ----------
+  var _p1 = new THREE.Vector3();
+  var _p2 = new THREE.Vector3();
+  var _tan = new THREE.Vector3();
+
+  function pathPos(s, out) {
+    s = ((s % PATH_LEN) + PATH_LEN) % PATH_LEN;
+    var cx = PATH.cx, cz = PATH.cz, r = PATH.r, half = PATH.half;
+    if (s < STRAIGHT) {
+      out.set(cx - half + s, 0, cz - r);
+    } else if (s < STRAIGHT + ARC) {
+      var a = -Math.PI / 2 + (s - STRAIGHT) / r;
+      out.set(cx + half + r * Math.cos(a), 0, cz + r * Math.sin(a));
+    } else if (s < STRAIGHT * 2 + ARC) {
+      var t = s - STRAIGHT - ARC;
+      out.set(cx + half - t, 0, cz + r);
+    } else {
+      var t2 = s - STRAIGHT * 2 - ARC;
+      var a2 = Math.PI / 2 + t2 / r;
+      out.set(cx - half + r * Math.cos(a2), 0, cz + r * Math.sin(a2));
+    }
+  }
+
+  function placeOnPath(char, dist, lane, ahead, blend) {
+    pathPos(dist, _p1);
+    pathPos(dist + 0.04, _p2);
+    _tan.subVectors(_p2, _p1);
+    _tan.y = 0;
+    if (_tan.lengthSq() < 1e-10) _tan.set(1, 0, 0);
+    _tan.normalize();
+
+    // left-hand normal of the direction of travel
+    var nx = _tan.z, nz = -_tan.x;
+    var tx = _p1.x + nx * lane + _tan.x * ahead;
+    var tz = _p1.z + nz * lane + _tan.z * ahead;
+    var targetYaw = Math.atan2(_tan.x, _tan.z);
+
+    if (blend < 1 && char.blendFrom) {
+      var bp = char.blendFrom;
+      var px = bp.x + (tx - bp.x) * blend;
+      var pz = bp.z + (tz - bp.z) * blend;
+      var d = targetYaw - bp.yaw;
+      d = ((d + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      char.root.position.set(px, 0, pz);
+      char.root.rotation.y = bp.yaw + d * blend;
+    } else {
+      char.root.position.set(tx, 0, tz);
+      char.root.rotation.y = targetYaw;
+    }
+  }
+
+  function updateStroll(dt) {
+    var speed = state.mode === 'Trot' ? 0.80 : 0.42;
+    state.strollDist += speed * dt;
+    state.strollBlend = Math.min(1, state.strollBlend + dt / 0.55);
+    var k = state.strollBlend;
+    var e = k * k * (3 - 2 * k);
+    placeOnPath(human, state.strollDist, 0.31, 0.0, e);
+    placeOnPath(dog, state.strollDist, -0.31, 0.28, e);
+  }
+
+  function updateShadows() {
+    if (humanShadow) {
+      humanShadow.position.x = human.root.position.x;
+      humanShadow.position.z = human.root.position.z;
+    }
+    if (dogShadow) {
+      dogShadow.position.x = dog.root.position.x;
+      dogShadow.position.z = dog.root.position.z;
+      dogShadow.rotation.y = dog.root.rotation.y;
+    }
+  }
+
+  // ---------- camera ----------
+  function resetView() {
+    state.cameraTween = {
+      t: 0,
+      dur: 0.5,
+      fromPos: camera.position.clone(),
+      toPos: cameraPositionFor(INITIAL_TARGET, INITIAL_DIST, INITIAL_PHI, INITIAL_THETA),
+      fromTarget: controls.target.clone(),
+      toTarget: INITIAL_TARGET.clone()
+    };
+  }
+
+  function updateCameraTween(dt) {
+    var tw = state.cameraTween;
+    if (!tw) return;
+    tw.t = Math.min(1, tw.t + dt / tw.dur);
+    var e = 1 - Math.pow(1 - tw.t, 3);
+    camera.position.lerpVectors(tw.fromPos, tw.toPos, e);
+    controls.target.lerpVectors(tw.fromTarget, tw.toTarget, e);
+    if (tw.t >= 1) state.cameraTween = null;
+  }
+
+  // ---------- main loop ----------
+  function animate() {
+    if (!ready) return;
+    requestAnimationFrame(animate);
+    var dt = Math.min(clock.getDelta(), 0.05);
+    if (human) human.mixer.update(dt);
+    if (dog) dog.mixer.update(dt);
+    if (state.strolling) updateStroll(dt);
+    updateShadows();
+    if (state.cameraTween) updateCameraTween(dt);
+    controls.update();
+    renderer.render(scene, camera);
+  }
+
+  function onResize() {
+    if (!renderer) return;
+    var w = window.innerWidth, h = window.innerHeight;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+
+  // ---------- boot ----------
+  function boot() {
+    var setStep = function(msg) {
+      var dt = document.getElementById('loading-detail');
+      if (dt) dt.textContent = msg;
+    };
+    try {
+      if (!window.THREE) throw new Error('THREE 로드 실패');
+      if (!THREE.GLTFLoader) throw new Error('GLTFLoader 로드 실패');
+      if (!THREE.OrbitControls) throw new Error('OrbitControls 로드 실패');
+      if (!HUMAN_B64) throw new Error('사람 모델 데이터 없음');
+      if (!DOG_B64) throw new Error('백구 모델 데이터 없음');
+      setStep('렌더러 준비 중...');
+      initRenderer();
+      setStep('마당·모델 디코딩 중...');
+    } catch (e) {
+      if (window.__yardShowErr) window.__yardShowErr(String(e && e.message || e));
+      return;
+    }
+
+    var texLoader = loadTexture(MAP_URL);
+    var gltfLoader = new THREE.GLTFLoader();
+    var pHuman = parseGlb(gltfLoader, HUMAN_B64);
+    var pDog = parseGlb(gltfLoader, DOG_B64);
+
+    // Give mobile WebView a clear timeout notice if a texture/blob callback hangs silently
+    var hangTimer = setTimeout(function () {
+      if (!ready && window.__yardShowErr) {
+        window.__yardShowErr('시간 초과: 모델/텍스처 콜백 응답 없음 (WebP 또는 blob 제한 가능)');
+      }
+    }, 12000);
+
+    Promise.all([texLoader, pHuman, pDog]).then(function (res) {
+      clearTimeout(hangTimer);
+      setupMap(res[0]);
+      human = setupHuman(res[1]);
+      dog = setupDog(res[2]);
+
+      humanShadow = makeShadow(0.76, 0.55);
+      dogShadow = makeShadow(0.34, 0.59);
+
+      // initial neutral pose
+      state.mode = 'Idle';
+      applyMode();
+      updateUI();
+      updateShadows();
+
+      ready = true;
+      clock.start();
+      requestAnimationFrame(animate);
+
+      // first frame is rendered synchronously before fading the loader out
+      renderer.render(scene, camera);
+      loadingEl.classList.add('done');
+
+      window.__yard = {
+        ready: true,
+        humanHeight: human.height,
+        dogHeight: dog.height,
+        setMode: setMode,
+        startStroll: startStroll,
+        stopStroll: stopStroll,
+        resetView: resetView,
+        state: state,
+        camera: camera,
+        controls: controls,
+        human: human,
+        dog: dog,
+        renderer: renderer,
+        scene: scene,
+        mapTexture: res[0].image ? { w: res[0].image.width, h: res[0].image.height } : null,
+        gltfInfo: {
+          humanExtensions: res[1].parser && res[1].parser.json ? res[1].parser.json.extensionsUsed : null,
+          dogExtensions: res[2].parser && res[2].parser.json ? res[2].parser.json.extensionsUsed : null,
+          humanAnims: res[1].animations.map(function (a) { return a.name; }),
+          dogAnims: res[2].animations.map(function (a) { return a.name; })
+        }
+      };
+      window.__ready = true;
+    }).catch(function (err) {
+      console.error('3D load failed', err);
+      loadingEl.classList.add('error');
+      errorEl.textContent = '모델을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.';
+      window.__yard = { ready: false, error: String(err && err.message || err) };
+      window.__ready = true;
+    });
+
+    window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', function () { setTimeout(onResize, 80); });
+
+    buttons.Walk.addEventListener('click', function () { setMode('Walk'); });
+    buttons.Idle.addEventListener('click', function () { setMode('Idle'); });
+    buttons.Trot.addEventListener('click', function () { setMode('Trot'); });
+    buttons.Wave.addEventListener('click', function () { setMode('Wave'); });
+    buttons.stroll.addEventListener('click', function () {
+      if (state.strolling) stopStroll(); else startStroll();
+    });
+    buttons.reset.addEventListener('click', resetView);
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>
