@@ -10328,7 +10328,7 @@ function v21NapSheetHtml(){
   h+='<div class="nap-top"><span class="nap-coin">'+v20CoinSvg(14)+' '+esc(cfg.coins||0)+'</span><span class="nap-note">'+(auth.user&&auth.profile?('진행 중 '+pipe+' / 3 · 앱을 꺼 두어도 차례대로 진행돼요'):'로그인하면 산책과 낮잠 선물을 저장할 수 있어요')+'</span></div>';
   h+='<div class="sheet-body">';
   h+='<div class="v21-queue"><div class="v21-queue-h"><div>산책 대기열</div><span>최대 3마리 · 한 번에 1마리씩 1시간 산책</span></div>';
-  h+='<div class="v21-qbtns"><button type="button" class="v21-qbtn primary" data-v21act="picktoggle">'+(V21.pickOpen?'고르기 닫기':'직접 고르기')+'</button><button type="button" class="v21-qbtn secondary" data-v21act="random3">랜덤 3마리 바로 산책</button></div>';
+  h+='<div class="v21-qbtns"><button type="button" class="v21-qbtn secondary" data-v21act="picktoggle">'+(V21.pickOpen?'고르기 닫기':'직접 고르기')+'</button><button type="button" class="v21-qbtn primary" data-v21act="random3">랜덤 3마리 바로 산책</button></div>';
   h+=v21QueueHtml();
   if(V21.pickOpen) h+=v21PickHtml();
   h+='</div>';
@@ -32503,5 +32503,1177 @@ V.version = '25.10';
 
 
 
+</script>
+
+<style id="v2512css">
+/* =====================================================================
+   v25.12 — 실제 보호소 공동 이벤트
+   · 관리자(운영자) 소식 등록 · 초기 접속 팝업 · 원탭 한 줄 마음 칩
+   · 공동 누적(N명이 함께 · 총 M번 / 무지개 다리는 N명이 꽃 M송이) · 경쟁·순위 없음
+   · 하루 1번 마음 + 하루 전체 1번 조용한 감사 선물(경험치·복권 1장)
+   · 끝난 소식은 기억 카드로 자동 보관
+   · UI 이모지 없음(인라인 SVG만) · 무지개 다리는 요란한 애니메이션 없이 차분하게
+   · 글씨 크기(html[data-v259-fs]) 연동
+   ===================================================================== */
+
+/* ---------- 메인 게시판 위 '함께하는 소식' 띠 ---------- */
+.v2512-strip{ margin:10px auto 0; max-width:min(100%,calc((100dvh - 164px) * 1.3045)); padding:9px 12px 10px; min-width:0; }
+@media (min-width:900px){ .v2512-strip{ max-width:1100px; padding:10px 16px 12px; } }
+body.walk-mode .v2512-strip{ display:none; }
+html[data-v259-fs="1"] .v2512-strip{ zoom:1.14; }
+html[data-v259-fs="2"] .v2512-strip{ zoom:1.30; }
+.v2512-strip-head{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:7px; }
+.v2512-strip-title{ display:flex; align-items:center; gap:6px; font-size:14px; font-weight:800; color:var(--text); letter-spacing:-.01em; }
+.v2512-strip-title .v2512-ic{ width:17px; height:17px; color:var(--key); }
+.v2512-strip-acts{ display:flex; align-items:center; gap:6px; }
+.v2512-mini-btn{ height:36px; padding:0 11px; border-radius:11px; background:var(--fill); color:var(--quiet); font-size:13px; font-weight:800; white-space:nowrap; }
+.v2512-mini-btn.key{ background:var(--key); color:var(--on-key); }
+.v2512-mini-btn:active{ transform:scale(.96); }
+.v2512-strip-empty{ font-size:12.5px; font-weight:700; color:var(--quiet); padding:2px 2px 1px; }
+.v2512-srow{ display:flex; align-items:center; gap:8px; padding:7px 7px 7px 7px; border-radius:14px; background:var(--fill); }
+.v2512-srow + .v2512-srow{ margin-top:6px; }
+.v2512-srow[data-kind="rainbow"]{ background:#F2EFF7; }
+@media (prefers-color-scheme:dark){ .v2512-srow[data-kind="rainbow"]{ background:rgb(167 155 196 / .14); } }
+.v2512-stap{ flex:1; min-width:0; display:flex; align-items:center; gap:9px; text-align:left; }
+.v2512-sthumb{ width:50px; height:50px; flex:0 0 50px; border-radius:12px; overflow:hidden; background:linear-gradient(160deg,#EAF6F1,#FBF3E2); display:flex; align-items:center; justify-content:center; }
+.v2512-srow[data-kind="rainbow"] .v2512-sthumb{ background:linear-gradient(165deg,#EFEAF6,#F6F1EC); }
+.v2512-sthumb img{ width:100%; height:100%; object-fit:cover; display:block; }
+.v2512-sthumb .v2512-paw{ width:25px; height:25px; }
+.v2512-smid{ min-width:0; flex:1; display:flex; flex-direction:column; gap:2px; }
+.v2512-st{ font-size:14.5px; font-weight:800; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.v2512-sc{ font-size:12.5px; font-weight:700; color:var(--quiet); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.v2512-srow[data-kind="rainbow"] .v2512-sc{ color:#655A80; }
+@media (prefers-color-scheme:dark){ .v2512-srow[data-kind="rainbow"] .v2512-sc{ color:#C9BEDF; } }
+.v2512-sbtn{ flex:0 0 auto; height:40px; padding:0 12px; border-radius:11px; background:var(--key); color:var(--on-key); font-size:13px; font-weight:800; white-space:nowrap; }
+.v2512-sbtn:active{ transform:scale(.96); }
+.v2512-sbtn.done{ background:var(--card); color:var(--quiet); box-shadow:inset 0 0 0 1px var(--line); }
+
+/* ---------- 공용 작은 요소 ---------- */
+.v2512-paw{ width:72px; height:72px; color:#AFCFC2; fill:currentColor; }
+.v2512-ic{ width:16px; height:16px; flex:0 0 auto; display:inline-block; vertical-align:-0.16em; }
+.v2512-ic svg{ display:block; width:100%; height:100%; }
+.v2512-ov{ z-index:121; }
+body.game-mode .v2512-ov{ z-index:10035 !important; }
+.v2512-card{ max-width:380px; padding:14px 14px 14px; }
+.v2512-sub{ font-size:13.5px; font-weight:700; color:#5E726D; margin:-4px 2px 9px; line-height:1.4; }
+.v2512-arr{ color:#94A7A2; font-size:19px; font-weight:700; line-height:1; padding:0 2px; }
+.v2512-page{ margin-left:auto; font-size:13px; font-weight:800; color:#5E726D; padding-right:8px; }
+
+/* ---------- 이벤트 카드(팝업·상세 공용) ---------- */
+.v2512-ev[data-kind="rainbow"]{ background:transparent; }
+.v2512-photo{ position:relative; width:100%; aspect-ratio:16/10; border-radius:16px; overflow:hidden; background:linear-gradient(160deg,#E8F5F0,#F7EFE1 70%,#F3E9DA); display:flex; align-items:center; justify-content:center; }
+.v2512-ev[data-kind="rainbow"] .v2512-photo{ background:linear-gradient(165deg,#F0ECF6,#EFEAF3 55%,#F6F1EC); }
+.v2512-photo img{ width:100%; height:100%; object-fit:cover; display:block; }
+.v2512-badge{ position:absolute; left:10px; top:10px; display:inline-flex; align-items:center; gap:5px; height:30px; padding:0 10px; border-radius:999px; background:rgba(251,247,236,.95); box-shadow:0 2px 8px rgba(20,40,30,.2); font-size:13px; font-weight:800; color:#0E6B5B; }
+.v2512-badge .v2512-ic{ width:15px; height:15px; }
+.v2512-ev[data-kind="pain"] .v2512-badge{ color:#9C3D2E; }
+.v2512-ev[data-kind="rainbow"] .v2512-badge{ color:#655A80; }
+.v2512-ev[data-kind="adoption"] .v2512-badge{ color:#A6581A; }
+.v2512-ev[data-kind="recovery"] .v2512-badge{ color:#8A6400; }
+.v2512-ev[data-kind="donate"] .v2512-badge{ color:#8A6400; }
+.v2512-ev-title{ font-size:19px; font-weight:900; color:#14302A; letter-spacing:-.02em; margin-top:10px; display:flex; align-items:baseline; gap:6px; flex-wrap:wrap; }
+.v2512-ev-kind{ font-size:13.5px; font-weight:800; color:#5E726D; letter-spacing:0; }
+.v2512-ev-memo{ font-size:14.5px; font-weight:700; color:#3C5450; line-height:1.45; margin-top:4px; }
+.v2512-count{ display:inline-flex; align-items:center; gap:6px; margin-top:8px; padding:6px 11px; border-radius:999px; background:#EAF6F1; color:#0F5A4D; font-size:14px; font-weight:800; line-height:1.25; }
+.v2512-cic{ width:15px; height:15px; fill:#2F9E7E; }
+.v2512-ev[data-kind="rainbow"] .v2512-count{ background:#F1EEF7; color:#5E5473; }
+.v2512-ev[data-kind="rainbow"] .v2512-cic{ fill:#8C7BB8; }
+.v2512-chips-lab{ font-size:13px; font-weight:700; color:#5E726D; margin:11px 2px 5px; }
+.v2512-chips{ display:flex; flex-wrap:wrap; gap:6px; }
+.v2512-chip{ min-height:46px; padding:0 14px; border-radius:999px; background:#FFFFFF; color:#14302A; font-size:15px; font-weight:800; box-shadow:inset 0 0 0 1.5px rgba(14,133,119,.28), 0 1px 3px rgba(20,40,30,.08); transition:transform 100ms ease-out; }
+.v2512-chip:active{ transform:scale(.95); background:#E4F5EE; }
+.v2512-ev[data-kind="rainbow"] .v2512-chip{ box-shadow:inset 0 0 0 1.5px rgba(122,108,152,.34), 0 1px 3px rgba(40,30,60,.08); color:#3D3552; }
+.v2512-custom{ display:flex; gap:6px; margin-top:8px; }
+.v2512-input{ flex:1; min-width:0; height:46px; padding:0 12px; border-radius:12px; border:0; background:#FFFFFF; box-shadow:inset 0 0 0 1.5px rgba(30,90,75,.16); font-size:14.5px; font-weight:600; color:#14302A; outline:none; }
+.v2512-input::placeholder{ color:#8FA39D; font-weight:600; }
+.v2512-input:focus{ box-shadow:inset 0 0 0 2px #0E8577; }
+.v2512-custom .v2510-btn{ flex:0 0 auto; min-height:46px; }
+.v2512-done{ display:flex; align-items:center; gap:8px; margin-top:10px; padding:9px 11px; border-radius:13px; background:#EAF6F1; }
+.v2512-done-ic{ width:30px; height:30px; flex:0 0 30px; border-radius:50%; background:#FFFFFF; display:flex; align-items:center; justify-content:center; color:#0E8577; }
+.v2512-done-ic .v2512-ic{ width:17px; height:17px; }
+.v2512-done-tx{ display:flex; flex-direction:column; gap:1px; min-width:0; }
+.v2512-done-tx b{ font-size:14.5px; font-weight:800; color:#0F5A4D; }
+.v2512-done-tx span{ font-size:13px; font-weight:700; color:#4B6B63; }
+.v2512-linkbtn{ display:inline-flex; align-items:center; min-height:42px; margin-top:8px; padding:0 4px; font-size:13.5px; font-weight:800; color:#0E8577; text-decoration:underline; text-underline-offset:3px; }
+.v2512-donate{ margin-top:4px; padding:10px 12px; border-radius:13px; background:#FFFDF6; box-shadow:inset 0 0 0 1px rgba(30,90,75,.14); display:flex; flex-direction:column; gap:4px; font-size:13px; font-weight:600; color:#3C5450; line-height:1.5; }
+.v2512-donate[hidden]{ display:none; }
+.v2512-donate b{ font-weight:800; color:#14302A; }
+.v2512-donate a{ color:#0E8577; font-weight:800; text-decoration:underline; text-underline-offset:2px; }
+
+/* ---------- 팝업 푸터 ---------- */
+.v2512-pop-foot{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:10px; }
+.v2512-skip{ min-height:44px; padding:0 8px; font-size:14px; font-weight:800; color:#0E8577; }
+.v2512-skip:active{ opacity:.7; }
+
+/* ---------- 감사 화면(마음 전송 후) ---------- */
+.v2512-thanks{ display:flex; flex-direction:column; align-items:center; text-align:center; padding:14px 4px 4px; }
+.v2512-thanks-ic{ width:66px; height:66px; border-radius:50%; background:radial-gradient(circle at 50% 40%,#FFF6DA,#FDE9B8 70%,#F8DFA0); display:flex; align-items:center; justify-content:center; color:#C98A12; margin-bottom:10px; }
+.v2512-thanks-ic .v2512-ic{ width:30px; height:30px; }
+.v2512-thanks[data-kind="rainbow"] .v2512-thanks-ic{ background:radial-gradient(circle at 50% 40%,#F6F2FA,#ECE4F4 70%,#E4DAF0); color:#7A6C98; }
+.v2512-thanks:not([data-kind="rainbow"]) .v2512-thanks-ic{ animation:v2512Soft 2.4s ease-in-out infinite; }
+@keyframes v2512Soft{ 0%,100%{ transform:scale(1); } 50%{ transform:scale(1.04); } }
+@media (prefers-reduced-motion:reduce){ .v2512-thanks-ic{ animation:none !important; } }
+.v2512-thanks-title{ font-size:21px; font-weight:900; color:#14302A; letter-spacing:-.02em; }
+.v2512-thanks-sub{ font-size:14px; font-weight:700; color:#5E726D; margin-top:4px; line-height:1.45; }
+.v2512-thanks-count{ margin-top:10px; padding:7px 13px; border-radius:999px; background:#EAF6F1; color:#0F5A4D; font-size:14.5px; font-weight:800; }
+.v2512-thanks[data-kind="rainbow"] .v2512-thanks-count{ background:#F1EEF7; color:#5E5473; }
+.v2512-gift{ display:flex; align-items:center; gap:7px; margin-top:10px; padding:9px 12px; border-radius:13px; background:#FFF8E2; box-shadow:inset 0 0 0 1px rgba(210,170,60,.35); font-size:13.5px; font-weight:800; color:#7A5600; line-height:1.45; text-align:left; }
+.v2512-gift .v2512-ic{ width:20px; height:20px; color:#C98A12; }
+.v2512-thanks .v2510-row{ width:100%; margin-top:14px; }
+
+/* ---------- 기억 카드 ---------- */
+.v2512-mlist{ display:flex; flex-direction:column; gap:7px; margin-bottom:4px; }
+.v2512-mrow{ display:flex; align-items:center; gap:9px; width:100%; text-align:left; padding:8px; border-radius:14px; background:#F6F3F0; box-shadow:inset 0 0 0 1px rgba(120,105,90,.12); }
+.v2512-mrow[data-kind="rainbow"]{ background:#F4F1F8; box-shadow:inset 0 0 0 1px rgba(122,108,152,.2); }
+.v2512-mthumb{ width:48px; height:48px; flex:0 0 48px; border-radius:12px; overflow:hidden; background:linear-gradient(160deg,#EFE9E1,#F7F1E8); display:flex; align-items:center; justify-content:center; filter:saturate(.82); }
+.v2512-mthumb img{ width:100%; height:100%; object-fit:cover; display:block; }
+.v2512-mthumb .v2512-paw{ width:24px; height:24px; }
+.v2512-mmid{ min-width:0; flex:1; display:flex; flex-direction:column; gap:1px; }
+.v2512-mt{ font-size:14.5px; font-weight:800; color:#2B3A35; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.v2512-mc{ font-size:13px; font-weight:800; color:#5E5473; }
+.v2512-md{ font-size:12.5px; font-weight:600; color:#7C8B86; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.v2512-memcount{ display:inline-flex; align-items:center; gap:6px; margin-top:8px; padding:7px 12px; border-radius:999px; background:#F1EEF7; color:#5E5473; font-size:14.5px; font-weight:800; }
+.v2512-memheart{ width:17px; height:17px; display:inline-flex; color:#8C7BB8; }
+.v2512-memheart .v2512-ic{ width:17px; height:17px; }
+.v2512-memkind{ display:flex; align-items:center; gap:4px; margin-top:7px; font-size:13px; font-weight:700; color:#7C8B86; }
+.v2512-memev .v2512-photo{ filter:saturate(.85); }
+.v2512-empty{ padding:14px 6px; font-size:13.5px; font-weight:700; color:#5E726D; text-align:center; line-height:1.5; }
+
+/* ---------- 관리자 ---------- */
+.v2512-admin{ margin-top:11px; padding:9px 10px; border-radius:13px; background:#F1F6F4; box-shadow:inset 0 0 0 1px rgba(14,133,119,.2); }
+.v2512-admin-h{ display:flex; align-items:center; gap:5px; font-size:12.5px; font-weight:800; color:#0E6B5B; margin-bottom:6px; }
+.v2512-admin-h .v2512-ic{ width:14px; height:14px; }
+.v2512-admin-row{ display:flex; gap:6px; flex-wrap:wrap; }
+.v2512-admin-row .v2510-btn{ flex:1; }
+.v2512-confirm{ margin-top:10px; padding:10px 11px; border-radius:13px; background:#FFF8E2; box-shadow:inset 0 0 0 1px rgba(210,170,60,.4); }
+.v2512-confirm-t{ font-size:14.5px; font-weight:900; color:#5A3F00; }
+.v2512-confirm-s{ font-size:12.5px; font-weight:700; color:#7A6420; margin-top:2px; line-height:1.4; }
+.v2512-confirm .v2510-row{ margin-top:8px; }
+.v2512-form{ display:flex; flex-direction:column; gap:4px; }
+.v2512-lab{ font-size:13.5px; font-weight:800; color:#1C322C; margin-top:8px; }
+.v2512-lab span{ font-weight:600; color:#7C918B; font-size:12.5px; }
+.v2512-sel{ height:48px; padding:0 10px; border-radius:12px; border:0; background:#FFFFFF; box-shadow:inset 0 0 0 1.5px rgba(30,90,75,.18); font-size:15px; font-weight:700; color:#14302A; }
+.v2512-prev{ margin-top:7px; height:132px; border-radius:14px; overflow:hidden; background:linear-gradient(160deg,#E8F5F0,#F7EFE1 70%,#F3E9DA); display:flex; align-items:center; justify-content:center; }
+.v2512-prev img{ width:100%; height:100%; object-fit:cover; display:block; }
+.v2512-prev-ph{ display:flex; flex-direction:column; align-items:center; gap:4px; padding:0 12px; text-align:center; }
+.v2512-prev-ph .v2512-paw{ width:44px; height:44px; }
+.v2512-prev-ph span{ font-size:12.5px; font-weight:700; color:#4B6B63; }
+.v2512-kindgrid{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+.v2512-kchip{ display:flex; align-items:center; justify-content:center; gap:5px; min-height:46px; padding:0 8px; border-radius:12px; background:#FFFFFF; color:#3C5450; font-size:14.5px; font-weight:800; box-shadow:inset 0 0 0 1.5px rgba(30,90,75,.14); }
+.v2512-kchip.on{ background:#0E8577; color:#FFFFFF; box-shadow:inset 0 0 0 1.5px #0E8577, 0 2px 6px rgba(14,90,80,.22); }
+.v2512-kchip[data-kind="rainbow"].on{ background:#7E6FA6; box-shadow:inset 0 0 0 1.5px #7E6FA6, 0 2px 6px rgba(80,60,120,.22); }
+.v2512-kchip:active{ transform:scale(.97); }
+.v2512-daysrow{ display:flex; align-items:center; gap:6px; }
+.v2512-step{ width:46px; height:46px; flex:0 0 46px; border-radius:12px; background:#EDF4F1; color:#1C3A33; font-size:20px; font-weight:800; display:flex; align-items:center; justify-content:center; }
+.v2512-step:active{ transform:scale(.95); }
+.v2512-num{ flex:0 0 76px; text-align:center; font-size:16px; font-weight:800; }
+.v2512-daysrow > span:last-child{ font-size:13.5px; font-weight:700; color:#4B5E58; }
+.v2512-err{ min-height:18px; font-size:13px; font-weight:800; color:#C4320A; margin-top:2px; }
+.v2512-submit{ width:100%; margin-top:2px; }
+
+/* ---------- 아이 상세 시트 안 기억 카드·소식 연결 ---------- */
+.v2512-dogmem{ margin:10px 4px 2px; padding:9px 10px; border-radius:14px; background:#FAF7F0; box-shadow:inset 0 0 0 1px rgba(120,105,90,.14); display:flex; flex-direction:column; gap:5px; }
+html[data-v259-fs="1"] .v2512-dogmem{ zoom:1.14; }
+html[data-v259-fs="2"] .v2512-dogmem{ zoom:1.30; }
+.v2512-dogmem-h{ display:flex; align-items:center; gap:5px; font-size:12.5px; font-weight:800; color:#655A80; }
+.v2512-dogmem-h .v2512-ic{ width:14px; height:14px; color:#8C7BB8; }
+.v2512-dogmem-row{ display:flex; align-items:center; gap:7px; width:100%; text-align:left; min-height:44px; padding:4px 4px; border-radius:10px; background:#FFFFFF; box-shadow:inset 0 0 0 1px rgba(120,105,90,.12); }
+.v2512-dogmem-row.live{ background:#F1F8F5; box-shadow:inset 0 0 0 1px rgba(14,133,119,.22); }
+.v2512-dg-t{ flex:1; min-width:0; font-size:13.5px; font-weight:800; color:#2B3A35; line-height:1.35; }
+.v2512-kdot{ width:9px; height:9px; flex:0 0 9px; border-radius:50%; background:#5E726D; }
+.v2512-kdot[data-kind="pain"]{ background:#D0604C; }
+.v2512-kdot[data-kind="rainbow"]{ background:#9B8BC0; }
+.v2512-kdot[data-kind="adoption"]{ background:#D98A3C; }
+.v2512-kdot[data-kind="admission"]{ background:#1FA890; }
+.v2512-kdot[data-kind="recovery"]{ background:#E2A41C; }
+.v2512-kdot[data-kind="donate"]{ background:#D9A21B; }
+
+/* =====================================================================
+   v25.12 추가 — #v20BgmPlayer OST 알약 세로 정렬
+   v25.9의 `.v20-bgm-marquee{display:block!important}` + `inline-flex` 트랙이
+   인라인 기준선(baseline)에 붙어 트랙·글자가 알약 중심보다 2px 아래로 내려가 있던 문제.
+   → 마퀴·트랙·span 모두 flex + align-items:center, line-height:1 로 알약 중심선에 정확히 맞춘다.
+   ===================================================================== */
+#mapWrap > #v20BgmPlayer .v20-bgm-marquee,
+#mapWrap > #v20BgmPlayer.off .v20-bgm-marquee,
+body.game-mode.v234-port-mode #fsView .v20-bgm-player .v20-bgm-marquee,
+body.game-mode.v234-port-mode #fsView .v20-bgm-player.off .v20-bgm-marquee{
+  display: flex !important;
+  align-items: center !important;
+  height: 12px !important;
+  line-height: 1 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+#mapWrap > #v20BgmPlayer .v20-bgm-track,
+#mapWrap > #v20BgmPlayer.off .v20-bgm-track,
+body.game-mode.v234-port-mode #fsView .v20-bgm-player .v20-bgm-track,
+body.game-mode.v234-port-mode #fsView .v20-bgm-player.off .v20-bgm-track{
+  display: flex !important;
+  align-items: center !important;
+  height: 12px !important;
+  line-height: 1 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  vertical-align: middle !important;
+}
+#mapWrap > #v20BgmPlayer .v20-bgm-track span,
+#mapWrap > #v20BgmPlayer.off .v20-bgm-track span,
+body.game-mode.v234-port-mode #fsView .v20-bgm-player .v20-bgm-track span,
+body.game-mode.v234-port-mode #fsView .v20-bgm-player.off .v20-bgm-track span,
+body.game-mode.v234-port-mode #fsView .v20-bgm-player .v20-bgm-track span[aria-hidden="true"],
+body.game-mode.v234-port-mode #fsView .v20-bgm-player.off .v20-bgm-track span[aria-hidden="true"]{
+  display: flex !important;
+  align-items: center !important;
+  height: 12px !important;
+  line-height: 1 !important;
+  margin: 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  vertical-align: middle !important;
+}
+#mapWrap > #v20BgmPlayer > .v20-bgm-board,
+#mapWrap > #v20BgmPlayer.off > .v20-bgm-board,
+body.game-mode.v234-port-mode #fsView .v20-bgm-player > .v20-bgm-board{
+  align-items: center !important;
+  height: 12px !important;
+  line-height: 1 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+#mapWrap > #v20BgmPlayer > .v20-bgm-spk,
+#mapWrap > #v20BgmPlayer.off > .v20-bgm-spk,
+body.game-mode.v234-port-mode #fsView .v20-bgm-player > .v20-bgm-spk{
+  align-items: center !important;
+  justify-content: center !important;
+  line-height: 1 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+/* ---------- v25.12 폼 입력 높이 보정 (세로 flex 안에서 flex:1 로 눌리지 않게) ---------- */
+.v2512-form .v2512-input{ flex:0 0 auto; height:46px; line-height:normal; }
+.v2512-form .v2512-input.v2512-num{ flex:0 0 76px; }
+</style>
+<script id="v2512js">
+/* =====================================================================
+   v25.12 — 실제 보호소 공동 이벤트 (소식 등록 · 초기 접속 팝업 · 원탭 마음 · 기억 카드)
+   · 관리자(운영자)만 '소식 등록' → 아이 선택(실제 사진 자동 연동) + 종류 + 메모 + 기간(기본 7일)
+   · 열린 소식이 있으면 첫 접속 팝업(오늘의 복권 팝업을 닫은 뒤 자연스럽게 이어서)에
+     아이 실제 사진 · 소식 · 공동 누적 수 · 원탭 한 줄 마음 칩
+   · 열린 이벤트마다 각 유저 하루 1번 마음(KST 새벽 4시 초기화 · 출석·복권 시계와 동일)
+     열린 이벤트가 여러 개여도 하루 보상은 전체 통틀어 하루 1번 (경험치 + 복권 1장)
+   · 경쟁·순위표 없음 — 오직 'N명이 함께 · 총 M번' (무지개 다리는 'N명이 꽃 M송이를 놓았어요')
+   · 수동 종료 · 아픔→쾌유 전환 · 7일 자동 마감 → '기억 카드'(N명이 M번 함께 응원했어요)
+   · DB 테이블(shelter_events · shelter_event_actions · rpc naesaba_event_join)이 없어도
+     로컬 폴백으로 에러 없이 동작한다.
+   ===================================================================== */
+(function(){
+'use strict';
+var V = window.V2512 = window.V2512 || {};
+V.version = '25.12';
+
+var EXP_EVENT = 10;
+var KINDS = {
+  admission: { label: '입소', chips: ['환영해', '잘 지내자', '사랑받을 거야'] },
+  adoption:  { label: '입양', chips: ['행복하게 살아', '축하해요', '꽃길만 걷자'] },
+  pain:      { label: '아픔', chips: ['빨리 낫자', '힘내요', '기도할게요'] },
+  recovery:  { label: '쾌유', chips: ['다행이다', '건강해라'] },
+  rainbow:   { label: '무지개 다리', chips: ['잘 기억할게', '편히 쉬어', '사랑했어'] },
+  donate:    { label: '후원', chips: ['응원해요', '함께할게요'] }
+};
+var KIND_ORDER = ['pain', 'rainbow', 'recovery', 'donate', 'adoption', 'admission'];
+
+/* 인라인 SVG 아이콘만 사용 (UI 이모지 없음) */
+var ICON = {
+  heart: '<svg class="v2512-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.6l-1.4-1.3C5.4 14.8 2 11.6 2 8 2 5.1 4.2 2.9 7 2.9c1.6 0 3.1.7 4 2 .9-1.3 2.4-2 4-2 2.8 0 5 2.2 5 5.1 0 3.6-3.4 6.8-8.6 11.3L12 20.6z" fill="currentColor"/></svg>',
+  admission: '<svg class="v2512-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.6 11.4 12 4l8.4 7.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.2 10.2v9.2h11.6v-9.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M9.8 19.4v-4.8h4.4v4.8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>',
+  adoption: '<svg class="v2512-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.2l-1.3-1.2C5.9 14.8 3 12 3 8.7 3 6.1 5 4.1 7.6 4.1c1.5 0 2.9.7 3.7 1.9.8-1.2 2.2-1.9 3.7-1.9C17.6 4.1 19.6 6.1 19.6 8.7c0 3.3-2.9 6.1-7.7 10.3L12 20.2z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>',
+  pain: '<svg class="v2512-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.8 12.4h4l1.9-3.8 2.7 7.4 2.1-5.2 1.3 1.6h6.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  recovery: '<svg class="v2512-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9.2" r="3.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 2.8v1.7M12 13.9v1.5M4.5 9.2h1.7M17.8 9.2h1.7M6.7 3.9l1.2 1.2M16.1 13.3l1.2 1.2M17.3 3.9l-1.2 1.2M7.9 13.3l-1.2 1.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M9.4 19.4c1.6-.8 3.6-.9 5.2-.3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
+  rainbow: '<svg class="v2512-ic" viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><circle cx="12" cy="7" r="2.7"/><circle cx="16.7" cy="10.4" r="2.7"/><circle cx="14.9" cy="15.9" r="2.7"/><circle cx="9.1" cy="15.9" r="2.7"/><circle cx="7.3" cy="10.4" r="2.7"/><circle cx="12" cy="12" r="2.3" fill-opacity=".45"/></g></svg>',
+  donate: '<svg class="v2512-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.3" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 7.4v9.2M9.5 9.6c.4-1 1.4-1.6 2.5-1.6 1.4 0 2.4.8 2.4 1.9 0 2.4-4.8 1.4-4.8 3.7 0 1.2 1 1.9 2.4 1.9 1.1 0 2.1-.6 2.5-1.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
+  shield: '<svg class="v2512-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2 19 6v5.6c0 4.2-2.9 7.4-7 9.2-4.1-1.8-7-5-7-9.2V6l7-2.8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M8.9 12.1l2.1 2.1 4.1-4.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  coin: '<svg class="v2512-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.6" fill="#FFE27A" stroke="#C98A12" stroke-width="1.9"/><path d="M12 7.6v8.8M9.6 9.8c.4-.9 1.3-1.5 2.4-1.5 1.3 0 2.3.7 2.3 1.8 0 2.2-4.6 1.3-4.6 3.5 0 1.1 1 1.8 2.3 1.8 1.1 0 2-.6 2.4-1.4" fill="none" stroke="#8A5A00" stroke-width="1.6" stroke-linecap="round"/></svg>'
+};
+
+var ST = {
+  booted: false, loading: false, dbOK: true, actOK: true,
+  events: [], actions: [], counts: {}, ovr: {},
+  popupDone: false, popupList: [], popupIdx: 0,
+  view: null, adminKind: '', busy: false, refreshTimer: 0
+};
+
+/* ---------- 작은 도우미 ---------- */
+function hasAuth(){ try{ return !!(typeof auth !== 'undefined' && auth && auth.user); }catch(e){ return false; } }
+function uidNow(){ try{ return (auth.user && auth.user.id) ? String(auth.user.id) : ''; }catch(e){ return ''; } }
+function nickNow(){ try{ return (auth.profile && auth.profile.nickname) ? String(auth.profile.nickname).trim() : '봉사자'; }catch(e){ return '봉사자'; } }
+function isAdm(){ try{ return (typeof isAdmin === 'function') ? !!isAdmin() : false; }catch(e){ return false; } }
+function pad2(n){ return (n < 10 ? '0' : '') + n; }
+function dayKey(ms){
+  try{ if(window.V2510 && V2510.DAILY && V2510.DAILY.dayKey) return V2510.DAILY.dayKey(ms); }catch(e){}
+  var t = (ms == null ? Date.now() : ms) + 9 * 3600 * 1000 - 4 * 3600 * 1000;
+  var d = new Date(t);
+  return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate());
+}
+function nowIso(){ return new Date().toISOString(); }
+function lsGet(k){ try{ return localStorage.getItem(k) || ''; }catch(e){ return ''; } }
+function lsSet(k, v){ try{ localStorage.setItem(k, v); }catch(e){} }
+function lstGet(k, def){ try{ var v = JSON.parse(lsGet(k) || 'null'); return (v && typeof v === 'object') ? v : def; }catch(e){ return def; } }
+function lstSet(k, v){ try{ lsSet(k, JSON.stringify(v)); }catch(e){} }
+function toast12(msg){ try{ if(typeof toast === 'function') toast(msg); }catch(e){} }
+function frag(html){ var t = document.createElement('template'); t.innerHTML = String(html || '').trim(); return t.content.firstElementChild; }
+function esc12(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
+function md(iso){ var t = iso ? Date.parse(iso) : 0; if(!t) return ''; var d = new Date(t + 9 * 3600 * 1000); return (d.getUTCMonth() + 1) + '/' + d.getUTCDate(); }
+function rangeText(ev){ var a = md(ev.created_at), b = md(ev.closed_at || ev.ends_at); if(a && b && a !== b) return a + ' ~ ' + b; return a || ''; }
+
+/* ---------- 정규화 · 분류 ---------- */
+function normEvent(r){
+  r = r || {};
+  var k = String(r.kind || '');
+  if(!KINDS[k]) k = 'admission';
+  return {
+    id: String(r.id || ''),
+    dog_id: r.dog_id ? String(r.dog_id) : '',
+    dog_name: String(r.dog_name || ''),
+    kind: k,
+    memo: String(r.memo || ''),
+    created_by: r.created_by ? String(r.created_by) : '',
+    created_at: r.created_at || nowIso(),
+    ends_at: r.ends_at || '',
+    status: (String(r.status || 'open') === 'closed') ? 'closed' : 'open',
+    closed_at: r.closed_at || '',
+    closed_reason: String(r.closed_reason || '')
+  };
+}
+function eventById(id){ for(var i = 0; i < ST.events.length; i++){ if(String(ST.events[i].id) === String(id)) return ST.events[i]; } return null; }
+function isClosed(ev){ if(!ev) return true; if(ev.status === 'closed') return true; var t = ev.ends_at ? Date.parse(ev.ends_at) : 0; return !!(t && t <= Date.now()); }
+function closedReason(ev){ if(ev.status === 'closed') return ev.closed_reason || 'manual'; return 'expired'; }
+function activeEvents(){ return ST.events.filter(function(ev){ return !isClosed(ev); }); }
+function memoryEvents(){
+  return ST.events.filter(function(ev){ return isClosed(ev); }).sort(function(a, b){
+    return (Date.parse(b.closed_at || b.ends_at) || 0) - (Date.parse(a.closed_at || a.ends_at) || 0);
+  });
+}
+function evSort(a, b){
+  var pa = KIND_ORDER.indexOf(a.kind), pb = KIND_ORDER.indexOf(b.kind);
+  if(pa < 0) pa = 99; if(pb < 0) pb = 99;
+  if(pa !== pb) return pa - pb;
+  return (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0);
+}
+function kindLabel(ev){ return (KINDS[ev.kind] || KINDS.admission).label; }
+
+/* ---------- 아이 실제 사진 ---------- */
+function dogOf(ev){
+  try{
+    if(ev.dog_id && typeof getDog === 'function'){ var d = getDog(ev.dog_id); if(d) return d; }
+    if(ev.dog_name && typeof state !== 'undefined' && state && state.dogs){
+      for(var i = 0; i < state.dogs.length; i++){ if(state.dogs[i].name === ev.dog_name) return state.dogs[i]; }
+    }
+  }catch(e){}
+  return null;
+}
+function dogNameOf(ev){ var d = dogOf(ev); return (d && d.name) || ev.dog_name || ''; }
+function dogPhoto(ev){
+  var id = ev.dog_id || '';
+  if(!id){ var d = dogOf(ev); if(d) id = d.id; }
+  if(!id) return '';
+  try{
+    var arr = (typeof photosOf === 'function') ? (photosOf(id) || []) : ((window.SEED_PHOTO_DATA && window.SEED_PHOTO_DATA[id]) || []);
+    if(arr && arr.length){
+      var s = String(arr[0] || '');
+      if(s){ try{ if(typeof v212ProxyUrl === 'function') s = v212ProxyUrl(s); }catch(e){} return s; }
+    }
+  }catch(e){}
+  return '';
+}
+function pawHtml(){ return '<svg class="v2512-paw" viewBox="0 0 24 24" aria-hidden="true"><use href="#glyph-paw"></use></svg>'; }
+function photoHtml(ev){
+  var src = dogPhoto(ev);
+  var nm = dogNameOf(ev) || '보호소';
+  if(src) return '<img src="' + esc12(src) + '" alt="' + esc12(nm) + ' 사진" loading="lazy" decoding="async" draggable="false" data-v2512-photo="' + esc12(ev.id) + '">';
+  return pawHtml();
+}
+
+/* ---------- 공동 누적 수 (경쟁·순위 없음) ---------- */
+function computeCounts(){
+  var c = {};
+  var me = uidNow(), today = dayKey();
+  (ST.actions || []).forEach(function(a){
+    var eid = String(a.event_id || ''); if(!eid) return;
+    var e = c[eid] || (c[eid] = { users: {}, total: 0, mineToday: false, mineChip: '' });
+    e.users[String(a.user_id || '')] = 1; e.total++;
+    if(me && String(a.user_id) === me && a.day_key === today){ e.mineToday = true; e.mineChip = String(a.chip || ''); }
+  });
+  ST.counts = c;
+}
+function countOf(id){
+  var c = ST.counts[String(id)] || { users: {}, total: 0, mineToday: false, mineChip: '' };
+  var people = Object.keys(c.users || {}).length, total = c.total || 0;
+  var o = ST.ovr[String(id)];
+  if(o){ people = Math.max(people, o.people || 0); total = Math.max(total, o.total || 0); }
+  return { people: people, total: total, mineToday: !!c.mineToday, mineChip: c.mineChip || '' };
+}
+function counterText(ev, c){
+  c = c || countOf(ev.id);
+  if(ev.kind === 'rainbow'){
+    return c.total > 0 ? (c.people + '명이 꽃 ' + c.total + '송이를 놓았어요') : '첫 꽃 한 송이를 기다리고 있어요';
+  }
+  return c.total > 0 ? (c.people + '명이 함께 · 총 ' + c.total + '번') : '첫 마음을 기다리고 있어요';
+}
+function memoryCountText(ev, c){
+  c = c || countOf(ev.id);
+  if(!c.total) return '아직 마음을 모으지 못한 채 조용히 남은 소식이에요';
+  return c.people + '명이 ' + c.total + '번 함께 응원했어요';
+}
+function counterHtml(ev, c){
+  var ic = (ev.kind === 'rainbow') ? ICON.rainbow : ICON.heart;
+  return ic + '<span>' + esc12(counterText(ev, c)) + '</span>';
+}
+
+/* ---------- 데이터 읽기 (DB → 없으면 로컬 폴백) ---------- */
+function loadEvents(){
+  var p;
+  try{
+    if(typeof sbCall !== 'function') throw new Error('nosb');
+    p = sbCall('GET', 'shelter_events', 'select=*&order=created_at.desc&limit=200');
+  }catch(e){ p = Promise.reject(e); }
+  return Promise.resolve(p).then(function(rows){
+    if(!Array.isArray(rows)) throw new Error('bad');
+    ST.dbOK = true;
+    ST.events = rows.map(normEvent).filter(function(e){ return e.id; });
+  }).catch(function(){
+    ST.dbOK = false;
+    var loc = lstGet('naesaba_v2512_events_local', []);
+    ST.events = (Array.isArray(loc) ? loc : []).map(normEvent).filter(function(e){ return e.id; });
+  });
+}
+function loadActions(){
+  if(!ST.dbOK){
+    ST.actOK = false;
+    ST.actions = lstGet('naesaba_v2512_actions_local', []).filter(function(a){ return a && a.event_id; });
+    computeCounts();
+    return Promise.resolve();
+  }
+  var p;
+  try{
+    if(typeof sbCall !== 'function') throw new Error('nosb');
+    p = sbCall('GET', 'shelter_event_actions', 'select=id,event_id,user_id,chip,day_key,created_at&order=created_at.desc&limit=3000');
+  }catch(e){ p = Promise.reject(e); }
+  return Promise.resolve(p).then(function(rows){
+    if(!Array.isArray(rows)) throw new Error('bad');
+    ST.actOK = true;
+    ST.actions = rows;
+  }).catch(function(){
+    ST.actOK = false;
+    ST.actions = lstGet('naesaba_v2512_actions_local', []).filter(function(a){ return a && a.event_id; });
+  }).then(function(){ computeCounts(); });
+}
+function loadAll(){
+  if(ST.loading) return ST.lp || Promise.resolve();
+  ST.loading = true;
+  ST.lp = loadEvents().then(loadActions).then(function(){ ST.loading = false; }, function(){ ST.loading = false; });
+  return ST.lp;
+}
+function switchToLocal(){
+  ST.dbOK = false; ST.actOK = false;
+  lstSet('naesaba_v2512_events_local', ST.events.map(function(e){ return Object.assign({}, e); }));
+  lstSet('naesaba_v2512_actions_local', ST.actions.map(function(a){ return Object.assign({}, a); }));
+}
+
+/* ---------- 메인 게시판 위 '함께하는 소식' 띠 ---------- */
+function stripCardHtml(ev){
+  var c = countOf(ev.id);
+  var nm = dogNameOf(ev);
+  var title = nm || (ev.kind === 'donate' ? '보호소 후원' : '보호소 소식');
+  var src = dogPhoto(ev);
+  var thumb = src ? '<img src="' + esc12(src) + '" alt="" loading="lazy" decoding="async" draggable="false">' : pawHtml();
+  var btn = c.mineToday
+    ? '<button type="button" class="v2512-sbtn done" data-v2512="open-ev" data-ev="' + esc12(ev.id) + '">오늘 완료</button>'
+    : '<button type="button" class="v2512-sbtn" data-v2512="open-ev" data-ev="' + esc12(ev.id) + '">마음 보내기</button>';
+  return '<div class="v2512-srow" data-kind="' + esc12(ev.kind) + '" data-ev="' + esc12(ev.id) + '">'
+    + '<button type="button" class="v2512-stap" data-v2512="open-ev" data-ev="' + esc12(ev.id) + '" aria-label="' + esc12(title) + ' ' + esc12(kindLabel(ev)) + ' 소식 보기">'
+    + '<span class="v2512-sthumb">' + thumb + '</span>'
+    + '<span class="v2512-smid"><span class="v2512-st">' + esc12(title) + ' · ' + esc12(kindLabel(ev)) + '</span>'
+    + '<span class="v2512-sc">' + esc12(counterText(ev, c)) + '</span></span></button>'
+    + btn + '</div>';
+}
+function stripHtml(){
+  var active = activeEvents().sort(evSort);
+  var mem = memoryEvents();
+  var adm = isAdm();
+  if(!active.length && !mem.length && !adm) return '';
+  var h = '<section class="card v2512-strip" id="v2512Strip" aria-label="보호소 소식 · 함께 마음을 보내요">';
+  h += '<div class="v2512-strip-head"><div class="v2512-strip-title">' + ICON.heart + '<span>함께하는 소식</span></div><div class="v2512-strip-acts">';
+  if(mem.length) h += '<button type="button" class="v2512-mini-btn" data-v2512="memory">기억 카드 ' + mem.length + '</button>';
+  if(adm) h += '<button type="button" class="v2512-mini-btn key" data-v2512="admin-new">소식 등록</button>';
+  h += '</div></div>';
+  if(active.length){
+    h += '<div class="v2512-strip-list">';
+    active.forEach(function(ev){ h += stripCardHtml(ev); });
+    h += '</div>';
+  } else {
+    h += '<div class="v2512-strip-empty">지금 열린 소식은 없어요' + (mem.length ? ' · 지난 마음은 기억 카드에 남아 있어요' : '') + '</div>';
+  }
+  h += '</section>';
+  return h;
+}
+function ensureStrip(){
+  var host = document.getElementById('v2512Host');
+  if(host) return host;
+  var board = document.getElementById('boardCard');
+  if(!board || !board.parentNode) return null;
+  host = document.createElement('div'); host.id = 'v2512Host';
+  board.parentNode.insertBefore(host, board);
+  return host;
+}
+function renderStrip(force){
+  var host = ensureStrip(); if(!host) return;
+  var html = stripHtml();
+  if(!force && host.__h === html) return;
+  host.__h = html; host.innerHTML = html;
+}
+
+/* ---------- 오버레이 공용 ---------- */
+function ensureOv(){
+  var m = document.getElementById('v2512Ov');
+  if(!m){
+    m = document.createElement('div'); m.id = 'v2512Ov'; m.className = 'v2510-ov v2512-ov';
+    m.innerHTML = '<div class="v2510-card v2510-fs-area v2512-card" role="dialog" aria-modal="true" aria-label="보호소 소식"></div>';
+    m.addEventListener('click', function(e){ if(e.target === m) closeOverlay(); });
+  }
+  var host = document.body;
+  try{ if(document.body.classList.contains('fs-rot') && document.getElementById('fsView')) host = document.getElementById('fsView'); }catch(e){}
+  if(m.parentNode !== host) host.appendChild(m);
+  return m;
+}
+function openOverlay(html, cls){
+  var m = ensureOv(); var c = m.querySelector('.v2512-card');
+  c.className = 'v2510-card v2510-fs-area v2512-card' + (cls ? ' ' + cls : '');
+  c.innerHTML = html; m.classList.add('open');
+}
+function overlayOpen(){ var m = document.getElementById('v2512Ov'); return !!(m && m.classList.contains('open')); }
+function closeOverlay(){ var m = document.getElementById('v2512Ov'); if(m) m.classList.remove('open'); ST.view = null; }
+function headHtml(title, sub){
+  return '<div class="v2510-h"><b>' + esc12(title) + '</b><button type="button" class="v2510-x" data-v2512="close" aria-label="닫기">닫기</button></div>'
+    + (sub ? '<div class="v2512-sub">' + esc12(sub) + '</div>' : '');
+}
+
+/* ---------- 이벤트 카드 ---------- */
+function badgeHtml(ev){ return '<span class="v2512-badge">' + (ICON[ev.kind] || ICON.heart) + '<span>' + esc12(kindLabel(ev)) + '</span></span>'; }
+function donateHtml(){
+  return '<button type="button" class="v2512-linkbtn" data-v2512="donate-info" aria-expanded="false">후원 인증 · 안내 보기</button>'
+    + '<div class="v2512-donate" id="v2512DonateInfo" hidden>'
+    + '<b>보호소 후원 감사 안내</b>'
+    + '<span>보호소 후원 내역과 내사바 닉네임을 <b>luvdogtv@gmail.com</b>으로 보내 주시면, 확인 후 감사의 <b>황금 동전</b>을 선물해 드려요. (환불·현금 가치가 없는 커뮤니티 내 무료 감사 선물이에요.)</span>'
+    + '<a href="https://cafe.naver.com/ilovedogbob" target="_blank" rel="noopener noreferrer">내사랑바둑이 카페에서 후원 소식 보기</a>'
+    + '</div>';
+}
+function adminCtlHtml(ev){
+  var h = '<div class="v2512-admin"><div class="v2512-admin-h">' + ICON.shield + '<span>관리자 메뉴</span></div><div class="v2512-admin-row">';
+  if(ev.kind === 'pain') h += '<button type="button" class="v2510-btn soft sm" data-v2512="heal" data-ev="' + esc12(ev.id) + '">쾌유로 전환</button>';
+  h += '<button type="button" class="v2510-btn soft sm" data-v2512="close-ev" data-ev="' + esc12(ev.id) + '">소식 종료</button></div></div>';
+  return h;
+}
+function confirmHtml(ev, mode){
+  var heal = (mode === 'heal');
+  return '<div class="v2512-confirm" id="v2512Confirm">'
+    + '<div class="v2512-confirm-t">' + (heal ? '쾌유로 남기고 기억 카드로 내릴까요?' : '이 소식을 기억 카드로 내릴까요?') + '</div>'
+    + '<div class="v2512-confirm-s">' + (heal ? '아픔 소식이 쾌유로 바뀌어 기억 카드에 남아요' : '지금까지 모인 마음 ' + countOf(ev.id).total + '번은 기억 카드에 그대로 남아요') + '</div>'
+    + '<div class="v2510-row"><button type="button" class="v2510-btn soft" data-v2512="confirm-cancel" data-ev="' + esc12(ev.id) + '">취소</button>'
+    + '<button type="button" class="v2510-btn primary" data-v2512="confirm-go" data-ev="' + esc12(ev.id) + '" data-mode="' + mode + '">' + (heal ? '쾌유로 남기기' : '내리기') + '</button></div></div>';
+}
+function eventCardHtml(ev, opts){
+  opts = opts || {};
+  var c = countOf(ev.id);
+  var nm = dogNameOf(ev);
+  var title = nm || (ev.kind === 'donate' ? '보호소 후원' : '보호소 소식');
+  var h = '<div class="v2512-ev' + (ev.kind === 'rainbow' ? ' is-quiet' : '') + '" data-ev="' + esc12(ev.id) + '" data-kind="' + esc12(ev.kind) + '">';
+  h += '<div class="v2512-photo">' + photoHtml(ev) + badgeHtml(ev) + '</div>';
+  h += '<div class="v2512-ev-title">' + esc12(title) + (nm ? '<span class="v2512-ev-kind">' + esc12(kindLabel(ev)) + ' 소식</span>' : '') + '</div>';
+  if(ev.memo) h += '<div class="v2512-ev-memo">' + esc12(ev.memo) + '</div>';
+  h += '<div class="v2512-count" data-v2512-count="' + esc12(ev.id) + '">' + counterHtml(ev, c) + '</div>';
+  if(isClosed(ev)){
+    h += '<div class="v2512-memcount"><span class="v2512-memheart">' + ICON.heart + '</span><span>' + esc12(memoryCountText(ev, c)) + '</span></div>';
+  } else if(c.mineToday){
+    h += '<div class="v2512-done"><span class="v2512-done-ic">' + ICON.heart + '</span><div class="v2512-done-tx"><b>오늘 마음을 보냈어요</b>'
+      + (c.mineChip ? '<span>“' + esc12(c.mineChip) + '” 라고 전했어요</span>' : '') + '</div></div>';
+    if(ev.kind === 'donate') h += donateHtml();
+  } else {
+    var kd = KINDS[ev.kind] || KINDS.admission;
+    h += '<div class="v2512-chips-lab">한 번 눌러 마음을 보내요</div><div class="v2512-chips">';
+    kd.chips.forEach(function(t){
+      h += '<button type="button" class="v2512-chip" data-v2512="chip" data-ev="' + esc12(ev.id) + '" data-chip="' + esc12(t) + '">' + esc12(t) + '</button>';
+    });
+    h += '</div>';
+    h += '<div class="v2512-custom"><input class="v2512-input" data-v2512-in="' + esc12(ev.id) + '" type="text" maxlength="40" autocomplete="off" placeholder="한 줄 마음 남기기 (선택)" aria-label="한 줄 마음 직접 쓰기">'
+      + '<button type="button" class="v2510-btn soft sm" data-v2512="send" data-ev="' + esc12(ev.id) + '">마음 보내기</button></div>';
+    if(ev.kind === 'donate') h += donateHtml();
+  }
+  if(opts.admin && !isClosed(ev)) h += adminCtlHtml(ev);
+  if(opts.confirm) h += confirmHtml(ev, opts.confirm);
+  return h + '</div>';
+}
+
+/* ---------- 감사 화면 ---------- */
+function hasNextPending(){
+  var list = ST.popupList || [];
+  for(var i = 0; i < list.length; i++){
+    if(i === (ST.popupIdx || 0)) continue;
+    var ev = eventById(list[i]);
+    if(ev && !isClosed(ev) && !countOf(ev.id).mineToday) return true;
+  }
+  return false;
+}
+function thanksHtml(ev, rewardGiven){
+  var c = countOf(ev.id);
+  var h = '<div class="v2512-thanks" data-kind="' + esc12(ev.kind) + '" data-ev="' + esc12(ev.id) + '">'
+    + '<div class="v2512-thanks-ic">' + ICON.heart + '</div>'
+    + '<div class="v2512-thanks-title">함께해 주셔서 감사해요</div>'
+    + '<div class="v2512-thanks-sub">' + esc12(dogNameOf(ev) || '보호소') + '에게 마음이 전해졌어요</div>'
+    + '<div class="v2512-thanks-count" data-v2512-count="' + esc12(ev.id) + '">' + esc12(counterText(ev, c)) + '</div>'
+    + (rewardGiven ? '<div class="v2512-gift">' + ICON.coin + '<span>조용히 작은 선물을 드렸어요<br>경험치 +' + EXP_EVENT + ' · 복권 1장</span></div>' : '')
+    + '<div class="v2510-row">';
+  if(ST.view && ST.view.from === 'popup' && hasNextPending()) h += '<button type="button" class="v2510-btn soft" data-v2512="next-popup">다음 소식</button>';
+  h += '<button type="button" class="v2510-btn primary" data-v2512="close">닫기</button></div></div>';
+  return h;
+}
+
+/* ---------- 상세 · 팝업 · 기억 카드 ---------- */
+function showEvent(ev, confirmMode, fromMode){
+  if(!ev) return;
+  if(isClosed(ev)){ openMemoryDetail(ev.id); return; }
+  var from = fromMode || (ST.view && ST.view.from) || 'event';
+  ST.view = { mode: 'event', evId: ev.id, from: from, confirm: confirmMode || '' };
+  var sub = dogNameOf(ev) ? (dogNameOf(ev) + '의 소식이에요') : '보호소의 소식이에요';
+  var h = headHtml('보호소 소식', sub) + eventCardHtml(ev, { admin: isAdm(), confirm: confirmMode || '' })
+    + (confirmMode ? '' : '<div class="v2510-row"><button type="button" class="v2510-btn soft" data-v2512="close">닫기</button></div>');
+  openOverlay(h, 'v2512-detail');
+}
+function openEvent(evId){ var ev = eventById(evId); if(ev) showEvent(ev, '', 'event'); }
+function pendingPopupEvents(){ return activeEvents().filter(function(ev){ return !countOf(ev.id).mineToday; }).sort(evSort); }
+function openPopupAt(idx){
+  var list = (ST.popupList || []).filter(function(id){ var e = eventById(id); return e && !isClosed(e) && !countOf(id).mineToday; });
+  if(!list.length){ closeOverlay(); return; }
+  ST.popupList = list;
+  if(idx >= list.length) idx = 0;
+  ST.popupIdx = idx;
+  var ev = eventById(list[idx]);
+  var tot = list.length;
+  var h = '<div class="v2510-h"><b>보호소 소식</b><span class="v2512-page">' + (idx + 1) + ' / ' + tot + '</span><button type="button" class="v2510-x" data-v2512="close" aria-label="닫기">닫기</button></div>';
+  h += eventCardHtml(ev, { popup: true });
+  if(tot > 1) h += '<div class="v2512-pop-foot"><span></span><button type="button" class="v2512-skip" data-v2512="next-popup">다음 소식 (' + (idx + 2) + '/' + tot + ')</button></div>';
+  ST.view = { mode: 'popup', evId: ev.id, from: 'popup' };
+  openOverlay(h, 'v2512-popup');
+}
+function nextPopup(){
+  var list = ST.popupList || [], i;
+  for(i = (ST.popupIdx || 0) + 1; i < list.length; i++){
+    var ev = eventById(list[i]); if(ev && !isClosed(ev) && !countOf(ev.id).mineToday){ openPopupAt(i); return; }
+  }
+  for(i = 0; i < (ST.popupIdx || 0); i++){
+    var ev2 = eventById(list[i]); if(ev2 && !isClosed(ev2) && !countOf(ev2.id).mineToday){ openPopupAt(i); return; }
+  }
+  closeOverlay();
+}
+function memoryCardHtml(ev){
+  var c = countOf(ev.id);
+  var nm = dogNameOf(ev);
+  var title = (nm ? nm + ' · ' : '') + kindLabel(ev);
+  var d = rangeText(ev) + (ev.memo ? ' · ' + ev.memo : '');
+  return '<button type="button" class="v2512-mrow" data-v2512="mem-ev" data-ev="' + esc12(ev.id) + '" data-kind="' + esc12(ev.kind) + '">'
+    + '<span class="v2512-mthumb">' + photoHtml(ev) + '</span>'
+    + '<span class="v2512-mmid"><span class="v2512-mt">' + esc12(title) + '</span>'
+    + '<span class="v2512-mc">' + esc12(memoryCountText(ev, c)) + '</span>'
+    + '<span class="v2512-md">' + esc12(d) + '</span></span>'
+    + '<span class="v2512-arr" aria-hidden="true">›</span></button>';
+}
+function openMemory(){
+  var mem = memoryEvents();
+  var h = headHtml('기억 카드', '함께 마음을 모았던 소식이에요');
+  if(!mem.length) h += '<div class="v2512-empty">아직 기억 카드가 없어요 · 소식이 마무리되면 이곳에 조용히 남아요</div>';
+  else {
+    h += '<div class="v2512-mlist">';
+    mem.forEach(function(ev){ h += memoryCardHtml(ev); });
+    h += '</div>';
+  }
+  h += '<div class="v2510-row"><button type="button" class="v2510-btn soft" data-v2512="close">닫기</button></div>';
+  ST.view = { mode: 'memory' };
+  openOverlay(h, 'v2512-memory');
+}
+function openMemoryDetail(evId){
+  var ev = eventById(evId); if(!ev) return;
+  var c = countOf(ev.id);
+  var nm = dogNameOf(ev) || (ev.kind === 'donate' ? '보호소 후원' : '보호소 소식');
+  var reasonTx = '';
+  if(closedReason(ev) === 'healed') reasonTx = ' · 쾌유로 마무리한 소식이에요';
+  else if(closedReason(ev) === 'expired') reasonTx = ' · 기간이 지나 조용히 남은 소식이에요';
+  var h = headHtml('기억 카드', rangeText(ev));
+  h += '<div class="v2512-ev v2512-memev' + (ev.kind === 'rainbow' ? ' is-quiet' : '') + '" data-ev="' + esc12(ev.id) + '" data-kind="' + esc12(ev.kind) + '">'
+    + '<div class="v2512-photo">' + photoHtml(ev) + badgeHtml(ev) + '</div>'
+    + '<div class="v2512-ev-title">' + esc12(nm) + '<span class="v2512-ev-kind">' + esc12(kindLabel(ev)) + '</span></div>'
+    + (ev.memo ? '<div class="v2512-ev-memo">' + esc12(ev.memo) + '</div>' : '')
+    + '<div class="v2512-memcount"><span class="v2512-memheart">' + ICON.heart + '</span><span>' + esc12(memoryCountText(ev, c)) + '</span></div>'
+    + '<div class="v2512-memkind">' + (ICON[ev.kind] || ICON.heart) + '<span>' + esc12(kindLabel(ev)) + reasonTx + '</span></div>'
+    + '</div>';
+  h += '<div class="v2510-row"><button type="button" class="v2510-btn soft" data-v2512="memory">기억 카드 목록</button><button type="button" class="v2510-btn primary" data-v2512="close">닫기</button></div>';
+  ST.view = { mode: 'memdetail', evId: ev.id };
+  openOverlay(h, 'v2512-memdetail');
+}
+
+/* ---------- 관리자: 소식 등록 ---------- */
+function dogOptionsHtml(){
+  var dogs = [];
+  try{ dogs = (state.dogs || []).slice(); }catch(e){}
+  dogs.sort(function(a, b){ return String(a.name || '').localeCompare(String(b.name || ''), 'ko'); });
+  var h = '<option value="">선택 안 함 · 보호소 전체 소식</option>';
+  dogs.forEach(function(d){
+    var loc = '';
+    try{ loc = (typeof cellFull === 'function') ? cellFull(d.cell) : ''; }catch(e){}
+    h += '<option value="' + esc12(d.id) + '" data-name="' + esc12(d.name) + '">' + esc12(d.name) + (loc ? ' · ' + esc12(loc) : '') + '</option>';
+  });
+  return h;
+}
+function previewHtml(dogId){
+  if(!dogId) return '<div class="v2512-prev-ph">' + pawHtml() + '<span>아이를 고르면 실제 사진이 연결돼요</span></div>';
+  var arr = []; try{ arr = (typeof photosOf === 'function') ? (photosOf(dogId) || []) : []; }catch(e){}
+  var nm = ''; try{ var d = getDog(dogId); nm = d ? d.name : ''; }catch(e){}
+  if(arr && arr.length){
+    var s = arr[0]; try{ if(typeof v212ProxyUrl === 'function') s = v212ProxyUrl(s); }catch(e){}
+    return '<img src="' + esc12(s) + '" alt="' + esc12(nm) + ' 사진" data-v2512-previmg="1" draggable="false">';
+  }
+  return '<div class="v2512-prev-ph">' + pawHtml() + '<span>' + esc12(nm || '아이') + ' · 등록된 사진이 없어 발바닥으로 보여요</span></div>';
+}
+function openAdminNew(){
+  if(!isAdm()) return;
+  ST.adminKind = '';
+  var kindBtns = '';
+  ['admission', 'adoption', 'pain', 'recovery', 'rainbow', 'donate'].forEach(function(k){
+    kindBtns += '<button type="button" class="v2512-kchip" data-v2512="kind" data-kind="' + k + '" aria-pressed="false">' + ICON[k] + '<span>' + esc12(KINDS[k].label) + '</span></button>';
+  });
+  var h = headHtml('소식 등록', '보호소에서 실제로 있었던 소식을 올려요')
+    + '<div class="v2512-form">'
+    + '<label class="v2512-lab" for="v2512DogSel">아이 선택 <span>(선택 안 함 가능)</span></label>'
+    + '<select id="v2512DogSel" class="v2512-sel">' + dogOptionsHtml() + '</select>'
+    + '<div class="v2512-prev" id="v2512Prev">' + previewHtml('') + '</div>'
+    + '<div class="v2512-lab">종류</div>'
+    + '<div class="v2512-kindgrid" id="v2512Kinds" role="group" aria-label="소식 종류">' + kindBtns + '</div>'
+    + '<label class="v2512-lab" for="v2512Memo">짧은 메모 <span>(선택)</span></label>'
+    + '<input id="v2512Memo" class="v2512-input" type="text" maxlength="80" autocomplete="off" placeholder="예: 오늘 수술을 잘 마쳤어요">'
+    + '<label class="v2512-lab" for="v2512Days">기간 <span>(기본 7일 · 바꿀 수 있어요)</span></label>'
+    + '<div class="v2512-daysrow"><button type="button" class="v2512-step" data-v2512="days-minus" aria-label="하루 줄이기">−</button>'
+    + '<input id="v2512Days" class="v2512-input v2512-num" type="number" inputmode="numeric" min="1" max="60" value="7">'
+    + '<span>일 동안</span><button type="button" class="v2512-step" data-v2512="days-plus" aria-label="하루 늘리기">+</button></div>'
+    + '<div class="v2512-err" id="v2512Err" role="alert"></div>'
+    + '<button type="button" class="v2510-btn primary v2512-submit" data-v2512="create">소식 등록하기</button>'
+    + '</div>';
+  ST.view = { mode: 'admin' };
+  openOverlay(h, 'v2512-admin');
+}
+async function submitAdminNew(){
+  if(!isAdm()) return;
+  var sel = document.getElementById('v2512DogSel');
+  var dogId = sel ? String(sel.value || '') : '';
+  var dogName = '';
+  try{
+    if(dogId){
+      var d = getDog(dogId);
+      dogName = d ? d.name : '';
+      if(!dogName && sel && sel.selectedIndex >= 0) dogName = sel.options[sel.selectedIndex].getAttribute('data-name') || '';
+    }
+  }catch(e){}
+  var kind = ST.adminKind;
+  var memoEl = document.getElementById('v2512Memo');
+  var memo = memoEl ? String(memoEl.value || '').trim().slice(0, 80) : '';
+  var daysEl = document.getElementById('v2512Days');
+  var days = daysEl ? parseInt(daysEl.value, 10) : 7;
+  if(!(days >= 1)) days = 7;
+  if(days > 60) days = 60;
+  var errEl = document.getElementById('v2512Err');
+  if(!kind){ if(errEl) errEl.textContent = '종류를 골라 주세요'; return; }
+  var endsAt = new Date(Date.now() + days * 86400 * 1000).toISOString();
+  var row = { dog_id: dogId || null, dog_name: dogName || '', kind: kind, memo: memo, created_by: uidNow() || null, ends_at: endsAt };
+  var created = null, local = false;
+  if(ST.dbOK){
+    try{
+      var res = await sbCall('POST', 'shelter_events', '', row, 'return=representation');
+      created = Array.isArray(res) ? res[0] : res;
+      if(!created || !created.id) throw new Error('noid');
+    }catch(e){ created = null; local = true; }
+  } else local = true;
+  if(local){
+    var loc = lstGet('naesaba_v2512_events_local', []); if(!Array.isArray(loc)) loc = [];
+    created = Object.assign({ id: 'l' + Date.now().toString(36) + Math.floor(Math.random() * 1e4), status: 'open', created_at: nowIso(), closed_at: '', closed_reason: '' }, row);
+    loc.push(created);
+    lstSet('naesaba_v2512_events_local', loc);
+    if(ST.dbOK){
+      /* DB는 있지만 저장이 막힌 경우 → 이 기기 로컬 폴백으로 전환 */
+      ST.dbOK = false; ST.actOK = false;
+      ST.events = loc.map(normEvent);
+      ST.actions = lstGet('naesaba_v2512_actions_local', []);
+      computeCounts();
+    } else {
+      ST.events.unshift(normEvent(created));
+    }
+  } else {
+    ST.events.unshift(normEvent(created));
+  }
+  ST.view = null;
+  closeOverlay();
+  renderStrip(true);
+  toast12('소식을 올렸어요');
+  try{ if(typeof NH !== 'undefined' && NH && NH.open) NH.open('v2512event'); }catch(e){}
+}
+async function finalizeEvent(evId, mode){
+  var ev = eventById(evId); if(!ev || !isAdm()) return;
+  var patch = { closed_at: nowIso() };
+  if(mode === 'heal'){ patch.status = 'closed'; patch.closed_reason = 'healed'; patch.kind = 'recovery'; }
+  else { patch.status = 'closed'; patch.closed_reason = 'manual'; }
+  var ok = true;
+  if(ST.dbOK){
+    try{ await sbCall('PATCH', 'shelter_events', 'id=eq.' + encodeURIComponent(evId), patch, 'return=minimal'); }catch(e){ ok = false; }
+  } else ok = false;
+  Object.assign(ev, patch);
+  if(!ok){
+    if(ST.dbOK){ switchToLocal(); }
+    var loc = lstGet('naesaba_v2512_events_local', []);
+    if(Array.isArray(loc)){
+      var ch = false;
+      loc.forEach(function(r){ if(String(r.id) === String(evId)){ Object.assign(r, patch); ch = true; } });
+      if(ch) lstSet('naesaba_v2512_events_local', loc);
+    }
+  }
+  renderStrip(true);
+  openMemoryDetail(evId);
+  toast12(mode === 'heal' ? '쾌유로 남겼어요 · 기억 카드에 보관했어요' : '소식을 기억 카드로 내렸어요');
+}
+
+/* ---------- 마음 보내기 & 하루 1번 감사 선물 ---------- */
+function localJoin(evId, chip){
+  var today = dayKey(), me = uidNow();
+  var list = ST.actions || (ST.actions = []);
+  var mine = null;
+  for(var i = 0; i < list.length; i++){
+    if(String(list[i].event_id) === String(evId) && String(list[i].user_id) === me && list[i].day_key === today){ mine = list[i]; break; }
+  }
+  var beforeToday = list.filter(function(a){ return String(a.user_id) === me && a.day_key === today; }).length;
+  if(mine){
+    computeCounts();
+    var c0 = countOf(evId);
+    return { ok: true, already: true, reward: false, people: c0.people, count: c0.total };
+  }
+  var row = { id: 'l' + Date.now().toString(36) + Math.floor(Math.random() * 1e4), event_id: String(evId), user_id: me, user_nick: nickNow(), chip: chip, day_key: today, created_at: nowIso() };
+  list.push(row);
+  if(!ST.actOK){
+    var loc = lstGet('naesaba_v2512_actions_local', []); if(!Array.isArray(loc)) loc = [];
+    loc.push(row); lstSet('naesaba_v2512_actions_local', loc);
+  }
+  computeCounts();
+  var c1 = countOf(evId);
+  return { ok: true, already: false, reward: beforeToday === 0, action_id: row.id, day_key: today, people: c1.people, count: c1.total };
+}
+async function giveReward(){
+  try{
+    var today = dayKey();
+    var rkey = 'naesaba_v2512_reward_' + (uidNow() || 'guest');
+    if(lsGet(rkey) === today) return false;
+    lsSet(rkey, today);
+    var prof = null;
+    try{ prof = (typeof auth !== 'undefined' && auth.profile) ? auth.profile : null; }catch(e){}
+    if(prof){
+      var amt = EXP_EVENT;
+      var oldExp = Number(prof.exp) || 0, oldLevel = Number(prof.level) || 1;
+      var newExp = oldExp + amt;
+      var newLevel = (typeof levelFromExp === 'function') ? levelFromExp(newExp) : Math.floor(newExp / 30) + 1;
+      var coinGain = Math.max(0, Math.floor(newExp / 10) - Math.floor(oldExp / 10));
+      var patch = { exp: newExp, level: newLevel, updated_at: nowIso() };
+      if(coinGain) patch.coins = (Number(prof.coins) || 0) + coinGain;
+      auth.profile = Object.assign({}, prof, patch);
+      try{
+        if(auth.profile.nickname){
+          auth.byNick = auth.byNick || {};
+          auth.byNick[String(auth.profile.nickname).trim()] = { level: newLevel, exp: newExp, id: uidNow(), avatar_base: prof.avatar_base, avatar_equip: prof.avatar_equip, pet_id: prof.pet_id, pet_equip: prof.pet_equip };
+        }
+      }catch(e){}
+      try{ if(typeof sbCall === 'function' && uidNow()) await sbCall('PATCH', 'profiles', 'id=eq.' + encodeURIComponent(uidNow()), patch, 'return=minimal'); }catch(e){}
+      try{ if(typeof authRenderAll === 'function') authRenderAll(); }catch(e){}
+      if(newLevel > oldLevel){ try{ if(window.V249) V249.play('levelup'); }catch(e){} }
+    }
+    try{ if(window.V2510 && V2510.DAILY && V2510.DAILY.addTicket) V2510.DAILY.addTicket('normal', 1); }catch(e){}
+    return true;
+  }catch(e){ return false; }
+}
+async function doJoin(evId, chip){
+  var ev = eventById(evId); if(!ev) return;
+  if(isClosed(ev)){ toast12('마감된 소식이에요'); openMemoryDetail(ev.id); return; }
+  if(!hasAuth()){ toast12('로그인하고 마음을 보내 주세요'); try{ if(typeof openUserSheet === 'function') openUserSheet('login'); }catch(e){} return; }
+  chip = String(chip || '').trim().slice(0, 40); if(!chip) return;
+  var today = dayKey(), me = uidNow();
+  var res = null;
+  if(ST.dbOK && ST.actOK){
+    try{
+      var r = await sbRpc('naesaba_event_join', { p_event_id: evId, p_chip: chip });
+      if(r && r.ok){
+        res = { ok: true, already: !!r.already, reward: !!r.reward, people: Number(r.people) || 0, count: Number(r.count) || 0, action_id: r.action_id ? String(r.action_id) : '', day_key: r.day_key || today };
+      } else if(r && r.ok === false && r.reason === 'closed'){
+        res = { ok: false, closed: true };
+      } else if(r && r.ok === false && (r.reason === 'auth' || r.reason === 'noprofile')){
+        res = { ok: false, auth: true };
+      } else if(r && r.ok === false){
+        res = { ok: false, closed: true };
+      }
+    }catch(e){ ST.actOK = false; }
+  }
+  if(!res) res = localJoin(evId, chip);
+  if(res.ok === false){
+    if(res.closed){
+      toast12('마감된 소식이에요');
+      loadAll().then(function(){ renderStrip(true); closeOverlay(); });
+    } else if(res.auth){
+      toast12('로그인하고 마음을 보내 주세요');
+      try{ if(typeof openUserSheet === 'function') openUserSheet('login'); }catch(e){}
+    }
+    return;
+  }
+  if(res.already){
+    computeCounts(); renderStrip(true);
+    toast12('오늘은 이미 마음을 보냈어요');
+    if(overlayOpen()) showEvent(ev, '', (ST.view && ST.view.from) || 'event');
+    return;
+  }
+  if(ST.dbOK && ST.actOK){
+    var exists = ST.actions.some(function(a){ return String(a.event_id) === String(evId) && String(a.user_id) === me && a.day_key === today; });
+    if(!exists) ST.actions.push({ id: res.action_id || ('r' + Date.now().toString(36)), event_id: String(evId), user_id: me, user_nick: nickNow(), chip: chip, day_key: today, created_at: nowIso() });
+    ST.ovr[String(evId)] = { people: res.people || 0, total: res.count || 0 };
+  }
+  computeCounts();
+  var rewardGiven = false;
+  var rkey = 'naesaba_v2512_reward_' + me;
+  if(res.reward){
+    if(lsGet(rkey) !== today) rewardGiven = await giveReward();
+  }
+  if(res.reward) lsSet(rkey, today);
+  renderStrip(true);
+  var from = (ST.view && ST.view.from === 'popup') ? 'popup' : 'event';
+  ST.view = { mode: 'thanks', evId: ev.id, from: from, reward: rewardGiven };
+  openOverlay(thanksHtml(ev, rewardGiven), 'v2512-thx');
+}
+
+/* ---------- 아이 상세 시트에 소식·기억 카드 연결 ---------- */
+function dogSheetOpen(){ try{ return (typeof sheetMode !== 'undefined') && sheetMode === 'dog' && !!sheetDogId; }catch(e){ return false; } }
+function injectDogMem(){
+  try{
+    if(!dogSheetOpen()) return;
+    var did = String(sheetDogId || '');
+    var body = document.querySelector('#sheet .ig-body'); if(!body) return;
+    var old = document.getElementById('v2512DogMem'); if(old && old.parentNode) old.parentNode.removeChild(old);
+    var myDog = null; try{ myDog = getDog(did); }catch(e){}
+    var evs = ST.events.filter(function(ev){
+      if(String(ev.dog_id || '') === did) return true;
+      if(!ev.dog_id && ev.dog_name && myDog && ev.dog_name === myDog.name) return true;
+      return false;
+    });
+    if(!evs.length) return;
+    var act = evs.filter(function(ev){ return !isClosed(ev); }).sort(evSort);
+    var mem = evs.filter(function(ev){ return isClosed(ev); }).sort(function(a, b){ return (Date.parse(b.closed_at || b.ends_at) || 0) - (Date.parse(a.closed_at || a.ends_at) || 0); });
+    var h = '<div class="v2512-dogmem" id="v2512DogMem"><div class="v2512-dogmem-h">' + ICON.heart + '<span>보호소 소식</span></div>';
+    act.forEach(function(ev){
+      var c = countOf(ev.id);
+      h += '<button type="button" class="v2512-dogmem-row live" data-v2512="open-ev" data-ev="' + esc12(ev.id) + '"><span class="v2512-kdot" data-kind="' + esc12(ev.kind) + '"></span><span class="v2512-dg-t">' + esc12(kindLabel(ev)) + ' 소식 · ' + esc12(counterText(ev, c)) + '</span><span class="v2512-arr" aria-hidden="true">›</span></button>';
+    });
+    mem.forEach(function(ev){
+      var c = countOf(ev.id);
+      h += '<button type="button" class="v2512-dogmem-row" data-v2512="mem-ev" data-ev="' + esc12(ev.id) + '"><span class="v2512-kdot" data-kind="' + esc12(ev.kind) + '"></span><span class="v2512-dg-t">기억 카드 · ' + esc12(kindLabel(ev)) + ' · ' + esc12(memoryCountText(ev, c)) + '</span><span class="v2512-arr" aria-hidden="true">›</span></button>';
+    });
+    h += '</div>';
+    var node = frag(h); if(!node) return;
+    var cmts = document.getElementById('igCmts');
+    if(cmts && cmts.parentNode === body) body.insertBefore(node, cmts); else body.appendChild(node);
+  }catch(e){}
+}
+function patchDogSheet(){
+  try{
+    if(typeof window.drawDogSheet === 'function' && !window.drawDogSheet.__v2512){
+      var orig = window.drawDogSheet;
+      var w = function(){ var r = orig.apply(this, arguments); try{ injectDogMem(); }catch(e){} return r; };
+      w.__v2512 = true;
+      window.drawDogSheet = w;
+    }
+  }catch(e){}
+}
+
+/* ---------- 현재 오버레이 다시 그리기 ---------- */
+function rerenderCurrent(){
+  if(!overlayOpen() || !ST.view) return;
+  if(ST.view.mode === 'memory') openMemory();
+  else if(ST.view.mode === 'memdetail') openMemoryDetail(ST.view.evId);
+  else if(ST.view.mode === 'event' && !ST.view.confirm){
+    var ev = eventById(ST.view.evId);
+    if(ev){ if(isClosed(ev)) openMemoryDetail(ev.id); else showEvent(ev, '', ST.view.from || 'event'); }
+  }
+}
+
+/* ---------- 클릭·변경 처리 ---------- */
+document.addEventListener('click', function(e){
+  var t = e.target; if(!t || !t.closest) return;
+  var b = t.closest('[data-v2512]'); if(!b) return;
+  var a = b.getAttribute('data-v2512');
+  if(a === 'close'){ e.preventDefault(); closeOverlay(); return; }
+  if(a === 'chip'){
+    e.preventDefault();
+    if(ST.busy) return;
+    ST.busy = true;
+    doJoin(b.getAttribute('data-ev'), b.getAttribute('data-chip')).then(function(){ ST.busy = false; }, function(){ ST.busy = false; });
+    return;
+  }
+  if(a === 'send'){
+    e.preventDefault();
+    var evId = b.getAttribute('data-ev') || '';
+    var inp = null;
+    try{ inp = document.querySelector('.v2512-input[data-v2512-in="' + evId + '"]'); }catch(err){}
+    var txt = inp ? String(inp.value || '').trim() : '';
+    if(!txt){ toast12('위의 칩을 누르거나 한 줄 마음을 써 주세요'); if(inp) inp.focus(); return; }
+    if(txt.length > 40) txt = txt.slice(0, 40);
+    if(ST.busy) return;
+    ST.busy = true;
+    doJoin(evId, txt).then(function(){ ST.busy = false; }, function(){ ST.busy = false; });
+    return;
+  }
+  if(a === 'open-ev'){ e.preventDefault(); openEvent(b.getAttribute('data-ev')); return; }
+  if(a === 'memory'){ e.preventDefault(); openMemory(); return; }
+  if(a === 'mem-ev'){ e.preventDefault(); openMemoryDetail(b.getAttribute('data-ev')); return; }
+  if(a === 'admin-new'){ e.preventDefault(); openAdminNew(); return; }
+  if(a === 'kind'){
+    e.preventDefault();
+    ST.adminKind = b.getAttribute('data-kind') || '';
+    var grp = document.getElementById('v2512Kinds');
+    if(grp) grp.querySelectorAll('.v2512-kchip').forEach(function(x){ var on = (x === b); x.classList.toggle('on', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+    var er = document.getElementById('v2512Err'); if(er) er.textContent = '';
+    return;
+  }
+  if(a === 'days-minus' || a === 'days-plus'){
+    e.preventDefault();
+    var di = document.getElementById('v2512Days');
+    if(di){ var v = parseInt(di.value, 10) || 7; v += (a === 'days-plus' ? 1 : -1); di.value = Math.max(1, Math.min(60, v)); }
+    return;
+  }
+  if(a === 'create'){
+    e.preventDefault();
+    if(ST.busy) return;
+    ST.busy = true;
+    submitAdminNew().then(function(){ ST.busy = false; }, function(){ ST.busy = false; });
+    return;
+  }
+  if(a === 'heal'){ e.preventDefault(); var evh = eventById(b.getAttribute('data-ev')); if(evh && isAdm()) showEvent(evh, 'heal'); return; }
+  if(a === 'close-ev'){ e.preventDefault(); var evc = eventById(b.getAttribute('data-ev')); if(evc && isAdm()) showEvent(evc, 'close'); return; }
+  if(a === 'confirm-cancel'){ e.preventDefault(); var evx = eventById(b.getAttribute('data-ev')); if(evx) showEvent(evx, ''); return; }
+  if(a === 'confirm-go'){
+    e.preventDefault();
+    if(ST.busy) return;
+    ST.busy = true;
+    finalizeEvent(b.getAttribute('data-ev'), b.getAttribute('data-mode')).then(function(){ ST.busy = false; }, function(){ ST.busy = false; });
+    return;
+  }
+  if(a === 'next-popup'){ e.preventDefault(); nextPopup(); return; }
+  if(a === 'donate-info'){
+    e.preventDefault();
+    var box = document.getElementById('v2512DonateInfo');
+    if(box){ box.hidden = !box.hidden; b.setAttribute('aria-expanded', box.hidden ? 'false' : 'true'); }
+    return;
+  }
+}, true);
+document.addEventListener('change', function(e){
+  var t = e.target; if(!t || !t.id) return;
+  if(t.id === 'v2512DogSel'){
+    var p = document.getElementById('v2512Prev'); if(p) p.innerHTML = previewHtml(t.value);
+  }
+}, true);
+
+/* ---------- 첫 접속 팝업 (오늘의 복권 팝업 뒤에 자연스럽게) ---------- */
+function waitV2510(){
+  if(ST.popupDone) return;
+  var ov = document.getElementById('v2510Ov');
+  if(ov && ov.classList.contains('open')){ setTimeout(waitV2510, 220); return; }
+  ST.popupDone = true;
+  var pend = pendingPopupEvents();
+  if(!pend.length) return;
+  try{
+    if(sessionStorage.getItem('naesaba_v2512_popup_shown') === '1') return;
+    sessionStorage.setItem('naesaba_v2512_popup_shown', '1');
+  }catch(e){}
+  ST.popupList = pend.map(function(ev){ return ev.id; });
+  ST.popupIdx = 0;
+  openPopupAt(0);
+}
+function schedulePopup(){
+  if(ST.popupDone) return;
+  var tries = 0;
+  var iv = setInterval(function(){
+    tries++;
+    if(ST.popupDone){ clearInterval(iv); return; }
+    var d = null;
+    try{ d = (window.V2510 && V2510.DAILY && V2510.DAILY.state) ? V2510.DAILY.state() : null; }catch(e){}
+    var armed = !!(d && d.daily && d.daily.day === dayKey());
+    if(!armed && tries < 15) return;     /* v25.10 일일 복권 판정(최대 3초)을 먼저 기다린다 */
+    clearInterval(iv);
+    waitV2510();
+  }, 200);
+}
+
+/* ---------- 시작 ---------- */
+function boot(){
+  if(ST.booted) return;
+  try{ if(typeof state === 'undefined' || !state || !state.ready) return; }catch(e){ return; }
+  try{ if(typeof auth === 'undefined' || !auth.ready) return; }catch(e){ return; }
+  ST.booted = true;
+  patchDogSheet();
+  ensureStrip();
+  loadAll().then(function(){
+    renderStrip(true);
+    schedulePopup();
+    try{
+      ST.refreshTimer = setInterval(function(){
+        if(document.hidden || ST.loading) return;
+        loadAll().then(function(){
+          renderStrip(false);
+          rerenderCurrent();
+          injectDogMem();
+        });
+      }, 25000);
+    }catch(e){}
+  });
+}
+try{
+  var iv0 = setInterval(function(){ try{ boot(); if(ST.booted) clearInterval(iv0); }catch(e){} }, 500);
+  setTimeout(function(){ try{ clearInterval(iv0); }catch(e){} }, 90000);
+}catch(e){}
+try{
+  document.addEventListener('visibilitychange', function(){
+    try{
+      if(document.hidden || !ST.booted) return;
+      loadAll().then(function(){ renderStrip(false); rerenderCurrent(); injectDogMem(); });
+    }catch(e){}
+  });
+}catch(e){}
+
+/* ---------- 검수·디버그용 ---------- */
+V.state = function(){
+  var cs = {};
+  Object.keys(ST.counts || {}).forEach(function(k){ cs[k] = countOf(k); });
+  return {
+    dbOK: ST.dbOK, actOK: ST.actOK, events: ST.events.slice(), actions: ST.actions.length, counts: cs,
+    ovr: ST.ovr, popupList: ST.popupList.slice(), popupIdx: ST.popupIdx, popupDone: ST.popupDone,
+    view: ST.view ? { mode: ST.view.mode, evId: ST.view.evId || '', from: ST.view.from || '' } : null,
+    adminKind: ST.adminKind
+  };
+};
+V.dayKey = dayKey;
+V.refresh = function(){ return loadAll().then(function(){ renderStrip(true); }); };
+V.openEvent = openEvent;
+V.openMemory = openMemory;
+V.openAdminNew = openAdminNew;
+V.closeOverlay = closeOverlay;
+V.kinds = KINDS;
+})();
 </script>
 </body></html>
