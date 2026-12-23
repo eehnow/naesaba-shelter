@@ -158,8 +158,8 @@
   var MAP_X = -(FOCUS_U - 0.5) * MAP_W;
   var MAP_Z = -(FOCUS_V - 0.5) * MAP_H;
   var HUMAN_SCALE = 0.60;                          // fits yard & kennel door proportion
-  var DOG_TO_HUMAN_RATIO = 0.36;                   // real Jindo (~60cm head top) / adult (~168cm) ≈ 0.36
-  var DOG_SCALE = 0.59;                            // fallback; dynamically matched to 0.46 × human height in boot()
+  var DOG_TO_HUMAN_RATIO = 0.30;                   // matches real Jindo body volume/length (~59.5cm vs 166cm adult)
+  var DOG_SCALE = 0.39;                            // fallback; dynamically matched in boot()
 
   var INITIAL_TARGET = new THREE.Vector3(0.02, 0.80, 0.08);
   var INITIAL_DIST   = 7.8;
@@ -279,15 +279,14 @@
     controls.target.copy(INITIAL_TARGET);
     controls.enableDamping = true;
     controls.dampingFactor = 0.085;
-    controls.enablePan = false;
-    controls.rotateSpeed = 0.62;
+    controls.enableRotate = false;                 // lock camera angle to match 2.5D painted map perspective
+    controls.enablePan = true;                     // allow panning around the yard
+    controls.screenSpacePanning = false;
     controls.zoomSpeed = 0.9;
     controls.minDistance = 4.2;
     controls.maxDistance = 13.5;
-    controls.minPolarAngle = THREE.MathUtils.degToRad(14);
-    controls.maxPolarAngle = THREE.MathUtils.degToRad(82);
-    controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
-    controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: null };
+    controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
+    controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: null };
     controls.update();
     controls.addEventListener('start', function () { state.cameraTween = null; });
 
@@ -724,7 +723,7 @@
       }
 
       humanShadow = makeShadow(0.82, 0.59);
-      dogShadow = makeShadow(0.36, 0.60);
+      dogShadow = makeShadow(0.30, 0.50);
 
       // initial neutral pose
       state.mode = 'Idle';
