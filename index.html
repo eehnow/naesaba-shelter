@@ -33425,7 +33425,7 @@ async function submitAdminNew(){
   var errEl = document.getElementById('v2512Err');
   if(!kind){ if(errEl) errEl.textContent = '종류를 골라 주세요'; return; }
   var endsAt = new Date(Date.now() + days * 86400 * 1000).toISOString();
-  var row = { dog_id: dogId || null, dog_name: dogName || '', kind: kind, memo: memo, created_by: uidNow() || null, ends_at: endsAt, updated_at: nowIso() };
+  var row = { dog_id: dogId || null, dog_name: dogName || '', kind: kind, memo: memo, created_by: uidNow() || null, ends_at: endsAt };
   var created = null, local = false;
   if(ST.dbOK){
     try{
@@ -33436,7 +33436,7 @@ async function submitAdminNew(){
   } else local = true;
   if(local){
     var loc = lstGet('naesaba_v2512_events_local', []); if(!Array.isArray(loc)) loc = [];
-    created = Object.assign({ id: 'l' + Date.now().toString(36) + Math.floor(Math.random() * 1e4), status: 'open', created_at: nowIso(), closed_at: '', closed_reason: '' }, row);
+    created = Object.assign({ id: 'l' + Date.now().toString(36) + Math.floor(Math.random() * 1e4), status: 'open', created_at: nowIso(), updated_at: nowIso(), closed_at: '', closed_reason: '' }, row);
     loc.push(created);
     lstSet('naesaba_v2512_events_local', loc);
     if(ST.dbOK){
@@ -33459,7 +33459,7 @@ async function submitAdminNew(){
 }
 async function finalizeEvent(evId, mode){
   var ev = eventById(evId); if(!ev || !admUI()) return;
-  var patch = { closed_at: nowIso(), updated_at: nowIso() };
+  var patch = { closed_at: nowIso() };   /* updated_at 은 DB 트리거가 갱신 (옛 스키마에 컬럼 없어도 PATCH 가 실패하지 않게 payload 에선 뺀다) */
   if(mode === 'heal'){ patch.status = 'closed'; patch.closed_reason = 'healed'; patch.kind = 'recovery'; }
   else { patch.status = 'closed'; patch.closed_reason = 'manual'; }
   var ok = true;
@@ -33467,6 +33467,7 @@ async function finalizeEvent(evId, mode){
     try{ await sbCall('PATCH', 'shelter_events', 'id=eq.' + encodeURIComponent(evId), patch, 'return=minimal'); }catch(e){ ok = false; }
   } else ok = false;
   Object.assign(ev, patch);
+  try{ ev.updated_at = nowIso(); }catch(e){}   /* 로컬 폴백 정렬용 — DB 는 트리거가 갱신 */
   if(!ok){
     if(ST.dbOK){ switchToLocal(); }
     var loc = lstGet('naesaba_v2512_events_local', []);
