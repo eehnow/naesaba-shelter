@@ -1105,8 +1105,8 @@ body.walk-mode .walk-toggle{background:var(--card);color:var(--text);box-shadow:
 .v20-bgm-disc{width:12px;height:12px;flex:0 0 12px;animation:v20spin 3.2s linear infinite;}
 .v20-bgm-player.off .v20-bgm-disc{animation-play-state:paused;}
 @keyframes v20spin{to{transform:rotate(360deg)}}
-.v20-bgm-marquee{flex:1 1 auto;min-width:0;height:12px;line-height:12px;overflow:hidden;position:relative;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 8%,#000 92%,transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 8%,#000 92%,transparent 100%);}
-.v20-bgm-track{display:inline-flex;white-space:nowrap;will-change:transform;animation:v20marq 16s linear infinite;}
+.v20-bgm-marquee{flex:1 1 auto;min-width:0;height:12px;line-height:12px;overflow:hidden;position:relative;}
+.v20-bgm-track{display:inline-flex;white-space:nowrap;will-change:transform;animation:v20marq 10.5s linear infinite;}
 .v20-bgm-track span{flex:0 0 auto;font-size:9px;font-weight:800;letter-spacing:.02em;line-height:12px;color:currentColor;padding-right:34px;text-shadow:0 0 5px rgb(130 255 185 / .5);}
 .v20-bgm-player.off .v20-bgm-track span{text-shadow:none;}
 @keyframes v20marq{from{transform:translateX(0)}to{transform:translateX(-50%)}}
@@ -20478,6 +20478,8 @@ try{
 async function v246PetBuy(id){
   if(!loggedIn()){ toastM('로그인하면 상점을 이용할 수 있어요'); try{ openUserSheet('login'); }catch(e){} return {ok:false, reason:'auth'}; }
   var it=(typeof v18Item==='function')?v18Item(id):null; if(!it) return {ok:false, reason:'item'};
+  /* v25.17: 전설(미보유 ? 카드)은 코인 구매 불가 — 산책 보상 · 복권 전용 */
+  if(it.legend){ toastM('산책 보상 · 복권에서 만날 수 있어요'); return {ok:false, reason:'legend'}; }
   var p=v18NormMe(); if(p.__buyBusy) return {ok:false, reason:'busy'};
   p.__buyBusy=true;
   var prevPetId=String(p.pet_id||'');
@@ -21763,14 +21765,35 @@ function plotMeta(){
   _meta=out; return out;
 }
 function plotName(id){
-  /* v24.8 표기: 논·밭은 모두 '작물', 꽃 쪽(F)은 '화단' */
-  var m=_meta[id]; if(!m) return id;
-  var nm=String(m.label||id).split(' · ')[0];
-  nm=nm.replace('왼쪽 논','왼쪽 작물').replace('오른쪽 논','오른쪽 작물').replace('아래 작은 논','아래 작물');
-  if(nm.indexOf('논')>=0) nm=nm.replace(/논/g,'작물');
-  return nm;
+  /* v25.17: '왼쪽 논 · 12번 칸' / '오른쪽 논 · 4번 칸' / '위쪽 화단 · 3번 칸' / '아래쪽 논 · 1번 칸' */
+  var m=_meta[id]||plotMeta()[id]; if(!m) return id;
+  var lab=String(m.label||id);
+  var mm=/(\d+)\s*번/.exec(lab);
+  var num=mm?parseInt(mm[1],10):0;
+  var zone=(m.garden==='F')?'위쪽 화단':(m.garden==='L'?'왼쪽 논':(m.garden==='R'?'오른쪽 논':'아래쪽 논'));
+  return zone + (num>0 ? (' · '+num+'번 칸') : '');
 }
 function plotKindName(id){ var m=_meta[id]||plotMeta()[id]; return (m && m.garden==='F')?'화단':'작물'; }
+/* v25.17: 심은 날짜·예상 수확일 표기 (KST · 심은 날이 1일차 → 7일차(stage 7)가 되는 날이 예상 수확일) */
+function v2517When(iso){
+  try{
+    var t=Date.parse(iso); if(!isFinite(t)) return '';
+    var d=new Date(t+9*3600000), wd='일월화수목금토'.charAt(d.getUTCDay());
+    return (d.getUTCMonth()+1)+'월 '+d.getUTCDate()+'일 ('+wd+')';
+  }catch(e){ return ''; }
+}
+function v2517HarvestAt(row){
+  try{
+    var t=Date.parse(row && row.planted_at); if(!isFinite(t)) return 0;
+    var wb=(window.V2515&&V2515.waterBonus)?(V2515.waterBonus(row)||0):0;
+    return t + 6*86400000 - wb;
+  }catch(e){ return 0; }
+}
+function v2517HarvestText(row){
+  var at=v2517HarvestAt(row);
+  if(!at) return '7일차';
+  try{ return v2517When(new Date(at).toISOString()); }catch(e){ return '7일차'; }
+}
 
 /* ---------- 7) 지도 2층 레이어 ---------- */
 function ensureLayer(){
@@ -22540,16 +22563,53 @@ function openPlantModal(id){
   openModal(h);
 }
 function openGrowInfo(id, row, st){
+  /* v25.17: 심어진 칸 추억 팝업 — 기존 디자인 그대로 + 구역·번호 · 심은 사람 · 심은 날 · 작물/꽃 · 예상 수확일 · 진행 일차 */
   var c=CROPS[row.crop_key], m=_meta[id]||plotMeta()[id];
-  var known=st>=6;
-  var art=known?(A[cropArtKey(row.crop_key,st)]||''):(A[cropArtKey(row.crop_key,st)]||'');
+  var isBed=!!(m && m.garden==='F');
+  var art=(A[cropArtKey(row.crop_key,st)]||'');
   var h='<div class="v248-h"><b>'+escH(plotName(id))+'</b><button type="button" class="v248-x" data-v248act="close">닫기</button></div>';
   h+='<div class="v248-art"><img src="'+art+'" alt="" style="max-height:96px"></div>';
   h+='<div class="v248-day"><span>Day '+st+' / 7</span><span class="v248-daybar"><i style="width:'+Math.round(st/7*100)+'%"></i></span></div>';
-  h+='<div class="v248-by">심은 사람 · '+escH(row.owner_nick||'봉사자')+' · '+(known?(escH(c.name)+(c.legend?' (전설)':'')):'아직 무엇이 자랄지 궁금해요!')+'</div>';
+  h+='<div class="v248-by">심은 사람 · '+escH(row.owner_nick||'봉사자')+'</div>';
+  h+='<div class="v248-by">'+(isBed?'꽃':'작물')+' · '+escH(c.name)+(c.legend?' (전설)':'')+'</div>';
+  h+='<div class="v248-by">심은 날 · '+escH(v2517When(row.planted_at)||'-')+'</div>';
+  h+='<div class="v2517-eta">예상 수확일 · <b>'+escH(v2517HarvestText(row))+'</b> · 진행 <b>'+st+'일차 / 7일차</b></div>';
   h+='<div class="v248-sub" style="margin-top:8px">'+(st>=6?'내일이면 다 자라요!':'하루에 1단계씩 자라요 · 7일차에 수확할 수 있어요')+'</div>';
   try{ if(window.V2515&&V2515.waterBtnHtml) h+=V2515.waterBtnHtml(id,row,st); }catch(e){}
   h+='<div class="v248-row"><button type="button" class="v248-btn soft" data-v248act="close">닫기</button></div>';
+  openModal(h);
+}
+/* v25.17: 빈 칸 확인 팝업 — 기존 심어진 칸 팝업(v248-card) 디자인 그대로 재사용.
+   바로 동전 차감·심기 금지 → 구역·번호 이름 · 오늘 남은 심기 N/10칸 · [취소] [심기] */
+function openPlotConfirm(id){
+  var m=_meta[id]||plotMeta()[id]; if(!m) return;
+  var tool=myTool(); if(!tool){ openNoTool(); return; }
+  var seeds=ME.seeds||0;
+  var pm=v18NormMe(); var coins=pm ? (Number(pm.coins)||0) : 0;
+  var left=(window.V2515&&V2515.dayLeft)?V2515.dayLeft():10;
+  var lim=(window.V2515&&V2515.PLANT_LIMIT)?V2515.PLANT_LIMIT:10;
+  var isBed=(m.garden==='F');
+  var kindNote=(isBed?'화단 · 해바라기 · 코스모스 · 수국 · 데이지, 아주 낮은 확률로 무지개 황금 연꽃':'작물 · 벼 · 배추 · 딸기 · 마늘, 아주 낮은 확률로 황금 산삼');
+  var h='<div class="v248-h"><b>'+escH(plotName(id))+'</b><button type="button" class="v248-x" data-v248act="close">닫기</button></div>';
+  h+='<div class="v248-art"><img src="'+(A.pouch||'')+'" alt=""></div>';
+  h+='<div class="v2517-left">오늘 남은 심기 <b>'+left+'/'+lim+'칸</b></div>';
+  if(left<=0){
+    h+='<div class="v248-msg">오늘 심기 '+lim+'칸을 다 채웠어요 · 내일 또 심어요!</div>';
+    h+='<div class="v248-row"><button type="button" class="v248-btn soft" data-v248act="close">닫기</button></div>';
+    openModal(h); return;
+  }
+  if(seeds>0){
+    h+='<div class="v248-sub">? 비밀 씨앗 주머니의 씨앗 <b>1개</b>를 이 칸에 심겠습니까?</div>';
+    h+='<div class="v248-kindnote">'+kindNote+'</div>';
+    h+='<div class="v248-row"><button type="button" class="v248-btn soft" data-v248act="close">취소</button><button type="button" class="v248-btn primary" data-v2517act="plant-seed" data-plot="'+escH(id)+'">심기</button></div>';
+  } else if(coins>=1){
+    h+='<div class="v248-sub">동전 1개로 씨앗을 사서 심겠습니까?</div>';
+    h+='<div class="v248-kindnote">'+kindNote+'</div>';
+    h+='<div class="v248-row"><button type="button" class="v248-btn soft" data-v248act="close">취소</button><button type="button" class="v248-btn primary" data-v2517act="plant-coin" data-plot="'+escH(id)+'">심기</button></div>';
+  } else {
+    h+='<div class="v248-msg">동전이 부족해요 · 씨앗은 동전 1개예요</div>';
+    h+='<div class="v248-row"><button type="button" class="v248-btn soft" data-v248act="close">닫기</button></div>';
+  }
   openModal(h);
 }
 function openHarvestModal(id, row, st){
@@ -22652,13 +22712,10 @@ function onPlotTap(id){
   }
   var row=PLOTS[id];
   if(!row || row.harvested){
-    /* v25.9: 빈 밭 원탭 — 도구 확인 → 주머니 씨앗 우선 → 없으면 1동전 구매 후 바로 걸어가 심기(모달 없이) */
+    /* v25.17: 빈 칸은 바로 심지 않는다 — 도구 확인 → 확인 팝업(구역·번호 · 오늘 남은 심기 N/10칸 · [취소] [심기]) */
     var tool=myTool();
     if(!tool){ openNoTool(); return; }
-    if((ME.seeds||0) > 0){ startPlant(id); return; }
-    var pm=v18NormMe(); var coins=pm ? (Number(pm.coins)||0) : 0;
-    if(coins < 1){ toastM('동전이 부족해요 · 씨앗은 동전 1개예요'); return; }
-    v259PlantWithCoin(id);
+    openPlotConfirm(id);
     return;
   }
   var st=stageOf(row);
@@ -22769,6 +22826,8 @@ function catalogCardHtml(e, u, st){
   }else{
     h+='<span class="ss">? 잠김</span>';
   }
+  /* v25.17: 획득처 한 줄 — 도감 각 항목 아래에 어떻게 얻는지 짧게 */
+  try{ var gsrc=(window.V2517 && V2517.gainOf) ? V2517.gainOf(e.key) : ''; if(gsrc) h+='<span class="v2517-src">'+escH(gsrc)+'</span>'; }catch(e7){}
   h+='</div>';
   return h;
 }
@@ -23158,6 +23217,18 @@ function wireEvents(){
       }
     }, true);
   }catch(e){}
+  /* v25.17: 빈 칸 확인 팝업 [심기] — [심기] 를 눌렀을 때만 기존 심기 흐름 실행 */
+  try{
+    document.addEventListener('click', function(e){
+      var t=e.target; if(!t||!t.closest) return;
+      var b=t.closest('[data-v2517act]'); if(!b) return;
+      e.preventDefault(); e.stopPropagation();
+      var a=b.getAttribute('data-v2517act'), id=b.getAttribute('data-plot')||'';
+      if(!id) return;
+      if(a==='plant-coin'){ closeModal(); try{ v259PlantWithCoin(id); }catch(err){} }
+      else if(a==='plant-seed'){ closeModal(); try{ startPlant(id); }catch(err){} }
+    }, true);
+  }catch(e){}
   try{
     document.addEventListener('keydown', function(e){
       if(e.key==='Escape' && el('v248Modal') && el('v248Modal').classList.contains('open')){ e.preventDefault(); e.stopPropagation(); if(HUB.open) closeHub(); else closeModal(); }
@@ -23472,6 +23543,7 @@ V.poopBubble=function(p, ok){ v259PoopBubble(poopBubbleText(p, ok), ok?2600:3200
 V.me=function(){ return ME; };
 V.stageOf=stageOf;
 V.plotMeta=plotMeta;
+V.plotName=plotName;   /* v25.17: 검수용 공개 */
 V.myTool=myTool;
 V.cleanPoop=cleanPoop;
 V.buyTool=buyTool;
@@ -28463,7 +28535,7 @@ html.v2482-prehide .mav-me .av-pet{ opacity: 0 !important; visibility: hidden !i
 #mapWrap > #v20BgmPlayer .v20-bgm-marquee{
   height: 14px !important; line-height: 14px !important; flex: 1 1 auto !important; min-width: 0 !important; width: 100% !important;
 }
-#mapWrap > #v20BgmPlayer .v20-bgm-track{ display: inline-flex !important; animation: v20marq 16s linear infinite !important; }
+#mapWrap > #v20BgmPlayer .v20-bgm-track{ display: inline-flex !important; animation: v20marq 10.5s linear infinite !important; }
 #mapWrap > #v20BgmPlayer .v20-bgm-track span,
 #mapWrap > #v20BgmPlayer.off .v20-bgm-track span{
   font-size: 10px !important; line-height: 14px !important; font-weight: 800 !important; letter-spacing: 0 !important;
@@ -28978,9 +29050,9 @@ function sync2D(){
     var btn=$('v257ViewBtn');
     if(btn){
       var m2=!!(typeof state!=='undefined' && state.map2d) && !on;
-      var tx = m2 ? '3D' : '2D';
+      var tx = m2 ? '2D' : '3D';  /* v25.17: 현재 모드 표시 */
       if(btn.textContent!==tx) btn.textContent = tx;
-      btn.setAttribute('aria-label', m2 ? '3D 지도 보기' : '2D 지도 보기');
+      btn.setAttribute('aria-label', m2 ? '현재 2D 지도 · 누르면 3D' : '현재 3D 지도 · 누르면 2D');
       btn.setAttribute('aria-pressed', m2?'true':'false');
     }
     if(!P2.root) return;
@@ -29130,8 +29202,8 @@ function bindPlanGestures(){
     var wb=$('v257WalkBtn');
     if(wb) wb.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); try{ setTab((typeof state!=='undefined'&&state.walkMode) ? 'map' : 'walk'); }catch(err){} });
     /* 상단 정중앙 [ 2D ] / [ 3D ] 유리 알약 */
-    var vb=document.createElement('button'); vb.type='button'; vb.id='v257ViewBtn'; vb.textContent='2D';
-    vb.setAttribute('aria-label','2D 배치도 보기'); vb.setAttribute('aria-pressed','false');
+    var vb=document.createElement('button'); vb.type='button'; vb.id='v257ViewBtn'; vb.textContent='3D';
+    vb.setAttribute('aria-label','3D 지도 보기'); vb.setAttribute('aria-pressed','false');
     vb.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); V.toggleView(); });
     wrap.appendChild(vb);
     try{ new ResizeObserver(function(){ if(is2D()) relayout2d(false); }).observe(d); }catch(e){}
@@ -29446,7 +29518,8 @@ body #mapWrap > #v18Chat .v18-chat-toggle{ color: var(--v258-chatink, #1F2E29) !
 /* ---------- 2) 조명 3종 (3D 지도 전용) + 연속 밝기 곡선 ---------- */
 #v258Lights{ pointer-events: none; }
 #v258Lights *{ pointer-events: none; }
-#v258Lights .v258-night{ opacity: var(--v258-d, 0); }
+/* v25.17: 초저녁에도 먼지막처럼 뿌옇지 않고 따뜻하게 밝아 보이도록 가산(screen) 합성 */
+#v258Lights .v258-night{ opacity: var(--v258-d, 0); mix-blend-mode: screen; }
 #map.map2d #v258Lights{ display: none !important; }
 .v258-streetlamp{ pointer-events: none; opacity: calc(1 - var(--v258-d, 0)); }
 .v258-streetlamp image{ pointer-events: none; }
@@ -29533,9 +29606,9 @@ function syncChrome(){
     var btn = $('v257ViewBtn');
     if(btn){
       var m2 = isMap2d() && !plan;
-      var tx = m2 ? '3D' : '2D';
+      var tx = m2 ? '2D' : '3D';  /* v25.17: 현재 모드 표시 */
       if(btn.textContent !== tx) btn.textContent = tx;
-      btn.setAttribute('aria-label', m2 ? '3D 지도 보기' : '2D 지도 보기');
+      btn.setAttribute('aria-label', m2 ? '현재 2D 지도 · 누르면 3D' : '현재 3D 지도 · 누르면 2D');
       btn.setAttribute('aria-pressed', m2 ? 'true' : 'false');
     }
   }catch(e){}
@@ -30206,12 +30279,12 @@ body.game-mode.v234-port-mode #fsView .v20-bgm-player.off .v20-bgm-marquee{
   display: block !important;
   width: 100% !important; max-width: 100% !important; flex: 1 1 auto !important; min-width: 0 !important;
   overflow: hidden !important; position: relative !important;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 8%, #000 92%, transparent 100%) !important;
-  mask-image: linear-gradient(90deg, transparent 0, #000 8%, #000 92%, transparent 100%) !important;
+  /* v25.17: 뿌연 페이드 제거 — 또렷하게 잘리는 레트로 컷아웃 창 */
+  -webkit-mask-image: none !important; mask-image: none !important;
 }
 body.game-mode.v234-port-mode #fsView .v20-bgm-player .v20-bgm-track,
 body.game-mode.v234-port-mode #fsView .v20-bgm-player.off .v20-bgm-track{
-  display: inline-flex !important; animation: v20marq 16s linear infinite !important; transform: none !important;
+  display: inline-flex !important; animation: v20marq 10.5s linear infinite !important; transform: none !important;
   white-space: nowrap !important; will-change: transform !important;
 }
 body.game-mode.v234-port-mode #fsView .v20-bgm-player.off .v20-bgm-track{ animation-play-state: paused !important; }
@@ -30513,23 +30586,35 @@ try{
 }catch(e){}
 
 /* =====================================================================
-   2) 세로 메인 화면 +/− 줌 고정 (메모리만 · 백그라운드/재접속 시 초기화)
+   2) +/− 버튼 줌 배율 고정 — 일반 · 세로 전체화면 · 가로 전체화면 · 라이브 2D 지도 공통
+      (메모리만 · 백그라운드/재접속 시 초기화 · 핀치줌/드래그 원복 정책과 구분)
    ===================================================================== */
-var ZL = { w:null, cur:null, last:0 };
+var ZL = { w:null, cur:null, last:0, ctx:'' };
 V.zoomLock = ZL;
-function isMainPortraitView(){
-  try{ return viewMode==='page' && !fsOpen && !(window.V257 && V257.is2D && V257.is2D()); }catch(e){ return false; }
+/* v25.17: 배치도·산책일지(V257.is2D)는 전용 2D 카메라(V257.zoom2dBtn)가 배율을 유지 → 여기선 비운다.
+   일반 화면·라이브 2D(state.map2d)는 'page', 전체화면은 세로/가로를 따로 기억한다. */
+function zoomLockCtx(){
+  try{
+    if(window.V257 && V257.is2D && V257.is2D()) return '';
+    if(typeof fsOpen!=='undefined' && fsOpen){
+      return (typeof fsAr!=='undefined' && fsAr>1) ? 'fs_p' : 'fs_l';
+    }
+    return 'page';
+  }catch(e){ return ''; }
 }
+V.zoomLockCtx = zoomLockCtx;
+function isMainPortraitView(){ return zoomLockCtx() === 'page'; }
 try{
   document.addEventListener('click', function(e){
     var b = (e.target && e.target.closest) ? e.target.closest('#v241ZoomIn,#v241ZoomOut') : null;
     if(!b) return;
     try{
-      if(!isMainPortraitView()) return;
+      var ctx = zoomLockCtx();
+      if(!ctx) return;
       var mw = maxW(); var lo = Math.min(MINW, mw);
       var tw = (b.id==='v241ZoomIn') ? (vb.w*0.75) : (vb.w/0.75);
       tw = Math.max(lo, Math.min(mw, tw));
-      ZL.w = tw; ZL.cur = vb.w;
+      ZL.w = tw; ZL.cur = vb.w; ZL.ctx = ctx;
       V._zoomLockSets = (V._zoomLockSets||0)+1;
     }catch(err){}
   }, true);
@@ -30538,17 +30623,20 @@ try{
     var setVBW = function(){
       try{
         var CAMw = window.v231Cam;
-        if(ZL.w && isMainPortraitView() && CAMw && CAMw.follow){
+        if(ZL.w && ZL.ctx && ZL.ctx === zoomLockCtx() && CAMw && CAMw.follow){
           var pv = (typeof previewVb!=='undefined') ? previewVb : null;
           if(!pv){
-            /* v25.9: 따라가기(follow) 중에는 기준 줌 폭을 그대로 고정 */
+            /* v25.9: 따라가기(follow) 중에는 기준 줌 폭을 그대로 고정
+               v25.17: 전체화면 세로/가로에서도 같은 기준(아바타 중심 · 가로 앵커 0.44)으로 고정 */
             var cur = ZL.w; ZL.cur = cur;
             var ar = mapAspect();
             var w = cur, h = w*ar;
+            var land_ = (typeof viewMode!=='undefined' && viewMode==='fs' && typeof fsAr!=='undefined' && fsAr>0 && fsAr<1);
+            var anc_ = land_ ? 0.44 : 0.43;
             var fx = (CAMw.focus ? CAMw.focus.x : AVME.x) - 0.50*w;
             var fy = (CAMw.focus ? CAMw.focus.y : AVME.y) - 30;
             var x = (w>=584) ? (584-w)/2 : Math.min(584-w, Math.max(0, fx));
-            var y = (h>=448) ? (448-h)/2 : Math.min(448-h, Math.max(0, fy - 0.43*h));
+            var y = (h>=448) ? (448-h)/2 : Math.min(448-h, Math.max(0, fy - anc_*h));
             vb = clampVB({x:x, y:y, w:w, h:h});
           }
         }
@@ -30557,8 +30645,8 @@ try{
     };
     setVBW.__v259 = true; window.setVB = setVBW;
   }
-  document.addEventListener('visibilitychange', function(){ if(document.hidden){ ZL.w=null; ZL.cur=null; V._zoomLockReset=(V._zoomLockReset||0)+1; } });
-  window.addEventListener('pagehide', function(){ ZL.w=null; ZL.cur=null; });
+  document.addEventListener('visibilitychange', function(){ if(document.hidden){ ZL.w=null; ZL.cur=null; ZL.ctx=''; V._zoomLockReset=(V._zoomLockReset||0)+1; } });
+  window.addEventListener('pagehide', function(){ ZL.w=null; ZL.cur=null; ZL.ctx=''; });
 }catch(e){}
 
 /* =====================================================================
@@ -30766,8 +30854,8 @@ try{
     var fs=$('fsView'); if(!fs) return null;
     var b=$('v259FsViewBtn');
     if(!b){
-      b=document.createElement('button'); b.type='button'; b.id='v259FsViewBtn'; b.className='v259-fsviewbtn'; b.textContent='2D';
-      b.setAttribute('aria-label','2D 지도 보기'); b.setAttribute('aria-pressed','false');
+      b=document.createElement('button'); b.type='button'; b.id='v259FsViewBtn'; b.className='v259-fsviewbtn'; b.textContent='3D';
+      b.setAttribute('aria-label','현재 3D 지도 · 누르면 2D'); b.setAttribute('aria-pressed','false');
       b.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); try{ window.V258.toggleLive2D(); }catch(err){} });
       fs.appendChild(b);
     }
@@ -30780,10 +30868,10 @@ try{
       b.style.display = on ? 'flex' : 'none';
       var st = (window.V258 && V258.state) ? V258.state() : null;
       var m2 = !!(st && st.map2d);
-      var tx = m2 ? '3D' : '2D';
+      var tx = m2 ? '2D' : '3D';  /* v25.17: 현재 모드 표시 */
       if(b.textContent!==tx) b.textContent=tx;
       b.setAttribute('aria-pressed', m2?'true':'false');
-      b.setAttribute('aria-label', m2?'3D 지도 보기':'2D 지도 보기');
+      b.setAttribute('aria-label', m2?'현재 2D 지도 · 누르면 3D':'현재 3D 지도 · 누르면 2D');
     }catch(e){}
   }
   window.V259FsBtnSync = sync;
@@ -30872,7 +30960,7 @@ V.state = function(){
     ripples: V._ripples||0,
     lastWalkTo: V._lastWalkTo||null,
     walkArrived: V._walkArrived||0,
-    zoomLock: { w: ZL.w, cur: ZL.cur, sets: V._zoomLockSets||0, resets: V._zoomLockReset||0 },
+    zoomLock: { w: ZL.w, cur: ZL.cur, ctx: ZL.ctx, sets: V._zoomLockSets||0, resets: V._zoomLockReset||0 },
     giftOk: V._giftOk||0, giftRefunded: V._giftRefunded||0,
     npcBlocked: V._npcBlocked||0,
     poopFill: V._poopFill||null,
@@ -31504,7 +31592,7 @@ V.version = '25.10';
    1-b) ?rig=1 — 펫 7종 2.5D 관절 걷기 (60fps rAF)
    · v25.11: dog_white 1종 → v25.13: 나머지 6종 추가
      (dog_golden · dog_poodle · dog_bichon · dog_pomeranian · cat_cheese · cat_mackerel)
-   · ?rig=1 일 때만. 일반 접속 0% 영향.
+   · v25.17: 펫 7종 2D 관절은 기본 ON — ?rig=0 이면 끈다. (사람 리그 V.RIG 는 ?rig=1 수동 테스트 전용 그대로)
    · 기존 assets/pets/*.webp 를 7파츠로 분리 → WebP data URI 인라인 (새 파일 0, AI 이미지 0)
      tail · legLR · legRR · legLF · legRF · body · head (뒤→앞 순서)
    · 종별로 실루엣·다리·꼬리·귀·털 겹침에 맞춰 경계·페더·피벗을 개별 조정
@@ -31513,8 +31601,9 @@ V.version = '25.10';
    · .mav-flip(scale(-1 1)) 좌우 반전은 부모가 하므로 그대로 따라간다
    ===================================================================== */
 (function(){
-  var D = V.RIGD = { on:false, targets:0, active:0, mounted:0, frames:0, err:'', kinds:{} };
-  try{ D.on = (new URLSearchParams(location.search).get('rig') === '1'); }catch(e){ D.on = false; }
+  var D = V.RIGD = { on:true, targets:0, active:0, mounted:0, frames:0, err:'', kinds:{} };
+  /* v25.17: 펫 7종 2D 관절 기본 ON — ?rig=0 이면 끈다 (사람 리그 V.RIG 는 ?rig=1 수동 테스트 전용) */
+  try{ D.on = (new URLSearchParams(location.search).get('rig') !== '0'); }catch(e){ D.on = true; }
   if(!D.on) return;
 
   var PET_H = (typeof V20_PET_H === 'number') ? V20_PET_H : 46;
@@ -36016,4 +36105,224 @@ window.v2516BatchPath = function(sx, sy, tx, ty){
 
 </script>
 
+<style id="v2517css">
+/* =====================================================================
+   v25.17 — ? 획득처 한 줄 · 밭 확인/추억 팝업 · OST 컷아웃 창
+   ===================================================================== */
+/* OST BGM 마퀴: 뿌연 페이드(mask) 없이 또렷한 컷아웃 · 10.5초 싸이월드 감성 */
+#mapWrap > #v20BgmPlayer .v20-bgm-marquee,
+#mapWrap > #v20BgmPlayer.off .v20-bgm-marquee,
+body.game-mode.v234-port-mode #fsView .v20-bgm-player .v20-bgm-marquee,
+body.game-mode.v234-port-mode #fsView .v20-bgm-player.off .v20-bgm-marquee{
+  -webkit-mask-image: none !important; mask-image: none !important;
+}
+.v2517-gain{ font-size:10.5px; font-weight:800; color:#6E7F79; text-align:center; line-height:1.25; letter-spacing:-.01em; margin-top:-1px; }
+.v18-card.v2510-legend-secret .v2510-legend-sub{ font-size:10px; font-weight:800; color:#7A6A45; }
+/* 도감 획득처 한 줄 */
+.v248-cat .v2517-src{ font-size:9px; font-weight:800; color:#7F8E85; line-height:1.2; letter-spacing:-.01em; }
+.v248-cat.locked .v2517-src{ color:#9A9483; }
+.v248-cat.legend .v2517-src{ color:#A07818; }
+/* 밭·화단 확인 · 추억 팝업 (기존 v248-card 디자인 위에 한 줄만 더) */
+.v2517-left{ display:flex; align-items:center; justify-content:center; gap:5px; font-size:12.5px; font-weight:800; color:#5C6B63; margin:2px 0 4px; }
+.v2517-left b{ color:#0E8577; font-size:13.5px; }
+.v2517-eta{ margin-top:6px; padding:7px 10px; border-radius:12px; background:#F2F8F4; box-shadow:inset 0 0 0 1px #DDEBE2; font-size:12px; font-weight:800; color:#3D5A4D; text-align:center; line-height:1.35; }
+.v2517-eta b{ color:#0E8577; }
+</style>
+<script id="v2517js">
+/* =====================================================================
+   v25.17 — ? 실루엣 카드·도감 획득처 한 줄 · 전설 ? 카드 가격표 숨김/구매 차단
+   ===================================================================== */
+(function(){
+'use strict';
+var V = window.V2517 = window.V2517 || {};
+V.version = '25.17';
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
+function toast2(m){ try{ if(typeof toast==='function') toast(m); }catch(e){} }
+
+/* 획득처 한 줄 — 짧고 부담 없게 */
+var GAIN = {
+  /* 전설 5종 (미보유 ? 카드) */
+  pet_legend_moon_baekgu: '산책 보상 · 복권',
+  cat_legend_starlight:   '산책 보상 · 복권',
+  pet_gold_bell_collar:   '산책 보상 · 복권',
+  legend_paw_crown:       '산책 보상 · 복권',
+  legend_gold_cape:       '산책 보상 · 복권',
+  /* 전설 별빛 리본 — 아직 준비 중 */
+  cat_legend_ribbon:      '준비 중',
+  /* 희귀 — 낮잠 보상 · 복권 */
+  outfit_kimchi:          '산책·낮잠 보상',
+  pet_kimchi:             '산책·낮잠 보상',
+  pet_collar:             '산책·낮잠 보상',
+  lucky_star_pin:         '복권 뽑기',
+  lucky_gold_collar:      '복권 뽑기',
+  lucky_gold_paw_pin:     '낮잠 보상',
+  /* 작물 · 화단 · 주머니 */
+  'crop:ginseng':         '똥 비밀 주머니 0.2%',
+  'crop:lotus':           '똥 비밀 주머니 0.2%',
+  pouch:                  '똥 치우기 25%',
+  poop:                   '마당 똥 치우기'
+};
+V.gainOf = function(key){
+  try{
+    key = String(key || '');
+    if(GAIN[key]) return GAIN[key];
+    if(key.indexOf('crop:') === 0) return '씨앗 심기';
+    if(key.indexOf('shop:') === 0){
+      var id = key.slice(5);
+      if(GAIN[id]) return GAIN[id];
+      var it = null;
+      try{ it = (typeof SHOP_MAP !== 'undefined' && SHOP_MAP) ? SHOP_MAP[id] : null; }catch(e0){}
+      if(it){
+        if(it.kind === 'dog' || it.kind === 'cat') return '상점 입양';
+        return '상점 구매';
+      }
+      return '';
+    }
+    if(GAIN['shop:' + key]) return GAIN['shop:' + key];
+    return '';
+  }catch(e){ return ''; }
+};
+
+/* ---- 상점 ? 실루엣 카드: 획득처 한 줄 + 미보유 전설은 가격표 숨김·구매 불가 ---- */
+try{
+  if(typeof window.v18ShopCard === 'function' && !window.v18ShopCard.__v2517){
+    var _card = window.v18ShopCard;
+    var cardW = function(it, cfg){
+      var h = _card.apply(this, arguments) || '';
+      try{
+        if(it && h && h.indexOf('v2510-legend-secret') >= 0){
+          var id = String(it.id || '');
+          var g = V.gainOf(id) || '보상 전용';
+          /* 이름 아래 한 줄: '발견 전 비밀 실루엣' 대신 획득처 한 줄 */
+          h = h.replace(/(<div class="v2510-legend-sub">)[\s\S]*?(<\/div>)/, '$1' + esc(g) + '$2');
+          if(id !== 'cat_legend_ribbon'){
+            /* 가격표 숨김 */
+            h = h.replace(/<div class="v18-card-price">[\s\S]*?<\/div>/, '');
+            if(h.indexOf('v246-petcard') >= 0){
+              h = h.replace(/<div class="v246-petacts">[\s\S]*?<\/div>/, '<div class="v246-petacts"><button type="button" class="v18-cardbtn on" disabled>보상 전용</button></div>');
+            } else {
+              h = h.replace(/<button\b[^>]*data-shopact="buy"[^>]*>[\s\S]*?<\/button>/, '<button type="button" class="v18-cardbtn on" disabled>보상 전용</button>');
+            }
+          }
+        }
+      }catch(e){}
+      return h;
+    };
+    cardW.__v2517 = true; window.v18ShopCard = cardW;
+  }
+}catch(e){}
+
+/* ---- 미보유 전설은 코인 구매 차단 (서버로 가기 전에 막는다) ---- */
+try{
+  if(typeof window.v18Buy === 'function' && !window.v18Buy.__v2517){
+    var _buy = window.v18Buy;
+    var buyW = function(id){
+      try{
+        var it = (typeof v18Item === 'function') ? v18Item(id) : null;
+        var base = String(id || '').split('::')[0];
+        if(it && it.legend && base !== 'cat_legend_ribbon'){
+          toast2('산책 보상 · 복권에서 만날 수 있어요');
+          return;
+        }
+      }catch(e){}
+      return _buy.apply(this, arguments);
+    };
+    buyW.__v2517 = true; window.v18Buy = buyW;
+  }
+}catch(e){}
+
+/* v25.17 상태 (검수용) */
+V.state = function(){
+  return { version: V.version, gains: Object.keys(GAIN).length,
+           gainSample: { legend: V.gainOf('pet_legend_moon_baekgu'), ribbon: V.gainOf('cat_legend_ribbon'),
+                         crop: V.gainOf('crop:ginseng'), shop: V.gainOf('shop:outfit_tshirt') } };
+};
+})();
+</script>
+
+<script>
+/* ======================================================================
+   v25.17 — 남자(boy) 새 모자 착용 시 삐져나온 윗머리 클리핑 (이미지 재생성 0)
+   · 모자 테두리·챙 컷 라인 위에서 모자 실루엣 밖으로 나온 머리카락을 SVG <mask> 로 숨긴다.
+   · 아래쪽(챙 아래·귀 옆)으로 나온 머리카락은 그대로 둔다.
+   · 대상: hat_beret · hat_burlap_straw · hat_fur_winter · hat_paw_cap · hat_sun_straw (3프레임)
+   ====================================================================== */
+(function(){
+  try{
+    var HATS17 = {"hat_beret":{"0":"M33,17 30,17 28,19 28,21 30,23 34,18Z","1":"M121,42 120,43 121,45 122,44Z M34,16 29,19 29,21 31,23 35,18Z","2":"M121,42 120,43 121,45 122,44Z M34,16 29,19 29,21 31,23 35,18Z"},"hat_burlap_straw":{"0":"M38,16 30,17 28,19 28,21 31,24 30,27 26,30 28,32 34,29 38,25 39,22 39,17Z M104,14 103,15 105,20 104,21 105,24 112,28 113,27 105,20 108,17Z","1":"M39,16 34,16 29,19 29,21 32,24 31,27 28,30 29,32 35,29 39,25 40,22 40,17Z M105,13 104,15 106,19 105,21 106,24 113,28 114,26 107,20 110,16 107,13Z","2":"M39,16 34,16 29,19 29,21 32,24 31,27 28,30 29,32 35,29 39,25 40,22 40,17Z M105,13 104,15 106,19 105,21 106,24 113,28 114,26 107,20 110,16 107,13Z"},"hat_fur_winter":{"0":"M111,25 110,26 111,34 116,39 116,45 119,46 121,44 115,31 116,30Z M35,16 30,17 28,19 28,21 31,24 30,27 26,30 27,31 21,39 22,40 18,43 20,46 26,46 27,45 28,38 33,33 33,27 36,17Z","1":"M113,25 112,26 113,34 118,39 118,45 122,46 123,45 122,40 117,30Z M37,16 31,17 29,19 29,21 32,25 20,44 21,46 28,46 29,45 30,38 35,33 35,27 38,17Z","2":"M113,25 112,26 113,34 118,39 118,45 122,46 123,45 122,40 117,30Z M37,16 31,17 29,19 29,21 32,25 20,44 21,46 28,46 29,45 30,38 35,33 35,27 38,17Z"},"hat_paw_cap":{"0":"M45,13 38,16 30,17 28,19 28,21 31,24 30,27 26,30 27,31 21,39 22,40 18,43 17,47 21,49 23,55 30,50 38,42 37,39 41,30 40,29 42,26 43,19 46,15Z","1":"M49,11 39,16 31,17 29,19 29,21 32,25 20,44 20,46 24,49 24,54 25,55 32,50 40,42 39,39 43,30 42,29 44,26 45,19 50,12Z","2":"M49,11 39,16 31,17 29,19 29,21 32,25 20,44 20,46 24,49 24,54 25,55 32,50 40,42 39,39 43,30 42,29 44,26 45,19 50,12Z"},"hat_sun_straw":{"0":"M100,14 102,17 106,15 103,13Z","1":"M101,14 103,17 109,15 107,13 102,13Z","2":"M101,14 103,17 109,15 107,13 102,13Z"}};
+    var AV_W = 100 * (143/250), AV_X = -AV_W/2, AV_Y = -100, AV_S = AV_W/143;
+    var FRAME_ID = { 'v21f1':'0', 'v21f2':'1', 'v21f3':'2' };
+    function hatIdOf(equip){
+      try{
+        var raw = equip && equip.hat ? String(equip.hat) : '';
+        if(!raw) return '';
+        var b = raw.split('::')[0];
+        return HATS17[b] ? b : '';
+      }catch(e){ return ''; }
+    }
+    function maskId(hat, fr){ return 'v2517hm_' + hat + '_' + fr; }
+    function defsFor(hat){
+      var h = HATS17[hat]; if(!h) return '';
+      var x = (AV_X - 2).toFixed(1), y = (AV_Y - 2).toFixed(1), w = (AV_W + 4).toFixed(1), hh = 104;
+      var out = '<defs>';
+      for(var cls in FRAME_ID){
+        var fr = FRAME_ID[cls], d = h[fr]; if(!d) continue;
+        out += '<mask id="' + maskId(hat, fr) + '" maskUnits="userSpaceOnUse" x="' + x + '" y="' + y + '" width="' + w + '" height="' + hh + '">'
+             + '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + hh + '" fill="#fff"/>'
+             + '<path transform="matrix(' + AV_S.toFixed(5) + ' 0 0 ' + AV_S.toFixed(5) + ' ' + AV_X.toFixed(3) + ' ' + AV_Y.toFixed(3) + ')" fill="#000" d="' + d + '"/>'
+             + '</mask>';
+      }
+      return out + '</defs>';
+    }
+    function wrapFrames(html, hat){
+      try{
+        var out = String(html || '');
+        for(var cls in FRAME_ID){
+          var marker = '<g class="' + cls + '">';
+          var i = out.indexOf(marker); if(i < 0) continue;
+          var start = i + marker.length;
+          var nxt = out.indexOf('<g class="v21f', start);
+          var seg = (nxt >= 0) ? out.slice(start, nxt) : out.slice(start);
+          var endRel = seg.lastIndexOf('</g>');
+          if(endRel < 0) continue;
+          var inner = seg.slice(0, endRel), tail = seg.slice(endRel);
+          if(inner.indexOf('v2517-hatclip') >= 0) continue;
+          var id = maskId(hat, FRAME_ID[cls]);
+          var parts = inner.split(/(<image[^>]*\/>)/g);
+          var res = '', buf = '';
+          var flush = function(){ if(buf){ res += '<g class="v2517-hatclip" mask="url(#' + id + ')">' + buf + '</g>'; buf = ''; } };
+          for(var k=0; k<parts.length; k++){
+            var sg = parts[k]; if(!sg) continue;
+            if(sg.charAt(0) === '<' && sg.indexOf('<image') === 0 && sg.indexOf('v20-av-img') >= 0){ buf += sg; }
+            else { flush(); res += sg; }
+          }
+          flush();
+          out = out.slice(0, start) + res + tail + out.slice(start + seg.length);
+        }
+        return out;
+      }catch(e){ return html; }
+    }
+    if(typeof window.v20PersonSvg === 'function' && !window.v20PersonSvg.__v2517hat){
+      var _ps = window.v20PersonSvg;
+      var psW = function(base, equip){
+        var h = _ps.apply(this, arguments) || '';
+        try{
+          if(base === 'boy' && h.indexOf('v21f1') >= 0){
+            var hid = hatIdOf(equip);
+            if(hid && h.indexOf('v2517-hatclip') < 0){
+              h = defsFor(hid) + wrapFrames(h, hid);
+            }
+          }
+        }catch(e){}
+        return h;
+      };
+      psW.__v2517hat = true;
+      window.v20PersonSvg = psW; window.v21PersonSvg = psW; window.v226PersonSvg = psW;
+    }
+    window.V2517_HAT = { mask: HATS17, hatIdOf: hatIdOf, defsFor: defsFor, wrapFrames: wrapFrames, maskId: maskId };
+  }catch(e){}
+})();
+</script>
+
 </body></html>
+
