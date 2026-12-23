@@ -21414,9 +21414,9 @@ var CROPS = {
 };
 V.CROPS = CROPS;
 
-/* 똥 치우기 보상 확률: ? 비밀 씨앗 주머니 25%(v25.7 상향 · 기존 15%) · 주머니 안 전설 씨앗 0.2%(기존 초희귀 전설 변이 확률과 동일 · 유지) */
-var POUCH_RATE = 0.25;
-var LEGEND_SEED_RATE = 0.002;
+/* v25.19 드롭 확률(리니지식 희소성): ? 비밀 씨앗 주머니 10% (0.25→0.10) · 주머니 안 전설 씨앗 0.05%(0.002→0.0005 · 2,000번에 1번) */
+var POUCH_RATE = 0.10;
+var LEGEND_SEED_RATE = 0.0005;
 var DAILY_POOP_MAX = 5;           /* v25.5: 동시 노출 똥 상한 5 (마당 2~3 + 견사 2~3) — 하루 일괄 16개 생성 폐지 */
 var POOP_MAX_ACTIVE = 5, POOP_CLEAN_COOLDOWN_MS = 3600000, POOP_SPAWN_MIN_MS = 30*60000, POOP_SPAWN_MAX_MS = 45*60000;
 var POOP_SIZE = 10.0;             /* v24.8.1: 16.5 → 10.0 (기본 시야 ppu≈1.77에서 약 18px, 2D 배치도(×4)에서 40px) */
@@ -21565,12 +21565,12 @@ function registerToolItems(){
 
 /* 상점 도구 카드 (동전 1개 · 모든 옷 자동 호환 · 같은 초희귀 변이 등급) */
 function rollToolVariant(){
+  /* v25.19 리니지식 희소성: 일반 98.6% / 희귀 1.2% / 초희귀 0.18% / 전설 0.02%(5,000번에 1번) */
   var r=Math.random();
-  if(r<0.85) return '';
-  if(r<0.95){ var rk=['red','blue','green','purple','pink','mint','orange']; return rk[Math.floor(Math.random()*rk.length)]; }
-  if(r<0.99){ var sp=['neonmint','rosegold','deeppurple','blackgold']; return sp[Math.floor(Math.random()*sp.length)]; }
-  if(r<0.998){ return Math.random()<0.5?'gold':'galaxy'; }
-  return 'rainbow';
+  if(r<0.986) return '';
+  if(r<0.998){ var rk=['red','blue','green','purple','pink','mint','orange']; return rk[Math.floor(Math.random()*rk.length)]; }
+  if(r<0.9998){ var sp=['neonmint','rosegold','deeppurple','blackgold']; return sp[Math.floor(Math.random()*sp.length)]; }
+  var lg=['gold','rainbow','galaxy']; return lg[Math.floor(Math.random()*lg.length)];
 }
 function toolGridHtml(){
   var cfg=(typeof v18MeCfg==='function')?v18MeCfg():{coins:0,owned:[]};
@@ -22662,6 +22662,7 @@ function finishHarvest(row, c){
   if(c.legend){
     if(row.crop_key==='ginseng') grantTitle('심마니', '황금 산삼', '황금 산삼', 'ginseng');
     else if(row.crop_key==='lotus') grantTitle('연꽃 주인', '무지개 황금 연꽃', '무지개 황금 연꽃', 'lotus');
+    addCoins(1);   /* v25.19: 전설 작물도 일반 작물과 똑같이 동전 1개 */
   }else{
     addCoins(1);
     toastM(c.name+josa(c.name,'을','를')+' 수확했어요! · 동전 +1 · 도감에 기록됐어요');
@@ -32135,7 +32136,7 @@ V.version = '25.10';
   /* 전용 꾸미기 2종 (복권에서만) — 상점 목록 엔트리(공용 SHOP_ITEMS)에도 들어 있음 */
   var EXCL = ['lucky_gold_collar', 'lucky_star_pin'];
   var EXCL_NAME = { lucky_gold_collar:'반짝이는 황금 목걸이', lucky_star_pin:'작은 황금 별 핀' };
-  var GOLD_RATE = 0.03, GOLD_ITEM_RATE = 0.25;
+  var GOLD_RATE = 0.005, GOLD_ITEM_RATE = 0.015;   /* v25.19: 황금 복권 0.5%(200번에 1번) · 황금 복권 전용 아이템 1.5%(약 67번에 1번) */
 
   function pad2(n){ return (n < 10 ? '0' : '') + n; }
   /* KST 새벽 4시 초기화 기준 'YYYY-MM-DD' */
@@ -32970,7 +32971,7 @@ V.version = '25.10';
 
   /* ---------- 변이 색 확률 롤 (무작위 획득 경로 전용 — 상점에서 돈 주고 살 때는 안 굴림) ---------- */
   var VBASES = ['outfit_kimchi','pet_kimchi','pet_collar','outfit_tshirt','outfit_vest','outfit_suit','hat_dog','hat_cat','lucky_gold_collar','lucky_star_pin','cat_legend_ribbon','lucky_gold_paw_pin'];
-  var VROLL = V.VARIANT = { p:{ rare:0.03, special:0.05, legend:0.05 }, rolls:0, hits:0 };
+  var VROLL = V.VARIANT = { p:{ rare:0.01, special:0.005, legend:0.0002 }, rolls:0, hits:0 };   /* v25.19: 희귀 변이 1% · 전설 색 변이 0.02%(5,000번에 1번) */
   function shopItem(base){
     try{ if(typeof SHOP_MAP !== 'undefined' && SHOP_MAP[base]) return SHOP_MAP[base]; }catch(e){}
     try{ if(typeof SHOP_ITEMS !== 'undefined'){ for(var i = 0; i < SHOP_ITEMS.length; i++){ if(SHOP_ITEMS[i].id === base) return SHOP_ITEMS[i]; } } }catch(e){}
@@ -36891,6 +36892,577 @@ try{
   }
 }catch(e){}
 
+})();
+</script>
+
+<style id="v2519css">
+/* =====================================================================
+   v25.19 — ① 가로등·아치등 은은하고 넓은 광배(#v2519Lights) + 내 캐릭터 랜턴
+            ② 보관함·프로필 테두리 통일(착용 중만 진하게) · ③ 아이템 획득 기록 한 줄
+   ===================================================================== */
+/* ①-1 기존 밤 패치(.v258-night)의 좁고 진한 코어를 살짝 부드럽게 완화 (screen 유지) */
+#v258Lights .v258-night{ opacity: calc(var(--v258-d, 0) * .68); filter: blur(.8px) saturate(1.05) sepia(.16); }
+
+/* ①-2 은은하고 광범위한 광배 — 가우시안형 다단 페더(경계 0) · screen 합성 · --v258-d 연속 곡선 연동 */
+#v2519Lights{ pointer-events: none; }
+#v2519Lights *{ pointer-events: none; }
+#v2519Lights .v2519-halo{ mix-blend-mode: screen; opacity: calc(var(--v258-d, 0) * var(--v2519-k, 1)); }
+#map.map2d #v2519Lights{ display: none !important; }
+
+/* ② 보관함·프로필 — 미착용은 옅고 차분한 기본 테두리, 착용 중만 뚜렷하고 진한 테두리 */
+#userSheet .v20-closet-it:not(.on), #v246ClosetSheet .v20-closet-it:not(.on),
+#userSheet .v202-rare-card:not(.on), #v246ClosetSheet .v202-rare-card:not(.on){
+  background: var(--card) !important;
+  box-shadow: inset 0 0 0 1px var(--line) !important;
+}
+#userSheet .v20-closet-it.on, #v246ClosetSheet .v20-closet-it.on,
+#userSheet .v202-rare-card.on, #v246ClosetSheet .v202-rare-card.on{
+  background: var(--v18-on-bg) !important;
+  box-shadow: inset 0 0 0 2px var(--key) !important;
+  outline: 0 !important;
+}
+#userSheet .v202-rare-card.on .v202-rare-eq, #v246ClosetSheet .v202-rare-card.on .v202-rare-eq{ color: var(--v18-on-fg) !important; }
+
+/* ③ 획득 기록 한 줄 — 작고 연한 회색 */
+.v2519-acq{ display: block; font-size: 8px; font-weight: 700; color: var(--quiet); opacity: .82; line-height: 1.2; letter-spacing: -.02em; margin-top: 1px; text-align: center; word-break: keep-all; }
+.v202-rare-card .v2519-acq{ margin-top: 0; }
+
+/* ④ 밤(어둠) 유리 버튼 — 한 톤 밝은 반투명 화이트 유리 + 밝은 테두리 + 진한 글씨 (배경과 확실히 구분) */
+body.v258-ui-night{
+  --v258-uibg: linear-gradient(160deg, rgba(255,255,255,.54) 0%, rgba(255,255,255,.38) 46%, rgba(246,251,255,.30) 100%) !important;
+  --v258-uibd: rgba(255,255,255,.42) !important;
+  --v258-uiink: #123B33 !important;
+  --v258-uish: 0 2px 10px rgba(0,0,0,.16), inset 0 1px 0 rgba(255,255,255,.45) !important;
+  --v259-uibg: linear-gradient(160deg, rgba(255,255,255,.54) 0%, rgba(255,255,255,.38) 46%, rgba(246,251,255,.30) 100%) !important;
+  --v259-uibd: rgba(255,255,255,.42) !important;
+  --v259-uish: 0 2px 10px rgba(0,0,0,.16), inset 0 1px 0 rgba(255,255,255,.45) !important;
+}
+body.v258-ui-night #v241Zoom .v241-zbtn,
+body.v258-ui-night #mapWrap > #v20BgmPlayer,
+body.v258-ui-night #mapWrap > #v257ViewBtn,
+body.v258-ui-night #v259FsViewBtn{ color: #123B33 !important; }
+body.v258-ui-night #mapWrap > #v20BgmPlayer{ background: rgba(255,255,255,.44) !important; }
+body.v258-ui-night.game-mode.v234-port-mode #fsView > .v20-bgm-player,
+body.v258-ui-night.game-mode.v234-port-mode #fsView > .v20-bgm-player.off{ background: rgba(255,255,255,.44) !important; }
+body.v258-ui-night.game-mode.v234-port-mode #fsView .v20-bgm-player .v20-bgm-track span{ color: #123B33 !important; }
+</style>
+
+<script id="v2519js">
+/* =====================================================================
+   v25.19 — ① 가로등·아치등 은은하고 넓은 광배(#v2519Lights) + 내 캐릭터 랜턴
+            ② 보관함·프로필 테두리 통일(착용 중만 진하게)
+            ③ 아이템 획득 기록(localStorage) + 한 줄 표시
+            ④ 레벨업 경험치 곡선(초반 완만 → Lv.4부터 리니지식) — 표 한 곳에서 수정
+   ===================================================================== */
+(function(){
+'use strict';
+var V = window.V2519 = window.V2519 || {};
+V.version = '25.19';
+function escH(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
+
+/* =====================================================================
+   ① 조명 — 좌표·반경·강도·색은 이 표 한 곳에서 바꾼다
+   실측(3D 지도 584×448 좌표계):
+     · 가로등(등갓 아래 전구)    (375.1, 242.0)  ← streetlamp prop x=379.4, y=280.2, h=46
+     · 왼쪽 아치등(hoodL 중심)   (203.8, 218.8)
+     · 오른쪽 아치등(hoodR 중심) (302.3, 279.6)
+     · 창문 불빛 5개(WIN)        (133,181.5) (275.5,166) (425.5,158) (212,240) (288,287)
+     · 내 캐릭터 랜턴             .mav-me 위치(AVME.x/y)를 rAF 로 따라감
+   ===================================================================== */
+var V2519_LIGHTS = {
+  nightOpacity: 0.78,   /* 기존 .v258-night 배수 (1 = v25.18 그대로) — CSS 쪽 값과 함께 관리 */
+  halos: [
+    { key:'streetlamp', label:'가로등',      x:375.1, y:242.0, r:130, k:0.62 },
+    { key:'archL',      label:'왼쪽 아치등',  x:203.8, y:218.8, r:72,  k:0.50 },
+    { key:'archR',      label:'오른쪽 아치등', x:302.3, y:279.6, r:78,  k:0.50 },
+    { key:'win1', x:133.0, y:181.5, r:16, k:0.26 },
+    { key:'win2', x:275.5, y:166.0, r:16, k:0.26 },
+    { key:'win3', x:425.5, y:158.0, r:16, k:0.26 },
+    { key:'win4', x:212.0, y:240.0, r:16, k:0.26 },
+    { key:'win5', x:288.0, y:287.0, r:16, k:0.26 }
+  ],
+  me: { r: 50, k: 0.42, dy: -6 },   /* 내 캐릭터 주변 랜턴 — 가로등보다 한결 은은하게 */
+  colors: { inner:'#FFDCA2', mid:'#FFC470', outer:'#FFA94C' },
+  /* 가우시안형 다단 페더 [[반경 비율, 알파 배율] …] — 바깥 경계가 원처럼 보이지 않게 매끄럽게 0 까지 */
+  feather: [ [0,1.000], [.15,.893], [.3,.635], [.45,.358], [.6,.160], [.78,.041], [1,0] ]
+};
+window.V2519_LIGHTS = V2519_LIGHTS;
+
+function haloStopsHtml(){
+  var C = V2519_LIGHTS.colors, F = V2519_LIGHTS.feather, h = '';
+  for(var i=0;i<F.length;i++){
+    var u = F[i][0], a = F[i][1];
+    var col = (u <= .15) ? C.inner : (u <= .45 ? C.mid : C.outer);
+    h += '<stop offset="' + u + '" stop-color="' + col + '" stop-opacity="' + a + '"/>';
+  }
+  return h;
+}
+function ensureHalos(){
+  try{
+    var wl = document.getElementById('v258Lights');
+    if(!wl) return false;
+    var g = document.getElementById('v2519Lights');
+    if(g && g.parentNode === wl) return true;
+    if(g && g.parentNode) g.parentNode.removeChild(g);
+    var ns = 'http://www.w3.org/2000/svg';
+    g = document.createElementNS(ns, 'g');
+    g.setAttribute('id', 'v2519Lights');
+    g.setAttribute('pointer-events', 'none');
+    var h = '<defs><radialGradient id="v2519HaloGrad" cx=".5" cy=".5" r=".5">' + haloStopsHtml() + '</radialGradient></defs>';
+    var L = V2519_LIGHTS.halos;
+    for(var i=0;i<L.length;i++){
+      var o = L[i];
+      h += '<circle class="v2519-halo" data-v2519="' + o.key + '" cx="' + o.x + '" cy="' + o.y + '" r="' + o.r + '" fill="url(#v2519HaloGrad)" style="--v2519-k:' + o.k + '"/>';
+    }
+    var me = V2519_LIGHTS.me;
+    h += '<circle class="v2519-halo v2519-me-halo" id="v2519MeLight" data-v2519="me" cx="-999" cy="-999" r="' + me.r + '" fill="url(#v2519HaloGrad)" style="--v2519-k:' + me.k + '"/>';
+    g.innerHTML = h;
+    wl.insertBefore(g, wl.firstChild);
+    V._halosBuilt = (V._halosBuilt||0) + 1;
+    return true;
+  }catch(e){ return false; }
+}
+V.ensureHalos = ensureHalos;
+
+var meLast = { x: -1e9, y: -1e9 };
+function mePos(){
+  try{ if(typeof AVME !== 'undefined' && AVME && typeof AVME.x === 'number' && typeof AVME.y === 'number') return [AVME.x, AVME.y]; }catch(e){}
+  try{ var el = document.querySelector('#mapAvatars .mav-me'); if(el){ var m = (el.getAttribute('transform')||'').match(/translate\(([-\d.]+)[ ,]+([-\d.]+)\)/); if(m) return [+m[1], +m[2]]; } }catch(e){}
+  return null;
+}
+function tickLight(){
+  try{
+    if(!document.hidden){
+      var wl = document.getElementById('v258Lights');
+      if(wl){
+        if(!document.getElementById('v2519Lights')) ensureHalos();
+        var ml = document.getElementById('v2519MeLight');
+        if(ml){
+          var p = mePos();
+          if(p && (Math.abs(p[0]-meLast.x) > 0.05 || Math.abs(p[1]-meLast.y) > 0.05)){
+            meLast.x = p[0]; meLast.y = p[1];
+            ml.setAttribute('cx', p[0].toFixed(1));
+            ml.setAttribute('cy', (p[1] + V2519_LIGHTS.me.dy).toFixed(1));
+          }
+        }
+      }
+    }
+  }catch(e){}
+  requestAnimationFrame(tickLight);
+}
+try{ requestAnimationFrame(tickLight); }catch(e){}
+
+/* =====================================================================
+   ④ 레벨업 경험치 곡선 — 초반 Lv.1~3 은 가볍게, Lv.4부터 리니지식 묵직하게
+   필요 경험치 표(Lv.n→n+1)는 이 한 곳만 고치면 된다.
+   ===================================================================== */
+var V2519_LEVEL = {
+  table: [30, 45, 75, 120, 200, 320, 500, 780, 1200],   /* Lv.1→2 … Lv.9→10 */
+  after: 1.45,                                          /* Lv.10+ : 직전 구간 × 1.45 */
+  round: 10                                             /* 10 단위 반올림 */
+};
+window.V2519_LEVEL = V2519_LEVEL;
+
+function expNeed(lv){
+  lv = Math.max(1, Math.floor(Number(lv)||1));
+  var T = V2519_LEVEL.table;
+  if(lv <= T.length) return T[lv-1];
+  var need = T[T.length-1];
+  for(var k = T.length+1; k <= lv; k++){ need = Math.round(need * V2519_LEVEL.after / V2519_LEVEL.round) * V2519_LEVEL.round; }
+  return need;
+}
+function expBase(lv){ var b=0; for(var k=1;k<lv;k++) b += expNeed(k); return b; }
+function levelOf(exp){
+  var e = Math.max(0, Number(exp)||0), lv = 1, need = expNeed(1);
+  while(e >= need){ e -= need; lv++; need = expNeed(lv); }
+  return lv;
+}
+V.expNeed = expNeed; V.expBase = expBase; V.levelOf = levelOf;
+
+try{ window.levelFromExp = function(exp){ return levelOf(exp); }; }catch(e){}
+
+/* 표시용 레벨 동기화 — 메모리(auth.profile.level)만 새 곡선으로 맞춘다. DB 는 강제로 깎지 않음 */
+function syncLevel(){
+  try{
+    if(typeof auth !== 'undefined' && auth && auth.profile && auth.profile.exp != null){
+      var lv = levelOf(auth.profile.exp);
+      if(Number(auth.profile.level) !== lv) auth.profile.level = lv;
+    }
+  }catch(e){}
+}
+V.syncLevel = syncLevel;
+
+function wrapFn(name, maker){
+  try{
+    if(typeof window[name] === 'function' && !window[name].__v2519){
+      var o = window[name], f = maker(o);
+      /* 이전 래퍼들의 표식(__v2510x·__v2518w 등)을 그대로 옮겨 다른 기능이 자기 래퍼를 확인할 수 있게 */
+      try{ for(var k in o){ if(k.indexOf('__') === 0) f[k] = o[k]; } }catch(e0){}
+      f.__v2519 = true;
+      window[name] = f;
+    }
+  }catch(e){}
+}
+wrapFn('v18OnProfileChanged', function(orig){ return function(){ syncLevel(); return orig.apply(this, arguments); }; });
+wrapFn('authRenderAll', function(orig){ return function(){ syncLevel(); return orig.apply(this, arguments); }; });
+wrapFn('renderAuthChip', function(orig){ return function(){ syncLevel(); return orig.apply(this, arguments); }; });
+wrapFn('v18MeCfg', function(orig){ return function(){ syncLevel(); return orig.apply(this, arguments); }; });
+wrapFn('authApplyExpResult', function(orig){
+  return function(res){
+    var out = orig.apply(this, arguments);
+    try{
+      if(res && res.exp != null && typeof auth !== 'undefined' && auth && auth.profile){
+        var lv = levelOf(res.exp);
+        if(Number(auth.profile.level) !== lv){
+          auth.profile.level = lv;
+          try{ authRenderAll(); }catch(e0){}
+          try{ if(typeof userSheetEl !== 'undefined' && userSheetEl && userSheetEl.classList.contains('open') && typeof userSheetMode !== 'undefined' && userSheetMode === 'profile') userSheetEl.innerHTML = userSheetHtml('profile'); }catch(e1){}
+        }
+      }
+    }catch(e){}
+    return out;
+  };
+});
+
+/* 레벨 뱃지(채팅·게시판) — exp 가 있으면 새 곡선으로 계산 */
+wrapFn('levelBadgeHtml', function(orig){
+  return function(nick){
+    try{
+      var p = profileOfNick(nick);
+      if(p && p.exp != null) return '<span class="lvb" title="레벨">Lv.' + escH(levelOf(p.exp)) + '</span>';
+    }catch(e){}
+    return orig.apply(this, arguments);
+  };
+});
+
+/* 내 프로필의 경험치 바·다음 레벨 필요량을 새 곡선으로 다시 쓴다 */
+function patchProfileExpHtml(h, exp, maxL){
+  try{
+    var lv = levelOf(exp), base = expBase(lv), need = expNeed(lv);
+    var inLv = Math.max(0, exp - base), pct = Math.min(100, inLv / need * 100);
+    var remain = Math.max(0, need - inLv);
+    h = h.replace(/<div class="prof-lv">Lv\.[^<]*<\/div>/, '<div class="prof-lv">Lv.' + lv + '</div>');
+    h = h.replace(/(<div class="prof-exp-tx">)[\s\S]*?(<\/div>)/, '$1' + exp + ' EXP' + (lv >= maxL ? ' · 최고 레벨' : ' · 다음 레벨까지 ' + remain + ' EXP 남음') + '$2');
+    h = h.replace(/(<div class="prof-exp-pct">)[\s\S]*?(<\/div>)/, '$1' + pct.toFixed(1) + '%$2');
+    h = h.replace(/<div class="expbar"[^>]*>[\s\S]*?<\/div>/, '<div class="expbar" role="progressbar" aria-valuemin="0" aria-valuemax="' + need + '" aria-valuenow="' + Math.round(inLv) + '" aria-label="다음 레벨까지 경험치"><i style="width:' + pct.toFixed(1) + '%"></i></div>');
+    h = h.replace(/(<div class="prof-exp-sub">)[\s\S]*?(<\/div>)/, '$1<span>' + Math.round(inLv) + ' / ' + need + ' EXP</span><span>' + (lv >= maxL ? '최고 레벨' : '다음 레벨까지 ' + remain + ' EXP 남음') + '</span>$2');
+    h = h.replace(/(<div class="prof-grid"><div><span>레벨<\/span><b>)[^<]*(<\/b>)/, '$1Lv.' + lv + ' / Lv.' + maxL + '$2');
+    h = h.replace('30 EXP마다 레벨이 올라요. (최고 레벨에 오르면 +20씩 열려요)', '레벨이 오를수록 필요 EXP가 커져요 (Lv.1→2 30 · Lv.2→3 45 · Lv.3→4 75 · Lv.4→5 120 · Lv.5→6 200 …)');
+  }catch(e){}
+  return h;
+}
+wrapFn('userSheetHtml', function(orig){
+  return function(mode){
+    var h = orig.apply(this, arguments);
+    try{
+      if((mode || 'profile') === 'profile' && typeof h === 'string' && typeof auth !== 'undefined' && auth && auth.profile){
+        h = patchProfileExpHtml(h, Number(auth.profile.exp) || 0, auth.maxLevel || 40);
+      }
+    }catch(e){}
+    return h;
+  };
+});
+
+/* =====================================================================
+   ③ 아이템 획득 기록 — itemId → { at: 'YYYY-MM-DD HH:mm'(KST), how }
+      how: '상점 구매' | '산책 보상' | '희귀 발견' | '농사 수확' | '공동 이벤트' | '기본 보유'
+   ===================================================================== */
+var ACQ_KEY = 'naesaba_v2519_item_hist';
+var ACQ = V.acq = {
+  data: null,
+  snap: null,
+  load: function(){
+    if(this.data) return this.data;
+    try{ var o = JSON.parse(localStorage.getItem(ACQ_KEY) || '{}'); this.data = (o && typeof o === 'object') ? o : {}; }
+    catch(e){ this.data = {}; }
+    return this.data;
+  },
+  save: function(){ try{ localStorage.setItem(ACQ_KEY, JSON.stringify(this.data || {})); }catch(e){} },
+  kst: function(ms){
+    var d = new Date((ms == null ? Date.now() : ms) + 9 * 3600 * 1000);
+    function p(n){ return (n < 10 ? '0' : '') + n; }
+    return d.getUTCFullYear() + '-' + p(d.getUTCMonth()+1) + '-' + p(d.getUTCDate()) + ' ' + p(d.getUTCHours()) + ':' + p(d.getUTCMinutes());
+  },
+  norm: function(id){
+    try{ if(typeof v202NormInst === 'function') return v202NormInst(String(id || '')); }catch(e){}
+    return String(id || '');
+  },
+  record: function(id, how, at){
+    try{
+      var k = this.norm(id); if(!k) return false;
+      var d = this.load();
+      if(d[k]) return false;                       /* 이미 기록된 아이템은 최초 획득 기록 유지 */
+      if(!how) how = '산책 보상';
+      d[k] = { at: at || this.kst(), how: String(how) };
+      this.save();
+      return true;
+    }catch(e){ return false; }
+  },
+  get: function(id){ try{ return this.load()[this.norm(id)] || null; }catch(e){ return null; } },
+  refreshSnap: function(){
+    try{
+      var p = (typeof v18NormMe === 'function') ? v18NormMe() : null;
+      this.snap = ((p && p.owned_items) || []).map(ACQ.norm);
+    }catch(e){ this.snap = this.snap || []; }
+    return this.snap;
+  },
+  diffRecord: function(list, how){
+    var added = [];
+    try{
+      var cur = (list || []).map(ACQ.norm), s = this.snap || [];
+      for(var i=0;i<cur.length;i++){ if(cur[i] && s.indexOf(cur[i]) < 0){ ACQ.record(cur[i], how); added.push(cur[i]); } }
+      this.snap = cur;
+    }catch(e){}
+    return added;
+  },
+  /* 한 줄 표시: 기록이 있으면 'YYYY.MM.DD · how', 이미 보유 중이던 아이템은 코드 획득처로 솔직하게 */
+  label: function(id){
+    try{
+      var k = this.norm(id), e = this.get(k);
+      if(e && e.at) return String(e.at).slice(0,10).replace(/-/g,'.') + ' · ' + (e.how || '산책 보상');
+      var g = '';
+      try{
+        if(window.V2517 && V2517.gainOf){
+          var base = String(k).split('::')[0];
+          var isVar = String(k).indexOf('::') >= 0;
+          g = isVar ? (V2517.gainOf(base) || '') : (V2517.gainOf('shop:' + base) || V2517.gainOf(base) || '');
+        }
+      }catch(e2){}
+      return g ? (g + ' · 날짜 기록 전') : '날짜 기록 전';
+    }catch(e){ return '날짜 기록 전'; }
+  }
+};
+
+/* 공동 이벤트로 받은 복권 — 다음 복권 아이템 획득에 '공동 이벤트' 로 표시 (30분 안) */
+var ticketHint = { how: '', ts: 0 };
+try{
+  if(window.V2510 && V2510.DAILY && typeof V2510.DAILY.addTicket === 'function' && !V2510.DAILY.addTicket.__v2519){
+    var _at2519 = V2510.DAILY.addTicket;
+    var atW = function(){ ticketHint.how = '공동 이벤트'; ticketHint.ts = Date.now(); return _at2519.apply(this, arguments); };
+    atW.__v2519 = true; V2510.DAILY.addTicket = atW;
+  }
+}catch(e){}
+
+function afterRpc(name, args, r){
+  try{
+    if(!r) return r;
+    if(name === 'naesaba_award_exp' && r.exp != null){ r.level = levelOf(r.exp); return r; }
+    if(!r.ok) return r;
+    if(name === 'naesaba_shop_buy' || name === 'naesaba_shop_buy_gem' || name === 'naesaba_buy_item'){
+      if(Array.isArray(r.owned_items)){
+        var addedShop = ACQ.diffRecord(r.owned_items, '상점 구매');
+        for(var si=0; si<addedShop.length; si++) celebrateBoard(addedShop[si]);
+      }
+      return r;
+    }
+    if(name === 'naesaba_lottery_grant'){
+      if(args && args.p_kind === 'item' && args.p_item){
+        var how = (ticketHint.how && (Date.now() - ticketHint.ts) < 30*60000) ? ticketHint.how : '산책 보상';
+        ticketHint.how = ''; ticketHint.ts = 0;
+        ACQ.record(args.p_item, how);
+        if(Array.isArray(r.owned_items)){ try{ ACQ.snap = r.owned_items.map(ACQ.norm); }catch(e0){} }
+        celebrateBoard(args.p_item);
+      }
+      return r;
+    }
+    if(name === 'naesaba_attach_rare_image'){
+      if(rareCard.raw && (Date.now() - rareCard.ts) < 15000) rareCard.ok = true;
+      return r;
+    }
+  }catch(e){}
+  return r;
+}
+try{
+  if(typeof window.sbRpc === 'function' && !window.sbRpc.__v2519){
+    var _rpc2519 = window.sbRpc;
+    var rpcW2519 = function(name, args){
+      var p = _rpc2519.apply(this, arguments);
+      try{
+        if(p && typeof p.then === 'function'){
+          return p.then(function(r){ return afterRpc(name, args, r); });
+        }
+      }catch(e){}
+      return p;
+    };
+    rpcW2519.__v2519 = true; window.sbRpc = rpcW2519;
+  }
+}catch(e){}
+try{
+  if(typeof window.sbCall === 'function' && !window.sbCall.__v2519){
+    var _call2519 = window.sbCall;
+    var callW2519 = function(method, path, query, body, prefer){
+      try{
+        if(String(method||'').toUpperCase() === 'POST' && String(path||'') === 'catalog_unlocks' && body && typeof body === 'object'){
+          var kk = String(body.item_key || '');
+          if(kk.indexOf('crop:') === 0){
+            ACQ.record(kk, '농사 수확');
+            var ck = kk.slice(5);
+            if(ck === 'ginseng') celebrateBoard(kk, { grade: '전설 작물', name: '황금 산삼' });
+            else if(ck === 'lotus') celebrateBoard(kk, { grade: '전설 작물', name: '무지개 황금 연꽃' });
+          }
+        }
+      }catch(e0){}
+      return _call2519.apply(this, arguments);
+    };
+    callW2519.__v2519 = true; window.sbCall = callW2519;
+  }
+}catch(e){}
+
+/* ---------- 보관함·프로필 아이템 카드 아래 획득 기록 한 줄 ---------- */
+try{
+  if(typeof window.v20ClosetHtml === 'function' && !window.v20ClosetHtml.__v2519){
+    var _cl2519 = window.v20ClosetHtml;
+    var clW2519 = function(cfg){
+      var h = _cl2519.apply(this, arguments);
+      try{
+        if(typeof h === 'string' && h.indexOf('data-v18equip=') >= 0){
+          h = h.replace(/<button\b([^>]*data-v18equip="([^"]+)"[^>]*)>([\s\S]*?)<\/button>/g, function(m, attrs, raw, inner){
+            if(inner.indexOf('v2519-acq') >= 0) return m;
+            var label = ACQ.label(raw);
+            if(!label) return m;
+            return '<button' + attrs + '>' + inner + '<span class="v2519-acq">' + escH(label) + '</span></button>';
+          });
+        }
+      }catch(e){}
+      return h;
+    };
+    clW2519.__v2519 = true; window.v20ClosetHtml = clW2519;
+  }
+}catch(e){}
+
+/* =====================================================================
+   ⑤ 희귀 획득 자동 축하 글 — 게시판(board_posts · 자유글)에 바로 올림
+      대상: 희귀/초희귀/전설 아이템 · 색 변이(이로치) · 전설 작물 (일반 아이템 제외)
+      중복 방지: 같은 아이템 + 같은 사람 + 10분 안 1번 · 비로그인은 건너뜀
+   ===================================================================== */
+var POSTED_KEY = 'naesaba_v2519_board_posted';
+var POST_GAP_MS = 10 * 60000;
+var rareCard = { raw: '', ts: 0, ok: false };
+
+function josaEul(str){
+  var x = String(str || ''); if(!x) return '를';
+  var c = x.charCodeAt(x.length - 1);
+  if(c < 0xAC00 || c > 0xD7A3) return '를';
+  return ((c - 0xAC00) % 28) ? '을' : '를';
+}
+function rarityOfInst(raw){
+  try{
+    raw = String(raw || '');
+    var base = raw.split('::')[0], vk = raw.indexOf('::') >= 0 ? raw.split('::')[1] : '';
+    var it = null;
+    try{ if(typeof SHOP_MAP !== 'undefined' && SHOP_MAP && SHOP_MAP[base]) it = SHOP_MAP[base]; }catch(e1){}
+    if(!it){ try{ if(typeof SHOP_ITEMS !== 'undefined'){ for(var i=0;i<SHOP_ITEMS.length;i++) if(SHOP_ITEMS[i].id === base){ it = SHOP_ITEMS[i]; break; } } }catch(e2){} }
+    var name = it ? String(it.name || base) : base;
+    var rk = '', isVariant = false;
+    if(vk && typeof V202_VARIANTS !== 'undefined' && V202_VARIANTS[vk]){
+      isVariant = true; rk = V202_VARIANTS[vk].rarity || 'rare'; name = name + ' · ' + V202_VARIANTS[vk].name;
+    } else if(it && it.legend){ rk = 'legend'; }
+    else if(it && it.rare){ rk = 'rare'; }
+    var grade = '';
+    if(rk === 'legend') grade = isVariant ? '전설 변이' : '전설';
+    else if(rk === 'special') grade = isVariant ? '초희귀 변이' : '초희귀';
+    else if(rk === 'rare') grade = isVariant ? '희귀 변이' : '희귀';
+    return { base: base, variant: vk, name: name, rarity: rk, grade: grade, isVariant: isVariant };
+  }catch(e){ return { base: String(raw||''), name: String(raw||''), rarity: '', grade: '' }; }
+}
+function postedLoad(){ try{ var o = JSON.parse(localStorage.getItem(POSTED_KEY) || '{}'); return (o && typeof o === 'object') ? o : {}; }catch(e){ return {}; } }
+function postedSave(o){ try{ localStorage.setItem(POSTED_KEY, JSON.stringify(o)); }catch(e){} }
+
+function celebrateBoard(raw, opts){
+  try{
+    opts = opts || {};
+    if(typeof auth === 'undefined' || !auth || !auth.user || !auth.profile) return false;
+    var nick = String(auth.profile.nickname || '').trim();
+    if(!nick) return false;                                  /* 비로그인·닉네임 없음 → 건너뜀 */
+    var info = rarityOfInst(raw);
+    var grade = opts.grade || info.grade;
+    if(!grade) return false;                                 /* 일반 아이템은 제외 */
+    var name = opts.name || info.name;
+    var uid = String(auth.user.id || auth.profile.id || '');
+    var key = uid + '|' + String(raw || name);
+    var now = Date.now();
+    var store = postedLoad();
+    if(store[key] && (now - store[key]) < POST_GAP_MS) return false;   /* 같은 순간 중복 글 방지 */
+    try{
+      if(typeof board !== 'undefined' && board && Array.isArray(board.posts)){
+        for(var bi=0; bi<board.posts.length; bi++){
+          var bp = board.posts[bi]; if(!bp) continue;
+          var bts = Date.parse(bp.created_at) || 0;
+          var bt = String(bp.title || '');
+          if(bts && (now - bts) < POST_GAP_MS && bt.indexOf(name) >= 0 && bt.indexOf(nick) >= 0) return false;
+        }
+      }
+    }catch(e0){}
+    store[key] = now; postedSave(store);
+    var title = '[획득] ' + nick + ' 님이 [' + grade + ' · ' + name + ']' + josaEul(name) + ' 얻었어요!';
+    var body = opts.body || ('내사바 1보호소에서 ' + name + ' ' + grade + ' 획득! 함께 축하해 주세요.');
+    var payload = { title: title, body: body, author: nick, tag: '자유글' };
+    V._boardTries = (V._boardTries || 0) + 1;
+    try{
+      if(typeof sbCall === 'function' && typeof SB !== 'undefined' && SB.online){
+        Promise.resolve(sbCall('POST', 'board_posts', '', payload, 'return=representation')).then(function(row){
+          try{
+            var created = Array.isArray(row) ? row[0] : row;
+            if(!created || !created.id) created = Object.assign({ id: 'l' + Date.now(), created_at: new Date().toISOString() }, payload);
+            if(typeof board !== 'undefined' && board && Array.isArray(board.posts)){
+              board.posts.unshift(created);
+              try{ if(typeof lastSnap !== 'undefined' && lastSnap) lastSnap.board = JSON.stringify([board.posts, board.cmts]); }catch(e1){}
+            }
+            try{ if(typeof boardPreviewRender === 'function') boardPreviewRender(); }catch(e2){}
+            try{ if(typeof board !== 'undefined' && board && board.open && board.view === 'list' && typeof renderBoardList === 'function') renderBoardList(); }catch(e3){}
+            V._boardOk = (V._boardOk || 0) + 1;
+            V._boardLast = title;
+          }catch(e4){}
+        }).catch(function(){});
+      }
+    }catch(e5){}
+    return true;
+  }catch(e){ return false; }
+}
+V.celebrateBoard = celebrateBoard;
+V.rarityOfInst = rarityOfInst;
+
+/* ---------- 산책·낮잠 '희귀 발견' — 변이 색 롤까지 끝난 최종 결과(res.rare_item)를 받는다 ---------- */
+wrapFn('v19Harvest', function(orig){
+  return async function(dogId){
+    var res = await orig.apply(this, arguments);
+    try{
+      if(res && res.ok && res.rare_item){
+        var raw = String(res.rare_item);
+        ACQ.record(raw, '희귀 발견');
+        rareCard.raw = raw; rareCard.ts = Date.now(); rareCard.ok = false;
+        setTimeout(function(){
+          try{
+            var cardOk = (rareCard.ok && rareCard.raw === raw);   /* 기존 v226PostRareCard 카드 이미지 글 성공 여부 */
+            rareCard.ok = false;
+            if(!cardOk) celebrateBoard(raw, { body: '낮잠에서 ' + (res.rare_item_name || rarityOfInst(raw).name) + ' 희귀 선물을 받았어요! 함께 축하해 주세요.' });
+          }catch(e0){}
+        }, 3500);
+      }
+    }catch(e){}
+    return res;
+  };
+});
+
+/* 초기 스냅샷 — 이미 보유 중인 아이템은 기록하지 않고 '날짜 기록 전' 으로 남긴다 */
+try{ setTimeout(function(){ ACQ.refreshSnap(); syncLevel(); }, 600); }catch(e){}
+
+/* ---------- 검수용 상태 ---------- */
+V.state = function(){
+  var halos = document.querySelectorAll('#v2519Lights .v2519-halo').length;
+  var ml = document.getElementById('v2519MeLight');
+  var st = { version: V.version,
+    lights: { halos: halos, built: V._halosBuilt || 0,
+      me: ml ? { cx: ml.getAttribute('cx'), cy: ml.getAttribute('cy'), r: ml.getAttribute('r'), k: ml.style.getPropertyValue('--v2519-k') } : null,
+      avme: meLast.x > -1e8 ? [meLast.x, meLast.y] : null },
+    level: { table: V2519_LEVEL.table.slice(), after: V2519_LEVEL.after,
+      need: { 1: expNeed(1), 2: expNeed(2), 3: expNeed(3), 4: expNeed(4), 5: expNeed(5), 6: expNeed(6), 7: expNeed(7), 8: expNeed(8), 9: expNeed(9), 10: expNeed(10), 11: expNeed(11), 12: expNeed(12) },
+      base: { 1: expBase(1), 2: expBase(2), 3: expBase(3), 4: expBase(4), 5: expBase(5), 6: expBase(6), 7: expBase(7), 8: expBase(8), 9: expBase(9), 10: expBase(10), 11: expBase(11) },
+      lv: { 0: levelOf(0), 30: levelOf(30), 75: levelOf(75), 150: levelOf(150), 270: levelOf(270), 470: levelOf(470), 790: levelOf(790), 1290: levelOf(1290), 2070: levelOf(2070), 3270: levelOf(3270), 5010: levelOf(5010) } },
+    acq: ACQ.load(),
+    board: { tries: V._boardTries || 0, ok: V._boardOk || 0, last: V._boardLast || '' } };
+  return st;
+};
 })();
 </script>
 
