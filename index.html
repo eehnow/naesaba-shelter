@@ -36324,5 +36324,575 @@ V.state = function(){
 })();
 </script>
 
+<style id="v2518css">
+/* ===================== v25.18: 산책 결과 공유 카드 ===================== */
+.v2518-ov{ position:fixed; inset:0; z-index:125; display:none; align-items:center; justify-content:center; padding:16px; background:rgba(24,20,14,.5); }
+.v2518-ov.open{ display:flex; }
+.v2518-card{ width:100%; max-width:400px; max-height:94vh; overflow:auto; background:#FBF7EC; color:#3A2A1A; border-radius:22px; padding:14px 14px 12px; box-shadow:0 16px 44px rgba(30,20,10,.32), inset 0 0 0 1px rgba(255,255,255,.7); font-family:Pretendard,system-ui,sans-serif; }
+.v2518-head{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+.v2518-head b{ font-size:18px; font-weight:900; letter-spacing:-.02em; color:#3A2A1A; }
+.v2518-x{ height:40px; padding:0 12px; border-radius:12px; background:#F1EBDA; color:#5B4A32; font-size:14px; font-weight:800; cursor:pointer; }
+.v2518-stage{ position:relative; border-radius:16px; overflow:hidden; background:#F3EFE4; box-shadow:0 2px 10px rgba(70,50,20,.14); }
+.v2518-stage canvas{ display:block; width:100%; height:auto; }
+.v2518-loading{ position:absolute; inset:0; display:none; align-items:center; justify-content:center; background:rgba(251,247,236,.86); font-size:14.5px; font-weight:800; color:#6B5A42; }
+.v2518-acts{ display:flex; gap:8px; margin-top:10px; }
+.v2518-btn{ flex:1; min-height:48px; padding:0 16px; border-radius:14px; font-size:16px; font-weight:800; letter-spacing:-.01em; cursor:pointer; -webkit-tap-highlight-color:transparent; transition:transform 110ms ease-out; }
+.v2518-btn:active{ transform:scale(.96); }
+.v2518-btn.primary{ background:#0E8577; color:#FFFFFF; box-shadow:inset 0 0 0 1px rgba(0,0,0,.06), 0 2px 6px rgba(14,90,80,.22); }
+.v2518-btn.gold{ background:linear-gradient(180deg,#FFE27A,#F2B705); color:#5B3A00; box-shadow:0 1px 4px rgba(150,100,10,.32), inset 0 0 0 1px rgba(255,255,255,.7); }
+.v2518-hint{ min-height:18px; margin:8px 2px 0; font-size:13px; font-weight:700; color:#6B5A42; line-height:1.4; text-align:center; }
+
+/* 산책 완료 알림 바 — 평소엔 메시지 옆에 작은 `공유 카드` 버튼만 */
+.v2518-bar{ position:fixed; left:0; right:0; margin:0 auto; width:max-content; max-width:calc(100% - 20px); bottom:calc(22px + env(safe-area-inset-bottom)); transform:translateY(10px); z-index:70; display:none; align-items:center; gap:6px; padding:7px 8px 7px 14px; border-radius:999px; background:#3A2A1A; color:#FBF7EC; box-shadow:0 6px 20px rgba(20,14,6,.34); font-family:Pretendard,system-ui,sans-serif; opacity:0; pointer-events:none; transition:opacity 160ms ease-out, transform 160ms ease-out; }
+.v2518-bar.on{ display:flex; opacity:1; pointer-events:auto; transform:translateY(0); }
+.v2518-bar-tx{ font-size:13.5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+.v2518-bar-tx b{ font-weight:900; color:#FFE27A; }
+.v2518-bar-btn{ flex:0 0 auto; height:36px; padding:0 12px; border-radius:999px; background:#FFE27A; color:#4A3205; font-size:13.5px; font-weight:900; cursor:pointer; }
+.v2518-bar-x{ flex:0 0 auto; height:36px; padding:0 8px; border-radius:999px; background:transparent; color:#E8DCC4; font-size:12.5px; font-weight:700; cursor:pointer; }
+.v2518-rare-share{ min-height:42px; padding:0 14px; border-radius:12px; background:#FFF6DA; color:#5B3A00; box-shadow:inset 0 0 0 1.5px rgba(180,130,20,.4); font-size:14px; font-weight:800; cursor:pointer; }
+body.game-mode .v2518-ov{ z-index:10060 !important; }
+body.game-mode .v2518-bar{ z-index:10050 !important; }
+body.game-mode.fs-rot #fsView .v2518-bar{ bottom:calc(30px + env(safe-area-inset-bottom)) !important; }
+</style>
+<script id="v2518js">
+/* ======================================================================
+   v25.18 — 산책 결과 공유 카드
+   · 산책 완료(낮잠 선물 받기) 결과에 작은 `공유 카드` 버튼(평소) · 1번째/10번째 산책만 카드 자동 열림
+   · canvas 1080×1350 PNG → 저장(a[download]) · 공유(navigator.share 파일 공유, 미지원 시 저장+안내)
+   · 좌표·문구·색은 아래 CARD / COMMENTS 표만 고치면 바뀐다(수정 가능한 구조)
+   ====================================================================== */
+(function(){
+'use strict';
+var V = window.V2518 = window.V2518 || {};
+V.version = '25.18';
+
+/* ---------- 0) 카드 레이아웃 표 (1080×1350) ---------- */
+var CARD = {
+  W: 1080, H: 1350,
+  FONT: 'Pretendard, "Noto Sans KR", "Noto Sans CJK KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif',
+  bg: ['#DDEFE6', '#F1F4EA', '#FBF6EA'],
+  paper: '#FFFEFB',
+  ink: '#1C2B26', quiet: '#5E726D',
+  key: '#1F5B4B', mint: '#E4F2EB', mintInk: '#1F4A3E',
+  box: '#F1F7F3', boxLine: '#DCEBE2',
+  gold: '#C9920E',
+  noteBg: '#FBF4E4', noteLine: '#EFE0C2', noteInk: '#6B5334',
+  footInk: '#7F8E85',
+  card: { x: 74, y: 78, w: 932, h: 1194, r: 56 },
+  pill: { y: 128, h: 62 },
+  circle: { cx: 540, cy: 470, r: 204 },
+  date: { y: 654, h: 62 },
+  titleY: 788, subY: 860,
+  stat: { y: 902, h: 122, x: 128, w: 264, gap: 16, r: 24 },
+  note: { y: 1060, h: 78, x: 128, r: 22 },
+  footY: 1214,
+  pillText: '내사바 1보호소 · 산책 기록',
+  noteText: '보호소 아이들은 오늘도 누군가의 발걸음을 기다리고 있어요',
+  footText: '내사바 1보호소 | 함께 걷는 하루 | eehnow.github.io/naesaba-shelter',
+  url: 'https://eehnow.github.io/naesaba-shelter/'
+};
+
+var COMMENTS = [
+  '햇살 좋은 마당 길을 함께 걸으며 기분 전환했어요',
+  '{n}{i} 꼬리를 흔들며 신나게 걸었어요',
+  '바람 좋은 날, {n}{g} 천천히 한 바퀴 걸었어요',
+  '오늘도 {n}의 발걸음에 맞춰 같이 걸었어요',
+  '{n}{i} 돌아오는 길 내내 행복해 보였어요',
+  '조금 걸었을 뿐인데 {n}의 하루가 달라졌어요'
+];
+
+/* ---------- 1) 작은 도우미 ---------- */
+function esc18(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function pad2(n){ return (n<10?'0':'')+n; }
+function kstParts(ms){ var d=new Date((ms==null?Date.now():ms)+9*3600*1000); return { y:d.getUTCFullYear(), m:d.getUTCMonth()+1, d:d.getUTCDate() }; }
+function kstDay(ms){ var p=kstParts(ms); return p.y+'-'+pad2(p.m)+'-'+pad2(p.d); }
+function dateLabel(ms){ var p=kstParts(ms); return p.y+'. '+p.m+'. '+p.d+'.'; }
+function hasBatchim(name){
+  var s = String(name==null?'':name).trim(); if(!s) return false;
+  var c = s.charCodeAt(s.length-1);
+  if(c >= 0xAC00 && c <= 0xD7A3) return ((c - 0xAC00) % 28) !== 0;
+  return false;
+}
+function josa(name, a, b){ return hasBatchim(name) ? a : b; }
+function getDogSafe(dogId){
+  try{ var d=(typeof getDog==='function')?getDog(dogId):null; if(d) return d; }catch(e){}
+  try{ var all=(typeof state!=='undefined'&&state&&state.dogs)?state.dogs:[]; for(var i=0;i<all.length;i++){ if(String(all[i].id)===String(dogId)) return all[i]; } }catch(e){}
+  return { id:String(dogId||''), name:'아이', cell:'' };
+}
+
+/* ---------- 2) 산책 기록 → 카드 내용 ---------- */
+function walkStats(dogId, res){
+  var id = String(dogId||'');
+  var count = 0;
+  try{ count = (typeof window.v224WalkCount==='function') ? (Number(window.v224WalkCount(id))||0) : 0; }catch(e){}
+  var hist = [];
+  try{ hist = (typeof state!=='undefined'&&state&&state.walkHist&&state.walkHist[id]) ? state.walkHist[id] : []; }catch(e){}
+  if(!count) count = hist.length || 1;
+  var today = kstDay(); var todayWalks = 0;
+  (hist||[]).forEach(function(h){ try{ if(h && h.at && kstDay(new Date(h.at).getTime())===today) todayWalks++; }catch(e){} });
+  if(todayWalks < 1) todayWalks = 1;   /* 방금 마친 이번 산책 포함 */
+  var reward = 1;
+  try{ if(res && typeof res.reward==='number') reward = res.reward; else if(res && res.reward!=null) reward = Number(res.reward)||1; }catch(e){}
+  return { count:count, todayWalks:todayWalks, minutes:todayWalks*60, reward:reward };
+}
+V.milestoneOf = function(count){
+  var c = Number(count)||0;
+  if(c===1) return 'first';
+  if(c===10) return 'tenth';
+  return '';
+};
+function commentOf(name, count, milestone){
+  var n = String(name||'아이');
+  if(milestone==='first') return n + josa(n,'과','와') + '의 첫 산책을 마쳤어요. 오늘 첫 발자국을 함께 남겼어요';
+  if(milestone==='tenth') return n + josa(n,'과','와') + ' 열 번째 산책을 마쳤어요. 이제 제법 가까워졌어요';
+  var h = 2166136261, key = String(n)+'|'+count;
+  for(var i=0;i<key.length;i++){ h ^= key.charCodeAt(i); h = Math.imul(h, 16777619); }
+  var t = COMMENTS[((h>>>0) % COMMENTS.length)];
+  return t.replace(/\{n\}/g, n).replace(/\{i\}/g, josa(n,'이','가')).replace(/\{g\}/g, josa(n,'이랑','랑'));
+}
+V.info = function(dogId, res, opts){
+  opts = opts || {};
+  var d = getDogSafe(dogId);
+  var name = String(d.name||'아이').trim() || '아이';
+  var st = walkStats(dogId, res);
+  var ms = opts.milestone || V.milestoneOf(st.count);
+  return {
+    dogId: String(dogId||''), name: name, count: st.count, todayWalks: st.todayWalks,
+    minutes: st.minutes, reward: st.reward, milestone: ms,
+    title: name + josa(name,'과','와') + ' 산책 완료!',
+    comment: commentOf(name, st.count, ms),
+    dateLabel: dateLabel(), dayKey: kstDay(),
+    photoUrl: opts.photoUrl || ''
+  };
+};
+
+/* ---------- 3) 이미지 로드 (CORS/tainted 방지) ---------- */
+function isSameOrigin(u){ try{ return new URL(u, location.href).origin === location.origin; }catch(e){ return false; } }
+function loadImg(src){
+  return new Promise(function(resolve){
+    if(!src) return resolve(null);
+    var img = new Image();
+    img.onload = function(){ resolve(img); };
+    img.onerror = function(){ resolve(null); };
+    try{ img.src = src; }catch(e){ resolve(null); }
+  });
+}
+function loadImgSafe(src){
+  if(!src) return Promise.resolve(null);
+  var s = String(src);
+  if(/^data:/i.test(s) || /^blob:/i.test(s)) return loadImg(s);
+  if(isSameOrigin(s)) return loadImg(s);
+  if(/^https?:/i.test(s)){
+    /* 외부 사진(예: Supabase Storage) → fetch 로 blob 을 받아 캔버스가 오염되지 않게 로드. 실패하면 null */
+    return fetch(s, { mode:'cors', credentials:'omit' }).then(function(r){
+      if(!r.ok) throw new Error('http '+r.status);
+      return r.blob();
+    }).then(function(b){
+      var u = URL.createObjectURL(b);
+      return loadImg(u).then(function(img){ setTimeout(function(){ try{ URL.revokeObjectURL(u); }catch(e){} }, 1500); return img; });
+    }).catch(function(){ return null; });
+  }
+  return loadImg(s);
+}
+function photoOf(dogId){
+  try{
+    var arr = (typeof photosOf==='function') ? (photosOf(dogId)||[]) : [];
+    if(arr && arr.length){
+      var src = '';
+      try{ src = (typeof v212PhotoSrc==='function') ? v212PhotoSrc(dogId, arr, 0) : arr[0]; }catch(e){ src = arr[0]; }
+      return String(src||'');
+    }
+  }catch(e){}
+  return '';
+}
+function spriteCandidates(d){
+  var key = ''; var isCat = false;
+  try{ if(typeof v21DogKind==='function') isCat = (v21DogKind(d)==='cat'); }catch(e){}
+  try{ if(typeof v21DogSkinKey==='function') key = v21DogSkinKey(d) || ''; }catch(e){}
+  if(!key) key = isCat ? 'cat_cheese' : 'dog_white';
+  var list = [];
+  try{ var A = window.V251_ASSET||{}; if(key && A[key]) list.push(A[key]); }catch(e){}
+  if(key) list.push('assets/pets/'+key+'.webp');
+  list.push(isCat ? 'assets/pets/cat_cheese.webp' : 'assets/pets/dog_white.webp');
+  return list;
+}
+function loadSprite(d){
+  var list = spriteCandidates(d);
+  var i = 0;
+  function next(){
+    if(i >= list.length) return Promise.resolve(null);
+    var src = list[i++];
+    return loadImgSafe(src).then(function(img){ return img || next(); });
+  }
+  return next();
+}
+
+/* ---------- 4) 캔버스 그리기 ---------- */
+function fontOf(w, size){ return w + ' ' + size + 'px ' + CARD.FONT; }
+function rr(ctx, x, y, w, h, r){
+  r = Math.min(r, w/2, h/2);
+  ctx.beginPath();
+  ctx.moveTo(x+r, y);
+  ctx.arcTo(x+w, y, x+w, y+h, r);
+  ctx.arcTo(x+w, y+h, x, y+h, r);
+  ctx.arcTo(x, y+h, x, y, r);
+  ctx.arcTo(x, y, x+w, y, r);
+  ctx.closePath();
+}
+function fin(ctx, text, weight, size, maxW, minSize){
+  var s = size; ctx.font = fontOf(weight, s);
+  if(maxW){ while(s > minSize && ctx.measureText(text).width > maxW){ s -= 2; ctx.font = fontOf(weight, s); } }
+  return s;
+}
+function txt(ctx, text, x, y, weight, size, color, maxW, minSize, align){
+  ctx.textAlign = align || 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = color;
+  fin(ctx, String(text), weight, size, maxW, minSize || Math.max(18, size-20));
+  ctx.fillText(String(text), x, y);
+}
+function drawCover(ctx, img, x, y, w, h, fx, fy){
+  var iw = img.naturalWidth || img.width || 0, ih = img.naturalHeight || img.height || 0;
+  if(!iw || !ih) return;
+  var s = Math.max(w/iw, h/ih), sw = w/s, sh = h/s;
+  var sx = Math.max(0, Math.min(iw-sw, (iw-sw) * (fx==null?0.5:fx)));
+  var sy = Math.max(0, Math.min(ih-sh, (ih-sh) * (fy==null?0.5:fy)));
+  ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+}
+
+function paintCard(ctx, info, A){
+  var W = CARD.W, H = CARD.H;
+  var g = ctx.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, CARD.bg[0]); g.addColorStop(0.55, CARD.bg[1]); g.addColorStop(1, CARD.bg[2]);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.save(); ctx.globalAlpha = 0.5;
+  ctx.fillStyle = '#EAF5EE'; ctx.beginPath(); ctx.arc(60, 30, 190, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#F8F1E0'; ctx.beginPath(); ctx.arc(1040, 1330, 240, 0, Math.PI*2); ctx.fill();
+  ctx.restore();
+
+  /* 종이 카드 + 그림자 */
+  var C = CARD.card;
+  ctx.save();
+  ctx.shadowColor = 'rgba(70,52,28,.16)'; ctx.shadowBlur = 48; ctx.shadowOffsetY = 18;
+  ctx.fillStyle = CARD.paper; rr(ctx, C.x, C.y, C.w, C.h, C.r); ctx.fill();
+  ctx.restore();
+
+  /* 상단 알약 */
+  var pf = 32; ctx.font = fontOf(800, pf);
+  var pw = Math.min(C.w - 120, ctx.measureText(CARD.pillText).width + 84);
+  ctx.fillStyle = CARD.mint; rr(ctx, 540 - pw/2, CARD.pill.y, pw, CARD.pill.h, CARD.pill.h/2); ctx.fill();
+  txt(ctx, CARD.pillText, 540, CARD.pill.y + CARD.pill.h/2 + 1, 800, pf, CARD.mintInk);
+
+  /* 원형: 실제 사진(cover) 또는 보호소 배경 + 캐릭터 */
+  var ci = CARD.circle, cx = ci.cx, cy = ci.cy, R = ci.r;
+  ctx.save();
+  ctx.beginPath(); ctx.arc(cx, cy, R + 16, 0, Math.PI*2); ctx.fillStyle = '#EDF7F2'; ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, cy, R + 8, 0, Math.PI*2); ctx.fillStyle = '#D5EBE0'; ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI*2); ctx.clip();
+  ctx.fillStyle = '#E7F2EB'; ctx.fillRect(cx - R, cy - R, R*2, R*2);
+  if(A.photo){
+    drawCover(ctx, A.photo, cx - R, cy - R, R*2, R*2, 0.5, 0.42);
+  }else{
+    if(A.bg) drawCover(ctx, A.bg, cx - R, cy - R, R*2, R*2, 0.5, 0.52);
+    if(A.bg){ ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fillRect(cx - R, cy - R, R*2, R*2); }
+    if(A.sprite){
+      var iw = A.sprite.naturalWidth || A.sprite.width || 1, ih = A.sprite.naturalHeight || A.sprite.height || 1;
+      var sh = R * 1.34, sw = sh * iw / ih;
+      if(sw > R * 1.86){ sw = R * 1.86; sh = sw * ih / iw; }
+      var sx = cx - sw/2, sy = cy + R - sh - 8;
+      ctx.fillStyle = 'rgba(40,70,40,.20)';
+      ctx.beginPath(); ctx.ellipse(cx, cy + R - 26, sw*0.32, 18, 0, 0, Math.PI*2); ctx.fill();
+      ctx.drawImage(A.sprite, sx, sy, sw, sh);
+    }
+  }
+  ctx.restore();
+
+  /* 날짜 알약 */
+  var df = 34; ctx.font = fontOf(800, df);
+  var dw = Math.max(240, ctx.measureText(info.dateLabel).width + 68);
+  ctx.fillStyle = CARD.key; rr(ctx, 540 - dw/2, CARD.date.y, dw, CARD.date.h, CARD.date.h/2); ctx.fill();
+  txt(ctx, info.dateLabel, 540, CARD.date.y + CARD.date.h/2 + 1, 800, df, '#FFFFFF');
+
+  /* 제목 · 한 줄 코멘트 */
+  txt(ctx, info.title, 540, CARD.titleY, 900, 72, CARD.ink, C.w - 96, 42);
+  txt(ctx, info.comment, 540, CARD.subY, 700, 31, CARD.quiet, C.w - 120, 22);
+
+  /* 3칸 지표 */
+  var S = CARD.stat;
+  var boxes = [
+    { lab: '산책 시간', val: info.minutes + '분', color: CARD.ink },
+    { lab: '함께한 횟수', val: info.count + '번째', color: CARD.ink },
+    { lab: '오늘 보상', val: '동전 +' + info.reward, color: CARD.gold }
+  ];
+  boxes.forEach(function(b, i){
+    var bx = S.x + i * (S.w + S.gap);
+    ctx.fillStyle = CARD.box; rr(ctx, bx, S.y, S.w, S.h, S.r); ctx.fill();
+    ctx.save(); ctx.strokeStyle = CARD.boxLine; ctx.lineWidth = 2; rr(ctx, bx + 1, S.y + 1, S.w - 2, S.h - 2, S.r - 1); ctx.stroke(); ctx.restore();
+    txt(ctx, b.lab, bx + S.w/2, S.y + 40, 700, 27, CARD.quiet, S.w - 24, 20);
+    txt(ctx, b.val, bx + S.w/2, S.y + 84, 900, 42, b.color, S.w - 24, 26);
+  });
+
+  /* 따뜻한 문구 박스 */
+  var N = CARD.note, nw = C.w - (N.x - C.x) * 2;
+  ctx.fillStyle = CARD.noteBg; rr(ctx, N.x, N.y, nw, N.h, N.r); ctx.fill();
+  ctx.save(); ctx.strokeStyle = CARD.noteLine; ctx.lineWidth = 2; rr(ctx, N.x + 1, N.y + 1, nw - 2, N.h - 2, N.r - 1); ctx.stroke(); ctx.restore();
+  txt(ctx, CARD.noteText, 540, N.y + N.h/2 + 1, 700, 28, CARD.noteInk, nw - 56, 20);
+
+  /* 푸터: 내사랑바둑이 마크 + 주소 */
+  var fsz = 23; ctx.font = fontOf(700, fsz);
+  var tw = ctx.measureText(CARD.footText).width;
+  var markS = 40, gap = 12;
+  var totalW = tw + (A.mark ? markS + gap : 0);
+  var fx = 540 - totalW / 2;
+  if(A.mark){
+    ctx.save();
+    ctx.beginPath(); ctx.arc(fx + markS/2, CARD.footY, markS/2, 0, Math.PI*2); ctx.clip();
+    drawCover(ctx, A.mark, fx, CARD.footY - markS/2, markS, markS, 0.5, 0.5);
+    ctx.restore();
+    ctx.save(); ctx.strokeStyle = '#E2D6C0'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(fx + markS/2, CARD.footY, markS/2, 0, Math.PI*2); ctx.stroke(); ctx.restore();
+    fx += markS + gap;
+  }
+  txt(ctx, CARD.footText, fx + tw/2, CARD.footY + 1, 700, fsz, CARD.footInk);
+}
+
+V.buildCard = function(info){
+  info = info || V.info('', null);
+  var cv = document.createElement('canvas'); cv.width = CARD.W; cv.height = CARD.H;
+  var ctx = cv.getContext('2d');
+  var dog = getDogSafe(info.dogId);
+  var photoSrc = info.photoUrl ? String(info.photoUrl) : photoOf(info.dogId);
+  return Promise.all([
+    loadImgSafe('assets/map_3d_v23.webp'),
+    photoSrc ? loadImgSafe(photoSrc) : Promise.resolve(null),
+    loadImgSafe('icon-192.png')
+  ]).then(function(imgs){
+    var bg = imgs[0], photo = imgs[1], mark = imgs[2];
+    return (photo ? Promise.resolve(null) : loadSprite(dog)).then(function(sprite){
+      paintCard(ctx, info, { bg: bg, photo: photo, sprite: sprite, mark: mark });
+      return cv;
+    });
+  });
+};
+
+/* ---------- 5) 카드 팝업 ---------- */
+var CUR = { info:null, building:null, ts:0, barDog:'', barRes:null };
+function hostEl(){
+  var host = document.body;
+  try{ if(document.body.classList.contains('fs-rot') && document.getElementById('fsView')) host = document.getElementById('fsView'); }catch(e){}
+  return host;
+}
+function setHint(t){ var el = document.getElementById('v2518Hint'); if(el) el.textContent = t || ''; }
+function ensureOv(){
+  var m = document.getElementById('v2518CardOv');
+  if(!m){
+    m = document.createElement('div');
+    m.id = 'v2518CardOv'; m.className = 'v2518-ov'; m.setAttribute('aria-hidden','true');
+    m.innerHTML = '<div class="v2518-card" role="dialog" aria-modal="true" aria-labelledby="v2518Title">'
+      + '<div class="v2518-head"><b id="v2518Title">산책 공유 카드</b><button type="button" class="v2518-x" data-v2518="close" aria-label="닫기">닫기</button></div>'
+      + '<div class="v2518-stage"><canvas id="v2518Canvas" width="1080" height="1350" aria-label="산책 공유 카드 미리보기"></canvas><div class="v2518-loading" id="v2518Loading">카드를 만드는 중이에요…</div></div>'
+      + '<div class="v2518-acts"><button type="button" class="v2518-btn gold" data-v2518="share">공유</button><button type="button" class="v2518-btn primary" data-v2518="save">저장</button></div>'
+      + '<div class="v2518-hint" id="v2518Hint"></div>'
+      + '</div>';
+    m.addEventListener('click', function(e){
+      if(e.target === m){ V.closeCard(); return; }
+      var b = e.target && e.target.closest ? e.target.closest('[data-v2518]') : null;
+      if(!b) return;
+      var a = b.getAttribute('data-v2518');
+      if(a==='close'){ e.preventDefault(); V.closeCard(); }
+      else if(a==='save'){ e.preventDefault(); V.saveCard(); }
+      else if(a==='share'){ e.preventDefault(); V.shareCard(); }
+    });
+  }
+  var host = hostEl();
+  if(m.parentNode !== host) host.appendChild(m);
+  return m;
+}
+V.openCard = function(dogId, res, milestone, opts){
+  var info;
+  if(dogId && typeof dogId === 'object' && dogId.title){ info = dogId; }
+  else if(dogId && typeof dogId === 'object' && dogId.dogId !== undefined){ info = dogId; }
+  else { info = V.info(dogId, res, opts); if(milestone) info.milestone = milestone; }
+  CUR.info = info;
+  var m = ensureOv();
+  m.classList.add('open'); m.setAttribute('aria-hidden','false');
+  try{ if(typeof NH!=='undefined') NH.open('v2518card', V.closeCard); }catch(e){}
+  var cv = document.getElementById('v2518Canvas');
+  var ld = document.getElementById('v2518Loading');
+  if(ld) ld.style.display = 'flex';
+  if(cv){ try{ cv.getContext('2d').clearRect(0,0,cv.width,cv.height); }catch(e){} }
+  setHint('');
+  CUR.ts = Date.now(); var myTs = CUR.ts;
+  CUR.building = V.buildCard(info).then(function(built){
+    if(CUR.ts !== myTs) return built;
+    if(cv && built && cv.getContext){ try{ cv.getContext('2d').drawImage(built, 0, 0); }catch(e){} }
+    if(ld) ld.style.display = 'none';
+    return built;
+  }).catch(function(){ if(ld) ld.style.display = 'none'; });
+  return CUR.building;
+};
+V.closeCard = function(){
+  var m = document.getElementById('v2518CardOv');
+  if(!m || !m.classList.contains('open')) return;
+  m.classList.remove('open'); m.setAttribute('aria-hidden','true');
+  try{ if(typeof NH!=='undefined') NH.close('v2518card'); }catch(e){}
+};
+
+/* ---------- 6) 저장 · 공유 ---------- */
+function canvasBlob(cv){
+  return new Promise(function(res){
+    if(!cv) return res(null);
+    try{ cv.toBlob(function(b){ res(b); }, 'image/png'); }catch(e){ res(null); }
+  });
+}
+function fileNameOf(info){
+  var nm = String((info&&info.name)||'아이').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 24);
+  return '내사바_산책카드_' + nm + '_' + String((info&&info.dayKey)||kstDay()).replace(/-/g,'') + '.png';
+}
+function downloadBlob(blob, name){
+  if(!blob) return false;
+  var url = '';
+  try{ url = URL.createObjectURL(blob); }catch(e){ return false; }
+  try{
+    var a = document.createElement('a');
+    a.href = url; a.download = name; a.rel = 'noopener';
+    a.style.display = 'none';
+    (document.body || document.documentElement).appendChild(a);
+    a.click();
+    setTimeout(function(){ try{ a.remove(); }catch(e){} }, 600);
+    setTimeout(function(){ try{ URL.revokeObjectURL(url); }catch(e){} }, 5000);
+    return true;
+  }catch(e){ try{ URL.revokeObjectURL(url); }catch(e2){} return false; }
+}
+function waitBuilding(){ try{ if(CUR.building) return CUR.building; }catch(e){} return Promise.resolve(); }
+V.saveCard = function(){
+  return waitBuilding().then(function(){
+    var cv = document.getElementById('v2518Canvas');
+    return canvasBlob(cv);
+  }).then(function(blob){
+    var info = CUR.info || V.info('', null);
+    if(!blob){ setHint('이미지를 저장하지 못했어요. 다시 시도해 주세요.'); return false; }
+    var ok = downloadBlob(blob, fileNameOf(info));
+    setHint(ok ? '공유 카드를 저장했어요. 사진첩·갤러리에서 확인해 보세요.' : '저장을 시작하지 못했어요. 이미지를 길게 눌러 저장해 보세요.');
+    try{ if(window.V249) V249.play('pop'); }catch(e){}
+    return ok;
+  });
+};
+V.shareCard = function(){
+  return waitBuilding().then(function(){
+    var cv = document.getElementById('v2518Canvas');
+    return canvasBlob(cv);
+  }).then(function(blob){
+    var info = CUR.info || V.info('', null);
+    if(!blob){ setHint('이미지를 만들어 공유하지 못했어요. 다시 시도해 주세요.'); return false; }
+    var file = null;
+    try{ file = new File([blob], fileNameOf(info), { type:'image/png' }); }catch(e){ file = null; }
+    var text = info.title + ' · ' + info.comment + ' | 내사바 1보호소 ' + CARD.url;
+    var canFile = false;
+    try{ canFile = !!(file && navigator.share && navigator.canShare && navigator.canShare({ files:[file] })); }catch(e){ canFile = false; }
+    if(canFile){
+      try{
+        return Promise.resolve(navigator.share({ files:[file], title:'내사바 산책 기록', text:text })).then(function(){
+          setHint('공유 창을 열었어요. 카톡·인스타 스토리에 바로 올려 보세요.');
+          return true;
+        }, function(err){
+          if(err && err.name === 'AbortError') return false;   /* 사용자가 공유를 취소 */
+          return fallbackSave(blob, info);
+        });
+      }catch(e){}
+    }
+    return fallbackSave(blob, info);
+  });
+};
+function fallbackSave(blob, info){
+  var ok = downloadBlob(blob, fileNameOf(info));
+  setHint(ok ? '이 브라우저는 파일 공유를 지원하지 않아 이미지로 저장했어요. 저장한 사진을 카톡·인스타에 올려 보세요.'
+             : '공유를 시작하지 못했어요. 이미지를 길게 눌러 저장해 보세요.');
+  return ok;
+}
+
+/* ---------- 7) 산책 완료 결과 연결 ---------- */
+var barTimer = 0;
+function ensureBar(){
+  var el = document.getElementById('v2518DoneBar');
+  if(!el){
+    el = document.createElement('div');
+    el.id = 'v2518DoneBar'; el.className = 'v2518-bar'; el.setAttribute('role','status');
+    el.innerHTML = '<span class="v2518-bar-tx" id="v2518BarTx"></span>'
+      + '<button type="button" class="v2518-bar-btn" data-v2518bar="open">공유 카드</button>'
+      + '<button type="button" class="v2518-bar-x" data-v2518bar="close" aria-label="완료 알림 닫기">닫기</button>';
+    el.addEventListener('click', function(e){
+      var b = e.target && e.target.closest ? e.target.closest('[data-v2518bar]') : null; if(!b) return;
+      var a = b.getAttribute('data-v2518bar');
+      if(a === 'open'){ e.preventDefault(); V.openCard(CUR.barDog || '', CUR.barRes || null); }
+      else if(a === 'close'){ e.preventDefault(); hideBar(); }
+    });
+  }
+  var host = hostEl();
+  if(el.parentNode !== host) host.appendChild(el);
+  return el;
+}
+function showBar(dogId, res){
+  var d = getDogSafe(dogId);
+  var rw = (res && res.reward != null) ? (Number(res.reward)||0) : 1;
+  var el = ensureBar();
+  var tx = document.getElementById('v2518BarTx');
+  if(tx) tx.innerHTML = '<b>' + esc18(String(d.name||'아이')) + '</b> 산책 완료 · 동전 +' + rw;
+  CUR.barDog = String(dogId||''); CUR.barRes = res;
+  el.classList.add('on');
+  clearTimeout(barTimer); barTimer = setTimeout(hideBar, 9000);
+}
+function hideBar(){ var el = document.getElementById('v2518DoneBar'); if(el) el.classList.remove('on'); clearTimeout(barTimer); }
+V.hideBar = hideBar;
+
+V.attachRareShareBtn = function(dogId, res){
+  try{
+    var btns = document.querySelector('#napRareOverlay.open .nap-rare-btns');
+    if(!btns || btns.querySelector('[data-v2518rare]')) return;
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'v2518-rare-share'; b.setAttribute('data-v2518rare', String(dogId||''));
+    b.textContent = '공유 카드';
+    b.addEventListener('click', function(ev){ ev.preventDefault(); ev.stopPropagation(); V.openCard(String(dogId||''), res); });
+    btns.appendChild(b);
+  }catch(e){}
+};
+
+V.afterHarvest = function(dogId, res){
+  if(!res || !res.ok) return;
+  var id = String(dogId||'');
+  var info = V.info(id, res);
+  /* 같은 문구의 기존 토스트는 숨기고 우리 완료 알림으로 대신한다 */
+  try{ var te = document.getElementById('toast'); if(te) te.classList.remove('on'); }catch(e){}
+  if(info.milestone){
+    var key = 'naesaba_v2518_auto_' + id + '_' + info.count;
+    var seen = false; try{ seen = !!localStorage.getItem(key); }catch(e){}
+    if(!seen){
+      try{ localStorage.setItem(key, '1'); }catch(e){}
+      setTimeout(function(){ try{ V.openCard(id, res, info.milestone); }catch(e){} }, 620);
+      if(res.rare) V.attachRareShareBtn(id, res);
+      return;
+    }
+  }
+  if(res.rare){
+    V.attachRareShareBtn(id, res);
+  }else{
+    showBar(id, res);
+  }
+};
+
+/* ---------- 8) v19Harvest 래퍼 ---------- */
+try{
+  if(typeof window.v19Harvest === 'function' && !window.v19Harvest.__v2518w){
+    var _h = window.v19Harvest;
+    var _w = async function(dogId){
+      var res = await _h.apply(this, arguments);
+      try{ if(res && res.ok) V.afterHarvest(dogId, res); }catch(e){}
+      return res;
+    };
+    _w.__v2518w = true;
+    window.v19Harvest = _w;
+  }
+}catch(e){}
+
+})();
+</script>
+
 </body></html>
 
