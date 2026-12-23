@@ -914,6 +914,30 @@
 
   var KEN = { H: 0.42, wallH: 0.34, rise: 0.50, arches: 9, doorH: 0.34 };
 
+  // 초록 메시 펜스 문 (견사 칸 문 — 2D 도면 갈색 표시를 실제 재질대로: 초록 메시 펜스 문)
+  function addMeshDoor(parent, x, y0, z, ry, w, h, opts){
+    opts = opts || {};
+    var g = new THREE.Group();
+    g.position.set(x, y0, z);
+    g.rotation.y = ry || 0;
+    parent.add(g);
+    var fm = M(opts.frame || PAL.frame), rm = M(opts.rail || PAL.rail);
+    var gm = meshFenceMat(opts.mesh || PAL.mesh, opts.hi || PAL.meshHi);
+    // 문틀 (초록)
+    put(g, rboxGeo(0.032, h + 0.03, 0.04, 0.01), fm, -(w / 2 + 0.016), 0, 0, 0, false, false);
+    put(g, rboxGeo(0.032, h + 0.03, 0.04, 0.01), fm, (w / 2 + 0.016), 0, 0, 0, false, false);
+    put(g, rboxGeo(w + 0.064, 0.032, 0.04, 0.01), fm, 0, h + 0.008, 0, 0, false, false);
+    // 문짝 (메시 + 상·하·중 레일)
+    put(g, rboxGeo(w, 0.03, 0.03, 0.009), rm, 0, 0.012, 0.012, 0, false, false);
+    put(g, rboxGeo(w, 0.03, 0.03, 0.009), rm, 0, h - 0.018, 0.012, 0, false, false);
+    put(g, rboxGeo(0.026, h - 0.03, 0.03, 0.009), rm, -(w / 2 - 0.013), 0.012, 0.012, 0, false, false);
+    put(g, rboxGeo(0.026, h - 0.03, 0.03, 0.009), rm, (w / 2 - 0.013), 0.012, 0.012, 0, false, false);
+    addMeshPanel(g, 0, 0.042, 0.012, w - 0.05, h - 0.06, 0, gm, 0.085);
+    // 손잡이
+    put(g, new THREE.SphereGeometry(0.014, 8, 6), M(opts.knob || '#e8c572', { roughness: 0.4, metalness: 0.25 }), w * 0.30, h * 0.46, 0.03, 0, false, false);
+    return g;
+  }
+
   function buildKennelCellV2(c, opts){
     // 샌드위치 판넬 + 초록 메쉬 펜스 견사 1칸 (실측 프레임)
     opts = opts || {};
@@ -950,15 +974,9 @@
     put(g, rboxGeo(w - 0.04, 0.075, th, 0.01), pm, 0, 0.05, frontZ);
     wallMeshX(g, frontZ, -w / 2 + 0.03, w / 2 - 0.03, 0.125, H - 0.085, gridMat, 0.105);
     if (!opts.noDoor) {
-      var dw = Math.min(0.24, w * 0.44), dh = H - 0.10;
-      // green door leaf (mesh door with thicker frame)
-      var dx0 = -w * 0.10;
-      put(g, rboxGeo(dw, 0.03, 0.03, 0.01), frameMat, dx0, 0.10, frontZ + 0.014);
-      put(g, rboxGeo(dw, 0.03, 0.03, 0.01), frameMat, dx0, 0.10 + dh, frontZ + 0.014);
-      put(g, rboxGeo(0.03, dh, 0.03, 0.01), frameMat, dx0 - dw / 2 + 0.015, 0.10, frontZ + 0.014);
-      put(g, rboxGeo(0.03, dh, 0.03, 0.01), frameMat, dx0 + dw / 2 - 0.015, 0.10, frontZ + 0.014);
-      addMeshPanel(g, dx0, 0.10, frontZ + 0.014, dw - 0.04, dh, 0, gridMat, 0.09);
-      put(g, new THREE.SphereGeometry(0.014, 8, 6), M('#e8c572', { roughness: 0.4, metalness: 0.25 }), dx0 + dw * 0.32, 0.10 + dh * 0.42, frontZ + 0.032, 0, false, false);
+      // 복도 쪽 앞면 가운데: 초록 메시 펜스 문 (견사 칸 문은 전부 메시 문)
+      var dw = Math.min(0.26, w * 0.48), dh = H - 0.10;
+      addMeshDoor(g, 0, 0.115, frontZ + (top ? 0.018 : -0.018), top ? 0 : Math.PI, dw, dh);
     }
     // side partitions: panel lower + mesh upper
     [-1, 1].forEach(function(s){
@@ -966,10 +984,6 @@
       put(g, rboxGeo(th, lowH, d - 0.04, 0.01), pm, x, 0.05, 0);
       wallMeshZ(g, x, -d / 2 + 0.03, d / 2 - 0.03, 0.05 + lowH, meshH, gridMat, 0.105);
     });
-    // white panel lid (도면의 흰 띠 — 윗면)
-    if (opts.lid !== false) {
-      put(g, rboxGeo(w - 0.01, 0.022, d - 0.01, 0.008), M('#f5f1e3', { roughness: 0.9 }), 0, H + 0.048, 0, 0, false, false);
-    }
     S.scene.add(g);
     S.objects.cages.push(g);
     return g;
@@ -1007,6 +1021,10 @@
       put(g, rboxGeo(0.026, 0.26, d - 0.06, 0.008), M(panelCol), x, 0.05, 0);
       addMeshPanel(g, x, 0.31, 0, d - 0.06, 0.19, Math.PI / 2, gridMat, 0.1);
     });
+    // 검정(진한) 메시 펜스 문 — 닫힌 상태, 문틀·문짝 구분이 보이게 (간이견사 1·2 / 외부 2·3칸)
+    var dw = Math.min(0.27, w * 0.5), dh = H - 0.14;
+    addMeshDoor(g, 0, 0.12, frontZ + (top ? 0.016 : -0.016), top ? 0 : Math.PI, dw, dh,
+      { frame: '#3e4856', rail: '#48535f', mesh: '#3f4a58', hi: '#8ea0b4', knob: '#c9ced4' });
     S.scene.add(g);
     S.objects.cages.push(g);
     return g;
@@ -1054,14 +1072,13 @@
     var pm = panelMat();
     put(g, rboxGeo(w + 0.03, 0.05, d + 0.03, 0.02), M(PAL.floor), 0, 0, 0);
     var dw = 0.30, dh = 0.46;
-    // north wall (-Z) has two doors (each half center → local x = ±w/4)
-    var holes = [{ x: -w / 4, hw: dw / 2 + 0.02, h: dh + 0.04 }, { x: w / 4, hw: dw / 2 + 0.02, h: dh + 0.04 }];
+    // north wall (-Z): 서쪽 절반(R-B11)에만 문 1개 — 끝방(R-B12)은 창고 쪽 문 없음(검은 메시 펜스 문으로 출입)
+    var holes = [{ x: -w / 4, hw: dw / 2 + 0.02, h: dh + 0.04 }];
     wallX(g, -(d / 2 - th / 2), -w / 2, w / 2, 0.05, H, th, pm, holes);       // north
     wallX(g, (d / 2 - th / 2), -w / 2, w / 2, 0.05, H, th, pm, []);            // south
     wallZ(g, -(w / 2 - th / 2), -d / 2, d / 2, 0.05, H, th, pm, []);           // west
     wallZ(g, (w / 2 - th / 2), -d / 2, d / 2, 0.05, H, th, pm, []);            // east
     addDoor(g, -w / 4, 0.05, -(d / 2 - th / 2), Math.PI, dw, dh);
-    addDoor(g, w / 4, 0.05, -(d / 2 - th / 2), Math.PI, dw, dh);
     // middle divider: black mesh fence 1겹 (+ door)
     var blk = meshFenceMat(PAL.blackMesh, '#5a6377');
     var fH = 0.50, fTh = 0.03;
@@ -1094,48 +1111,46 @@
     return g;
   }
 
-  // 싱크대 구역 — 문 없음 · 지붕 없음 · 외부 벽면 말고는 빈 공간 + 북쪽에서 설거지하는 실제 싱크대
+  // 싱크대 구역 — 문짝·지붕 없음. 서쪽은 견사(L-B14) 벽으로 막힘, 동쪽(정문 쪽)·남쪽(마당 쪽 입구)은 열린 통로.
+  //   카운터는 구역 가운데에 놓여, 사람은 북쪽(복도 쪽)에 서서 남쪽을 보고 설거지한다.
   function buildSinkArea(x, z, w, d, ry){
     var g = new THREE.Group();
     g.position.set(x, 0, z);
     g.rotation.y = ry;
     put(g, rboxGeo(w + 0.02, 0.045, d + 0.02, 0.015), M(PAL.floor), 0, 0, 0, 0, false, true);
-    // outside wall only (south, +Z — 외부 벽면)
-    var pm = panelMat();
-    wallX(g, d / 2 - 0.025, -w / 2, w / 2, 0.05, 0.50, 0.05, pm, []);
-    // stainless sink counter along the south wall, facing north (사람은 북쪽에 서서 남쪽을 보고 설거지)
+    // --- 벽 없음: 동쪽·남쪽은 열린 통로(비닐하우스·판넬 벽 두지 않음), 서쪽은 옆 견사 벽이 막아 줌 ---
     var steel = M('#cdd3d8', { roughness: 0.35, metalness: 0.55 });
     var steelD = M('#aab2b9', { roughness: 0.4, metalness: 0.5 });
-    var counterW = w - 0.10, counterD = 0.34;
-    var cz = d / 2 - 0.05 - counterD / 2;
+    var counterW = w - 0.12, counterD = 0.30;
+    var cz = 0.02;                         // 구역 가운데 (남쪽에 통로 여유)
     // legs
     [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function(s){
       put(g, new THREE.BoxGeometry(0.03, 0.26, 0.03), steelD, s[0] * (counterW / 2 - 0.03), 0.05 + 0.13, cz + s[1] * (counterD / 2 - 0.03));
     });
     // counter top
     put(g, rboxGeo(counterW, 0.05, counterD, 0.015), steel, 0, 0.31, cz);
-    // twin basin (recessed look: lighter inner + rim)
+    // twin basin
     [-0.27, 0.27].forEach(function(bx){
-      put(g, rboxGeo(0.40, 0.012, 0.24, 0.008), M('#eef2f5', { roughness: 0.25, metalness: 0.5 }), bx * counterW / 1.0, 0.356, cz);
-      put(g, rboxGeo(0.33, 0.006, 0.18, 0.006), M('#b7c0c8', { roughness: 0.3, metalness: 0.5 }), bx * counterW / 1.0, 0.362, cz);
+      put(g, rboxGeo(0.36, 0.012, 0.21, 0.008), M('#eef2f5', { roughness: 0.25, metalness: 0.5 }), bx * counterW, 0.356, cz);
+      put(g, rboxGeo(0.30, 0.006, 0.16, 0.006), M('#b7c0c8', { roughness: 0.3, metalness: 0.5 }), bx * counterW, 0.362, cz);
     });
-    // faucet (north side, so the person on the north reaches it)
-    var fz = cz - 0.11;
+    // faucet (북쪽 — 사람이 북쪽에 서서 사용)
+    var fz = cz - counterD / 2 + 0.05;
     put(g, new THREE.CylinderGeometry(0.014, 0.016, 0.20, 10), steelD, 0, 0.36 + 0.10, fz);
     var spout = new THREE.TorusGeometry(0.075, 0.013, 8, 20, Math.PI);
-    var sm = put(g, spout, steelD, 0, 0.36 + 0.20, fz + 0.0, 0, false, false);
-    sm.rotation.y = Math.PI / 2; sm.rotation.z = 0;
+    var sm = put(g, spout, steelD, 0, 0.36 + 0.20, fz, 0, false, false);
     sm.rotation.set(0, -Math.PI / 2, 0);
     sm.rotation.z = Math.PI;
     put(g, new THREE.CylinderGeometry(0.013, 0.013, 0.06, 8), steelD, 0, 0.36 + 0.125, fz + 0.075);
     // dish rack & soap on the counter
-    put(g, rboxGeo(0.20, 0.03, 0.14, 0.01), M('#dfe6ea', { roughness: 0.5 }), -counterW / 2 + 0.14, 0.36, cz + 0.04);
-    put(g, new THREE.CylinderGeometry(0.022, 0.022, 0.09, 8), M('#f2b6c1', { roughness: 0.7 }), counterW / 2 - 0.10, 0.36, cz - 0.08);
-    // sign
-    var sign = makeSignMesh('싱크대', 0.52, 0.14, { bg: '#f4f0e4', fg: '#5a6b7a' });
-    sign.position.set(0, 0.50 + 0.10, d / 2 - 0.02);
-    sign.rotation.y = Math.PI;
+    put(g, rboxGeo(0.20, 0.03, 0.14, 0.01), M('#dfe6ea', { roughness: 0.5 }), -counterW / 2 + 0.14, 0.36, cz + 0.02);
+    put(g, new THREE.CylinderGeometry(0.022, 0.022, 0.09, 8), M('#f2b6c1', { roughness: 0.7 }), counterW / 2 - 0.10, 0.36, cz - 0.04);
+    // sign (남쪽을 향해 — 마당·카메라에서 보이게), 작은 기둥 2개로 세움
+    var sign = makeSignMesh('싱크대', 0.50, 0.135, { bg: '#f4f0e4', fg: '#5a6b7a' });
+    sign.position.set(0, 0.50, cz + counterD / 2 + 0.01);
     g.add(sign);
+    put(g, new THREE.BoxGeometry(0.022, 0.16, 0.022), steelD, -0.20, 0.355 + 0.08, cz + counterD / 2 + 0.005);
+    put(g, new THREE.BoxGeometry(0.022, 0.16, 0.022), steelD, 0.20, 0.355 + 0.08, cz + counterD / 2 + 0.005);
     S.scene.add(g);
     S.objects.sheds.push(g);
     return g;
@@ -1149,64 +1164,23 @@
     var wallH = KEN.wallH, rise = KEN.rise;
     // floor slab
     put(blk, rboxGeo(HU * 2 + 0.06, 0.045, HV * 2 + 0.06, 0.03), M(PAL.slab), 0, 0.006, 0, 0, false, true);
-    // side vinyl walls (north/south)
-    put(blk, rboxGeo(HU * 2, wallH, 0.035, 0.012), vinylWallMat(0.55), 0, 0.05, -(HV - 0.02), 0, false, false);
-    put(blk, rboxGeo(HU * 2, wallH, 0.035, 0.012), vinylWallMat(0.55), 0, 0.05, (HV - 0.02), 0, false, false);
-    // eave beams
-    put(blk, rboxGeo(HU * 2 + 0.06, 0.045, 0.06, 0.02), M(PAL.panelD), 0, 0.05 + wallH, -(HV - 0.02));
-    put(blk, rboxGeo(HU * 2 + 0.06, 0.045, 0.06, 0.02), M(PAL.panelD), 0, 0.05 + wallH, (HV - 0.02));
-    // barrel vinyl roof (통짜 1동 — 싱크대 구역 위만 사각으로 열어 둠: 문 없음·지붕 없음)
-    var R = HV, k = rise / HV;
-    var sinkSlot = null;
-    (layout.extras || []).forEach(function(x){
-      if (x.id !== 'v236-wh-sink' || !x.pts) return;
-      var us = x.pts.map(function(p){ return kUV(p[0], p[1])[0]; });
-      sinkSlot = { u0: Math.min.apply(null, us) - 0.04, u1: Math.max.apply(null, us) + 0.04 };
-    });
-    function vaultPiece(x0, x1, thetaStart, thetaLen, seg){
-      var len = x1 - x0;
-      if (len < 0.02) return;
-      var rg = new THREE.CylinderGeometry(R + 0.02, R + 0.02, len, seg, 1, true, thetaStart, thetaLen);
-      rg.rotateZ(Math.PI / 2);
-      rg.scale(1, k, 1);
-      rg.translate((x0 + x1) / 2, 0.05 + wallH, 0);
-      var rm = new THREE.Mesh(rg, vinylRoofMat(0.34));
-      rm.renderOrder = 3; rm.castShadow = false; rm.receiveShadow = false;
-      blk.add(rm);
-    }
-    if (sinkSlot) {
-      vaultPiece(-HU, sinkSlot.u0, 0, Math.PI, 36);
-      vaultPiece(sinkSlot.u0, sinkSlot.u1, Math.PI / 2, Math.PI / 2, 10);   // 북쪽 절반만(사료창고 위)
-      vaultPiece(sinkSlot.u1, HU, 0, Math.PI, 32);
-    } else {
-      vaultPiece(-HU, HU, 0, Math.PI, 44);
-    }
-    // arches (clean spacing) — 싱크대 열린 구역 위 아치는 북쪽 1/4 아치만
-    var nA = KEN.arches;
-    for (var i = 0; i < nA; i++) {
-      var hx = -HU + i * (HU * 2) / (nA - 1);
-      var inSlot = sinkSlot && hx > sinkSlot.u0 && hx < sinkSlot.u1;
-      var hg = inSlot
-        ? new THREE.TorusGeometry(R + 0.025, 0.022, 6, 22, Math.PI / 2)
-        : new THREE.TorusGeometry(R + 0.025, 0.022, 6, 40, Math.PI);
-      hg.rotateY(Math.PI / 2);
-      hg.scale(1, k, 1);
-      put(blk, hg, M(PAL.arch), hx, 0.05 + wallH, 0, 0, false, false);
-    }
-    // end caps (vinyl)
-    var sh = new THREE.Shape();
-    sh.moveTo(-HV, 0);
-    for (var j = 0; j <= 22; j++) { var a = Math.PI - j / 22 * Math.PI; sh.lineTo(Math.cos(a) * HV, Math.sin(a) * rise); }
-    sh.lineTo(HV, 0); sh.closePath();
-    [-1, 1].forEach(function(s){
-      var eg = new THREE.ShapeGeometry(sh);
-      eg.rotateY(Math.PI / 2);
-      var em = new THREE.Mesh(eg, vinylWallMat(0.42));
-      em.position.set(s * (HU - 0.01), 0.05 + wallH, 0);
-      em.renderOrder = 2;
-      blk.add(em);
+    // 도면(map_3d_v23) 고증: 견사(좌/우)의 메시 펜스 방은 지붕 없음(하늘 개방) —
+    //   비닐하우스 아치·지붕·흰 덮개 없이, 도면에 보이는 강철 파이프 기둥 + 북쪽 난간 레일만.
+    var pipeMat = M('#5f6266', { roughness: 0.55, metalness: 0.15 });
+    // 북쪽 경계 파이프 레일 (도면의 가느다란 진회색 선)
+    put(blk, rboxGeo(HU * 2 + 0.04, 0.05, 0.04, 0.015), pipeMat, 0, 0.05, -(HV - 0.06));
+    put(blk, rboxGeo(HU * 2 + 0.04, 0.035, 0.035, 0.012), pipeMat, 0, 0.05, (HV - 0.06));
+    // 파이프 기둥 6개 (도면 실측 x: 129.5·207·284·293.5·364·432 → u world)
+    [-7.52, -3.68, 0.17, 0.73, 4.07, 7.60].forEach(function(pu){
+      put(blk, new THREE.CylinderGeometry(0.022, 0.026, 1.12, 10), pipeMat, pu, 0.05 + 0.56, 1.00, 0, true, false);
+      put(blk, new THREE.SphereGeometry(0.030, 8, 6), pipeMat, pu, 0.05 + 1.12, 1.00, 0, false, false);
     });
 
+    // 견사 좌/우 복도 끝 문 4개 (2D V21_DOOR_PT d1·d2·d5·d6 실측 좌표·방향) — 초록 메시 펜스 문
+    //   d5 왼쪽 복도 서쪽 끝 · d1 L 복도 동쪽 끝(사료창고·싱크대 옆) · d2 R 복도 서쪽 끝 · d6 오른쪽 복도 동쪽 끝
+    [[-7.638, -Math.PI / 2], [0.2095, Math.PI / 2], [0.6835, -Math.PI / 2], [7.6385, Math.PI / 2]].forEach(function(cd){
+      addMeshDoor(blk, cd[0], 0.05, -0.0135, cd[1], 0.33, 0.40);
+    });
     // ---------- cells ----------
     var byId = {};
     (layout.cells || []).forEach(function(c){ byId[c.id] = c; });
@@ -1275,7 +1249,7 @@
     return { u: uv[0], v: uv[1], w: wl(c.w), d: wl(c.d) };
   }
 
-  var GWH = { wallH: 0.46, rise: 1.34, roomH: 0.62, doorH: 0.50, doorW: 0.27 };
+  var GWH = { wallH: 0.34, rise: 0.0, roomH: 0.46, doorH: 0.50, doorW: 0.27 };
 
   function buildPanelRoom(parent, r, doors){
     // r:{u,v,w,d}  doors:[{side:'n'|'s'|'w'|'e', pos, w, h}]
@@ -1314,7 +1288,9 @@
     (layout.cells || []).forEach(function(c){ byId[c.id] = c; });
     var g = groupAt(S.scene, wx(GW.cx), wz(GW.cy), -GW.ang);
     var HU = GW.halfU, HV = GW.halfV;
-    var wallH = GWH.wallH, rise = GWH.rise, R = HV, k = rise / HV;
+    // 견사 아치와 같은 반원형(둥글둥글) · 거의 같은 높이 — rise = 반폭(HV), k = 1.0
+    var wallH = GWH.wallH, rise = HV, R = HV, k = 1.0;
+    GWH.rise = rise;
 
     // floor slab
     put(g, rboxGeo(HU * 2 + 0.08, 0.05, HV * 2 + 0.08, 0.03), M(PAL.slab), 0, 0.004, 0, 0, false, true);
@@ -1322,16 +1298,16 @@
     // outer sandwich panel walls
     var pm = panelMat();
     var th = 0.06;
-    // west wall with entrance door d3 (v≈+0.30)
-    wallZ(g, -(HU - th / 2), -HV, HV, 0.05, wallH, th, pm, [{ z: 0.30, hw: GWH.doorW / 2 + 0.035, h: GWH.doorH + 0.03 }]);
-    addDoor(g, -(HU - th / 2), 0.05, 0.30, -Math.PI / 2, GWH.doorW, GWH.doorH);
-    // east wall with door d4 (사무실 오른쪽 문, v≈+0.33)
-    wallZ(g, (HU - th / 2), -HV, HV, 0.05, wallH, th, pm, [{ z: 0.33, hw: GWH.doorW / 2 + 0.035, h: GWH.doorH + 0.03 }]);
-    addDoor(g, (HU - th / 2), 0.05, 0.33, Math.PI / 2, GWH.doorW, GWH.doorH);
+    // 메인 문 2개(서쪽 끝 d3 · 동쪽 끝 d4): 문짝 없는 개방 출입구, 일반 방문보다 약간 큼 (실측 폭·높이)
+    var MAIN_W = 0.675, MAIN_H = 0.42;   // 서쪽 13.5 map × 8.0 map
+    var MAIN_E_W = 0.705, MAIN_E_H = 0.38; // 동쪽 14.1 map × 7.0 map
+    // west wall (문 중심 v = -0.01 world)
+    wallZ(g, -(HU - th / 2), -HV, HV, 0.05, wallH, th, pm, [{ z: -0.01, hw: MAIN_W / 2, h: MAIN_H }]);
+    // east wall (문 중심 v = -0.035 world)
+    wallZ(g, (HU - th / 2), -HV, HV, 0.05, wallH, th, pm, [{ z: -0.035, hw: MAIN_E_W / 2, h: MAIN_E_H }]);
     // north / south walls
     wallX(g, -(HV - th / 2), -HU, HU, 0.05, wallH, th, pm, []);
     wallX(g, (HV - th / 2), -HU, HU, 0.05, wallH, th, pm, []);
-
     // eave beams
     put(g, rboxGeo(HU * 2 + 0.08, 0.05, 0.07, 0.02), M(PAL.panelD), 0, 0.05 + wallH, -(HV - 0.02));
     put(g, rboxGeo(HU * 2 + 0.08, 0.05, 0.07, 0.02), M(PAL.panelD), 0, 0.05 + wallH, (HV - 0.02));
@@ -1368,31 +1344,45 @@
       g.add(em);
     });
 
-    // ---------- rooms (inner sandwich panel walls + doors from the 2D drawing) ----------
+    // ---------- rooms (2D 벡터 실측: map_2d 벽선 Hough 추출) ----------
+    //  벽: u=-50(서)·-14(고양이 서)·+10(고양이/사무실)·+36.3(사무실/화장실 칸)·+49.7(동)
+    //  문(진한 갈색 = 전부 문; 실측 위치·폭·높이):
+    //   comp9  서쪽 입구 안쪽 문 (u=-48.6, v=+0.7, 15.6×6.7 map)
+    //   comp24 꼬물이방 남벽 문 (u=-38.1, 12.6×5.5)
+    //   comp35 쪼꼬미방 북벽 문 (u=-38.9, 12.3×5.4)
+    //   comp44 고양이방 서벽 문 (v=+1.0, 18.9×6.6)
+    //   comp77 사무실/화장실 칸 칸막이 문 (u=+36.7 벽, v=+0.4, 12.4×7.9)
+    //   comp3·comp89 메인 문 2개(서·동 끝) = 문짝 없는 개방 출입구 (위 outer wall 개구부)
+    var GL = 0.05;          // 바닥 위 시작
+    function dv(mapU){ return mapU / CO.ws; }   // map → world
     if (byId['kkomul']) {
       var r = gCell(byId['kkomul']);
-      buildPanelRoom(g, r, [{ side: 's', pos: -1.695 }]);            // 꼬물이방 문 → 복도(남쪽)
+      buildPanelRoom(g, r, [{ side: 's', pos: dv(-38.1), w: dv(12.6), h: dv(5.5) }]);
     }
     if (byId['jjokomi']) {
       var r2 = gCell(byId['jjokomi']);
-      buildPanelRoom(g, r2, [
-        { side: 'n', pos: -1.725 },                                   // 쪼꼬미방 문 → 복도(북쪽)
-        { side: 'w', pos: 0.375 }                                     // 쪼꼬미방 서쪽 문
-      ]);
+      buildPanelRoom(g, r2, [{ side: 'n', pos: dv(-38.9), w: dv(12.3), h: dv(5.4) }]);
     }
     if (byId['cat']) {
       var r3 = gCell(byId['cat']);
-      buildPanelRoom(g, r3, [{ side: 'w', pos: 0.405 }]);             // 고양이방 서쪽 문
+      buildPanelRoom(g, r3, [{ side: 'w', pos: dv(1.0), w: dv(18.9), h: dv(6.6) }]);
     }
-    if (byId['office']) {
-      var r4 = gCell(byId['office']);
-      buildPanelRoom(g, r4, []);                                      // 사무실 4면 (동쪽 문은 하우스 끝벽 d4)
-      // 사무실 안쪽 가로 칸막이 (v=+0.243) + 문
-      var x0 = r4.u - r4.w / 2, x1 = HU - th;   // east wall is the greenhouse end wall
-      wallX(g, 0.243, x0 + th / 2, x1, 0.05, GWH.roomH, 0.055, pm, [{ x: 1.82, hw: GWH.doorW / 2 + 0.035, h: GWH.doorH + 0.03 }]);
-      addDoor(g, 1.82, 0.05, 0.243, 0, GWH.doorW, GWH.doorH);
-      // remove the room's own east wall overlap: (office east wall sits right against end wall — fine)
-    }
+    // 사무실: u +10..+36.3 (실측 벽선), v -18.4..+18.4
+    var officeR = { u: dv(23.15), v: 0, w: dv(26.3), d: dv(36.8) };
+    buildPanelRoom(g, officeR, [{ side: 'e', pos: dv(34.9), w: dv(12.4), h: dv(7.9) }]);   // 동벽에 사무실/화장실 칸 문 (문 중심 v=+0.4; 벽 u=36.3)
+    // 화장실 칸: u +36.3..+49.7, v -18.4..+18.4 — 동벽(+49.7)에 동쪽 메인 출입구(개방)
+    var wcR = { u: dv(43.0), v: 0, w: dv(13.4), d: dv(36.8) };
+    buildPanelRoom(g, wcR, [{ side: 'e', pos: dv(-0.7), w: MAIN_E_W, h: MAIN_E_H }]);
+    // 서쪽 입구 안쪽 문짝 (comp9: u=-48.6, v=+0.7, 15.6×6.7 map) — 문틀 없이 문짝만(열림 상태 그대로)
+    (function(){
+      var u9 = dv(-48.6), v9 = dv(0.7), w9 = dv(15.6), h9 = dv(6.7);
+      var dg = new THREE.Group();
+      dg.position.set(u9, GL, v9);
+      dg.rotation.y = -Math.PI / 2;
+      g.add(dg);
+      put(dg, rboxGeo(w9, h9, 0.03, 0.01), doorMat(), 0, 0.01, 0, 0, true, true);
+      put(dg, new THREE.SphereGeometry(0.016, 8, 6), M('#e8c572', { roughness: 0.4, metalness: 0.25 }), w9 * 0.32, h9 * 0.45, 0.03, 0, false, false);
+    })();
 
     // interior warm lamp
     var pl = new THREE.PointLight(0xffcf94, 0, 5.0, 2.0);
@@ -1418,14 +1408,35 @@
       if (c.id === 'mungkeu') {
         var g = new THREE.Group();
         g.position.set(wx(c.center[0]), 0, wz(c.center[1]));
-        g.rotation.y = -deg(c.axisU_deg);
-        var w = wl(c.w), d = wl(c.d);
-        put(g, rboxGeo(w + 0.04, 0.04, d + 0.04, 0.015), M(PAL.slab), 0, 0, 0);
-        put(g, rboxGeo(w - 0.03, 0.20, d - 0.03, 0.03), M('#8cc47a'), 0, 0.03, 0);
-        var slope = Math.hypot(d / 2, 0.11), ang = Math.atan2(0.11, d / 2);
-        [1, -1].forEach(function(s){ var sl = put(g, rboxGeo(w + 0.05, 0.035, slope + 0.04, 0.015), M('#63a866'), 0, 0.25 + 0.055, s * d / 4); sl.rotation.x = s * ang; });
-        var rd = new THREE.CylinderGeometry(0.024, 0.024, w + 0.06, 8); rd.rotateZ(Math.PI / 2);
-        put(g, rd, M('#4f9154'), 0, 0.25 + 0.11, 0);
+        g.rotation.y = -deg(c.axisU_deg);          // local X = U, local Z = V
+        var w = wl(c.w), d = wl(c.d);               // w(U) 0.284 · d(V) 0.393
+        var bh = 0.18, rise = 0.11;
+        put(g, rboxGeo(w + 0.05, 0.04, d + 0.05, 0.015), M(PAL.slab), 0, 0, 0);
+        // 벽 (초록 패널)
+        put(g, rboxGeo(w - 0.02, bh, d - 0.02, 0.02), M('#8cc47a'), 0, 0.03, 0);
+        // 지붕: 용마루가 세로(V, local Z) — 좌우(X)로 경사지는 둥근 박공
+        var slope = Math.hypot(w / 2, rise), ang = Math.atan2(rise, w / 2);
+        [1, -1].forEach(function(sd){
+          var sl = put(g, rboxGeo(slope + 0.03, 0.032, d + 0.05, 0.014), M('#63a866'), sd * w / 4, 0.03 + bh + rise / 2 - 0.012, 0);
+          sl.rotation.z = -sd * ang;
+        });
+        var rd = new THREE.CylinderGeometry(0.022, 0.022, d + 0.06, 8); rd.rotateX(Math.PI / 2);
+        put(g, rd, M('#4f9154'), 0, 0.03 + bh + rise + 0.008, 0);
+        // 박공면(±X 끝) + 입구는 운동장 쪽(-U, up-left)을 향함
+        var gs = new THREE.Shape();
+        gs.moveTo(-w / 2 + 0.01, 0);
+        gs.lineTo(0, rise);
+        gs.lineTo(w / 2 - 0.01, 0);
+        gs.closePath();
+        [1, -1].forEach(function(sd){
+          var gg = new THREE.ShapeGeometry(gs);
+          gg.rotateY(-sd * Math.PI / 2);
+          var gm = new THREE.Mesh(gg, M('#d8b184'));
+          gm.position.set(sd * (0.001), 0.03 + bh, 0);
+          g.add(gm);
+        });
+        // 입구 문 (운동장 쪽 -X 면 가운데) — 나무 문
+        put(g, rboxGeo(0.022, 0.13, 0.085, 0.008), doorMat(), -(w / 2 + 0.006), 0.045, 0, 0, false, false);
         S.scene.add(g);
       }
     });
@@ -1438,48 +1449,78 @@
       buildBlueShed(sc);
     }
   }
+  function corrugatedTex(base, dark){
+    var o = cvs(128, 128), g = o.g;
+    g.fillStyle = base; g.fillRect(0, 0, 128, 128);
+    for (var i = 0; i < 16; i++) {
+      var x = i * 8;
+      g.fillStyle = 'rgba(255,252,244,0.55)'; g.fillRect(x, 0, 3, 128);
+      g.fillStyle = dark; g.fillRect(x + 4, 0, 3, 128);
+      g.fillStyle = 'rgba(120,104,78,0.16)'; g.fillRect(x + 7, 0, 1, 128);
+    }
+    // container corner posts & top/bottom rails tone
+    g.fillStyle = 'rgba(255,250,238,0.5)'; g.fillRect(0, 0, 128, 7); g.fillRect(0, 121, 128, 7);
+    return toTex(o.c, true);
+  }
+  var _contMat = null, _contDoorMat = null;
+  function containerMat(){
+    if (!_contMat) _contMat = new THREE.MeshStandardMaterial({ map: corrugatedTex('#ead9b8', 'rgba(186,162,120,0.55)'), roughness: 0.85, metalness: 0.05 });
+    return _contMat;
+  }
+  function containerDoorMat(){
+    if (!_contDoorMat) _contDoorMat = new THREE.MeshStandardMaterial({ map: corrugatedTex('#c9ccd0', 'rgba(128,134,142,0.6)'), roughness: 0.6, metalness: 0.35 });
+    return _contDoorMat;
+  }
+  // 파란 지붕 창고 — 베이지색 골진 컨테이너 박스 + 파란 배럴 지붕, 회색 컨테이너 문(동쪽 면, 서쪽으로 살짝 치우침)
   function buildBlueShed(c){
     var g = new THREE.Group();
     g.position.set(wx(c.center[0]), 0, wz(c.center[1]));
     g.rotation.y = -deg(c.axisU_deg);
     var w = wl(c.w), d = wl(c.d);         // along U(31.3°) × along V
     var H = 0.52, rise = 0.44;
+    var cm = containerMat();
     put(g, rboxGeo(w + 0.06, 0.05, d + 0.06, 0.02), M(PAL.slab), 0, 0, 0);
-    // wood walls (plank)
-    put(g, rboxGeo(w - 0.04, H, 0.045, 0.012), plankMat(), 0, 0.05, -(d / 2 - 0.025));
-    put(g, rboxGeo(w - 0.04, H, 0.045, 0.012), plankMat(), 0, 0.05, (d / 2 - 0.025));
-    put(g, rboxGeo(0.045, H, d - 0.05, 0.012), plankMat(), -(w / 2 - 0.025), 0.05, 0);
-    put(g, rboxGeo(0.045, H, d - 0.05, 0.012), plankMat(), (w / 2 - 0.025), 0.05, 0);
-    // door on +X end (east end faces the yard)
-    put(g, rboxGeo(0.03, 0.36, 0.34, 0.012), doorMat(), (w / 2 - 0.005), 0.07, 0);
+    // container box walls
+    put(g, rboxGeo(w - 0.04, H, 0.045, 0.012), cm, 0, 0.05, -(d / 2 - 0.025));
+    put(g, rboxGeo(w - 0.04, H, 0.045, 0.012), cm, 0, 0.05, (d / 2 - 0.025));
+    put(g, rboxGeo(0.045, H, d - 0.05, 0.012), cm, -(w / 2 - 0.025), 0.05, 0);
+    put(g, rboxGeo(0.045, H, d - 0.05, 0.012), cm, (w / 2 - 0.025), 0.05, 0);
+    // corner posts
+    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function(q){
+      put(g, new THREE.BoxGeometry(0.055, H + 0.02, 0.055), M('#d9c8a6', { roughness: 0.8 }), q[0] * (w / 2 - 0.025), 0.05, q[1] * (d / 2 - 0.025));
+    });
+    // 회색 컨테이너 문 (동쪽 +X 면, 정중앙보다 서쪽(+V, map 왼쪽-아래)으로 치우침)
+    var dw = 0.34, dh = 0.40, dz = 0.055;
+    var dm = containerDoorMat();
+    put(g, rboxGeo(0.03, dh + 0.03, dw + 0.04, 0.012), M('#a9adb2', { roughness: 0.55, metalness: 0.3 }), (w / 2 - 0.008), 0.07, dz, 0, false, false);
+    put(g, rboxGeo(0.036, dh, dw, 0.012), dm, (w / 2 - 0.008), 0.085, dz, 0, true, true);
+    put(g, new THREE.BoxGeometry(0.02, 0.12, 0.025), M('#7f858c', { roughness: 0.5, metalness: 0.4 }), (w / 2 + 0.014), 0.22, dz + dw / 2 - 0.05);
     // barrel blue roof (along X)
-    var R = d / 2 + 0.05, k = rise / (d / 2 + 0.05);
+    var R = d / 2 + 0.05, kk = rise / (d / 2 + 0.05);
     var rg = new THREE.CylinderGeometry(R, R, w + 0.12, 36, 1, false, 0, Math.PI);
     rg.rotateZ(Math.PI / 2);
-    rg.scale(1, k, 1);
+    rg.scale(1, kk, 1);
     rg.translate(0, 0.05 + H, 0);
     var rm = new THREE.Mesh(rg, M(PAL.blueRoof, { roughness: 0.55, metalness: 0.0 }));
     rm.castShadow = true; rm.receiveShadow = true;
     g.add(rm);
-    // ridge highlight & seams
     var ridge = new THREE.CylinderGeometry(0.045, 0.045, w + 0.14, 10); ridge.rotateZ(Math.PI / 2);
     put(g, ridge, M(PAL.blueRidge), 0, 0.05 + H + rise + 0.005, 0);
     for (var i = 0; i < 4; i++) {
       var hx = -(w / 2 - 0.10) + i * (w - 0.2) / 3;
       var hg = new THREE.TorusGeometry(R + 0.005, 0.012, 5, 30, Math.PI);
-      hg.rotateY(Math.PI / 2); hg.scale(1, k, 1);
+      hg.rotateY(Math.PI / 2); hg.scale(1, kk, 1);
       put(g, hg, M(PAL.blueRoofD), hx, 0.05 + H, 0, 0, false, false);
     }
-    // gable ends (blue)
     var sh = new THREE.Shape();
     sh.moveTo(-R + 0.05, 0);
-    for (var j = 0; j <= 18; j++) { var a = Math.PI - j / 18 * Math.PI; sh.lineTo(Math.cos(a) * (R - 0.05), Math.sin(a) * rise); }
+    for (var j = 0; j <= 18; j++) { var a2 = Math.PI - j / 18 * Math.PI; sh.lineTo(Math.cos(a2) * (R - 0.05), Math.sin(a2) * rise); }
     sh.lineTo(R - 0.05, 0); sh.closePath();
-    [-1, 1].forEach(function(s){
+    [-1, 1].forEach(function(s2){
       var eg = new THREE.ShapeGeometry(sh);
       eg.rotateY(Math.PI / 2);
       var em = new THREE.Mesh(eg, M(PAL.blueRoofD));
-      em.position.set(s * (w / 2 - 0.02), 0.05 + H, 0);
+      em.position.set(s2 * (w / 2 - 0.02), 0.05 + H, 0);
       g.add(em);
     });
     S.scene.add(g);
@@ -1711,8 +1752,8 @@
 
     // 갓: 반구 (입이 아래-안쪽을 향하도록 기울임)
     var tilt = new THREE.Group();
-    tilt.rotation.z = -side * 0.62;          // 열림축을 안쪽(+U for L)으로 기울임 — 2D 갓 방향 그대로
-    tilt.position.set(-side * 0.015, 0.035, 0);
+    tilt.rotation.z = side * 0.62;           // 열림축을 안쪽(+U for L / −U for R)으로 기울임 — 2D hoodL/hoodR 방향 그대로
+    tilt.position.set(side * 0.02, 0.035, 0);
     holder.add(tilt);
     var outer = new THREE.SphereGeometry(R, 22, 14, 0, Math.PI * 2, 0, Math.PI / 2);
     outer.scale(1, Hh / R, 1);
@@ -1725,9 +1766,9 @@
     put(tilt, rim, metalD, 0, 0, 0, 0, false, false);
     var bulbMat = regEmis(new THREE.MeshStandardMaterial({ color: '#fff6e0', emissive: new THREE.Color('#ffb757'), emissiveIntensity: 0.12, roughness: 0.4, metalness: 0 }), key);
     put(tilt, new THREE.SphereGeometry(R * 0.44, 14, 10), bulbMat, 0, -Hh * 0.10, 0, 0, false, false);
-    // 마운팅 브래킷 (아치 파이프에 물림)
-    put(holder, rboxGeo(0.05, 0.09, 0.05, 0.012), metalD, -side * 0.06, -0.07, 0, 0, false, false);
-    put(holder, new THREE.TorusGeometry(0.04, 0.012, 8, 16, Math.PI), metalD, -side * 0.06, 0.005, 0, 0, false, false);
+    // 마운팅 브래킷 (아치 파이프에 물림 — 안쪽)
+    put(holder, rboxGeo(0.05, 0.09, 0.05, 0.012), metalD, side * 0.06, -0.07, 0, 0, false, false);
+    put(holder, new THREE.TorusGeometry(0.04, 0.012, 8, 16, Math.PI), metalD, side * 0.06, 0.005, 0, 0, false, false);
 
     var pl = new THREE.PointLight(0xffb45a, 0, 5.6, 1.8);
     pl.position.set(side * -0.02, -0.18, 0);
@@ -2032,14 +2073,47 @@
     });
     return model;
   }
-  function setupChar(gltf, cfg, targetHeight){
+  function brightenMap(map, filter, emis){
+    try {
+      var img = map.image;
+      if (!img || !img.width) return map;
+      var c = document.createElement('canvas');
+      c.width = img.width; c.height = img.height;
+      var g = c.getContext('2d');
+      try { g.filter = filter; } catch (e) {}
+      g.drawImage(img, 0, 0);
+      var t = new THREE.CanvasTexture(c);
+      t.encoding = map.encoding; t.flipY = map.flipY;
+      t.wrapS = map.wrapS; t.wrapT = map.wrapT;
+      t.needsUpdate = true;
+      return t;
+    } catch (e) { return map; }
+  }
+  function setupChar(gltf, cfg, targetSize, byLength){
     var model = prepModel(gltf);
     var box = new THREE.Box3().setFromObject(model);
-    var rawH = box.getSize(new THREE.Vector3()).y;
+    var sz = box.getSize(new THREE.Vector3());
+    var rawH = sz.y;
+    var rawLen = Math.max(sz.x, sz.z);
+    if (cfg.brighten) {
+      model.traverse(function(o){
+        if (o.isMesh && o.material && o.material.map) {
+          var m = o.material;
+          m.map = brightenMap(m.map, 'brightness(1.40) saturate(0.46) contrast(0.86) hue-rotate(-12deg)');
+          m.color.setRGB(1.10, 1.06, 1.02);
+          m.emissive = new THREE.Color('#fff2e6');
+          m.emissiveMap = m.map;
+          m.emissiveIntensity = 0.16;
+          m.roughness = Math.max(0.55, Math.min(1, m.roughness != null ? m.roughness : 0.9));
+          m.needsUpdate = true;
+        }
+      });
+    }
     model.position.y -= box.min.y;
     var root = new THREE.Group();
     root.add(model);
-    var scale = targetHeight / rawH;
+    var raw = byLength ? rawLen : rawH;          // 진돗개 = 몸길이(가로 최대변) 기준 실측 비율
+    var scale = targetSize / raw;
     root.scale.setScalar(scale);
     root.position.set(cfg.x, 0.03, cfg.z);
     root.rotation.y = cfg.rotY || 0;
@@ -2050,7 +2124,7 @@
       var a = mixer.clipAction(clip);
       actions[clip.name] = a;
     });
-    return { root: root, model: model, mixer: mixer, actions: actions, current: null, height: targetHeight, rawH: rawH, blendFrom: null };
+    return { root: root, model: model, mixer: mixer, actions: actions, current: null, height: targetSize, rawH: rawH, rawLen: rawLen, blendFrom: null };
   }
   var CLIP_MAP = {
     Walk: { human: 'Walk', dog: 'Walk' },
@@ -2243,11 +2317,12 @@
         loadGLB('assets/human_boy_rigged.glb'),
         loadGLB('assets/baekgu_rigged_v3.glb')
       ]).then(function(res){
-        var HUMAN_H = 1.06;
-        var hc = { x: wx(350), z: wz(262), rotY: deg(22) };
+        var HUMAN_H = 1.06;               // 사람 1.8m 상당 = 1.06 world
+        var hc = { x: wx(350), z: wz(262), rotY: deg(22), brighten: true };
         var dc = { x: wx(366), z: wz(250), rotY: deg(-24) };
-        S.human = setupChar(res[0], hc, HUMAN_H);
-        S.dog = setupChar(res[1], dc, HUMAN_H * DOG_TO_HUMAN_RATIO);
+        S.human = setupChar(res[0], hc, HUMAN_H, false);
+        // 진돗개 실측 몸길이 59.5cm : 사람 1.8m = 0.30 → 사람 높이의 0.30 을 '몸길이(가로 최대변)' 기준으로 스케일
+        S.dog = setupChar(res[1], dc, HUMAN_H * DOG_TO_HUMAN_RATIO, false);   // test3d 실측 기준과 동일: 높이 × 0.30
 
         S.mode = 'Idle';
         applyMode(); updateUI();
@@ -2293,7 +2368,8 @@
           get info(){
             return {
               humanH: S.human.height, dogH: S.dog.height,
-              humanRawH: S.human.rawH, dogRawH: S.dog.rawH,
+              humanRawH: S.human.rawH, dogRawH: S.dog.rawH, dogRawLen: S.dog.rawLen,
+              dogVisH: S.dog.root.children[0].scale.y * 0, dogScale: S.dog.root.scale.x,
               humanAnims: Object.keys(S.human.actions), dogAnims: Object.keys(S.dog.actions),
               rooms: S.objects.rooms.length, cages: S.objects.cages.length,
               sheds: S.objects.sheds.length, lamps: S.objects.lamps.length, windows: S.objects.windows.length,
