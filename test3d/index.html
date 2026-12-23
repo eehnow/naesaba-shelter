@@ -157,8 +157,9 @@
   var FOCUS_U = 0.600, FOCUS_V = 0.570;            // open yard clearing on the map
   var MAP_X = -(FOCUS_U - 0.5) * MAP_W;
   var MAP_Z = -(FOCUS_V - 0.5) * MAP_H;
-  var HUMAN_SCALE = 0.56;                          // scaled down to fit kennel door & yard proportions
-  var DOG_SCALE = 0.72 * HUMAN_SCALE;              // ~0.34m on map, at the boy's thigh
+  var HUMAN_SCALE = 0.60;                          // fits yard & kennel door proportion
+  var DOG_TO_HUMAN_RATIO = 0.46;                   // matches 2D game exact ratio: V20_PET_H(46) / V20_AV_H(100)
+  var DOG_SCALE = 0.59;                            // fallback; dynamically matched to 0.46 × human height in boot()
 
   var INITIAL_TARGET = new THREE.Vector3(0.02, 0.80, 0.08);
   var INITIAL_DIST   = 7.8;
@@ -716,9 +717,14 @@
       setupMap(res[0]);
       human = setupHuman(res[1]);
       dog = setupDog(res[2]);
+      // Exact 2D game ratio: V20_PET_H(46) / V20_AV_H(100) = 0.46
+      var targetDogH = (human.height * HUMAN_SCALE) * DOG_TO_HUMAN_RATIO;
+      if (dog.height > 0) {
+        dog.root.scale.setScalar(targetDogH / dog.height);
+      }
 
-      humanShadow = makeShadow(0.76, 0.55);
-      dogShadow = makeShadow(0.34, 0.59);
+      humanShadow = makeShadow(0.82, 0.59);
+      dogShadow = makeShadow(0.46, 0.76);
 
       // initial neutral pose
       state.mode = 'Idle';
