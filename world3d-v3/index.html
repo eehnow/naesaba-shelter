@@ -4,7 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#d9e8c4">
-<title>내사바 3D 미니 디오라마 · 실측 1:1 v2</title>
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" type="image/png" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<meta name="description" content="내사랑바둑이 1보호소(김포 누산리) 3D 월드">
+<title>내사바 3D · 내사랑바둑이 1보호소</title>
 <style>
   :root{
     --ink:#1b2a23;
@@ -322,9 +326,9 @@
   });
 })();
 </script>
-<script src="vendor/three.min.js"></script>
-<script src="vendor/GLTFLoader.js"></script>
-<script src="vendor/OrbitControls.js"></script>
+<script src="vendor/three.min.js?v=3.3.1"></script>
+<script src="vendor/GLTFLoader.js?v=3.3.1"></script>
+<script src="vendor/OrbitControls.js?v=3.3.1"></script>
 <script>
 (function () {
   'use strict';
@@ -2865,9 +2869,11 @@
   // ============================================================
   // characters (binary GLB, replaceable asset files)
   // ============================================================
+  var ASSET_V = '3.3.1';   // 2026-12-24 메인 페이지 배포: 3D 자산 캐시 버스팅 버전 (GLB·layout 바꿀 때 올린다)
   function loadGLB(url){
+    var u = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'v=' + ASSET_V;
     return new Promise(function(resolve, reject){
-      new THREE.GLTFLoader().load(url, resolve, undefined, reject);
+      new THREE.GLTFLoader().load(u, resolve, undefined, reject);
     });
   }
   function prepModel(gltf){
@@ -5600,7 +5606,7 @@
       return;
     }
 
-    fetch('layout.json', { cache: 'no-store' }).then(function(r){
+    fetch('layout.json?v=' + ASSET_V, { cache: 'no-store' }).then(function(r){
       if (!r.ok) throw new Error('layout.json ' + r.status);
       return r.json();
     }).then(function(layout){
@@ -5821,6 +5827,18 @@
   }
 
   boot();
+})();
+</script>
+<script>
+/* 2026-12-24 메인 페이지 배포: 3D 월드도 PWA(홈 화면에 추가·오프라인) — 루트 sw.js가 /naesaba-shelter/ 전체(3D·2D)를 관장.
+   Pickle 미니앱 iframe 안이나 https가 아닌 곳에서는 등록하지 않는다. */
+(function(){
+  try {
+    if (window.self !== window.top) return;
+    if (!('serviceWorker' in navigator)) return;
+    if (!(location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) return;
+    window.addEventListener('load', function(){ try { navigator.serviceWorker.register('../sw.js', { scope: '../' }).catch(function(){}); } catch (e) {} });
+  } catch (e) {}
 })();
 </script>
 </body>
