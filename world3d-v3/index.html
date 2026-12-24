@@ -24,6 +24,7 @@
     overscroll-behavior:none;
   }
   #stage{position:fixed;inset:0;touch-action:none;background:#d6e7c4}
+  #stage canvas{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important;touch-action:none!important;}
   #stage canvas{display:block;width:100%;height:100%;outline:none}
   #vignette{
     position:fixed;inset:0;pointer-events:none;z-index:2;
@@ -238,6 +239,19 @@
   body.embed #hud, body.embed #banner, body.embed #controls, body.embed #chat,
   body.embed #credit, body.embed #toast,
   body.embed #wardrobe, body.embed #shop, body.embed #acct, body.embed #shareCard { display: none !important; }
+  /* v3.4 (2026-12-25): 운영자(admin)만 embed 에서도 '운영자' 버튼·바 사용 — 일반 유저는 body.admin 이 아니라 절대 안 보인다 */
+  body.embed.admin #controls{ display:flex !important; position:fixed; left:8px; top:calc(8px + env(safe-area-inset-top)); z-index:20;
+    padding:0; background:none; flex-direction:column; align-items:flex-start; gap:6px; }
+  body.embed.admin #controls .row{ background:none; padding:0; box-shadow:none; gap:0; }
+  body.embed.admin #controls .row > *:not(#btn-operator){ display:none !important; }
+  body.embed.admin #btn-operator{ height:32px; padding:0 12px; border-radius:16px; background:rgba(24,34,58,.88); color:#fff; border:1px solid rgba(255,255,255,.35); font-size:12px; }
+  /* v3.4 (06:04 수정): embed 운영자 모드에서 #op-bar 가 일반 흐름(static)으로 화면 한가운데를 덮어
+     밥그릇·물그릇·로프토이 위 터치를 가로채던 문제 → 운영자 칩 아래 작은 띠로 fixed 배치 + 띠 자체는 포인터 통과 */
+  body.embed #op-bar{ max-width:calc(100vw - 16px); }
+  body.embed.admin #op-bar{ position:fixed; left:8px; top:calc(46px + env(safe-area-inset-top)); z-index:20; margin:0;
+    padding:5px 8px; font-size:10.5px; pointer-events:none; background:rgba(24,34,58,.78); }
+  body.embed.admin #op-bar > *{ pointer-events:auto; }
+  body.embed.admin #op-bar .op-tip{ pointer-events:none; }
 </style>
 </head>
 <body>
@@ -368,6 +382,7 @@
     tapTarget: null, tapActive: false, tapHumanSpd: 0, tapDogSpd: 0,   // v3.0(item7): 바닥 탭 이동
     tapRoute: null, tapRi: 0, followActive: false, followOn: true,   // v3.1: 경유 길찾기 · 카메라 캐릭터 추적
     tapGoal: null, stuck: null, bypass: false, crumbs: [],           // v3.2: 최종 목적지 · 끼임 워치독 · 유령통과 · 백구 발자취 큐
+    blockT: 0, unstuck: null,                                         // v3.4 (#18): 끼임 감쇠 타이머 · 잠깐 멈춤→1칸 탈출 상태
     lights: {}, glow: { pools: [], emis: [], points: [] },
     tex: {}, objects: { rooms: [], lamps: [], windows: [], cages: [], sheds: [] }
   };
@@ -1209,6 +1224,7 @@
       }
       put(grp, rboxGeo(len, 0.028, 0.028, 0.01), railMat, mx, H * 0.84, mz, ang);
       put(grp, rboxGeo(len, 0.028, 0.028, 0.01), railMat, mx, H * 0.20, mz, ang);
+      if (WINTER) put(grp, rboxGeo(len * 0.97, 0.034, 0.052, 0.014), snowMat(), mx, H + 0.028, mz, ang, false, false);   // #9 울타리 위 눈
       addMeshPanel(grp, mx, H * 0.20, mz, len - 0.06, H * 0.64, ang, gridMat, 0.115);
     }
     // 정문 문기둥 2개 (실측 gateA / gateB) — 크고 둥근 초록 기둥
@@ -1403,7 +1419,8 @@
   //   · 사람 또는 동행 강아지가 r(0.74 wu) 안에 오면 반대쪽(안쪽)으로 85° 스르륵, 멀어지면 천천히 닫힘
   // ============================================================
   var DOORS = [];
-  var DOOR_AUTO = { r: 0.74, openRate: 8.5, closeRate: 2.6, openDeg: 85 };
+  // v3.4 (#19): 문 개폐 히스테리시스 — 열림 r 0.62 · 닫힘 r+0.34 (문 앞에서 서성일 때 열림/닫힘 깜빡임 0)
+  var DOOR_AUTO = { r: 0.62, closePad: 0.34, openRate: 8.5, closeRate: 2.4, openDeg: 80 };
   function registerAutoDoor(root, leaf, opts){
     opts = opts || {};
     if (opts.manual) return null;
@@ -1427,7 +1444,7 @@
       var dh = Math.hypot(H.x - d.hx, H.z - d.hz);
       var dd = D ? Math.hypot(D.x - d.hx, D.z - d.hz) : 1e9;
       var dm = dh <= dd ? dh : dd;
-      var near = d.target ? (dm <= d.r + 0.20) : (dm <= d.r);
+      var near = d.target ? (dm <= d.r + (d.closePad != null ? d.closePad : DOOR_AUTO.closePad)) : (dm <= d.r);
       if (near && !d.target){
         d.target = 1;
         if (d.autoDir){
@@ -1750,6 +1767,23 @@
     geo.computeVertexNormals();
     return geo;
   }
+  // v3.4 (#9): 아치 꼭대기만 따라가는 좁은 눈 띠 (0.35 rad) — 비닐하우스 지붕 위 눈
+  function snowRidgeGeo(a, K, b, p, u0, u1, dphi){
+    dphi = dphi || 0.34;
+    var seg = 22, pos = [], idx = [];
+    for (var i = 0; i <= seg; i++){
+      var phi = Math.PI / 2 - dphi + (2 * dphi) * (i / seg);
+      var c = Math.cos(phi), sn = Math.sin(phi);
+      var v = -a * (c >= 0 ? 1 : -1) * Math.pow(Math.abs(c), 2 / p);
+      var y = K + b * Math.pow(Math.abs(sn), 2 / p);
+      pos.push(u0, y, v, u1, y, v);
+      if (i < seg){ var k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
+    }
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setIndex(idx); geo.computeVertexNormals();
+    return geo;
+  }
   // 아치 파이프 중심선 — 왼쪽 다리 → 슈퍼타원 아치 → 오른쪽 다리 (x=0, y=높이, z=v)
   function makeArchCurve(a, K, b, p){
     var path = new THREE.CurvePath();
@@ -1784,6 +1818,13 @@
     var roof = new THREE.Mesh(roofGeo, vinylRoofMat(GH_ROOF_OPACITY));
     roof.renderOrder = 3; roof.castShadow = false; roof.receiveShadow = false;
     parent.add(roof);
+    if (WINTER){
+      var snowGeo = snowRidgeGeo(HV + 0.036, K, b + 0.022, P, uMin - 0.04, uMax + 0.04, 0.34);
+      snowGeo.translate(0, gl, 0);
+      var snowM = new THREE.Mesh(snowGeo, snowRoofMat());
+      snowM.renderOrder = 4; snowM.castShadow = false; snowM.receiveShadow = false;
+      parent.add(snowM);
+    }
     // 아치 프레임 — 다리 + 아치 파이프(반지름 0.024)
     var archCurve = makeArchCurve(HV + 0.022, K, b, P);
     var archGeo = new THREE.TubeGeometry(archCurve, 120, 0.024, 6, false);
@@ -2084,11 +2125,17 @@
         //     · 원인: v2.8 은 박공·용마루를 local X(U) 방향으로 지어 90° 돌아가 있었고(입구도 -X),
         //       긴 변(d)이 지붕 폭이 되어 가로세로가 뒤바뀌어 있었다.
         //   → local X = U(박공 폭 w=0.284) · local Z = V(용마루·처마 길이 d=0.392), 박공면 ±Z, 입구 = -Z, 지붕 경사 = ±X.
+        // v3.4 (2026-12-25 · #21) 뭉크(진돗개 흑구)가 들어가기 충분한 크기로 1.7배 확대
+        //   · 뒤쪽 벽(+V)은 펜스에 그대로 두고 앞(입구, −V = 운동장 쪽)으로만 커진다 (shift = −V)
+        //   · 처마·용마루 방향(Z=V) 유지 · 입구 = −Z 유지
+        var MK_SCALE = 1.7;
+        var mkA = deg(c.axisU_deg);
+        var mkShift = (wl(c.d) * MK_SCALE - wl(c.d)) / 2;   // 중심을 −V 로 mkShift 만큼 (뒷벽 고정)
         var g = new THREE.Group();
-        g.position.set(wx(c.center[0]), 0, wz(c.center[1]));
+        g.position.set(wx(c.center[0]) + Math.sin(mkA) * mkShift, 0, wz(c.center[1]) - Math.cos(mkA) * mkShift);
         g.rotation.y = -deg(c.axisU_deg);          // local X = U, local Z = V
-        var w = wl(c.w), d = wl(c.d);               // w(U)=박공 폭 0.284 · d(V)=처마 방향 길이 0.392 (0.57 × 0.78 m)
-        var bh = 0.30, rise = 0.235;                // 벽 0.30 + 뾰족 박공 0.235 (약 50°)
+        var w = wl(c.w) * MK_SCALE, d = wl(c.d) * MK_SCALE;   // 0.482 × 0.666 wu (0.96 × 1.33 m)
+        var bh = 0.30 * MK_SCALE, rise = 0.235 * MK_SCALE;    // 벽 0.51 + 뾰족 박공 0.40
         var wallMat = greenPlankMat('wall');
         var roofMat = greenPlankMat('roof');
         var trimMat = M('#3f6a3a', { roughness: 0.9, metalness: 0 });
@@ -2109,7 +2156,7 @@
         put(g, rboxGeo(w - 0.02, bh, thw, 0.008), wallMat, 0, fy, (d / 2 - thw / 2));                 // 뒤쪽 벽 (+Z, 펜스 쪽)
         put(g, rboxGeo(thw, bh, d - 0.02, 0.008), wallMat, -(w / 2 - thw / 2), fy, 0);                // 옆 벽 (-X)
         put(g, rboxGeo(thw, bh, d - 0.02, 0.008), wallMat, (w / 2 - thw / 2), fy, 0);                 // 옆 벽 (+X)
-        var dw = Math.min(0.125, w * 0.46), dh = 0.205;                                              // 사각형 입구 (박공 폭의 46 %)
+        var dw = Math.min(0.25, w * 0.50), dh = 0.36;                                                // v3.4 #21: 입구 0.24 × 0.36 wu — 진돗개 몸이 들어가는 폭·높이
         var sideLen = (w - dw) / 2;
         put(g, rboxGeo(sideLen, bh, thw, 0.008), wallMat, -(w + dw) / 4, fy, -(d / 2 - thw / 2));      // 앞벽(-Z) 왼쪽 조각
         put(g, rboxGeo(sideLen, bh, thw, 0.008), wallMat, (w + dw) / 4, fy, -(d / 2 - thw / 2));       // 앞벽(-Z) 오른쪽 조각
@@ -2135,11 +2182,17 @@
         [1, -1].forEach(function(sd){
           var sl = put(g, rboxGeo(slopeLen, 0.02, d + 0.085, 0.008), roofMat, sd * (w / 4 + 0.015), fy + bh + rise / 2 - 0.004, 0);
           sl.rotation.z = -sd * ang;
+          if (WINTER){   // #9 뭉크 집 지붕 위 눈 판
+            var ss = put(g, rboxGeo(slopeLen * 0.92, 0.032, d + 0.06, 0.012), snowMat(), sd * (w / 4 + 0.015), fy + bh + rise / 2 + 0.018, 0, 0, false, false);
+            ss.rotation.z = -sd * ang;
+          }
         });
         var rd = new THREE.CylinderGeometry(0.02, 0.02, d + 0.10, 10); rd.rotateX(Math.PI / 2);
         put(g, rd, trimMat, 0, fy + bh + rise + 0.004, 0);
+        if (WINTER){ var sr = new THREE.CylinderGeometry(0.026, 0.026, d + 0.10, 10); sr.rotateX(Math.PI / 2); put(g, sr, snowMat(), 0, fy + bh + rise + 0.036, 0, 0, false, false); }
+        g.userData.mungkeu = { w: w, d: d, bh: bh, rise: rise, dw: dw, dh: dh, scale: MK_SCALE };
         S.scene.add(g);
-        S.objects.mungkeu = g;
+        S.objects.mungkeu = g;      // v3.4 (#21)
       }
     });
     // 파란 지붕 창고 (둥근 배럴 지붕 — 도면 색감 #a1c8ee)
@@ -2220,6 +2273,13 @@
     var rm = new THREE.Mesh(rg, M(PAL.blueRoof, { roughness: 0.55, metalness: 0.0 }));
     rm.castShadow = true; rm.receiveShadow = true;
     g.add(rm);
+    if (WINTER){
+      // #9 파란 지붕 위 눈 띠 (꼭대기 30° 남짓)
+      var sg = new THREE.CylinderGeometry(R + 0.012, R + 0.012, w + 0.13, 24, 1, false, Math.PI / 2 - 0.62, 1.24);
+      sg.rotateZ(Math.PI / 2); sg.scale(1, kk, 1); sg.translate(0, 0.05 + H, 0);
+      var sm = new THREE.Mesh(sg, snowRoofMat()); sm.castShadow = false; sm.receiveShadow = false;
+      g.add(sm);
+    }
     var ridge = new THREE.CylinderGeometry(0.045, 0.045, w + 0.14, 10); ridge.rotateZ(Math.PI / 2);
     put(g, ridge, M(PAL.blueRidge), 0, 0.05 + H + rise + 0.005, 0);
     for (var i = 0; i < 4; i++) {
@@ -2292,6 +2352,24 @@
   // ============================================================
   // trees & bushes (강변 수관 색분할 실측 — map_3d_v23 파스텔 초록)
   // ============================================================
+  // ============================================================
+  // v3.4 (2026-12-25 · #9) 겨울 눈 — 가벼운 절차적 눈 토핑 + 눈 입자
+  //   · 나무·관목 위 흰 눈 캡 / 울타리 상단 / 비닐하우스 아치 능선 / 파란 지붕 통 / 뭉크 집 지붕 / 마당 드문드문 눈 패치
+  //   · 공유 재질·저폴리 지오 + THREE.Points 입자 1개(드로우콜 1) → 구형 폰 프레임 저하 없음
+  // ============================================================
+  var WINTER = true;
+  var _snowMat = null, _snowRoofMat = null, _snowGeo = null, _snowFlakes = null, _snowData = null;
+  function snowMat(){ if (!_snowMat) _snowMat = new THREE.MeshStandardMaterial({ color: '#f8fbff', roughness: 0.96, metalness: 0 }); return _snowMat; }
+  function snowRoofMat(){ if (!_snowRoofMat) _snowRoofMat = new THREE.MeshStandardMaterial({ color: '#f4f9ff', roughness: 0.97, metalness: 0, side: THREE.DoubleSide }); return _snowRoofMat; }
+  function snowCap(parent, x, y, z, r, flat){
+    if (!WINTER) return null;
+    if (!_snowGeo) _snowGeo = new THREE.SphereGeometry(1, 10, 7);
+    var m = new THREE.Mesh(_snowGeo, snowMat());
+    m.position.set(x, y, z); m.scale.set(r, r * (flat || 0.42), r);
+    m.castShadow = false; m.receiveShadow = false;
+    parent.add(m);
+    return m;
+  }
   var TREE_PAL = [
     [PAL.leafA, PAL.leafC, PAL.leafB],
     ['#cfe6ae', '#ddf1c0', '#bfdc9c'],
@@ -2312,6 +2390,12 @@
       var m = put(g, new THREE.SphereGeometry(bl[3], 16, 12), M(pal[i % pal.length]), bl[0], bl[1], bl[2]);
       m.scale.set(1.05, 0.92, 1.05);
     });
+    if (WINTER){
+      // 눈 토핑: 위쪽 3개 수관 구 위에 살짝 얹은 납작한 흰 캡 (3드로우콜)
+      snowCap(g, 0.02, 2.48, 0, 0.50, 0.40);
+      snowCap(g, 0.52, 1.66, 0.14, 0.36, 0.42);
+      snowCap(g, -0.46, 1.70, -0.10, 0.34, 0.42);
+    }
     S.scene.add(g);
   }
   function buildBush(b){
@@ -2325,6 +2409,7 @@
       var m = put(g, new THREE.SphereGeometry(bl[3], 14, 10), M(pal[i % pal.length]), bl[0], bl[1], bl[2]);
       m.scale.set(1.1, 0.85, 1.1);
     });
+    if (WINTER) snowCap(g, 0.05, 0.64, -0.08, 0.30, 0.40);
     S.scene.add(g);
   }
   function buildGreens(layout){
@@ -2716,6 +2801,71 @@
       regEmis(m[0], m[2]);
     });
   }
+  // v3.4 (#9): 마당 드문드문 눈 패치 + 아주 가벼운 눈 입자(Points 1개)
+  function buildWinterSnow(layout){
+    if (!WINTER || !L || !CO) return;
+    var grp = new THREE.Group(); grp.name = 'winterSnow';
+    S.scene.add(grp);
+    S.objects.winterSnow = grp;
+    // ① 눈 패치 — 바깥(강변·밭)까지 살짝, 경계 안쪽에만 드물게
+    var rnd = rng(20261225);
+    var FPW = L.fence.polygon.map(function(p){ return [wx(p[0]), wz(p[1])]; });
+    function inFence(x, z){ return pipW(x, z, FPW); }
+    var placed = [];
+    var tries = 0;
+    while (placed.length < 26 && tries++ < 400){
+      var rx = -15 + rnd() * 30, rz = -11 + rnd() * 22;
+      if (!inFence(rx, rz)) { if (rx > -16 && rx < 16 && rz > -12 && rz < 12 && rnd() < 0.35) {} else continue; }
+      // 건물·밭 안은 피한다
+      var bad = false;
+      (L.cells || []).forEach(function(c){ if (bad) return; var cw = wl(c.w) / 2 + 0.05, cd = wl(c.d) / 2 + 0.05; var a = deg(c.axisU_deg); var dx = rx - wx(c.center[0]), dz = rz - wz(c.center[1]); var u = dx * Math.cos(a) + dz * Math.sin(a), v = -dx * Math.sin(a) + dz * Math.cos(a); if (Math.abs(u) < cw && Math.abs(v) < cd) bad = true; });
+      if (bad) continue;
+      (L.gardens || []).forEach(function(pl){ if (bad) return; var rr = polyRect(pl.poly, pl.rot || 0); if (Math.hypot(rx - wx(rr.center[0]), rz - wz(rr.center[1])) < Math.max(wl(rr.w), wl(rr.d)) * 0.5 + 0.08) bad = true; });
+      if (bad) continue;
+      for (var j = 0; j < placed.length; j++) if (Math.hypot(rx - placed[j].x, rz - placed[j].z) < 0.95) { bad = true; break; }
+      if (bad) continue;
+      placed.push({ x: rx, z: rz });
+      var pr = 0.26 + rnd() * 0.40;
+      var geo = new THREE.CircleGeometry(pr, 14);
+      var m = new THREE.Mesh(geo, snowMat());
+      m.rotation.x = -Math.PI / 2; m.rotation.z = rnd() * Math.PI;
+      m.scale.y = 0.55 + rnd() * 0.35;              // (평면 회전 후 local y = 월드 z) 타원 느낌
+      m.position.set(rx, 0.026 + rnd() * 0.004, rz);
+      m.renderOrder = 1; m.receiveShadow = true;
+      grp.add(m);
+      // 가장자리에 작은 눈 더미 1개
+      snowCap(grp, rx + (rnd() - 0.5) * pr, 0.045, rz + (rnd() - 0.5) * pr, 0.10 + rnd() * 0.08, 0.5);
+    }
+    // ② 눈 입자 — 160개 · Points 1개(드로우콜 1) · 가볍게 천천히 흩날림
+    var N = 160, pos = new Float32Array(N * 3), seeds = new Float32Array(N);
+    var rr = rng(9912);
+    for (var i = 0; i < N; i++){
+      pos[i * 3] = -16 + rr() * 32;
+      pos[i * 3 + 1] = 0.3 + rr() * 7.0;
+      pos[i * 3 + 2] = -12 + rr() * 24;
+      seeds[i] = rr();
+    }
+    var fg = new THREE.BufferGeometry();
+    fg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    var fm = new THREE.PointsMaterial({ color: 0xffffff, size: 0.06, sizeAttenuation: true, transparent: true, opacity: 0.85, depthWrite: false });
+    var pts = new THREE.Points(fg, fm);
+    pts.frustumCulled = false; pts.renderOrder = 6;
+    grp.add(pts);
+    _snowFlakes = pts; _snowData = { seeds: seeds, N: N, t: 0 };
+  }
+  function updateSnow(dt){
+    if (!_snowFlakes || !_snowData) return;
+    _snowData.t += dt;
+    var arr = _snowFlakes.geometry.attributes.position.array, sd = _snowData.seeds, N = _snowData.N, t = _snowData.t;
+    for (var i = 0; i < N; i++){
+      var k = i * 3;
+      arr[k + 1] -= (0.32 + sd[i] * 0.38) * dt;
+      arr[k] += Math.sin(t * 0.7 + sd[i] * 31.4) * 0.12 * dt;
+      arr[k + 2] += Math.cos(t * 0.5 + sd[i] * 17.3) * 0.08 * dt;
+      if (arr[k + 1] < 0.05){ arr[k + 1] = 6.8 + sd[i] * 0.6; arr[k] = -16 + ((sd[i] * 97.13 + t * 0.05) % 1) * 32; }
+    }
+    _snowFlakes.geometry.attributes.position.needsUpdate = true;
+  }
   function buildLights(layout){
     var lt = layout.lights;
     initGreenhouseWing(layout);   // (already inited by buildGreenhouseWing, idempotent)
@@ -2834,7 +2984,8 @@
   var CAMS = {
     // v2.1: 기본 시작 시점 — 캐릭터·백구가 시원하게 보이도록 살짝 당긴 시점 (전체 도감 뷰는 day 캡처용으로 따로 사용)
     // v3.2 (2026-12-24): 동숲 3/4 쿼터뷰 — 너무 위에서 정수리만 보지 않게 phi 40→56°, 사람·백구 얼굴이 잘 보이는 각도 (회전 잠금 기본)
-    home: { target: [2.35, 0.30, 1.45], theta: -8, phi: 50, pad: 0.205 },
+    // v3.4 (2026-12-25 · #12): home target = 첫 진입 캐릭터 발밑(wx(350)=2.9, wz(262)=1.9) 중앙 → 화면 정중앙에 캐릭터!
+    home: { target: [2.9, 0.26, 1.9], theta: -8, phi: 50, pad: 0.205 },
     wide: { target: [0.0, 0.20, 0.30], theta: 0, phi: 24, pad: 0.895 },
     top45: { target: [0.0, 0.15, 0.25], theta: 0, phi: 12, pad: 1.012 },
     detail: { target: [0.6, 0.30, 0.9], theta: 12, phi: 42, pad: 0.46 }
@@ -2879,9 +3030,16 @@
     var c = getCamAngles(key);
     var d = fitDist(key);
     S.followActive = false;   // v3.1: 시점 초기화·검수용 카메라는 캐릭터 추적 해제
+    CAMROT.delta = 0; CAMROT.dragging = false;   // v3.4: 회전 델타 리셋
     S.fitRef = d; updateCameraLimits(d);   // v3.1: 직전 클로즈업의 maxDistance 에 카메라가 묶이지 않도록 먼저 한계 갱신
+    if (key === 'home' && S.human && !Q.get('cam')){
+      // #12: 첫 진입·시점 초기화는 캐릭터를 화면 정중앙에 (target = 캐릭터)
+      c.target.set(S.human.root.position.x, 0.26, S.human.root.position.z);
+    }
     setCameraRaw(c.target, c.theta, c.phi, d, instant);
     S.viewKey = key;
+    // v3.4 (#12): 홈 시점은 캐릭터 추적 ON — 최대로 줌아웃하면 타깃이 지도 중앙으로 부드럽게 옮겨가 보호소 전체가 한 화면
+    if (key === 'home' && S.human && !Q.get('cam')) S.followActive = true;
   }
   // 2026-12-25: +/− 버튼 · 홈페이지 브릿지용 카메라 줌 — 각도 유지, 거리만 f 배 (min/maxDistance 클램프)
   var _zoomV = new THREE.Vector3();
@@ -2920,36 +3078,112 @@
     S.controls = new THREE.OrbitControls(S.camera, S.renderer.domElement);
     S.controls.enableDamping = true;
     S.controls.dampingFactor = 0.085;
-    S.controls.enablePan = true;
+    S.controls.enablePan = false;                 // v3.4: 팬 없음 — 타깃은 캐릭터(줌아웃 시 중앙 보정)
     S.controls.screenSpacePanning = false;
+    S.controls.enableRotate = false;              // v3.4: OrbitControls 회전 OFF — 좌우 살짝 회전은 initCamRot 이 담당
     S.controls.rotateSpeed = 0.62;
     S.controls.zoomSpeed = 0.85;
     S.controls.panSpeed = 0.7;
-    S.controls.minPolarAngle = 0.12;
-    S.controls.maxPolarAngle = 1.32;
-    S.controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+    // #10: 위/아래 틸트 고정(50°, 45~52° 3/4 쿼터뷰) — polar 를 한 값으로 고정
+    S.controls.minPolarAngle = deg(CAM_VIEW_PHI);
+    S.controls.maxPolarAngle = deg(CAM_VIEW_PHI);
+    S.controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };  // 핀치 = 줌만(팬 OFF)
     S.controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
-    S.controls.addEventListener('start', function(){ S.cameraTween = null; S.camDragging = true; });
-    S.controls.addEventListener('end', function(){ S.camDragging = false; });
-    applyRotLock();   // v3.2: 기본 = 수평 회전 잠금(동숲 3/4 쿼터뷰) · 핀치 줌만 허용
+    S.controls.addEventListener('start', function(){ S.cameraTween = null; });
+    S.controls.addEventListener('end', function(){});
+    applyRotLock();   // v3.4: 기본 = 고무줄 회전(살짝 돌리고 손 떼면 복귀) · 핀치/휠 줌
+    initCamRot();
   }
   // v3.2 (2026-12-24): 카메라 회전 잠금(동숲式) — 기본 잠금, '자유 시점'으로 바꾸면 360° 회전, 다시 '회전 잠금'을 누르면 그 각도 그대로 고정
+  // v3.4 (#10): ROTLOCK.on = true → 좌우 살짝 회전 + 손 떼면 고무줄 복귀(기본) · false → 자유 회전(틸트는 항상 고정)
   var ROTLOCK = { on: true };
   function applyRotLock(){
-    if (S.controls) S.controls.enableRotate = !ROTLOCK.on;
+    if (!ROTLOCK.on) CAMROT.dragging = false;
     var b = document.getElementById('btn-rotlock');
     if (b){ b.classList.toggle('on', ROTLOCK.on); b.setAttribute('aria-pressed', ROTLOCK.on ? 'true' : 'false'); b.textContent = ROTLOCK.on ? '회전 잠금' : '자유 시점'; }
   }
   function setRotLock(on, silent){
     ROTLOCK.on = !!on;
     applyRotLock();
-    if (!silent) toast(ROTLOCK.on ? '회전 잠금 — 지금 각도 그대로 고정' : '자유 시점 — 드래그로 360° 회전');
+    if (!silent) toast(ROTLOCK.on ? '고무줄 시점 — 좌우로 살짝 돌리고 손 떼면 원래 각도로 돌아와요' : '자유 시점 — 좌우로 크게 돌릴 수 있어요 (위아래는 고정)');
     return ROTLOCK.on;
   }
   function toggleRotLock(){ return setRotLock(!ROTLOCK.on); }
+  // v3.4 (2026-12-25 · #10~#12): 카메라 3모드 통일 규칙
+  //   · 위/아래 틸트 고정 phi = 50° (45~52° 3/4 쿼터뷰) — 멀미·바닥 뒤집힘 0
+  //   · 좌우만 드래그로 살짝(±28°) 돌리고 손 떼면 정면(theta −8°)으로 고무줄 복귀
+  //   · 핀치 줌 + 홈페이지 +/− 버튼 줌 고정 · 최대 줌아웃 = 울타리·밭까지 보호소 전체가 한 화면
+  var CAM_VIEW_PHI = 50;          // 고정 틸트(도)
+  var CAM_ROT_LIM = 0.50;         // 고무줄 모드 살짝 회전 한계(rad ≈ 28°)
+  var CAM_ROT_K = 0.0032;         // px → rad
+  function camHomeTheta(){ return getCamAngles('home').theta; }
+  function fullFitDist(){
+    // 보호소 전체(맵 경계 W/2·D/2 + 여유)가 홈 틸트·기본 각도에서 한 화면에 들어오는 거리
+    var t = new THREE.Vector3(0, 0.25, 0.20);
+    return fitDistRaw(t, camHomeTheta(), deg(CAM_VIEW_PHI), 1.06);
+  }
+  // 지금 카메라의 수평 회전각(theta)을 유지한 채 delta 만큼 돌린다 (y·반지름 유지 → 틸트 고정)
+  function applyCamRot(delta){
+    var ctl = S.controls, cam = S.camera; if (!ctl || !cam) return;
+    var t = ctl.target;
+    var ox = cam.position.x - t.x, oz = cam.position.z - t.z;
+    var r = Math.hypot(ox, oz); if (r < 1e-5) return;
+    var th = camHomeTheta() + delta;
+    cam.position.x = t.x + r * Math.sin(th);
+    cam.position.z = t.z + r * Math.cos(th);
+    cam.lookAt(t);
+  }
+  var CAMROT = { delta: 0, dragging: false, pid: null, x0: 0, y0: 0, baseDelta: 0, pts: 0 };
+  function initCamRot(){
+    var el = S.renderer.domElement;
+    el.addEventListener('pointerdown', function(e){
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (OP && (OP.drag || (OP.on && OP.pressKey))) return;       // 운영자 소품 끌기 중에는 회전 금지
+      CAMROT.pts = (CAMROT.pts || 0) + 1;
+      if (CAMROT.pts === 1){
+        CAMROT.pid = e.pointerId; CAMROT.x0 = e.clientX; CAMROT.y0 = e.clientY;
+        CAMROT.baseDelta = CAMROT.delta; CAMROT.dragging = false;
+      } else { CAMROT.pid = null; CAMROT.dragging = false; }        // 두 손가락(핀치)이면 회전 아님
+    });
+    el.addEventListener('pointermove', function(e){
+      if (CAMROT.pid !== e.pointerId) return;
+      if (OP && (OP.drag || (OP.on && OP.pressKey))) return;
+      var dx = e.clientX - CAMROT.x0, dy = e.clientY - CAMROT.y0;
+      if (!CAMROT.dragging){
+        if (Math.abs(dx) > 9 && Math.abs(dx) > Math.abs(dy) * 1.15){ CAMROT.dragging = true; S.camDragging = true; S.cameraTween = null; }
+        else return;
+      }
+      var lim = ROTLOCK.on ? CAM_ROT_LIM : Math.PI * 2;
+      var nd = Math.max(-lim, Math.min(lim, CAMROT.baseDelta + dx * CAM_ROT_K));
+      CAMROT.delta = nd; applyCamRot(nd);
+      try { e.preventDefault(); } catch (err) {}
+    }, { passive: false });
+    function up(e){
+      if (e.pointerId != null && CAMROT.pts > 0) CAMROT.pts--;
+      if (CAMROT.pid === e.pointerId){
+        CAMROT.pid = null;
+        if (CAMROT.dragging){ CAMROT.dragging = false; S.camDragging = false; }
+        CAMROT.lastT = performance.now();
+      }
+    }
+    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  }
+  // animate 에서 매 프레임: 손을 뗀 뒤 고무줄처럼 원래 정면 각도로 부드럽게 복귀
+  function updateCamRubber(dt){
+    if (CAMROT.dragging || !ROTLOCK.on) return;
+    var nowT = performance.now();
+    var rdt = CAMROT.lastT ? Math.min(3, (nowT - CAMROT.lastT) / 1000) : dt;
+    CAMROT.lastT = nowT;
+    if (CAMROT.delta === 0) return;
+    CAMROT.delta *= Math.exp(-rdt * 6.5);   // 실제 시간 기준 → 프레임이 낮은 기기에서도 손 떼고 ~0.6초면 정면 각도
+    if (Math.abs(CAMROT.delta) < 0.004) CAMROT.delta = 0;
+    applyCamRot(CAMROT.delta);
+  }
   function updateCameraLimits(fit){
-    S.controls.minDistance = fit * 0.14;
-    S.controls.maxDistance = fit * 1.55;
+    var full = fullFitDist();
+    S.controls.minDistance = Math.max(2.6, fit * 0.14);
+    S.controls.maxDistance = Math.max(fit * 1.25, full * 1.02);   // #12 최대 줌아웃 = 보호소 전체 한 화면
+    S.fullFit = full;
   }
   function onResize(){
     if (!S.renderer) return;
@@ -3196,7 +3430,10 @@
   //   · 밭 탭(심기→물주기→수확) · 똥 치우기 · 강아지 쓰다듬기(동작 클립 5종) · 옷장/악세서리 · BGM · 말풍선
   // ============================================================
   // v3.2: 사람 발밑 원 반지름 0.085 → 0.075 (지름 0.15 wu) — 좁은 견사 문틈(0.22~0.25 wu)도 넉넉히 통과 · 맵 골격·문 폭은 그대로
-  var COLL = { segs: [], R: 0.060, Rdog: 0.045 };   // 2026-12-25: 발밑 슬림 원반(사람 0.06 wu) — 머리·몸통 박스 충돌 없음 · 사람↔강아지 상호 충돌 없음
+  // v3.4 (2026-12-25 · #17): 사람 발밑 반지름 0.06 → 0.090 wu (어깨 폭 0.45 m ≈ 반지름 0.11 wu 실측에 맞춤)
+  //   · 견사 문 통과 폭 0.33 wu 와 NAV 여유(0.10) 를 함께 맞춰 좁은 문에서도 막히지 않게
+  //   · COLL.circs = 소품 원형 충돌(눈사람·우체통·밥그릇·물그릇·로프토이·물뿌리개) — 실측 bbox 로 반경 산출
+  var COLL = { segs: [], circs: [], R: 0.090, Rdog: 0.045 };
   var FENCE_POLY = null, FENCE_GATE_I = 1, GATE_MID = null, FENCE_CORS = [];
   var P2 = {
     ready: false, glb: {}, itemTpl: {}, partTpl: {},
@@ -3204,7 +3441,7 @@
     coin: 0, exp: 0, level: 1, can: null, water: null, drops: null,
     bubbles: [], pick: [], hitMat: null,
     dogSeq: 0, petLines: 0,
-    bgm: { on: true, audio: null, vol: 0.35 }
+    bgm: { on: true, audio: null, vol: 0.20 }   // v3.4 (2026-12-25 05:59 지시): 기본 OST 볼륨 0.35→0.20 — 은은한 배경음
   };
   var WARD = {
     open: false,
@@ -3229,10 +3466,9 @@
     ['water_bowl', 'assets/props/water_bowl.glb', 357, 275, 0, 1.25],
     ['rope_toy', 'assets/props/rope_toy.glb', 374, 246, 40, 1.15],
     ['snowman', 'assets/props/snowman.glb', 317, 205, 11.5, 1.1],   // 2026-12-25: 눈사람만 견사 벽에서 마당 쪽 11 px(0.55 wu≈1칸) 이동 — 사람+강아지가 사이로 지나갈 간격 · 우체통 그대로
-    ['mailbox', 'assets/props/mailbox.glb', 404, 224, -52.5, 1.05],
     ['watering_can_static', 'assets/props_core/watering_can.glb', 64, 141, 100, 0.62]
   ];
-  var OP_PROPS = ['snowman', 'mailbox', 'food_bowl', 'water_bowl', 'rope_toy'];   // 운영자 모드에서 이동·회전 가능한 마당 소품
+  var OP_PROPS = ['snowman', 'food_bowl', 'water_bowl', 'rope_toy'];   // 운영자 모드에서 이동·회전 가능한 마당 소품
   var PET_ITEMS = [
     { id: 'collar_red_bell', title: '빨간 목걸이·방울', slot: 'neck', bone: 'Neck', mode: 'skinned', off: [0.01428, -0.16257, -0.2149] },
     { id: 'collar_ribbon_mint', title: '민트 리본', slot: 'neck', bone: 'Neck', mode: 'skinned', off: [0.01428, -0.16257, -0.2149] },
@@ -3312,7 +3548,7 @@
         if (c.id === 'R-W' || c.id === 'R-B11' || c.id === 'R-B12') return;
         w = wl(c.w); d = wl(c.d);
         var top = (c.id || '').indexOf('-T') >= 0;
-        gaps = [{ side: top ? 's' : 'n', pos: 0, w: Math.max(0.28, Math.min(0.32, w * 0.52)) }];   // 복도 쪽 앞면 메시 문 (2026-12-25: 문턱을 넓혀 어떤 견사든 무조건 통과)
+        gaps = [{ side: top ? 's' : 'n', pos: 0, w: Math.max(0.33, Math.min(0.36, w * 0.64)) }];   // v3.4 (#19): 문틈 0.28→0.33 — 문 경첩·프레임에 발밑 반지름이 스칠 여유(±0.075) 확보
         addColRectW(wx(c.center[0]), wz(c.center[1]), c.axisU_deg, w, d, { gaps: gaps }, 'kennel ' + c.id);
       } else if (c.kind === 'ext' || c.id === 'gani' || c.id === 'gani2'){
         w = wl(c.w); d = wl(c.d);
@@ -3321,7 +3557,11 @@
         addColRectW(wx(c.center[0]), wz(c.center[1]), c.axisU_deg, w, d, { gaps: gaps }, 'ext ' + c.id);
       } else if (c.kind === 'room'){
         w = wl(c.w); d = wl(c.d);
-        if (c.id === 'mungkeu') addColRectW(wx(c.center[0]), wz(c.center[1]), c.axisU_deg, w, d, {}, 'mungkeu');
+        if (c.id === 'mungkeu'){
+          // v3.4 (#21): 1.7배 확대 + 중심 −V 이동(뒷벽 고정)과 같은 충돌 사각형
+          var mkS = 1.7, mkA2 = deg(c.axisU_deg), mkSh = (wl(c.d) * mkS - wl(c.d)) / 2;
+          addColRectW(wx(c.center[0]) + Math.sin(mkA2) * mkSh, wz(c.center[1]) - Math.cos(mkA2) * mkSh, c.axisU_deg, wl(c.w) * mkS, wl(c.d) * mkS, {}, 'mungkeu');
+        }
         else if (c.id === 'kkomul') addColRectW(wx(c.center[0]), wz(c.center[1]), c.axisU_deg, w, d, { gaps: [{ side: 's', pos: 0, w: 0.34 }] }, 'kkomul');
         else if (c.id === 'jjokomi') addColRectW(wx(c.center[0]), wz(c.center[1]), c.axisU_deg, w, d, { gaps: [{ side: 'n', pos: 0, w: 0.34 }] }, 'jjokomi');
         else if (c.id === 'cat') addColRectW(wx(c.center[0]), wz(c.center[1]), c.axisU_deg, w, d, { gaps: [{ side: 'w', pos: 0, w: 0.44 }] }, 'cat');
@@ -3380,7 +3620,7 @@
 
   function collideMove(x, z, nx, nz, R){
     var px = nx, pz = nz;
-    for (var it = 0; it < 2; it++){
+    for (var it = 0; it < 3; it++){
       for (var i = 0; i < COLL.segs.length; i++){
         var s = COLL.segs[i];
         var dx = s.bx - s.ax, dz = s.bz - s.az;
@@ -3398,11 +3638,40 @@
           px = cx + ex * R; pz = cz + ez * R;
         }
       }
+      // v3.4 (#17): 소품 원형 충돌 — 관통·흡수 없음
+      var cs = COLL.circs;
+      for (var ci = 0; ci < cs.length; ci++){
+        var c = cs[ci];
+        var qx = px - c.x, qz = pz - c.z;
+        var min = R + c.r;
+        var qd2 = qx * qx + qz * qz;
+        if (qd2 < min * min){
+          var qd = Math.sqrt(qd2);
+          if (qd < 1e-5){ qx = 1; qz = 0; qd = 1; }
+          px = c.x + qx / qd * min; pz = c.z + qz / qd * min;
+        }
+      }
     }
     var hw = CO.W / 2 - 0.45, hd = CO.D / 2 - 0.45;
     px = Math.max(-hw, Math.min(hw, px));
     pz = Math.max(-hd, Math.min(hd, pz));
     return [px, pz];
+  }
+  // v3.4 (#17): 운영자 소품·고정 데코의 원형 충돌 반경을 실측 bbox 로 다시 계산
+  function rebuildPropColliders(){
+    COLL.circs.length = 0;
+    OP_PROPS.forEach(function(k){
+      var pr = OP.props[k]; if (!pr || !pr.mesh) return;
+      var box = new THREE.Box3().setFromObject(pr.mesh); var sz = box.getSize(new THREE.Vector3());
+      var r = Math.max(0.12, Math.min(0.44, Math.max(sz.x, sz.z) * 0.46));
+      COLL.circs.push({ x: pr.mesh.position.x, z: pr.mesh.position.z, r: +r.toFixed(3), key: k });
+    });
+    YARD_PROPS.forEach(function(pd){
+      if (pd[0] !== 'watering_can_static' || !pd[6]) return;
+      var m = pd[6]; var b2 = new THREE.Box3().setFromObject(m); var s2 = b2.getSize(new THREE.Vector3());
+      COLL.circs.push({ x: m.position.x, z: m.position.z, r: +Math.max(0.12, Math.min(0.32, Math.max(s2.x, s2.z) * 0.46)).toFixed(3), key: 'watering_can' });
+    });
+    return COLL.circs;
   }
 
   // ------------------------------------------------------------
@@ -3456,7 +3725,8 @@
   //   · 직선 가시성(line-of-sight)으로 경로를 다듬고, 막힌 목표는 '가장 가까운 도달 가능 자유 셀'로 보정
   // ============================================================
   // v3.2: 셀 0.06 wu(487×374 ≈ 18만 셀 · 182KB) — 벽 두께 방향 차단 띠(2×clear=0.104)가 셀 간격보다 넓어 대각선 벽에도 누수 없음 · 문틈 0.22+ 는 열림
-  var NAV = { cell: 0.06, clear: 0.052, nx: 0, nz: 0, x0: 0, z0: 0, blk: null, reach: null, ready: false, hw: 0, hd: 0 };
+  // v3.4 (#19): 셀 여유 0.052 → 0.10 (사람 발밑 반지름 0.09 + 0.01) — 좁은 견사 문도 '정중앙'으로만 지나가게 경로를 잡는다
+  var NAV = { cell: 0.06, clear: 0.10, nx: 0, nz: 0, x0: 0, z0: 0, blk: null, reach: null, ready: false, hw: 0, hd: 0 };
   function navBuild(){
     if (!CO || !COLL.segs.length) return;
     var cell = NAV.cell;
@@ -3487,6 +3757,20 @@
           if (t < 0) t = 0; else if (t > 1) t = 1;
           var ex = cx - (sg.ax + t * dx), ez = cz - (sg.az + t * dz);
           if (ex * ex + ez * ez < c2) blk[jj * nx + ii] = 1;
+        }
+      }
+    }
+    // v3.4 (#17): 소품 원형 충돌도 A* 격자에 반영
+    for (var c3 = 0; c3 < COLL.circs.length; c3++){
+      var cc = COLL.circs[c3], rad = cc.r + c;
+      var bi0 = Math.max(0, Math.floor((cc.x - rad - NAV.x0) / cell)), bi1 = Math.min(nx - 1, Math.floor((cc.x + rad - NAV.x0) / cell));
+      var bj0 = Math.max(0, Math.floor((cc.z - rad - NAV.z0) / cell)), bj1 = Math.min(nz - 1, Math.floor((cc.z + rad - NAV.z0) / cell));
+      for (var bj = bj0; bj <= bj1; bj++){
+        var bz = NAV.z0 + (bj + 0.5) * cell;
+        for (var bi = bi0; bi <= bi1; bi++){
+          var bx2 = NAV.x0 + (bi + 0.5) * cell;
+          var ex2 = bx2 - cc.x, ez2 = bz - cc.z;
+          if (ex2 * ex2 + ez2 * ez2 < rad * rad) blk[bj * nx + bi] = 1;
         }
       }
     }
@@ -3549,9 +3833,13 @@
     if (t < 0) t = 0; else if (t > 1) t = 1;
     return Math.hypot(px - (ax + t * dx), pz - (az + t * dz));
   }
-  function navLine(a, b){   // v3.2: 직선 가시성 — 충돌 세그먼트와 정확한 거리(그리드 누수 무관) · 0.068 wu 보다 가까이 스치면 막힘
+  function navLine(a, b){   // v3.4: 직선 가시성 — 사람 반지름(0.09)+여유 → 0.10 wu 보다 가까이 스치면 막힘 · 소품 원도 포함
     if (!NAV.ready) return true;
-    var R = 0.068;
+    var R = 0.10;
+    for (var q = 0; q < COLL.circs.length; q++){
+      var cq = COLL.circs[q];
+      if (segPtDist(cq.x, cq.z, a.x, a.z, b.x, b.z) < R + cq.r) return false;
+    }
     for (var i = 0; i < COLL.segs.length; i++){
       var s = COLL.segs[i];
       if (segCross(a.x, a.z, b.x, b.z, s.ax, s.az, s.bx, s.bz)) return false;
@@ -3689,6 +3977,8 @@
   // ------------------------------------------------------------
   function initBgm(){
     try { if (localStorage.getItem('naesaba_bgm') === '0') P2.bgm.on = false; } catch (e) {}
+    // v3.4 (#16): OST 알약 볼륨(% · naesaba_bgm_vol)을 게임 내 `<audio>.volume` 에 그대로 연결
+    try { var vp0 = parseInt(localStorage.getItem('naesaba_bgm_vol'), 10); if (isFinite(vp0)) P2.bgm.vol = Math.max(0, Math.min(1, vp0 / 100)); } catch (e) {}
     var a = new Audio('../bgm.mp3');
     a.loop = true; a.preload = 'auto'; a.volume = P2.bgm.vol; a.muted = false;
     try { a.setAttribute('playsinline', ''); } catch (e) {}
@@ -3707,6 +3997,28 @@
     var btn = document.getElementById('btn-bgm');
     if (btn) btn.addEventListener('click', function(e){ e.stopPropagation(); setBgm(!P2.bgm.on); });
     syncBgmBtn();
+  }
+  // v3.4 (2026-12-25 06:21): 앱이 백그라운드로 가면 음악 정지 · 다시 돌아오면 사용자가 BGM 켜 둔 상태(P2.bgm.on)일 때만 자동 재개
+  function bgmPauseForBg(){
+    try { var a = P2.bgm.audio; if (a && !a.paused){ a.pause(); P2.bgm.bgPaused = true; } } catch (e) {}
+  }
+  function bgmVisibilitySync(){
+    try {
+      var a = P2.bgm.audio; if (!a) return;
+      if (document.hidden){ bgmPauseForBg(); }
+      else if (P2.bgm.on){
+        var p = a.play(); if (p && p.catch) p.catch(function(){}); P2.bgm.bgPaused = false;
+      }
+    } catch (e) {}
+  }
+  // v3.4 (#16): 게임 내 OST 볼륨 — HTML5 <audio>.volume (기기 볼륨 아님 · 권한 불필요)
+  function setBgmVol(v){
+    v = Number(v); if (!isFinite(v)) return P2.bgm.vol;
+    v = Math.max(0, Math.min(1, v));
+    P2.bgm.vol = v;
+    try { var a = P2.bgm.audio; if (a){ try { a.volume = v; } catch (e) {} } } catch (e) {}
+    try { localStorage.setItem('naesaba_bgm_vol', String(Math.round(v * 100))); } catch (e) {}
+    return P2.bgm.vol;
   }
   function setBgm(on){
     P2.bgm.on = !!on;
@@ -3897,9 +4209,9 @@
       P2.beds.push(bed);
     });
 
-    // ③ 똥 (수거 전 임시 배치)
+    // ③ 똥 (v3.4 #25·#26: 15~20분 간격 · 최대 5개 · 치운 id 원장 저장/복원 — 22초 무한 리젠 폐지)
     P2.poops.length = 0;
-    POOP_SPOTS.slice(0, 6).forEach(function(sp, i){ spawnPoop(sp[0], sp[1], i); });
+    initPoop3();
 
     // ④ 강아지 3종(v5) 터치 판정 구
     if (S.dogs){
@@ -3919,35 +4231,85 @@
     P2.ready = true;
     opInit();   // v3.2: 운영자 소품 편집(저장 좌표 복원 + 히트판)
   }
-  function spawnPoop(mx, my, idx){
+  // v3.4 (#25·#26) 똥 — 22초 무한 리젠 폐지 · 15~20분 간격 · 동시 최대 5개 · 치운 id 원장(되살아남·중복 보상 0) · 주인 이름 표시
+  var POOP3 = { KEY: 'naesaba_v3_poop_v1', MAX: 5, MIN_MS: 15 * 60000, MAX_MS: 20 * 60000, ST: null };
+  function poopOwners(){ return [{ key: 'baekgu', name: '백구' }, { key: 'hwanggu', name: '황구' }, { key: 'heukgu', name: '흑구' }]; }
+  function poopDelay(){ return POOP3.MIN_MS + Math.random() * (POOP3.MAX_MS - POOP3.MIN_MS); }
+  function poopLoad(){
+    var st = null; try { st = JSON.parse(localStorage.getItem(POOP3.KEY) || 'null'); } catch (e) {}
+    if (!st || st.v !== 1 || !Array.isArray(st.live) || !st.cleaned || typeof st.cleaned !== 'object'){
+      st = { v: 1, inited: false, nextAt: 0, live: [], cleaned: {}, seq: 1 };
+    }
+    if (!(st.seq > 0)) st.seq = 1;
+    POOP3.ST = st; return st;
+  }
+  function poopSave(){ try { localStorage.setItem(POOP3.KEY, JSON.stringify(POOP3.ST)); } catch (e) {} }
+  function poopState(){ return POOP3.ST || poopLoad(); }
+  function poopSpawnModel(rec){
     var g = new THREE.Group();
-    g.position.set(wx(mx), 0, wz(my));
+    g.position.set(wx(rec.mx), 0, wz(rec.my));
     var m = P2.glb['poop'].scene.clone(true);
     prepProp(m);
     m.scale.setScalar(0.62);
-    m.rotation.y = deg((idx || 0) * 57 + 13);
+    m.rotation.y = deg((rec.didx || 0) * 57 + 13);
     g.add(m);
     var hit = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), P2.hitMat);
     hit.position.y = 0.11;
     g.add(hit);
     S.scene.add(g);
-    var po = { id: 'poop' + (P2.poops.length + 1), group: g, mesh: m, x: g.position.x, z: g.position.z, alive: true, dieT: -1, hit: hit };
+    var po = { id: rec.id, owner: rec.owner || '', ownerKey: rec.ownerKey || '', mx: rec.mx, my: rec.my,
+      group: g, mesh: m, x: g.position.x, z: g.position.z, alive: true, dieT: -1, hit: hit };
     hit.userData.pick = { type: 'poop', ref: po };
-    P2.poops.push(po);
-    P2.pick.push(hit);
+    P2.poops.push(po); P2.pick.push(hit);
     return po;
   }
-  function respawnPoop(){
-    var live = P2.poops.filter(function(p){ return p.alive; });
+  function poopAddLive(mx, my, owner, now){
+    var st = poopState();
+    var rec = { id: 'p' + now.toString(36) + '_' + (st.seq++), mx: mx, my: my, owner: owner.name, ownerKey: owner.key, didx: (st.seq * 7) % 10, at: now };
+    st.live.push(rec); st.nextAt = now + poopDelay(); poopSave();
+    return poopSpawnModel(rec);
+  }
+  function poopFreeSpot(){
+    var st = poopState();
+    var liveXZ = st.live.map(function(r){ return { x: wx(r.mx), z: wz(r.my) }; });
     var cands = POOP_SPOTS.filter(function(sp){
       var x = wx(sp[0]), z = wz(sp[1]);
       if (S.human && Math.hypot(x - S.human.root.position.x, z - S.human.root.position.z) < 0.55) return false;
-      for (var i = 0; i < live.length; i++) if (Math.hypot(x - live[i].x, z - live[i].z) < 0.6) return false;
+      for (var i = 0; i < liveXZ.length; i++) if (Math.hypot(x - liveXZ[i].x, z - liveXZ[i].z) < 0.6) return false;
+      for (var c = 0; c < COLL.circs.length; c++){ var cc = COLL.circs[c]; if (Math.hypot(x - cc.x, z - cc.z) < cc.r + 0.16) return false; }
       return true;
     });
     if (!cands.length) return null;
-    var sp = cands[(Math.random() * cands.length) | 0];
-    return spawnPoop(sp[0], sp[1], (Math.random() * 10) | 0);
+    return cands[(Math.random() * cands.length) | 0];
+  }
+  function poopSpawnOne(now){
+    var st = poopState();
+    if (st.live.length >= POOP3.MAX) return null;
+    var sp = poopFreeSpot(); if (!sp) return null;
+    var ow = poopOwners()[(Math.random() * 3) | 0];
+    return poopAddLive(sp[0], sp[1], ow, now);
+  }
+  function initPoop3(){
+    var st = poopLoad();
+    var now = Date.now();
+    // 살아있는 똥 복원 (원장에 이미 치운 id 는 절대 되살아나지 않는다)
+    st.live.forEach(function(rec){ if (!rec || !rec.id || st.cleaned[rec.id]) return; if (!P2.poops.some(function(p){ return p.id === rec.id; })) poopSpawnModel(rec); });
+    st.live = st.live.filter(function(rec){ return rec && rec.id && !st.cleaned[rec.id]; });
+    if (!st.inited){
+      st.inited = true;
+      for (var i = 0; i < 3; i++){ var sp = poopFreeSpot(); if (!sp) break; var ow = poopOwners()[i % 3]; poopAddLive(sp[0], sp[1], ow, now); }
+      st.nextAt = now + poopDelay(); poopSave();
+    } else if (!st.nextAt || st.nextAt < now - 24 * 3600000){
+      st.nextAt = now + poopDelay(); poopSave();
+    }
+  }
+  function poopTick(now){
+    var st = poopState(); if (!st || !P2.ready) return;
+    var t = Date.now();
+    if (t < st.nextAt) return;
+    if (st.live.length >= POOP3.MAX){ st.nextAt = t + 5 * 60000; poopSave(); return; }   // 한도 꽉 차면 5분 뒤 재확인
+    var po = poopSpawnOne(t);
+    if (!po){ st.nextAt = t + 5 * 60000; poopSave(); }
   }
 
   // ------------------------------------------------------------
@@ -4076,16 +4438,24 @@
   }
   function cleanPoop(po){
     if (!po || !po.alive) return;
-    po.alive = false; po.dieT = 0;
-    // v3.3: 똥 상태 저장 (오늘 치운 자리는 오늘 동안 다시 안 나온다)
-    if (typeof ST !== 'undefined' && ST.data && !ST.applying){
-      var pi0 = P2.poops.indexOf(po);
-      if (pi0 >= 0){ ST.data.poops[pi0] = dayKey(); stSave(); }
-    }
+    var st = poopState();
+    // v3.4 (#26): 이미 치운 id 원장 → 되살아남·중복 보상 0 (치웠는데 코인/경험치가 계속 오르던 원인 제거)
+    if (st.cleaned[po.id]){ po.alive = false; po.dieT = 0; return; }
+    po.alive = false; po.dieT = 0; po.rewarded = true;
+    st.cleaned[po.id] = Date.now();
+    var keep = Object.keys(st.cleaned).sort(function(a, b){ return st.cleaned[b] - st.cleaned[a]; }).slice(0, 300);
+    var cl2 = {}; keep.forEach(function(k){ cl2[k] = st.cleaned[k]; }); st.cleaned = cl2;
+    st.live = st.live.filter(function(r){ return r.id !== po.id; });
+    if (!st.live.length) st.nextAt = Date.now() + poopDelay();     // 다 치우면 15~20분 뒤 새로 1개
+    poopSave();
     addReward(3, 4);
-    toast('똥을 치웠어요! +3 코인');
-    showBubble('human', '깨끗!', 1300);
-    var d = nearestDogTo(po.x, po.z);
+    var nm = po.owner || '';
+    toast(nm ? (nm + ' 똥을 치웠어요! +3 코인') : '똥을 치웠어요! +3 코인');   // v3.4 (#25): 누구 똥인지 이름 표시
+    showBubble('human', nm ? (nm + ' 똥 치웠어!') : '깨끗!', 1600);
+    // 주인 강아지가 있으면 그 아이가 고마워해요 (없으면 가장 가까운 아이)
+    var d = null;
+    if (po.ownerKey && S.dogs) for (var di = 0; di < S.dogs.length; di++) if (S.dogs[di].key === po.ownerKey) d = S.dogs[di];
+    if (!d) d = nearestDogTo(po.x, po.z);
     if (d){
       if (!d.trick) playDogTrick(d, 'Jump');
       showBubble(d.key, '고마워!', 1800, 'happy');
@@ -4093,7 +4463,6 @@
     for (var i = P2.pick.length - 1; i >= 0; i--){
       if (P2.pick[i].userData.pick && P2.pick[i].userData.pick.ref === po) P2.pick.splice(i, 1);
     }
-    P2.timers.push({ t: performance.now() + 22000, fn: function(){ respawnPoop(); } });
   }
   function playDogTrick(dog, name){
     if (!dog || !dog.actions) return false;
@@ -4294,6 +4663,7 @@
   // FX · 타이머 · 강아지 유휴 동작 · 카메라 추적
   // ------------------------------------------------------------
   function updateTimers(now){
+    try { poopTick(now); } catch (e) {}   // v3.4 (#25): 15~20분 간격 · 최대 5개 똥 순환
     for (var i = P2.timers.length - 1; i >= 0; i--){
       if (now >= P2.timers[i].t){
         var tm = P2.timers[i];
@@ -4383,9 +4753,17 @@
     if (S.camDragging) return;   // 사용자가 드래그로 회전·이동·줌하는 동안에는 추적을 잠시 멈춤 (조작 충돌 0)
     // OrbitControls.target 을 캐릭터로 부드럽게 lerp — 카메라 위치도 같은 델타 이동해 각도·거리 유지
     _folT.set(S.human.root.position.x, 0.26, S.human.root.position.z);
+    // v3.4 (#12): 최대로 줌아웃하면 타깃을 지도 중앙으로 부드럽게 옮겨 '보호소 전체'가 한 화면에 들어오게
+    var full = S.fullFit || fullFitDist();
+    var dist = S.camera.position.distanceTo(S.controls.target);
+    if (full > 0 && dist > full * 0.42){
+      var kw = Math.max(0, Math.min(1, (dist - full * 0.42) / (full * 0.52)));
+      kw = kw * kw * (3 - 2 * kw) * 0.92;
+      _folT.x += (0 - _folT.x) * kw; _folT.z += (0.20 - _folT.z) * kw;
+    }
     var ct = S.controls.target;
     var d = Math.hypot(_folT.x - ct.x, _folT.z - ct.z);
-    if (d > 3.2) return;          // 검수용 시점(placeCamera)처럼 멀리 있는 카메라는 건드리지 않음
+    if (d > 9) return;            // 검수용 시점(placeCamera)처럼 멀리 있는 카메라는 건드리지 않음
     if (d < 0.006 && Math.abs(_folT.y - ct.y) < 0.012) return;
     var k = 1 - Math.exp(-dt * 5.0);
     _folD.set((_folT.x - ct.x) * k, (_folT.y - ct.y) * k, (_folT.z - ct.z) * k);
@@ -4425,6 +4803,8 @@
     if (x != null) pr.x = x; if (z != null) pr.z = z; if (rotDeg != null) pr.rotDeg = rotDeg;
     pr.mesh.position.set(pr.x, pr.mesh.position.y, pr.z);
     pr.mesh.rotation.y = deg(pr.rotDeg);
+    if (pr.hit) pr.hit.position.set(pr.x, (pr.hitH || 0.3) / 2, pr.z);   // v3.4: 히트판도 같은 자리로
+    rebuildPropColliders();   // v3.4 (#17): 옮긴 소품 자리로 충돌 원 갱신
     return opCoords()[k];
   }
   function opInit(){
@@ -4443,13 +4823,17 @@
       var box = new THREE.Box3(); box.setFromObject(pr.mesh);
       var sz = box.getSize(new THREE.Vector3());
       var r = Math.max(0.15, Math.min(0.30, Math.max(sz.x, sz.z) * 0.5 + 0.05));
-      var h = Math.max(0.22, sz.y);
-      var hit = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 10), P2.hitMat);
-      hit.position.set(0, h / 2, 0);
+      var h = Math.max(0.26, sz.y);
+      // v3.4 (06:04 수정): 히트판을 pr.mesh 자식으로 달면 소품 mesh.scale(pd[5])이 함께 곱해져
+      //   밥그릇·물그릇·로프토이(작은 scale)에서 레이가 빗나가 길게 눌러도 안 잡히던 문제 → 월드 좌표로 씬 루트에 부착
+      var hit = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 12), P2.hitMat);
+      hit.position.set(pr.x, h / 2, pr.z);
       hit.userData.opKey = k;
-      pr.mesh.add(hit);
-      pr.hit = hit;
+      S.scene.add(hit);
+      pr.hit = hit; pr.hitH = h;
     });
+    rebuildPropColliders();   // v3.4 (#17): 소품 원형 충돌 반영
+    if (NAV.ready) navBuild(); // 소품 자리도 A* 격자에 반영(1회)
   }
   function opHit(cx, cy){
     var list = [];
@@ -4460,15 +4844,18 @@
     var hits = _ray.intersectObjects(list, false);
     return hits.length ? (hits[0].object.userData.opKey || null) : null;
   }
-  function opLabel(k){ return k === 'snowman' ? '눈사람' : k === 'mailbox' ? '우체통' : k === 'food_bowl' ? '밥그릇' : k === 'water_bowl' ? '물그릇' : k === 'rope_toy' ? '로프토이' : k; }
+  function opLabel(k){ return k === 'snowman' ? '눈사람' : k === 'food_bowl' ? '밥그릇' : k === 'water_bowl' ? '물그릇' : k === 'rope_toy' ? '로프토이' : k; }
   function initOperator(){
     var el = S.renderer.domElement;
+    try { el.style.touchAction = 'none'; el.style.webkitUserSelect = 'none'; el.style.userSelect = 'none'; el.style.webkitTouchCallout = 'none'; } catch (e0) {}
+    el.addEventListener('contextmenu', function(e){ if (OP.on){ try{ e.preventDefault(); }catch(_e){} } });   // v3.4 (#27): 모바일 길게 누르기 메뉴 차단
     el.addEventListener('pointerdown', function(e){
       if (!OP.on || !P2.ready || !S.ready) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       var k = opHit(e.clientX, e.clientY);
       if (!k) return;
       OP.blockTapId = e.pointerId;          // 운영자 조작 중에는 바닥 탭 이동 금지
+      if (e.pointerType !== 'mouse'){ try { e.preventDefault(); } catch (_e) {} }   // v3.4: 모바일 스크롤·제스처 취소로 롱프레스가 끊기지 않게
       OP.pressKey = k; OP.pressId = e.pointerId; OP.pressX = e.clientX; OP.pressY = e.clientY; OP.pressT = performance.now(); OP.pressMoved = false;
       clearTimeout(OP.timer);
       OP.timer = setTimeout(function(){
@@ -4478,7 +4865,7 @@
         if (S.controls) S.controls.enabled = false;   // 끄는 동안 카메라 회전·이동 정지
         pr.mesh.position.y = 0.035;
         toast('운영자 — 끌어서 옮기는 중...');
-      }, 420);
+      }, 360);
     }, true);
     el.addEventListener('pointermove', function(e){
       if (OP.on && OP.pressKey && e.pointerId === OP.pressId && !OP.drag){
@@ -4491,6 +4878,7 @@
           var hw = CO.W / 2 - 0.6, hd = CO.D / 2 - 0.6;
           pr.x = Math.max(-hw, Math.min(hw, gp.x)); pr.z = Math.max(-hd, Math.min(hd, gp.z));
           pr.mesh.position.set(pr.x, 0.035, pr.z);
+          if (pr.hit) pr.hit.position.set(pr.x, pr.hitH / 2 + 0.035, pr.z);   // v3.4: 끄는 동안 히트판도 따라온다
         }
       }
     }, true);
@@ -4500,7 +4888,7 @@
         OP.drag = null; OP.pressKey = null; clearTimeout(OP.timer);
         if (S.controls) S.controls.enabled = true;
         setTimeout(function(){ OP.blockTapId = null; }, 60);
-        if (pr){ pr.mesh.position.y = 0; opSave(); toast(opLabel(pr.key) + ' 위치 저장 (' + pr.x.toFixed(2) + ', ' + pr.z.toFixed(2) + ')'); }
+        if (pr){ pr.mesh.position.y = 0; if (pr.hit) pr.hit.position.set(pr.x, pr.hitH / 2, pr.z); rebuildPropColliders(); opSave(); toast(opLabel(pr.key) + ' 위치 저장 (' + pr.x.toFixed(2) + ', ' + pr.z.toFixed(2) + ')'); }
         return;
       }
       if (OP.on && OP.pressKey && e.pointerId === OP.pressId){
@@ -4508,7 +4896,7 @@
         var k = OP.pressKey; OP.pressKey = null;
         var now = performance.now();
         setTimeout(function(){ OP.blockTapId = null; }, 60);
-        if (!OP.pressMoved && now - OP.pressT < 420){
+        if (!OP.pressMoved && now - OP.pressT < 360){
           if (OP.lastTapKey === k && now - OP.lastTapT < 380){
             var pr2 = OP.props[k];
             if (pr2){ pr2.rotDeg = ((pr2.rotDeg + 45) % 360 + 360) % 360; opApply(k); opSave(); toast(opLabel(k) + ' 45° 회전 — ' + Math.round(pr2.rotDeg) + '°'); }
@@ -4520,7 +4908,7 @@
     el.addEventListener('pointerup', opUp, true);
     el.addEventListener('pointercancel', function(e){
       if (OP.drag && e.pointerId === OP.drag.id){
-        var pr = OP.props[OP.drag.key]; if (pr) pr.mesh.position.y = 0;
+        var pr = OP.props[OP.drag.key]; if (pr){ pr.mesh.position.y = 0; if (pr.hit) pr.hit.position.set(pr.x, pr.hitH / 2, pr.z); }
         OP.drag = null; if (S.controls) S.controls.enabled = true;
       }
       clearTimeout(OP.timer); OP.pressKey = null; OP.blockTapId = null;
@@ -4602,7 +4990,7 @@
     S.tapTarget = pts[0] || { x: x, z: z };
     S.tapActive = true; S.tapHumanSpd = 0; S.tapDogSpd = 0;
     S.followActive = true;
-    S.stuck = null; S.bypass = false;                   // v3.2: 끼임 워치독 리셋
+    S.stuck = null; S.bypass = false; S.blockT = 0; S.unstuck = null;   // v3.4: 끼임 감쇠·탈출 상태 리셋
     if (!noMode){ S.mode = 'Walk'; updateUI(); }
     return { x: x, z: z };
   }
@@ -4667,6 +5055,27 @@
     D.lostT = 0; D.stuck = null; D.navPath = null; D.navI = 0;
     if (S.crumbs) S.crumbs.length = 0;
   }
+  // v3.4 (#18): 끼임 탈출 목적지 — 주변(0.10/0.16/0.24 wu)의 '도달 가능한 자유 셀' 중 목표 방향에 가장 가까운 한 칸
+  function pickUnstuckSpot(x, z){
+    if (!NAV.ready) return null;
+    var goal = S.tapGoal || S.tapTarget;
+    var gx = goal ? goal.x - x : 0, gz = goal ? goal.z - z : 0, gl = Math.hypot(gx, gz) || 1;
+    var radii = [0.10, 0.16, 0.24];
+    for (var r = 0; r < radii.length; r++){
+      var best = null, bs = -1e9;
+      for (var di = 0; di < 12; di++){
+        var a = (di / 12) * Math.PI * 2;
+        var cx = x + Math.cos(a) * radii[r], cz = z + Math.sin(a) * radii[r];
+        if (!navReachable(cx, cz)) continue;
+        // 중간 지점도 자유 셀이어야 한다 (벽 모서리로 꺾어 넘어가지 않게)
+        if (!navFree((x + cx) / 2, (z + cz) / 2)) continue;
+        var sc = (Math.cos(a) * gx + Math.sin(a) * gz) / gl - r * 0.8;
+        if (sc > bs){ bs = sc; best = { x: cx, z: cz }; }
+      }
+      if (best) return best;
+    }
+    return null;
+  }
   function updateTapWalk(dt){
     if (S.strolling) return;
     if (!S.human || !S.dog || (!S.tapActive && !S.tapTarget)) return;
@@ -4685,32 +5094,45 @@
         S.stuck = null;
       } else {
         var want = (lastLeg && dist > 2.2) ? T.jog : Math.min(T.jog, Math.max(0.16, dist * 3.0));
-        S.tapHumanSpd += (want - S.tapHumanSpd) * Math.min(1, 7 * dt);
-        if (S.bypass) stepTowardFree(H, S.tapTarget.x, S.tapTarget.z, S.tapHumanSpd, dt, T.turn);   // 유령 통과
-        else stepToward(H, S.tapTarget.x, S.tapTarget.z, S.tapHumanSpd, dt, T.turn, COLL.R);
-        moving = true; jogging = S.tapHumanSpd > 0.95;
-        // ── 끼임 워치독 (v3.2): 0.9초 동안 0.04 wu 도 못 움직이면 1차 재경로 → 또 막히면 유령 통과로 확실히 도달 ──
-        if (!S.stuck) S.stuck = { t: 0, x: H.root.position.x, z: H.root.position.z, phase: 0 };
-        var st = S.stuck;
-        st.t += dt * 1000;
-        if (st.t >= 900){
-          var moved = Math.hypot(H.root.position.x - st.x, H.root.position.z - st.z);
-          st.t = 0; st.x = H.root.position.x; st.z = H.root.position.z;
-          if (moved < 0.04){
-            st.phase++;
-            if (st.phase === 1){
-              reRouteHuman();                              // 1차: A* 재경로 + 좌우 미끄러짐
-            } else if (!S.bypass){
-              var g2 = S.tapGoal || S.tapTarget;           // 2차: 유령 통과 — 목적지가 막힌 곳이면 가장 가까운 도달 가능 바닥으로
-              if (g2 && !navReachable(g2.x, g2.z)){
-                var gi = navNearestFree(g2.x, g2.z, 40, true);
-                if (gi >= 0){ var gc = navCellXZ(gi); g2 = { x: gc.x, z: gc.z }; S.tapGoal = g2; }
-              }
-              if (g2){ S.tapRoute = [{ x: g2.x, z: g2.z }]; S.tapRi = 0; S.tapTarget = { x: g2.x, z: g2.z }; }
-              S.bypass = true;
-              toast('끼임 탈출 — 잠깐 충돌을 풀고 목적지로 이동해요');
+        // ── v3.4 (#18) Unstuck 감쇠: 막히면 속도를 부드럽게 줄이고(떨림 0) → 0.30초 멈춤 → 열린 방향 0.10~0.24 wu 조심조심 1칸 탈출 → A* 재경로 ──
+        if (S.unstuck){
+          var us = S.unstuck; us.t += dt;
+          if (us.phase === 'pause'){
+            S.tapHumanSpd *= Math.max(0, 1 - dt * 16);          // 브레이크 — 두두두 떨림 없이 자연 정지
+            moving = false;
+            if (us.t >= 0.30){ us.phase = 'slide'; us.t = 0; us.fx = H.root.position.x; us.fz = H.root.position.z; }
+          } else {
+            var uk = Math.min(1, us.t / 0.42), ue = uk * uk * (3 - 2 * uk);
+            H.root.position.x = us.fx + (us.tx - us.fx) * ue;
+            H.root.position.z = us.fz + (us.tz - us.fz) * ue;
+            S.tapHumanSpd = 0.08 * (1 - ue);
+            moving = true;
+            if (uk >= 1){
+              S.unstuck = null; S.blockT = 0; S.stuck = null;
+              reRouteHuman();                                   // 새 자리에서 다시 A* — 같은 곳 반복 끼임 방지
             }
-          } else if (st.phase > 0) st.phase = 0;
+          }
+        } else {
+          var spdWant = S.tapHumanSpd + (want - S.tapHumanSpd) * Math.min(1, 7 * dt);
+          var bx0 = H.root.position.x, bz0 = H.root.position.z;
+          stepToward(H, S.tapTarget.x, S.tapTarget.z, spdWant, dt, T.turn, COLL.R);
+          var movedNow = Math.hypot(H.root.position.x - bx0, H.root.position.z - bz0);
+          var expectMv = spdWant * dt;
+          if (expectMv > 1e-4 && movedNow < expectMv * 0.45){
+            S.blockT = (S.blockT || 0) + dt;
+            S.tapHumanSpd = spdWant * Math.max(0, 1 - dt * 9);  // 막힌 동안 속도 감쇠(벽 밀착 반동 제거)
+          } else {
+            S.blockT = Math.max(0, (S.blockT || 0) - dt * 1.5);
+            S.tapHumanSpd = spdWant;
+          }
+          moving = movedNow > 1e-4; jogging = S.tapHumanSpd > 0.95;
+          if ((S.blockT || 0) > 0.24){
+            var esc = pickUnstuckSpot(H.root.position.x, H.root.position.z);
+            if (esc){
+              S.unstuck = { phase: 'pause', t: 0, tx: esc.x, tz: esc.z };
+              S.tapHumanSpd = 0; S.blockT = 0; S.bypass = false;
+            } else { S.blockT = 0.10; }
+          }
         }
       }
     }
@@ -4771,7 +5193,7 @@
           var dm = Math.hypot(D.root.position.x - D.stuck.x, D.root.position.z - D.stuck.z);
           D.stuck.t = 0; D.stuck.x = D.root.position.x; D.stuck.z = D.root.position.z;
           if (dm < 0.03){
-            D.stuck.wd++;
+            D.stuck.wd++; S.tapDogSpd *= 0.4;   // v3.4 (#18): 강아지도 막히면 속도 감쇠 — 제자리 떨림 방지
             if (D.stuck.wd === 1 && !D.navPath){
               var np = planRoute(D.root.position.x, D.root.position.z, H.root.position.x, H.root.position.z);
               if (np && np.length){ D.navPath = np; D.navI = 0; }
@@ -4848,7 +5270,19 @@
   // ------------------------------------------------------------
   // REST (직접 연결 · anon key + 로그인 토큰)
   // ------------------------------------------------------------
-  function sbToken(){ return (NET.session && NET.session.access_token) || ''; }
+  // v3.4 (#15): 2D(부모 홈페이지)가 토큰을 갱신하면 localStorage 만 바뀐다 → 3D 메모리(NET.session)를 저장 세션과 항상 맞춘다
+  function netSyncSession(){
+    try {
+      var s = netLoadSession();
+      if (!s) return;
+      var cur = NET.session;
+      if (!cur || cur.access_token !== s.access_token || (cur.refresh_token || '') !== (s.refresh_token || '')){
+        NET.session = s;
+        if (s.user) NET.user = s.user;
+      }
+    } catch (e) {}
+  }
+  function sbToken(){ netSyncSession(); return (NET.session && NET.session.access_token) || ''; }
   function mkSbErr(status, data){ var e = new Error('sb ' + status); e.status = status; e.data = data; return e; }
   function sbReq(method, path, query, body, prefer, retried){
     var url = SB_URL + '/rest/v1/' + path + (query ? ('?' + query) : '');
@@ -4898,19 +5332,44 @@
     try { var p = JSON.parse(atob(String(s.access_token).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); return Number(p.exp) || 0; } catch (e) { return 0; }
   }
   function netRefresh(){
-    var cur = NET.session || netLoadSession();
-    if (!cur || !cur.refresh_token) return Promise.resolve(null);
-    return fetch(SB_URL + '/auth/v1/token?grant_type=refresh_token', {
-      method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: cur.refresh_token })
-    }).then(function(r){ if (!r.ok) throw mkSbErr(r.status, null); return r.json(); }).then(function(j){
-      var s2 = {}, k;
-      for (k in cur) s2[k] = cur[k];
-      for (k in j) s2[k] = j[k];
-      if (!s2.expires_at && j.expires_in) s2.expires_at = Math.floor(Date.now() / 1000) + (Number(j.expires_in) || 3600);
-      if (!s2.user && cur.user) s2.user = cur.user;
-      netSaveSession(s2); NET.user = s2.user || NET.user;
-      return s2;
-    }, function(){ return null; });   // 일시적 오류 — 저장된 세션은 그대로 둔다
+    // v3.4 (#15): 2D 와 같은 세션 키를 공유하므로 'Web Lock → 최신 저장 세션 재확인 → 갱신' 순서로 한 번만
+    //   · 두 프레임이 같은 회전식 refresh_token 을 동시에 쓰면 두 번째가 400 invalid_grant → 로그아웃되던 문제 해결
+    //   · 실패해도 저장 세션을 지우지 않는다 (로그아웃은 netLogout 명시 호출 때만)
+    function doRefresh(){
+      var cur = netLoadSession();
+      if (!cur && NET.session) cur = NET.session;
+      if (!cur || !cur.refresh_token) return Promise.resolve(null);
+      if ((netSessionExp(cur) - Date.now() / 1000) > 300 && cur.access_token){
+        NET.session = cur; if (cur.user) NET.user = cur.user; return Promise.resolve(cur);   // 잠금 안에서 보니 이미 새 세션
+      }
+      var usedToken = cur.refresh_token;
+      return fetch(SB_URL + '/auth/v1/token?grant_type=refresh_token', {
+        method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: usedToken })
+      }).then(function(r){
+        if (!r.ok){
+          var latest = netLoadSession();   // 다른 프레임이 방금 새 세션으로 바꿔 놓았으면 그것을 채택
+          if (latest && latest.refresh_token !== usedToken && latest.access_token){
+            NET.session = latest; if (latest.user) NET.user = latest.user; return latest;
+          }
+          return null;
+        }
+        return r.json().then(function(j){
+          var s2 = {}, k;
+          for (k in cur) s2[k] = cur[k];
+          for (k in j) s2[k] = j[k];
+          if (!s2.expires_at && j.expires_in) s2.expires_at = Math.floor(Date.now() / 1000) + (Number(j.expires_in) || 3600);
+          if (!s2.user && cur.user) s2.user = cur.user;
+          netSaveSession(s2); NET.user = s2.user || NET.user;
+          return s2;
+        });
+      }, function(){ return null; });
+    }
+    try {
+      if (typeof navigator !== 'undefined' && navigator.locks && navigator.locks.request){
+        return navigator.locks.request('naesaba_auth_refresh', function(){ return doRefresh(); });
+      }
+    } catch (e) {}
+    return doRefresh();
   }
   function base64url(bytes){
     var b = new Uint8Array(bytes), s = '';
@@ -5023,7 +5482,8 @@
       NET.needOnboard = !(NET.profile && NET.profile.nickname);
       if (NET.profile && NET.user && !NET.user.email && NET.profile.email) NET.user.email = NET.profile.email;
     }, function(e){
-      if (e && (e.status === 401 || e.status === 403)){ netSaveSession(null); NET.loggedIn = false; NET.user = null; }   // 만료된 세션 — 게스트로 내려놓는다
+      // v3.4 (#15): 401 이어도 저장 세션을 지우지 않는다 — 토큰 경합이면 다음 요청에서 새 세션을 다시 읽는다
+      //   (예전엔 여기서 netSaveSession(null) → 로그아웃. 진짜 만료는 2D authHandleExpired / 사용자 로그아웃만)
       NET.profile = null; NET.needOnboard = false;
     });
   }
@@ -5138,14 +5598,7 @@
         WARD.pet.neck = w.pet.neck || null; WARD.pet.head = w.pet.head || null; WARD.pet.back = w.pet.back || null;
         refreshHumanWorn(); refreshPetWorn(); syncWardrobeUI();
       }
-      var today = dayKey();
-      P2.poops.forEach(function(po, i){
-        if (ST.data.poops[i] === today && po.alive){
-          po.alive = false; po.dieT = -1;
-          if (po.group && po.group.parent) po.group.parent.remove(po.group);
-          for (var k = P2.pick.length - 1; k >= 0; k--) if (P2.pick[k].userData.pick && P2.pick[k].userData.pick.ref === po) P2.pick.splice(k, 1);
-        }
-      });
+      // v3.4 (#25·#26): 똥 상태는 이제 POOP3 원장(naesaba_v3_poop_v1)이 정본 — 예전 인덱스 기반 ST.data.poops 는 쓰지 않는다
     } finally { ST.applying = false; }
     updateHud();
   }
@@ -5524,7 +5977,12 @@
     setInterval(function(){ if (!document.hidden){ chatPoll(); presPoll(); } }, 2600);
     setInterval(function(){ if (!document.hidden) presSend(); }, 5500);
     setInterval(function(){ var s = NET.session; if (s && (netSessionExp(s) - Date.now() / 1000) <= 300) netRefresh(); }, 60000);   // 세션 만료 5분 전 자동 갱신
-    document.addEventListener('visibilitychange', function(){ if (!document.hidden){ presSend(); presPoll(); chatPoll(); var s = NET.session; if (s && (netSessionExp(s) - Date.now() / 1000) <= 300) netRefresh(); } });
+    document.addEventListener('visibilitychange', function(){
+      if (!document.hidden){ presSend(); presPoll(); chatPoll(); var s = NET.session; if (s && (netSessionExp(s) - Date.now() / 1000) <= 300) netRefresh(); }
+      bgmVisibilitySync();   // v3.4 (06:21): 백그라운드 가면 OST 정지 · 돌아오면 (켜 둔 상태면) 자동 재개
+    });
+    window.addEventListener('pagehide', function(){ bgmPauseForBg(); });
+    window.addEventListener('pageshow', function(){ bgmVisibilitySync(); });
     window.addEventListener('focus', function(){ var s = NET.session; if (s && (netSessionExp(s) - Date.now() / 1000) <= 300) netRefresh(); });
     window.addEventListener('online', function(){ if (!document.hidden){ presSend(); presPoll(); chatPoll(); } });
   }
@@ -5564,6 +6022,32 @@
     if (w3dChatSend(txt)) inp.value = '';
   }
   // 2026-12-25: 홈페이지(부모) 실시간 채팅창에서 보낸 글도 같은 경로로 — 머리 위 말풍선 즉시 표시
+  // v3.4 (보너스): '산책 기다리는 아이' 칩 → 그 아이 견사 문 앞(도달 가능한 바닥)으로 A* 로 부드럽게 이동
+  function gotoKennelDog(info){
+    info = info || {};
+    var tx = null, tz = null;
+    var name = String(info.name || '').trim();
+    try {
+      if (info.cell && L && L.cells){
+        var c = null; for (var i = 0; i < L.cells.length; i++) if (L.cells[i].id === info.cell){ c = L.cells[i]; break; }
+        if (c && c.kind === 'kennel'){
+          var a = deg(c.axisU_deg || 0), top = (c.id || '').indexOf('-T') >= 0;
+          var dHalf = wl(c.d) / 2 + 0.10;
+          var side = top ? 1 : -1;   // '-T' 행은 복도가 +V(남쪽), '-B' 행은 −V(북쪽)
+          tx = wx(c.center[0]) + (-Math.sin(a)) * dHalf * side;
+          tz = wz(c.center[1]) + ( Math.cos(a)) * dHalf * side;
+        } else if (c){
+          tx = wx(c.center[0]); tz = wz(c.center[1]);
+        }
+      }
+    } catch (e) {}
+    if (tx == null || tz == null || !S.human) return false;
+    var gi = NAV.ready ? navNearestFree(tx, tz, 28, true) : -1;
+    if (gi >= 0){ var gc = navCellXZ(gi); tx = gc.x; tz = gc.z; }
+    startTapWalk(tx, tz);
+    toast(name ? (name + ' 기다리는 견사 쪽으로 이동할게요') : '기다리는 아이 견사 쪽으로 이동할게요');
+    return true;
+  }
   function w3dChatSend(text){
     var txt = String(text == null ? '' : text).trim().slice(0, 200); if (!txt) return false;
     if (!NET.loggedIn || !NET.user){ toast('로그인하고 채팅할 수 있어요'); parentPost({ t: 'w3d:needLogin' }); return false; }
@@ -5739,7 +6223,9 @@
     updateDogs(dt, now);
     updateDoors(dt);   // 2026-12-25: 동숲식 자동문 (문짝 rotation.y 보간)
     updateFx(dt);
+    updateSnow(dt);   // v3.4 (#9) 겨울 눈 입자
     updateTimers(now);
+    updateCamRubber(dt);   // v3.4 (#10): 좌우 회전 고무줄 복귀
     var tw = S.cameraTween;
     if (tw) {
       tw.t = Math.min(1, tw.t + dt / tw.dur);
@@ -5795,6 +6281,7 @@
       buildSmallStructures(layout);
       buildPlanters(layout);
       buildGreens(layout);
+      buildWinterSnow(layout);   // v3.4 (#9) 겨울 눈 — 나무·울타리·지붕 눈 + 눈 패치 + 눈 입자
       buildLights(layout);
 
       initControls();
@@ -5805,6 +6292,12 @@
       initStrollPath();
       initBubbles();
       initBgm();
+      // v3.4 (06:21): 백그라운드 BGM 정지는 로그인 여부와 무관하게 항상 등록 (startRealtime 은 로그인 시에만 불려서 게스트는 꺼지지 않았음)
+      try {
+        document.addEventListener('visibilitychange', bgmVisibilitySync);
+        window.addEventListener('pagehide', bgmPauseForBg);
+        window.addEventListener('pageshow', bgmVisibilitySync);
+      } catch (eB) {}
       initWardrobe();
       loadGame();
       if (typeof initNetUI === 'function') initNetUI();   // v3.3: 온라인 UI · 로그인 시트 · 상점 · 채팅
@@ -5877,7 +6370,10 @@
           followOn: function(on){ S.followOn = on !== false; S.followActive = on !== false; },
           tapSlotById: function(id){ for (var i = 0; i < P2.slots.length; i++) if (P2.slots[i].id === id){ tapSlot(P2.slots[i]); return true; } return false; },
           slotStates: function(){ return P2.slots.map(function(s){ return { id: s.id, stage: s.stage }; }); },
-          alivePoops: function(){ return P2.poops.filter(function(p){ return p.alive; }).map(function(p){ return { x: p.x, z: p.z }; }); },
+          alivePoops: function(){ return P2.poops.filter(function(p){ return p.alive; }).map(function(p){ return { x: p.x, z: p.z, id: p.id, owner: p.owner }; }); },
+          poopState: function(){ var st = poopState(); return { live: st.live.map(function(r){ return { id: r.id, owner: r.owner, mx: r.mx, my: r.my }; }), cleanedCount: Object.keys(st.cleaned).length, nextInMs: Math.max(0, st.nextAt - Date.now()), max: POOP3.MAX, inited: !!st.inited }; },
+          poopForceNext: function(ms){ var st = poopState(); st.nextAt = Date.now() + (ms == null ? 0 : ms); poopSave(); return st.nextAt; },
+          poopTick: function(){ poopTick(Date.now()); return P2.poops.filter(function(p){ return p.alive; }).length; },
           cleanPoopAt: function(i){ var ps = P2.poops.filter(function(p){ return p.alive; }); if (ps[i]) cleanPoop(ps[i]); return ps.length - 1; },
           petDog: function(i){ if (S.dogs && S.dogs[i]) petDog(S.dogs[i]); },
           forceDogTrick: function(i, name){ if (S.dogs && S.dogs[i]) return playDogTrick(S.dogs[i], name || DOG_TRICKS[0]); },
@@ -5886,7 +6382,7 @@
           equipHuman: function(id){ var hp = null; HUMAN_PARTS.forEach(function(h){ if (h.id === id) hp = h; }); if (hp) toggleHumanPart(hp); return !!hp; },
           equipPet: function(id){ var it = null; PET_ITEMS.forEach(function(h){ if (h.id === id) it = h; }); if (it) togglePetItem(it); return !!it; },
           worn: function(){ return { human: Object.keys(WARD.wornH), pet: Object.keys(WARD.wornP), state: { human: WARD.human, pet: WARD.pet } }; },
-          setBgm: setBgm,
+          setBgm: setBgm, setBgmVol: setBgmVol, gotoDog: gotoKennelDog,
           applyWard: w3dApplyWard, reloadProfile: w3dReloadProfile, reauth: w3dAuthChanged, chatSendText: w3dChatSend, embed: EMBED,
           bgmState: function(){ var a = P2.bgm.audio; return a ? { on: P2.bgm.on, paused: a.paused, currentTime: a.currentTime, duration: a.duration, volume: a.volume, muted: a.muted, src: a.src, readyState: a.readyState, error: a.error ? a.error.code : null } : null; },
           showBubble: showBubble,
@@ -5910,6 +6406,12 @@
           insideFence: function(x, z){ return FENCE_POLY ? pipW(x, z, FENCE_POLY) : null; },
           gateMid: function(){ return GATE_MID ? [GATE_MID.x, GATE_MID.z] : null; },
           collCount: function(){ return COLL.segs.length; },
+          colliders: function(){ return { segs: COLL.segs.length, circs: COLL.circs.slice(), R: COLL.R, Rdog: COLL.Rdog }; },
+          collideMove: function(x, z, nx, nz, R){ return collideMove(x, z, nx, nz, R || COLL.R); },
+          mungkeu: function(){ var m = S.objects.mungkeu; return m && m.userData ? m.userData.mungkeu : null; },
+          opDebug: function(){ var o = {}; OP_PROPS.forEach(function(k){ var pr = OP.props[k]; if (!pr) return; o[k] = { x: pr.x, z: pr.z, scale: pr.mesh.scale.x, hit: pr.hit ? [pr.hit.position.x, pr.hit.position.y, pr.hit.position.z] : null, hitGeo: pr.hit ? [pr.hit.geometry.parameters.radiusTop, pr.hit.geometry.parameters.height] : null }; }); return o; },
+          opHitAt: function(x, y){ return opHit(x, y); },
+          snowInfo: function(){ var w = S.objects.winterSnow; return w ? { children: w.children.length, flakes: !!_snowFlakes } : null; },
           // ---- v3.2 (2026-12-24) API: 운영자 소품 편집 · 회전 잠금 · A* 길찾기 · 합류 ----
           operator: function(on){ if (on === undefined) return OP.on; setOperator(on); return OP.on; },
           propCoords: function(){ return opCoords(); },
@@ -5918,6 +6420,15 @@
           opReset: opResetDefaults,
           rotLock: function(on){ if (on === undefined) return ROTLOCK.on; setRotLock(on, true); return ROTLOCK.on; },
           zoomBy: zoomBy,   // 2026-12-25: +/− 버튼
+          camState: function(){
+            var c = S.camera, t = S.controls.target, off = c.position.clone().sub(t);
+            var th = Math.atan2(off.x, off.z), ph = Math.acos(Math.max(-1, Math.min(1, off.y / (off.length() || 1))));
+            return { theta: th * 180 / Math.PI, phi: ph * 180 / Math.PI, dist: off.length(), delta: CAMROT.delta, dragging: CAMROT.dragging, rotLock: ROTLOCK.on,
+              min: S.controls.minDistance, max: S.controls.maxDistance, full: S.fullFit || fullFitDist(),
+              target: [t.x, t.y, t.z], homeTheta: camHomeTheta() * 180 / Math.PI };
+          },
+          setCamDelta: function(rad){ CAMROT.delta = rad; applyCamRot(rad); return CAMROT.delta; },
+          fullFitDist: fullFitDist,
           doors: function(){ return DOORS.map(function(d){ return { x: d.hx, z: d.hz, cur: +d.cur.toFixed(2), target: d.target, r: d.r, ang: Math.round(d.ang * 180 / Math.PI), dir: d.dir }; }); },
           navInfo: function(){ return { ready: NAV.ready, nx: NAV.nx, nz: NAV.nz, cell: NAV.cell, segs: COLL.segs.length }; },
           planRoute: function(fx, fz, tx, tz){ return planRoute(fx, fz, tx, tz); },
@@ -5936,7 +6447,8 @@
             shopClick: shopClick, shopRender: shopRender, chatSend: chatSend, chatPoll: chatPoll,
             doWalk: doWalk, doNap: doNap, openAcct: openAcct, toggleShop: toggleShop, openShareCard: openShareCard,
             presSend: presSend, presPoll: presPoll, attMark: attMark,
-            renderChat: renderChat, peerApply: peerApply, dayKey: dayKey, stApplyAll: stApplyAll, renderAcct: renderAcct, renderMe: renderMe
+            renderChat: renderChat, peerApply: peerApply, dayKey: dayKey, stApplyAll: stApplyAll, renderAcct: renderAcct, renderMe: renderMe,
+            syncSession: netSyncSession, refresh: netRefresh
           },
           phase2: P2, ward: WARD, coll: COLL,
           get info(){
@@ -6009,6 +6521,8 @@
           if (t === 'w3d:ping'){ postReady(); return; }
           if (!window.__world || !window.__world.ready) return;
           if (t === 'w3d:zoom') zoomBy(d.dir > 0 ? 0.80 : 1.25);
+          else if (t === 'w3d:vol') setBgmVol(d.v);   // v3.4 (#16): OST 알약 볼륨 %
+          else if (t === 'w3d:gotoDog') gotoKennelDog(d);   // v3.4: 산책 기다리는 아이 칩 → 견사 앞으로 이동
           else if (t === 'w3d:bgm') setBgm(!!d.on);
           else if (t === 'w3d:time') window.__world.toggleTime();
           else if (t === 'w3d:walk') doWalk();

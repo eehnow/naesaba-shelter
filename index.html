@@ -2762,6 +2762,8 @@ function setNick(v){try{if(typeof auth!=='undefined'&&auth.profile)return;}catch
 
 function sbAuthToken(){try{if(typeof auth!=='undefined'&&auth.session&&auth.session.access_token)return String(auth.session.access_token);}catch(e){}return '';}
 async function sbDirect(method,path,query,body,prefer,authRetried){
+  /* v3.4 (#15): 3D iframe 이 토큰을 갱신했으면 저장 세션의 새 access_token 을 먼저 채택 */
+  try{ if(typeof authSyncFromStorage==='function') authSyncFromStorage(); }catch(e){}
   const url=SB_URL+'/rest/v1/'+path+(query?('?'+query):'');
   const headers={apikey:SB_KEY,Authorization:'Bearer '+(sbAuthToken()||SB_KEY)};
   if(prefer)headers['Prefer']=prefer;
@@ -2784,6 +2786,7 @@ async function sbDirect(method,path,query,body,prefer,authRetried){
   return data;
 }
 async function sbProxy(method,path,query,body,prefer,authRetried){
+  try{ if(typeof authSyncFromStorage==='function') authSyncFromStorage(); }catch(e){}
   const popt={method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({method,path,query:query||'',body:body==null?null:body,prefer:prefer||''})};
   const tk=sbAuthToken();if(tk)popt.headers.Authorization='Bearer '+tk;
   if(typeof AbortSignal!=='undefined'&&AbortSignal.timeout)popt.signal=AbortSignal.timeout(12000);
@@ -5136,6 +5139,25 @@ function authLoadSession(){
 }
 function authSessionExp(s){if(!s)return 0;if(s.expires_at)return Number(s.expires_at)||0;try{const p=JSON.parse(atob(String(s.access_token||'').split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));return Number(p.exp)||0;}catch(e){return 0;}}
 function authSessionNeedsRefresh(s){const exp=authSessionExp(s);if(!exp)return false;return (exp-Date.now()/1000)<=AUTH_REFRESH_MARGIN;}
+/* v3.4 (#15): 3D iframe·다른 탭이 갱신한 세션을 저장소에서 즉시 채택 */
+function authSyncFromStorage(){
+  const s=authLoadSession(); if(!s) return;
+  const cur=auth.session;
+  if(!cur||cur.access_token!==s.access_token||(cur.refresh_token||'')!==(s.refresh_token||'')){
+    auth.session=s; if(s.user) auth.user=s.user;
+  }
+}
+/* v3.4 (#15): 부모(2D)·자식(3D iframe)·다른 탭이 같은 회전식 refresh_token 을 동시에 쓰지 않도록 Web Lock 으로 직렬화 */
+function authWithLock(fn){
+  return new Promise(function(resolve,reject){
+    try{
+      if(typeof navigator!=='undefined'&&navigator.locks&&navigator.locks.request){
+        navigator.locks.request('naesaba_auth_refresh',function(){ return fn(); }).then(resolve,reject); return;
+      }
+    }catch(e){}
+    Promise.resolve().then(fn).then(resolve,reject);
+  });
+}
 function authRefreshErrorInvalid(r,j){
   /* 확정 만료(재로그인 필요)와 일시적 오류(네트워크·5xx·속도 제한)를 구분한다 */
   const txt=String((j&&(j.error_code||j.code||j.error||j.msg||j.error_description||''))||'').toLowerCase();
@@ -5177,15 +5199,41 @@ async function authRefresh(){
 }
 async function authRefreshSafe(reason){
   if(auth.refreshing)return auth.refreshing; /* 동시 갱신 요청은 하나로 합친다 */
-  const cur=authLoadSession();if(!cur)return null;
   auth.refreshing=(async function(){
+    let triedToken='';
     try{
-      const s2=await authRefresh();
-      if(s2){auth.session=s2;auth.user=s2.user||auth.user||null;auth.expired=false;try{renderAuthChip();}catch(e){}}
+      const s2=await authWithLock(async function(){
+        authSyncFromStorage();
+        const fresh=authLoadSession(); if(!fresh) return null;
+        const cur=auth.session||fresh;
+        triedToken=fresh.refresh_token||'';
+        /* 잠금 안에서 다시 읽은 세션이 방금 다른 프레임·탭에서 갱신된 새 세션이면 → 그대로 채택 (갱신 호출 없음) */
+        const changed=(fresh.access_token!==(cur&&cur.access_token))||((fresh.refresh_token||'')!==((cur&&cur.refresh_token)||''));
+        if(changed&&!authSessionNeedsRefresh(fresh)){ auth.session=fresh; auth.user=fresh.user||auth.user; return fresh; }
+        if(reason!=='401'&&!authSessionNeedsRefresh(fresh)){ auth.session=fresh; auth.user=fresh.user||auth.user; return fresh; }
+        return await authRefresh();
+      });
+      if(s2){auth.session=s2;auth.user=s2.user||auth.user||null;auth.expired=false;auth._expireStrikes=0;try{renderAuthChip();}catch(e){}}
       return s2;
     }catch(e){
-      if(e&&e.authInvalid){authHandleExpired();} /* 정말 만료된 경우에만 */
-      else{auth.lastRefreshError=Date.now();} /* 일시적 오류: 세션·로그인 상태 유지, 다음 확인 때 재시도 */
+      /* 실패해도 '진짜 만료'일 때만 로그아웃 — 다른 프레임이 이미 새 세션으로 바꿨으면 그 세션을 채택한다 */
+      const latest=authLoadSession();
+      const rotated=latest&&latest.refresh_token&&latest.refresh_token!==triedToken&&!authSessionNeedsRefresh(latest);
+      if(rotated){ auth.session=latest; auth.user=latest.user||auth.user; auth.expired=false; auth._expireStrikes=0; try{renderAuthChip();}catch(_e){} return latest; }
+      if(e&&e.authInvalid){
+        /* 400 invalid_grant 도 바로 로그아웃하지 않는다 — 다른 탭·프레임의 회전 직후일 수 있어 0.9초 뒤 한 번 더 확인 */
+        auth.lastRefreshError=Date.now();
+        try{
+          await new Promise(function(r){ setTimeout(r, 900); });
+          const l2=authLoadSession();
+          if(l2&&l2.refresh_token&&l2.refresh_token!==triedToken&&!authSessionNeedsRefresh(l2)){
+            auth.session=l2; auth.user=l2.user||auth.user; auth.expired=false; auth._expireStrikes=0; try{renderAuthChip();}catch(_e){}
+            return l2;
+          }
+        }catch(_e2){}
+        auth._expireStrikes=(auth._expireStrikes||0)+1;
+        if(auth._expireStrikes>=2){ auth._expireStrikes=0; authHandleExpired(); }   /* 두 번 확인해도 같은 만료 세션이면 그때만 로그아웃 */
+      } else { auth.lastRefreshError=Date.now(); auth._expireStrikes=0; } /* 일시적 오류: 세션·로그인 상태 유지 */
       return null;
     }finally{auth.refreshing=null;}
   })();
@@ -29067,15 +29115,25 @@ function clampPan(){
 function fitView(){
   if(!P2.W || !P2.H) return;
   var t = tri();
-  var __bw=t.x1-t.x0, __bh=t.y1-t.y0; var pad = Math.max(__bw,__bh)*0.06;   /* v25.8: 삼각형 둘레 여백 약 6%만 남기고 크게 */
+  var __bw=t.x1-t.x0, __bh=t.y1-t.y0;
+  var __portrait = (P2.W < P2.H * 1.02) || (typeof window !== 'undefined' && window.innerWidth <= window.innerHeight);   /* v3.4 (06:02): 폰 세로 화면 — 양끝이 화면에 닿을락 말락 꽉 차게 */
+  var pad = Math.max(__bw,__bh) * (__portrait ? 0.015 : 0.06);   /* v25.8: 삼각형 둘레 여백 약 6%만 남기고 크게 */
   var cx = t.cx, cy = t.cy;
   var sx1 = (cx - t.x0 + pad) * K4, sx2 = (t.x1 - cx + pad) * K4;
   var sy1 = (cy - t.y0 + pad) * K4, sy2 = (t.y1 - cy + pad) * K4;
   var s = Math.min(P2.W/2/sx1, P2.W/2/sx2, P2.H/2/sy1, P2.H/2/sy2);
+  var __fx = cx;
+  if(__portrait){
+    /* v3.4 (06:02): 세로 화면 — 울타리 좌우 끝(바운딩 박스)을 화면 양끝에 '닿을락 말락' 꽉 채운다 (가로 폭 기준) */
+    var __bx = (t.x0 + t.x1) / 2;
+    var __hw = (__bw / 2 + pad) * K4;
+    s = (P2.W / 2) / __hw;
+    __fx = __bx;
+  }
   if(!isFinite(s) || s<=0) s = 0.1;
   P2.fitScale = s; P2.minScale = s * 0.85; P2.maxScale = s * 8;   /* v25.8: 줌아웃도 조금 더 자유롭게 */
   P2.scale = s;
-  P2.tx = P2.W/2 - s * cx * K4;
+  P2.tx = P2.W/2 - s * __fx * K4;
   P2.ty = P2.H/2 - s * cy * K4;
   applyCam(); updateZoomState();
 }
@@ -32444,14 +32502,16 @@ V.version = '25.10';
   }
 
   /* ---------- 긁기(스크래치) ---------- */
+  // v3.4 (#13·#14): 확인 팝업 없이 바로 스크래치 · 스와이프 또는 '바로 긁기' → 즉시 획득 · 닫아도 티켓은 주머니에 남아 다시 긁기 가능
   function scratchHtml(grade){
     return '<div class="v2510-sc-wrap">'
-      + '<div class="v2510-sc-prize" id="v2510ScPrize" data-grade="' + grade + '">' + ticketSvg(grade) + '<div class="v2510-sc-msg">천천히 긁어 보세요</div></div>'
+      + '<div class="v2510-sc-prize" id="v2510ScPrize" data-grade="' + grade + '">' + ticketSvg(grade) + '<div class="v2510-sc-msg">손가락으로 문질러서 바로 긁어 보세요</div></div>'
       + '<canvas id="v2510ScCanvas" class="v2510-sc-canvas"></canvas>'
       + '</div>'
-      + '<div class="v2510-row"><button type="button" class="v2510-btn soft" data-v2510="close">닫기</button></div>';
+      + '<div class="v2510-row"><button type="button" class="v2510-btn primary" data-v2510="scratch-finish">바로 긁기</button>'
+      + '<button type="button" class="v2510-btn soft" data-v2510="close">닫기</button></div>';
   }
-  var SC = { done:false, prize:null, grade:'' };
+  var SC = { done:false, prize:null, grade:'', granted:false, open:false };
   function bindScratch(grade){
     var cv = document.getElementById('v2510ScCanvas'); if(!cv) return;
     var wrap = cv.parentNode;
@@ -32481,20 +32541,38 @@ V.version = '25.10';
       try{
         var im = ctx.getImageData(0, 0, cv.width, cv.height).data; var clear = 0, tot = 0;
         for(var i = 3; i < im.length; i += 4 * 37){ tot++; if(im[i] < 40) clear++; }
-        if(tot && (clear / tot) > 0.18) finishScratch();  /* v25.11: 0.5→0.18 쉽게 */
+        if(tot && (clear / tot) > 0.18) completeScratch();  /* v3.4 (#13): 충분히 문지르면 즉시 획득 */
       }catch(e){}
-    }
-    function finishScratch(){
-      if(SC.done) return; SC.done = true;
-      try{ cv.style.transition = 'opacity .35s ease-out'; cv.style.opacity = '0'; setTimeout(function(){ try{ cv.style.display = 'none'; }catch(e){} }, 380); }catch(e){}
-      try{ if(window.V249) V249.play('levelup'); }catch(e){}
-      showPrize(SC.prize, grade);
     }
     cv.addEventListener('pointerdown', function(e){ e.preventDefault(); try{ cv.setPointerCapture(e.pointerId); }catch(err){} last = null; var p = pos(e); rub(p[0], p[1]); });
     cv.addEventListener('pointermove', function(e){ if(e.pointerType === 'mouse' && e.buttons === 0) return; var p = pos(e); rub(p[0], p[1]); });
     cv.addEventListener('pointerup', function(){ last = null; checkCleared(); });
     cv.style.touchAction = 'none';
     window.__v2510Rub = rub;   /* 검수용 */
+  }
+
+  // v3.4 (#13): 스크래치 완료 또는 '바로 긁기' → 즉시 지급 (별도 '받기' 단계 없음) · 티켓 1장 소모
+  function completeScratch(){
+    if(!SC.prize || SC.done) return;
+    SC.done = true;
+    var cv = document.getElementById('v2510ScCanvas');
+    if(cv){ try{ cv.style.transition = 'opacity .3s ease-out'; cv.style.opacity = '0'; cv.style.pointerEvents = 'none'; }catch(e){} }
+    try{ if(window.V249) V249.play('levelup'); }catch(e){}
+    grantScratchPrize();
+  }
+  async function grantScratchPrize(){
+    if(SC.granted || !SC.prize) return;
+    SC.granted = true;
+    var grade = SC.grade;
+    try{ var p = pocket(); if((p[grade] || 0) > 0){ p[grade] -= 1; savePocket(p); } }catch(e){}   /* 주머니에서 1장 소모 */
+    var prize = SC.prize;
+    var r = { ok:true };
+    if(prize.kind === 'coin') r = await grantCoins(prize.amount);
+    else if(prize.kind === 'seed') r = { ok: grantSeed(prize.amount) };
+    else if(prize.kind === 'item') r = await grantItem(prize.id, prize.variant || '');
+    SC.pending = prize;
+    showPrize(prize, grade);
+    try{ if(window.V249) V249.play('coin'); }catch(e){}
   }
 
   function prizeText(prize){
@@ -32520,20 +32598,13 @@ V.version = '25.10';
     c.innerHTML = '<div class="v2510-h"><b>복권 결과</b><button type="button" class="v2510-x" data-v2510="close" aria-label="닫기">닫기</button></div>'
       + '<div class="v2510-reveal" data-kind="' + prize.kind + '"><div class="v2510-spark" aria-hidden="true"></div>' + prizeIcon(prize)
       + '<div class="v2510-rt">' + ESC(p.title) + '</div><div class="v2510-rs">' + ESC(p.sub) + '</div></div>'
-      + '<div class="v2510-row"><button type="button" class="v2510-btn primary" data-v2510="claim">받기</button></div>';
+      + '<div class="v2510-row"><button type="button" class="v2510-btn primary" data-v2510="claim">확인</button></div>';
     SC.pending = prize;
   }
   async function claimPrize(){
-    var prize = SC.pending; if(!prize) return;
-    SC.pending = null;
-    var r = { ok:true };
-    if(prize.kind === 'coin') r = await grantCoins(prize.amount);
-    else if(prize.kind === 'seed') r = { ok: grantSeed(prize.amount) };
-    else if(prize.kind === 'item') r = await grantItem(prize.id, prize.variant || '');
-    var p = prizeText(prize);
-    toast2('받았어요 · ' + p.title + (r && r.via === 'rpc' ? '' : ''));
-    closeOv();
-    try{ if(window.V249) V249.play('coin'); }catch(e){}
+    // v3.4 (#13): 보상은 이미 즉시 지급됨 — '확인'은 닫기만
+    if(SC.pending){ var pp = SC.pending; toast2('받았어요 · ' + prizeText(pp).title); }
+    SC.pending = null; SC.open = false; closeOv();
   }
 
   /* ---------- 일일 복권 팝업 ---------- */
@@ -32546,9 +32617,11 @@ V.version = '25.10';
       + '<div class="v2510-row2"><button type="button" class="v2510-btn primary" data-v2510="scratch-now">여기서 바로 긁기</button><button type="button" class="v2510-btn soft" data-v2510="store">주머니에 넣기</button></div>', 'v2510-daily');
     G.pendingGrade = grade;
   }
-  function openScratchFor(grade){
-    SC.grade = grade; SC.prize = rollPrize(grade);
-    openOv('<div class="v2510-h"><b>' + (grade === 'gold' ? '황금 복권 긁기' : '복권 긁기') + '</b><button type="button" class="v2510-x" data-v2510="close" aria-label="닫기">닫기</button></div>' + scratchHtml(grade), 'v2510-scratch');
+  function openScratchFor(grade, opts){
+    opts = opts || {};
+    SC.grade = grade; SC.prize = rollPrize(grade); SC.done = false; SC.granted = false; SC.pending = null; SC.open = true;
+    var title = opts.title || (grade === 'gold' ? '황금 복권 긁기' : '복권 긁기');
+    openOv('<div class="v2510-h"><b>' + title + '</b><button type="button" class="v2510-x" data-v2510="close" aria-label="닫기">닫기</button></div>' + scratchHtml(grade), 'v2510-scratch');
     requestAnimationFrame(function(){ requestAnimationFrame(function(){ bindScratch(grade); }); });
   }
 
@@ -32652,7 +32725,8 @@ V.version = '25.10';
       jset('daily', d);
       var lg = jget('log', {}); lg[key] = grade; jset('log', lg);
       var n = addAttDay(key);
-      if(!G.silent){ showDailyPopup(grade); }
+      G.addTicket(grade, 1);   /* v3.4 (#13·#14): 도착 즉시 주머니에 넣는다 — 닫아도 사라지지 않고, 열면 바로 긁기 화면 */
+      if(!G.silent){ openScratchFor(grade, { title: grade === 'gold' ? '오늘의 황금 복권이 도착했어요' : '오늘의 복권이 도착했어요' }); }
       return true;
     }catch(e){ return false; }
   }
@@ -32678,10 +32752,15 @@ V.version = '25.10';
     var t = e.target; if(!t || !t.closest) return;
     var b = t.closest('[data-v2510]'); if(!b) return;
     var a = b.getAttribute('data-v2510');
-    if(a === 'close'){ e.preventDefault(); closeOv(); return; }
+    if(a === 'close'){
+      e.preventDefault();
+      if(SC.open && !SC.done){ toast2('복권은 주머니에 그대로 있어요 — 보관함 → 복권 주머니에서 다시 긁을 수 있어요'); }   /* v3.4 (#14): 안 긁고 닫아도 안 사라짐 */
+      SC.open = false; closeOv(); return;
+    }
+    if(a === 'scratch-finish'){ e.preventDefault(); completeScratch(); return; }   /* v3.4 (#13): '바로 긁기' → 즉시 획득 */
     if(a === 'scratch-now'){ e.preventDefault(); var g = G.pendingGrade || daily().grade || 'normal'; G.pendingGrade = null; openScratchFor(g); return; }
-    if(a === 'store'){ e.preventDefault(); var g2 = G.pendingGrade || daily().grade || 'normal'; G.pendingGrade = null; G.addTicket(g2, 1); toast2('복권 1장을 주머니에 넣었어요'); closeOv(); return; }
-    if(a === 'scratch-pocket'){ e.preventDefault(); var g3 = b.getAttribute('data-grade') || 'normal'; var p = pocket(); if((p[g3] || 0) <= 0){ toast2('주머니에 그 복권이 없어요'); return; } p[g3] -= 1; savePocket(p); closeOv(); setTimeout(function(){ openScratchFor(g3); }, 60); return; }
+    if(a === 'store'){ e.preventDefault(); toast2('복권은 주머니에 보관돼 있어요 — 보관함에서 긁을 수 있어요'); closeOv(); return; }
+    if(a === 'scratch-pocket'){ e.preventDefault(); var g3 = b.getAttribute('data-grade') || 'normal'; var p = pocket(); if((p[g3] || 0) <= 0){ toast2('주머니에 그 복권이 없어요'); return; } closeOv(); setTimeout(function(){ openScratchFor(g3); }, 60); return; }
     if(a === 'claim'){ e.preventDefault(); claimPrize(); return; }
     if(a === 'calendar'){ e.preventDefault(); openCalendar(); return; }
     if(a === 'cal-prev'){ e.preventDefault(); CAL.m--; if(CAL.m < 1){ CAL.m = 12; CAL.y--; } renderCalendar(); return; }
@@ -34787,7 +34866,7 @@ window.addEventListener('keydown', function(e){
 }, true);
 
 /* ---------- 3) OST 알약: 탭 = 음소거 ON/OFF · 세로 드래그 = 볼륨 ---------- */
-var VKEY = 'naesaba_bgm_vol', DEF_PCT = 35;
+var VKEY = 'naesaba_bgm_vol', DEF_PCT = 20;   /* v3.4 (2026-12-25 05:59): 기본 35%→20% — 은은한 배경음 */
 function clampPct(n){ n = Math.round(Number(n)); if(!isFinite(n)) n = DEF_PCT; return Math.max(0, Math.min(100, n)); }
 function readPct(){
   if(typeof V.volPct === 'number') return V.volPct;
@@ -34809,6 +34888,8 @@ function applyVol(pct, save){
     }catch(e){}
     try{ if(g.el) g.el.volume = v; }catch(e){}
   }
+  /* v3.4 (#16): 3D embed 에서는 2D BGMM 이 꺼져 있고 소리는 iframe 의 <audio> 가 낸다 → 그 <audio>.volume 을 직접 조절 */
+  try{ if(window.W3D && typeof W3D.setVol === 'function') W3D.setVol(pct); }catch(e){}
   if(save){ try{ localStorage.setItem(VKEY, String(pct)); }catch(e){} }
   return pct;
 }
@@ -38027,7 +38108,34 @@ body.w3d-on.fs-open #mapWrap{ contain: none !important; }
 body.w3d-on #mapWrap > #fsBtn, body.w3d-on #mapWrap > #v241Zoom, body.w3d-on #mapWrap > .v20-bgm-player,
 body.w3d-on #mapWrap > #v18Chat, body.w3d-on #mapWrap > #walkDateChip, body.w3d-on #mapWrap > #v257ViewBtn,
 body.w3d-on #mapWrap > #map2dToggle, body.w3d-on #mapWrap > #v22MapToggle{ z-index: 8; }
+/* v3.4 (06:01): 2D 도면 전용 칩들은 3D 게임에서 숨김 — 대신 '낮/밤' 전용 단일 칩 하나 (글자 겹침 0) */
+body.w3d-on #mapWrap > #v257ViewBtn, body.w3d-on #mapWrap > #map2dToggle, body.w3d-on #mapWrap > #v22MapToggle,
+body.w3d-on #fsView #v259FsViewBtn, body.w3d-on #fsView [data-v234="map2d"]{ display: none !important; }
+#w3dTimeChip, #w3dFsTimeChip{
+  position: absolute !important; top: 8px !important; left: 50% !important; transform: translateX(-50%) !important;
+  height: 22px !important; min-width: 40px !important; padding: 0 11px !important; margin: 0 !important; box-sizing: border-box !important;
+  border-radius: 999px !important; border: 1px solid rgba(255,255,255,.82) !important;
+  background: rgba(255,251,240,.78) !important; color: #5C4A2A !important;
+  font-size: 10px !important; font-weight: 900 !important; letter-spacing: .02em !important; line-height: 1 !important;
+  display: flex !important; align-items: center !important; justify-content: center !important;
+  -webkit-backdrop-filter: blur(10px) saturate(1.35) !important; backdrop-filter: blur(10px) saturate(1.35) !important;
+  box-shadow: 0 2px 8px rgba(90,70,40,.16) !important; z-index: 26 !important; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+#w3dTimeChip{ z-index: 15 !important; }
+#w3dTimeChip:active, #w3dFsTimeChip:active{ transform: translateX(-50%) scale(.95) !important; }
+#w3dFsTimeChip{ display: none !important; }
+body.game-mode #fsView #w3dFsTimeChip{ display: flex !important; }
+body.game-mode.v234-port-mode #w3dFsTimeChip{ top: calc(var(--v254-top-h, 54px) + var(--v254-tick-h, 30px) + 8px) !important; }
+body.w3d-night #w3dTimeChip, body.w3d-night #w3dFsTimeChip{ background: rgba(24,34,58,.86) !important; color: #EAF2FF !important; border-color: rgba(255,255,255,.35) !important; }
 #w3dHost iframe{ position:absolute; inset:0; width:100%; height:100%; border:0; display:block; background:#d6e7c4; }
+/* v3.4 (#11): 전체화면에서 #fsView(9999)·fs-canvas 가 3D iframe(9998) 위를 덮어 터치·핀치가 안 먹던 문제 —
+   fsView 와 fs-canvas 는 포인터를 아래 3D iframe 으로 통과시키고, 실제 HUD 버튼·시트만 클릭을 받는다 */
+body.w3d-on.game-mode #fsView, body.w3d-on.game-mode #fsView > .fs-canvas{ pointer-events:none !important; }
+body.w3d-on.game-mode #fsView .v20-hud button, body.w3d-on.game-mode #fsView .v20-hud .v20-hud-pill,
+body.w3d-on.game-mode #fsView .v234-hud button, body.w3d-on.game-mode #fsView #v241Zoom .v241-zbtn,
+body.w3d-on.game-mode #fsView #v259FsViewBtn, body.w3d-on.game-mode #fsView .v20-bgm-player .v20-bgm-spk,
+body.w3d-on.game-mode #fsView .v18-chat, body.w3d-on.game-mode #fsView .sheet, body.w3d-on.game-mode #fsView .overlay,
+body.w3d-on.game-mode #fsView .toast, body.w3d-on.game-mode #fsView .v234-sidecard{ pointer-events:auto !important; }
 body.w3d-on #map{ visibility:hidden !important; pointer-events:none !important; }
 /* 2D 도면 전용 오버레이(2D 지도 배경 전환·칸 안내)는 3D 에서 숨김 — 맵 창 위 BGM 알약·+/−·채팅·전체화면 버튼은 그대로 */
 body.w3d-on #mapHint{ display:none !important; }
@@ -38082,6 +38190,9 @@ body.w3d-on .v21-hint .v2516-chip.v2516-chip-soft{ color:#2C7A5E !important; bor
   function $(id){ return document.getElementById(id); }
   function post(msg){ try{ if (W3D.frame && W3D.frame.contentWindow) W3D.frame.contentWindow.postMessage(msg, location.origin); }catch(e){} }
   function t2(msg){ try{ if (typeof toast === 'function') toast(msg); }catch(e){} }
+  /* v3.4 (#16): OST 알약 볼륨 % → 3D 게임 내 <audio>.volume (기기 볼륨 아님) */
+  W3D.setVol = function(pct){ var v = Math.max(0, Math.min(1, (Number(pct) || 0) / 100)); W3D.vol = Math.round(v * 100); post({ t: 'w3d:vol', v: v }); };
+  function storedVol(){ try { var sv = localStorage.getItem('naesaba_bgm_vol'); var n = (sv === null || sv === '') ? 20 : parseInt(sv, 10); if (!isFinite(n)) n = 20; return Math.max(0, Math.min(100, n)); } catch(e){ return 20; } }
 
   /* ---------- 1) 2D BGM 완전 정지 (한 곳에서만 재생 — 3D BGM 으로 일원화) ---------- */
   try {
@@ -38190,19 +38301,37 @@ body.w3d-on .v21-hint .v2516-chip.v2516-chip-soft{ color:#2C7A5E !important; bor
       try { window.v18BgmSet(!W3D.bgm); } catch(err){}
       return;
     }
-    // 산책시키기 (하단 메뉴 · 전체화면 HUD · 세로/가로 HUD) → 3D 함께 산책(+코인·경험치·마일스톤)
+    // 산책시키기 (하단 메뉴 · 전체화면 HUD · 세로/가로 HUD)
+    // v3.4 (2026-12-25 06:00 수정): '선물 N개'= 이미 도착한 2D 낮잠 선물이 있으면 → 3D 산책 쿨타임과 무관하게
+    //   그 선물 시트(#napSheet)를 바로 열어 즉시 받을 수 있게! 선물이 없을 때만 3D 함께 산책으로 보낸다
     if (t.closest('#v19NapBtn,#v20HudNap,#v234PortNap,#v234LandNap,#v234NapInfo')){
       e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+      var readyGifts = 0; try { readyGifts = (typeof v19NapReadyCount === 'function') ? v19NapReadyCount() : 0; } catch(err){}
+      if (readyGifts > 0){
+        try { if (typeof v19OpenNapSheet === 'function') v19OpenNapSheet(); } catch(err){}
+        return;
+      }
       post({ t:'w3d:walk' }); return;
     }
-    // 배너 클릭 · '산책 기다리는 아이' 칩 · 그 팝업의 '산책시키기' → 3D 함께 산책
-    if (t.closest('.v21-hint') || t.closest('#v2512Host [data-v2516="walk-chip"]') || t.closest('[data-v2514="walk-go"]')){
+    // v3.4 (보너스): '산책 기다리는 아이' 칩 → 그 아이 견사 앞으로 부드럽게 이동 (3D 안내)
+    if (t.closest('#v2512Host [data-v2516="walk-chip"]')){
+      e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+      var wd = null; try { wd = (window.V2514 && V2514.walkDog) ? V2514.walkDog() : null; } catch(err){}
+      var wcell = '';
+      try { if (wd && wd.id && typeof state !== 'undefined' && state && state.dogs){ var dg = state.dogs.filter(function(x){ return String(x.id) === String(wd.id); })[0]; if (dg) wcell = dg.cell || ''; } } catch(err){}
+      try { if (typeof closeOverlay === 'function') closeOverlay(); } catch(err){}
+      post({ t:'w3d:gotoDog', dogId: wd ? wd.id : '', name: wd ? wd.name : '', cell: wcell });
+      return;
+    }
+    // 배너 클릭 · 그 팝업의 '산책시키기' → 3D 함께 산책
+    if (t.closest('.v21-hint') || t.closest('[data-v2514="walk-go"]')){
       if (t.closest('[data-v2514="walk-go"]')){ try { if (typeof closeOverlay === 'function') closeOverlay(); } catch(err){} }
       e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
       post({ t:'w3d:walk' }); return;
     }
-    // 맵 창 위 '3D' 칩 · 전체화면 '3D' 칩(원래 2D 도면 전환) → 3D 낮/밤 전환으로 재사용
-    if (t.closest('#v257ViewBtn,#v259FsViewBtn,#map2dToggle,[data-v234="map2d"]')){
+    // v3.4 (2026-12-25 06:01 수정): 2D/3D 칩(#v257ViewBtn·#v259FsViewBtn·#map2dToggle)은 2D 도면 전용 —
+    //   글자 '3D'+'낮' 겹침 제거. 3D 게임에서는 그 칩들을 숨기고 '낮/밤' 전용 단일 칩(#w3dTimeChip·#w3dFsTimeChip)만 쓴다
+    if (t.closest('#w3dTimeChip,#w3dFsTimeChip')){
       e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
       post({ t:'w3d:time' }); return;
     }
@@ -38231,23 +38360,34 @@ body.w3d-on .v21-hint .v2516-chip.v2516-chip-soft{ color:#2C7A5E !important; bor
       paintTimeChips();
     } catch(e){}
   }
+  /* v3.4 (06:01): 낮/밤 전용 단일 칩 — 2D/3D 칩과 완전히 분리 (MutationObserver 잔상·'3D 낮' 겹침 0) */
+  function ensureTimeChips(){
+    try {
+      var mw = document.getElementById('mapWrap');
+      if (mw && !document.getElementById('w3dTimeChip')){
+        var b = document.createElement('button'); b.type = 'button'; b.id = 'w3dTimeChip'; b.className = 'w3d-timechip';
+        b.textContent = W3D.time === 'night' ? '밤' : '낮'; b.setAttribute('title', '낮/밤 전환'); mw.appendChild(b);
+      }
+      var fs = document.getElementById('fsView');
+      if (fs && !document.getElementById('w3dFsTimeChip')){
+        var b2 = document.createElement('button'); b2.type = 'button'; b2.id = 'w3dFsTimeChip'; b2.className = 'w3d-timechip';
+        b2.textContent = W3D.time === 'night' ? '밤' : '낮'; b2.setAttribute('title', '낮/밤 전환'); fs.appendChild(b2);
+      }
+    } catch(e){}
+  }
   function paintTimeChips(){
     try {
+      ensureTimeChips();
       var tx = W3D.time === 'night' ? '밤' : '낮';
-      ['v257ViewBtn', 'v259FsViewBtn', 'map2dToggle'].forEach(function(id){
-        var b = $(id); if (!b) return;
+      ['w3dTimeChip', 'w3dFsTimeChip'].forEach(function(id){
+        var b = document.getElementById(id); if (!b) return;
         if (b.textContent !== tx) b.textContent = tx;
         b.setAttribute('aria-label', tx + ' — 누르면 ' + (tx === '밤' ? '낮' : '밤') + '으로');
         b.setAttribute('title', '낮/밤 전환');
       });
     } catch(e){}
   }
-  // 2D 쪽 sync(3D/2D 글자 복원)가 지워도 곧바로 낮/밤 글자로 되돌린다
-  try {
-    var mo = new MutationObserver(function(){ paintTimeChips(); });
-    var watch = function(){ ['v257ViewBtn', 'v259FsViewBtn'].forEach(function(id){ var b = $(id); if (b && !b.__w3dmo){ b.__w3dmo = 1; mo.observe(b, { childList: true, characterData: true, subtree: true }); } }); };
-    setInterval(watch, 700);
-  } catch(e){}
+  try { setInterval(ensureTimeChips, 900); ensureTimeChips(); } catch(e){}
   function onState(d){
     if (typeof d.coin === 'number') W3D.coin = d.coin | 0;
     if (typeof d.exp === 'number') W3D.exp = d.exp | 0;
@@ -38284,6 +38424,7 @@ body.w3d-on .v21-hint .v2516-chip.v2516-chip-soft{ color:#2C7A5E !important; bor
       W3D.isAdmin = !!d.isAdmin; if (typeof d.bgm === 'boolean') setBgmUi(d.bgm);
       if (typeof d.rotLock === 'boolean') W3D.rotLock = d.rotLock;
       setTimeUi(d.time); onState(d); sendWard(true);
+      post({ t: 'w3d:vol', v: storedVol() / 100 });   /* v3.4 (#16): 저장된 OST 볼륨(기본 35%)을 3D <audio> 에 바로 반영 */
     }
     else if (t === 'w3d:state') onState(d);
     else if (t === 'w3d:auth') onAuth(d);
