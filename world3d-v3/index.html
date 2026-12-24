@@ -163,6 +163,7 @@
     time: 'day', mode: 'Idle', strolling: false, ready: false,
     cameraTween: null, viewKey: 'home', fitRef: 0,
     human: null, dog: null,
+    tapTarget: null, tapActive: false, tapHumanSpd: 0, tapDogSpd: 0,   // v3.0(item7): 바닥 탭 이동
     lights: {}, glow: { pools: [], emis: [], points: [] },
     tex: {}, objects: { rooms: [], lamps: [], windows: [], cages: [], sheds: [] }
   };
@@ -356,8 +357,8 @@
   // ============================================================
   var PAL = {
     grass: '#c9e3a9', grassL: '#d8efba', grassD: '#b7da95', grassP: '#ddf3c5',
-    sand: '#fceed2', sandD: '#f3e0bd',
-    dirt: '#eed4ad', dirtD: '#e2c59a',
+    sand: '#fbf3e0', sandD: '#f1e3c8',
+    dirt: '#faf0d9', dirtD: '#e9d7b6',   // v3.0(item4): 9661처럼 밝고 따뜻한 크림-모래빛 파스텔 톤으로 상향
     field: '#efdcb8', fieldLine: '#d9bf92', flowerBed: '#e9cfa3',
     river: '#b9e7f5', riverEdge: '#93d2e2',
     panel: '#f7efdb', panelD: '#e9dfc7', panelSeam: '#ddd0b4',
@@ -630,7 +631,7 @@
       rimColor: '#dcefff', rim: 0.08, rimPos: [7, 9, -12],
       exposure: 1.0,
       pool: { streetlamp: 0.0, arch: 0.0, win: 0.0 },
-      emis: { streetlamp: 0.12, arch: 0.12, win: 0.08, room: 0.06 },
+      emis: { streetlamp: 0.12, arch: 0.12, win: 0.08, room: 0.05, roomWall: 0.02 },   // v3.0(item8): room=실내 바닥 · roomWall=실내 판넬 벽 (낮엔 거의 0)
       point: { streetlamp: 0.0, arch: 0.0, win: 0.0, room: 0.0 }
     },
     night: {
@@ -640,9 +641,9 @@
       fillColor: '#ffd9a8', fill: 0.04, fillPos: [2.5, 6, 15],
       rimColor: '#9fb6e8', rim: 0.06, rimPos: [7, 9, -12],
       exposure: 1.0,
-      pool: { streetlamp: 0.30, arch: 0.24, win: 0.14 },
-      emis: { streetlamp: 2.8, arch: 2.6, win: 2.2, room: 0.65 },
-      point: { streetlamp: 0.90, arch: 0.50, win: 0.22, room: 0.32 }
+      pool: { streetlamp: 0.30, arch: 0.34, win: 0.14 },
+      emis: { streetlamp: 2.8, arch: 2.8, win: 2.2, room: 0.34, roomWall: 0.15 },   // v3.0(item8): 밤 — 모든 실내(방·견사·창고·싱크대·대형방) 은은한 형광등 글로우
+      point: { streetlamp: 0.90, arch: 0.90, win: 0.22, room: 0.32 }
     }
   };
 
@@ -650,10 +651,62 @@
   // ground painting (실측 폴리곤 → 캔버스, 1752×1344 = 584×448 × 3)
   //   캔버스 y = (448 − my) × 3  (텍스처 flipY·UV 규약에 맞춤)
   // ============================================================
-  var DIRT_ROAD = [ // 정문 앞 비포장 흙길 (게이트 → 남쪽 필드 사이 도로, map 실측 트레이스)
-    [483.0, 142.0], [470.0, 200.0], [452.0, 250.0], [438.0, 298.0], [410.0, 348.0], [388.0, 398.0], [380.0, 448.0],
-    [344.0, 448.0], [350.1, 352.8], [391.2, 286.1], [418.5, 241.9]
+  // v3.0 (2026-12-24 item4 · 실측 9661 도면): 모든 흙길 — 남서쪽 펜스 바깥 길 · 오른쪽 초록 대문 밖~강변 길 · 아래쪽 분기 교차로
+  //   trace: 9661 cream 색분할 마스크 → 윤곽(approxPolyDP 1.6px) · map(584×448) 좌표 118점 · 마스크 대비 잔차 2.5% · 경계는 도면 가장자리(0/584/448)에 스냅
+  var DIRT_ROADS = [
+    [584.0,104.3],[528.8,103.7],[518.0,108.1],[513.6,111.9],[474.7,174.9],[470.3,177.6],
+    [470.9,181.4],[437.3,235.1],[436.8,238.4],[443.8,243.3],[443.8,252.0],[440.6,254.1],
+    [430.3,249.8],[427.6,250.9],[416.2,271.5],[412.4,273.7],[412.4,276.9],[410.3,279.1],
+    [408.6,285.1],[405.4,287.3],[405.4,288.9],[411.3,293.8],[411.3,296.5],[409.7,298.1],
+    [404.8,299.2],[400.5,297.0],[398.4,298.1],[386.4,318.2],[387.5,323.1],[381.0,326.9],
+    [363.7,355.7],[358.8,361.7],[356.1,362.7],[350.2,362.2],[340.4,356.2],[337.7,356.2],
+    [332.3,350.8],[291.2,325.3],[285.2,323.1],[282.5,319.8],[231.1,288.3],[228.4,285.6],
+    [228.4,283.5],[224.6,284.0],[220.8,282.4],[150.5,237.8],[102.3,214.0],[13.0,158.0],
+    [0.0,156.4],[0.0,156.9],[0.0,164.0],[11.4,166.2],[22.7,171.1],[42.2,184.1],
+    [46.5,185.2],[55.2,192.2],[79.6,205.8],[94.2,216.1],[134.8,237.8],[138.0,240.6],
+    [138.0,242.2],[142.9,242.7],[174.3,262.8],[193.2,272.1],[212.2,285.6],[244.6,304.1],
+    [266.3,319.3],[305.3,341.6],[309.0,345.4],[328.5,355.7],[345.9,370.3],[348.0,376.9],
+    [347.5,391.5],[328.0,419.8],[324.2,427.9],[313.4,443.7],[312.8,448.0],[343.1,448.0],
+    [355.1,426.8],[361.0,420.8],[366.4,419.2],[376.7,422.5],[402.7,439.9],[409.2,442.6],
+    [413.5,448.0],[445.4,448.0],[445.4,448.0],[439.5,441.5],[433.0,438.8],[416.8,427.4],
+    [395.1,416.0],[383.2,405.1],[380.0,398.6],[380.5,387.7],[382.7,381.8],[389.2,373.1],
+    [389.2,370.9],[392.4,366.0],[395.1,363.8],[397.8,356.8],[408.6,342.1],[418.9,323.1],
+    [440.6,288.9],[441.1,286.2],[462.8,254.7],[473.6,236.2],[476.3,229.2],[487.1,214.5],
+    [493.6,202.0],[501.7,190.6],[502.8,186.8],[510.4,175.9],[513.6,173.8],[513.6,170.5],
+    [532.0,139.6],[538.5,133.6],[548.8,129.2],[584.0,128.2],
   ];
+  // v3.0 (item4): 둥근 논/밭 모서리 — layout.gardens(kind:field) 폴리곤들의 합집합을 모서리 반지름 10 map(0.5 wu)으로 모폴로지 열림(opening)한 블록 외곽선
+  var FIELD_BLOCKS = {
+    L: [
+      [
+        [0.0,165.67],[0.0,443.33],[66.67,443.33],[69.33,443.0],[72.33,441.67],
+        [75.67,438.0],[78.33,438.67],[84.67,442.67],[88.33,443.33],[302.0,443.33],
+        [304.67,443.0],[307.67,441.67],[310.33,439.0],[345.33,382.33],[346.33,379.33],
+        [346.0,374.33],[344.0,370.0],[340.0,366.0],[145.0,245.33],[101.67,223.67],
+        [39.0,184.33],[22.0,174.33],[20.33,172.67],[13.33,168.33],[10.33,167.0],
+      ],
+    ],
+    R: [
+      [
+        [583.67,131.33],[561.0,131.33],[548.67,132.0],[543.33,133.67],[539.0,136.0],
+        [532.0,143.0],[380.0,390.33],[378.67,394.33],[378.67,399.0],[380.33,403.0],
+        [384.0,406.67],[434.0,436.33],[439.0,441.67],[441.0,442.67],[444.67,443.33],
+        [461.0,443.0],[464.0,441.67],[467.0,438.67],[468.67,438.67],[475.33,442.67],
+        [479.0,443.33],[575.67,443.33],[579.33,442.67],[583.67,440.0],[583.67,158.33],
+        [582.33,157.67],[582.33,156.0],[583.67,155.0],
+      ],
+    ],
+    W: [
+      [
+        [353.33,430.33],[353.0,435.0],[354.0,438.0],[357.33,441.67],[360.33,443.0],
+        [383.33,443.0],[386.33,441.67],[389.0,439.0],[390.67,435.0],[390.67,431.67],
+        [389.67,428.67],[386.33,425.0],[372.0,417.67],[366.67,417.67],[362.67,419.67],
+        [356.67,425.33],
+      ],
+    ],
+  };
+  // v3.0 (item4): 실측 9661 서쪽 안쪽 마당 모래(서쪽 박공 앞 삼각 마당) — yardSand(중앙 마당)와 같은 모래 톤으로
+  var YARD_WEST_PATCH = [[129.4,193.3],[127.7,179.7],[128.8,170.5],[126.1,166.7],[122.9,168.3],[102.8,170.5],[83.4,175.9],[83.9,177.6],[123.4,197.1],[126.7,197.1],[126.7,195.5]];
   function paintGround(layout){
     var CW = 1752, CH = 1344;
     var cv = cvs(CW, CH), g = cv.g;
@@ -691,8 +744,9 @@
     }
     g.globalAlpha = 1;
 
-    // 2) gardens (화단 F · 논 L/R/W) — 실측 폴리곤 그대로, 따뜻한 모래빛 텃밭
-    (layout.gardens || []).forEach(function(pl, idx){
+    // 2) gardens — ① 화단 F(플라워)는 실측 폴리곤 그대로, ② 논/밭 L/R/W 는 블록 외곽선(FIELD_BLOCKS · 모서리 R=10 map 둥글게)에
+    //    실측 플롯 폴리곤을 클립해 그린다 (v3.0 item4: 둥근 논/밭 모서리 — 9661 도면과 동일)
+    function paintPlot(pl, idx){
       var poly = pl.poly;
       var col = pl.kind === 'flower' ? PAL.flowerBed : (idx % 3 === 0 ? PAL.field : (idx % 3 === 1 ? '#f1e0be' : '#ecd8b2'));
       pathPoly(poly); g.fillStyle = col; g.fill();
@@ -712,6 +766,19 @@
         g.beginPath(); g.moveTo(-rx, v2); g.lineTo(rx, v2); g.stroke();
       }
       g.restore();
+    }
+    var fieldGroups = {};
+    (layout.gardens || []).forEach(function(pl, idx){
+      if (pl.kind !== 'flower') { (fieldGroups[pl.garden] = fieldGroups[pl.garden] || []).push({ pl: pl, ci: idx }); return; }
+      paintPlot(pl, idx);
+    });
+    Object.keys(FIELD_BLOCKS).forEach(function(gk){
+      FIELD_BLOCKS[gk].forEach(function(ring){
+        pathPoly(ring); g.fillStyle = PAL.field; g.fill();
+        g.save(); pathPoly(ring); g.clip();
+        (fieldGroups[gk] || []).forEach(function(o){ paintPlot(o.pl, o.ci); });
+        g.restore();
+      });
     });
 
     // 3) 봉성포천 — 밝은 물빛
@@ -731,40 +798,54 @@
       pathPoly(rp); g.strokeStyle = PAL.riverEdge; g.lineWidth = 7; g.stroke();
     }
 
-    // 4) 운동장 모래바닥 — 크림빛 모래
-    if (layout.yardSand && layout.yardSand.polygon) {
-      var ys = layout.yardSand.polygon;
+    // 4) 마당 모래바닥 — 9661처럼 밝은 크림-모래빛 (중앙 마당 yardSand + 서쪽 삼각 마당 YARD_WEST_PATCH)
+    var sandPolys = [];
+    if (layout.yardSand && layout.yardSand.polygon) sandPolys.push(layout.yardSand.polygon);
+    sandPolys.push(YARD_WEST_PATCH);
+    sandPolys.forEach(function(ys, yi){
       g.save(); g.filter = 'blur(6px)'; pathPoly(ys); g.fillStyle = PAL.sandD; g.fill(); g.restore();
       pathPoly(ys); g.fillStyle = PAL.sand; g.fill();
       g.save(); pathPoly(ys); g.clip();
-      for (var s = 0; s < 5600; s++) {
+      for (var s = 0; s < (yi === 0 ? 5600 : 900); s++) {
         var sx = rnd() * CW, sy = rnd() * CH;
         g.globalAlpha = 0.06 + rnd() * 0.10;
-        g.fillStyle = rnd() < 0.5 ? '#efdcb6' : '#fffaf0';
+        g.fillStyle = rnd() < 0.5 ? '#ecd9b3' : '#fffaf0';
         g.fillRect(sx, sy, 2 + rnd() * 2, 2 + rnd() * 2);
       }
       g.globalAlpha = 1; g.restore();
-    }
+      pathPoly(ys); g.strokeStyle = 'rgba(226,205,170,0.55)'; g.lineWidth = 3; g.stroke();
+    });
 
-    // 5) 정문 앞 비포장 흙길 (DIRT_ROAD)
-    g.save(); g.filter = 'blur(5px)'; pathPoly(DIRT_ROAD); g.fillStyle = 'rgba(238,214,176,0.9)'; g.fill(); g.restore();
-    pathPoly(DIRT_ROAD); g.fillStyle = PAL.dirt; g.fill();
-    g.save(); pathPoly(DIRT_ROAD); g.clip();
-    for (var d = 0; d < 2600; d++) {
+    // 5) 모든 흙길 — 실측 9661 도면 벡터 그대로 (남서쪽 펜스 바깥 길 · 오른쪽 초록 대문 밖~강변 길 · 아래쪽 분기 교차로)
+    //    v3.0 item4: 밝고 따뜻한 크림-모래빛 파스텔 톤 (PAL.dirt)
+    g.save(); g.filter = 'blur(5px)'; pathPoly(DIRT_ROADS); g.fillStyle = 'rgba(236,221,190,0.92)'; g.fill(); g.restore();
+    pathPoly(DIRT_ROADS); g.fillStyle = PAL.dirt; g.fill();
+    g.save(); pathPoly(DIRT_ROADS); g.clip();
+    for (var m = 0; m < 46; m++) {
+      var px = rnd() * CW, py = rnd() * CH, pr = 70 + rnd() * 190;
+      var mg = g.createRadialGradient(px, py, 0, px, py, pr);
+      mg.addColorStop(0, rnd() < 0.5 ? 'rgba(255,250,236,0.30)' : 'rgba(238,222,192,0.26)');
+      mg.addColorStop(1, 'rgba(255,250,236,0)');
+      g.fillStyle = mg; g.beginPath(); g.arc(px, py, pr, 0, 7); g.fill();
+    }
+    for (var d = 0; d < 5200; d++) {
       var dx = rnd() * CW, dy = rnd() * CH;
-      g.globalAlpha = 0.08 + rnd() * 0.12;
-      g.fillStyle = rnd() < 0.5 ? '#e2c69a' : '#fbf1de';
+      g.globalAlpha = 0.07 + rnd() * 0.11;
+      g.fillStyle = rnd() < 0.5 ? '#e9d6b2' : '#fffaf0';
       g.fillRect(dx, dy, 2 + rnd() * 3, 2 + rnd() * 2);
     }
     g.globalAlpha = 1;
-    g.restore();
-    // small pebbles along road edge
-    for (var pb = 0; pb < 26; pb++) {
-      var t = rnd();
-      var ex = 418.5 + (483 - 418.5) * t - 8 - rnd() * 26, ey = 241.9 + (142 - 241.9) * t + 60 + rnd() * 90;
-      g.fillStyle = 'rgba(206,186,156,0.9)';
-      g.beginPath(); g.arc(TX(ex), TY(ey), 2 + rnd() * 2.5, 0, 7); g.fill();
+    for (var pb = 0; pb < 90; pb++) {
+      g.fillStyle = 'rgba(214,194,160,' + (0.35 + rnd() * 0.35) + ')';
+      g.beginPath(); g.arc(rnd() * CW, rnd() * CH, 1.6 + rnd() * 2.2, 0, 7); g.fill();
     }
+    g.restore();
+    // 논/밭 경계둑 — 흙길과 맞닿은 블록 외곽선(둥근 모서리)을 9661처럼 살짝 드리운다
+    Object.keys(FIELD_BLOCKS).forEach(function(gk){
+      FIELD_BLOCKS[gk].forEach(function(ring){
+        pathPoly(ring); g.strokeStyle = 'rgba(210,184,141,0.60)'; g.lineWidth = 4.5; g.lineJoin = 'round'; g.stroke();
+      });
+    });
 
     // 6) 울타리 안쪽 잔디는 살짝 더 싱그럽게
     if (layout.fence && layout.fence.polygon) {
@@ -1255,6 +1336,16 @@
     g.rotation.y = ry;
     // 바닥 슬래브만 (4면 벽 없음)
     put(g, rboxGeo(w + 0.02, 0.05, d + 0.02, 0.02), M(PAL.slab), 0, 0, 0, 0, false, true);
+    // ── v3.0 (2026-12-24 item2 · 도안 downloads/diagram_sink_exact.png): 싱크대 구역 판넬 벽 '딱 2개'만 추가 ──
+    //   기존 오른쪽 초록색 메쉬 문(d1, u=0.21)·싱크대·수전·검은 아치·다른 벽·견사는 절대 무변경.
+    //   ① 앞쪽(남쪽 +Z, 카운터 바로 뒤) 낮은 베이지 샌드위치 판넬 1개 — 왼쪽 옆 견사(L-B14) 저판과 같은 높이 0.28·두께 0.035·같은 panelMat(세로 줄무늬)
+    //   ② 오른쪽(동쪽 +X) 칸막이 통 베이지 판넬 벽 1개 — 뒤 사료창고 판넬 벽과 같은 높이 WH_H(1.15 wu)·두께 0.055·같은 panelMat
+    (function(){
+      var pm = panelMat();
+      var thTall = 0.055, thLow = 0.035, lowH = 0.28;
+      wallZ(g, w / 2 - thTall / 2, -d / 2, d / 2, 0.05, WH_H, thTall, pm, []);          // ② 오른쪽 통 판넬 벽
+      wallX(g, d / 2 - thLow / 2, -w / 2, w / 2, 0.05, lowH, thLow, pm, []);            // ① 앞쪽 낮은 판넬
+    })();
     // ---- 싱크대 기구 (v2.1 백업 그대로, 판넬·간판 제외) ----
     var steel = M('#cdd3d8', { roughness: 0.35, metalness: 0.55 });
     var steelD = M('#aab2b9', { roughness: 0.4, metalness: 0.5 });
@@ -1374,10 +1465,13 @@
     // 비닐하우스 껍데기 (v2.4: 무릎벽 없음 · 지면 아치 6개 + 통짜 반투명 비닐 지붕 — map_3d_v23 실측 그대로)
     buildHoopShell(blk, { HV: HV, archU: KENNEL_ARCH_U });   // v2.7: 실사 실측 단면(다리 + 아치 p=1.5, 정점 2.24 wu)
 
-    // ---------- 복도 초록 메시 펜스 문 7개 (실측 kUV 위치) ----------
+    // ---------- 복도 초록 메시 펜스 문 8개 (실측 kUV 위치) ----------
     //   d5 좌 복도 서쪽 박공 끝 · #4 좌 복도/견사1 경계 · #2 사료창고·싱크대 블록 서쪽 끝
     //   d1 사료창고·싱크대 블록 동쪽 끝 · d2 우 복도 입구(견사 우 1번 앞) · #1 우 복도/12번 경계 · d6 우 복도 동쪽 박공 끝
-    [[-7.733, -Math.PI / 2], [-7.02, -Math.PI / 2], [-0.42, -Math.PI / 2], [0.21, Math.PI / 2], [0.684, -Math.PI / 2], [6.95, Math.PI / 2], [7.733, Math.PI / 2]].forEach(function(cd){
+    //   v3.0 (2026-12-24 item5 · 9670 보라색 표시): 우측 견사동 복도에 빠져 있던 초록 메시 펜스 문 1짝 추가 —
+    //     실측 map_3d_v23.webp 에서 복도 가로 막이 문이 찍힌 u=1.205 (d2 실측 0.688 ↔ 코드 0.684 보정 → 1.204 = R-T1/R-T2 방 경계),
+    //     크기 0.34 × DOOR_CORR(1.00) · 방향(−π/2) 은 d2 와 동일. 다른 복도 문 7개·다른 건 무변경.
+    [[-7.733, -Math.PI / 2], [-7.02, -Math.PI / 2], [-0.42, -Math.PI / 2], [0.21, Math.PI / 2], [0.684, -Math.PI / 2], [1.204, -Math.PI / 2], [6.95, Math.PI / 2], [7.733, Math.PI / 2]].forEach(function(cd){
       addMeshDoor(blk, cd[0], 0.05, -0.0135, cd[1], 0.34, DOOR_CORR);   // v2.5: 복도 메시 문 1.00 wu
     });
     // ---------- cells ----------
@@ -1550,6 +1644,7 @@
     pl.position.set(0.4, 0.85, 0);   // 방 벽(1.05) 안쪽 천장등
     g.add(pl);
     S.lights['room_office'] = pl;
+    regPoint(pl, 'room');            // v3.0(item8): 사무실동 실내등도 밤에 켜지도록 등록(경량 PointLight 1개)
 
     // corridor floor accent (between kkomul & jjokomi + passage to cat)
     put(g, rboxGeo(1.34, 0.012, 0.487, 0.02), M('#f8f1df'), -1.826, 0.052, 0, 0, false, true);
@@ -2072,9 +2167,29 @@
     });
   }
 
+  // v3.0 (2026-12-24 item8 · 사용자 '동숲 느낌!'): 밤 모드에 모든 실내 공간(사무실동 방들·좌/우 견사동 안·사료창고·싱크대 구역·대형방 등)이
+  //   v3.0 item8 (2026-12-24 18:05 사용자 추가 지시 '동숲 느낌!' — 형광등이 은은하게 켜진 느낌):
+  //   형광등이 은은하게 켜진 것처럼 보이도록 — 방마다 무거운 PointLight 를 달지 않고(드로우콜 0 추가),
+  //   공용 실내 재질(바닥 slab/floor/corridor + 샌드위치 판넬 내벽 panelMat)의 밤 emissive 만 따뜻한 아이보리색으로 올린다.
+  function initNightInteriors(){
+    var mats = [
+      [M(PAL.floor), '#ffecc4', 'room'],       // 견사 칸 바닥 · 판넬 방 바닥 · 대형방 바닥
+      [M(PAL.slab), '#ffecc4', 'room'],        // 견사동·사무실동·창고·싱크대·파란지붕 창고 슬래브
+      [M(PAL.corridor), '#ffecc4', 'room'],    // 견사 복도 바닥
+      [M('#f8f1df'), '#ffecc4', 'room'],       // 사무실동 복도 강조 바닥
+      [panelMat(), '#ffe9bb', 'roomWall']      // 샌드위치 판넬 벽(창고·싱크대·견사 저판·사무실동 방벽)
+    ];
+    mats.forEach(function(m){
+      if (!m || !m[0]) return;
+      m[0].emissive = new THREE.Color(m[1]);
+      m[0].emissiveIntensity = 0;
+      regEmis(m[0], m[2]);
+    });
+  }
   function buildLights(layout){
     var lt = layout.lights;
     initGreenhouseWing(layout);   // (already inited by buildGreenhouseWing, idempotent)
+    initNightInteriors();         // v3.0(item8): 모든 실내 은은한 야간 발광
     buildStreetlamp(lt.streetlamp);
     buildArchHood(lt.archL, 'archL');
     buildArchHood(lt.archR, 'archR');
@@ -2160,16 +2275,20 @@
     S.lights.rim.position.set(T.rimPos[0], T.rimPos[1], T.rimPos[2]);
     S.renderer.toneMappingExposure = T.exposure;
 
+    // v3.0 (2026-12-24 item6): 사무실동 아치등 2개(hoodL=archL · hoodR=archR) 밤 점등 —
+    //   구조·위치·각도·곡선 암은 v2.8 그대로 두고, 키 매핑 누락으로 꺼져 있던 내부 발광(emissiveIntensity)·따뜻한 PointLight·바닥 빛 번짐을
+    //   MOOD.night 의 'arch' 값에 연결한다 (낮 = 발광 0.12 · 빛 0 · 번짐 0 / 밤 = 발광 2.8 · 빛 0.9 · 번짐 0.34).
+    function glowKind(kind){ return (kind === 'archL' || kind === 'archR') ? 'arch' : kind; }
     S.glow.pools.forEach(function(p){
-      var k = p.key === 'streetlamp' ? T.pool.streetlamp : (p.key === 'win' ? T.pool.win : T.pool.arch);
-      p.mat.opacity = k;
+      var k = T.pool[glowKind(p.key)];
+      if (k != null) p.mat.opacity = k;
     });
     S.glow.emis.forEach(function(e){
-      var k = T.emis[e.kind];
+      var k = T.emis[glowKind(e.kind)];
       if (k != null) e.mat.emissiveIntensity = k;
     });
     S.glow.points.forEach(function(p){
-      var k = T.point[p.kind];
+      var k = T.point[glowKind(p.kind)];
       if (k != null) p.light.intensity = k;
     });
 
@@ -2409,6 +2528,7 @@
   }
   function setMode(mode){
     if (S.strolling) S.strolling = false;
+    S.tapTarget = null; S.tapActive = false; S.tapHumanSpd = 0; S.tapDogSpd = 0;   // v3.0(item7): 버튼 조작 시 탭 이동 취소
     S.mode = (mode === 'Walk') ? 'Walk' : 'Idle';
     applyMode();
     updateUI();
@@ -2418,6 +2538,7 @@
   }
   function startStroll(){
     if (S.strolling || !S.human) return;
+    S.tapTarget = null; S.tapActive = false; S.tapHumanSpd = 0; S.tapDogSpd = 0;   // v3.0(item7): 산책 시작 시 탭 이동 취소
     if (!S.strollEver) { S.strollEver = true; S.strollDist = STRAIGHT * 0.5; }
     S.strolling = true; S.strollBlend = 0; S.mode = 'Walk';
     S.human.blendFrom = { x: S.human.root.position.x, z: S.human.root.position.z, yaw: S.human.root.rotation.y };
@@ -2500,6 +2621,110 @@
   }
 
   // ============================================================
+  // v3.0 (2026-12-24 item7): 테스트 페이지 바닥 탭/클릭 → 캐릭터 이동 + 백구 따라오기
+  //   · 지면(y=0.012) 레이캐스팅으로 탭 지점을 구해 사람이 Walk 클립으로 부드럽게 걸어가고(방향 회전),
+  //     백구가 사람 뒤·옆 follow point 로 따라온다.
+  //   · OrbitControls 카메라 회전/이동/줌 드래그와 구분: 포인터 이동 < 9px · 단일 포인터 · 800ms 이내만 탭.
+  // ============================================================
+  var TAPMOVE = { speed: 0.60, dogSpeed: 0.98, arrive: 0.035, dogFollow: 0.46, dogSide: 0.18, turn: 9.0 };
+  var _tap = { id: null, x: 0, y: 0, t: 0, moved: false, multi: false };
+  var _ray = new THREE.Raycaster(), _ndc = new THREE.Vector2(), _hitV = new THREE.Vector3();
+  var _groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.012);
+  function screenToGround(cx, cy){
+    _ndc.set((cx / window.innerWidth) * 2 - 1, -(cy / window.innerHeight) * 2 + 1);
+    _ray.setFromCamera(_ndc, S.camera);
+    var hit = _ray.ray.intersectPlane(_groundPlane, _hitV);
+    if (!hit) return null;
+    return { x: hit.x, z: hit.z };
+  }
+  function initTapWalk(){
+    var el = S.renderer.domElement;
+    el.addEventListener('pointerdown', function(e){
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (_tap.id !== null) { _tap.multi = true; return; }
+      _tap.id = e.pointerId; _tap.x = e.clientX; _tap.y = e.clientY; _tap.t = performance.now(); _tap.moved = false; _tap.multi = false;
+    });
+    el.addEventListener('pointermove', function(e){
+      if (_tap.id !== e.pointerId) return;
+      if (Math.hypot(e.clientX - _tap.x, e.clientY - _tap.y) > 9) _tap.moved = true;
+    });
+    function endPointer(e){
+      if (_tap.id !== e.pointerId) return;
+      var dtms = performance.now() - _tap.t;
+      var isTap = !_tap.moved && !_tap.multi && dtms < 800;   // 길게 눌러도 9px 미만이면 탭 — 드래그(회전·이동·줌)만 제외
+      _tap.id = null; _tap.moved = false; _tap.multi = false;
+      if (!isTap || !S.ready || !S.human) return;
+      var gp = screenToGround(e.clientX, e.clientY);
+      if (gp) startTapWalk(gp.x, gp.z);
+    }
+    el.addEventListener('pointerup', endPointer);
+    el.addEventListener('pointercancel', function(e){ if (_tap.id === e.pointerId) { _tap.id = null; _tap.moved = false; _tap.multi = false; } });
+  }
+  function startTapWalk(x, z){
+    if (!S.human || !S.dog || !CO) return null;
+    if (S.strolling) stopStroll();
+    var hw = CO.W / 2 - 0.5, hd = CO.D / 2 - 0.5;
+    x = Math.max(-hw, Math.min(hw, x)); z = Math.max(-hd, Math.min(hd, z));
+    S.tapTarget = { x: x, z: z };
+    S.tapActive = true; S.tapHumanSpd = 0; S.tapDogSpd = 0;
+    S.mode = 'Walk';
+    applyMode();
+    updateUI();
+    return { x: x, z: z };
+  }
+  function stepToward(ch, tx, tz, speed, dt, turnRate){
+    var dx = tx - ch.root.position.x, dz = tz - ch.root.position.z;
+    var d = Math.hypot(dx, dz);
+    if (d < 1e-5) return false;
+    var step = Math.min(d, speed * dt);
+    ch.root.position.x += dx / d * step;
+    ch.root.position.z += dz / d * step;
+    ch.root.position.y = 0.03;
+    var yaw = Math.atan2(dx, dz);
+    var diff = yaw - ch.root.rotation.y;
+    diff = ((diff + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    ch.root.rotation.y += diff * Math.min(1, turnRate * dt);
+    return true;
+  }
+  function updateTapWalk(dt){
+    if (!S.human || !S.dog || (!S.tapActive && !S.tapTarget)) return;
+    var H = S.human, D = S.dog, T = TAPMOVE;
+    var humanMoving = false;
+    if (S.tapTarget) {
+      var dx = S.tapTarget.x - H.root.position.x, dz = S.tapTarget.z - H.root.position.z;
+      var dist = Math.hypot(dx, dz);
+      if (dist <= T.arrive) { S.tapTarget = null; S.tapHumanSpd = 0; }
+      else {
+        var want = Math.min(T.speed, Math.max(0.14, dist * 3.2));
+        S.tapHumanSpd += (want - S.tapHumanSpd) * Math.min(1, 8 * dt);
+        stepToward(H, S.tapTarget.x, S.tapTarget.z, S.tapHumanSpd, dt, T.turn);
+        humanMoving = true;
+      }
+    }
+    // 백구 follow point — 사람의 진행 방향(rotation.y) 기준 뒤 0.46 · 옆 0.18 wu
+    var hx = Math.sin(H.root.rotation.y), hz = Math.cos(H.root.rotation.y);
+    var followX = H.root.position.x - hx * T.dogFollow + hz * T.dogSide;
+    var followZ = H.root.position.z - hz * T.dogFollow - hx * T.dogSide;
+    var ddx = followX - D.root.position.x, ddz = followZ - D.root.position.z;
+    var dd = Math.hypot(ddx, ddz);
+    var dogMoving = false;
+    if (dd > 0.07) {
+      var dwant = Math.min(T.dogSpeed, Math.max(0.12, dd * 3.4));
+      S.tapDogSpd += (dwant - S.tapDogSpd) * Math.min(1, 8 * dt);
+      stepToward(D, followX, followZ, S.tapDogSpd, dt, 10);
+      dogMoving = true;
+    } else { S.tapDogSpd = 0; }
+    crossFadeTo(H, humanMoving ? 'Walk' : 'Idle', 0.22, false);
+    crossFadeTo(D, dogMoving ? 'Walk' : 'Idle', 0.22, false);
+    if (D.actions['Walk']) D.actions['Walk'].setEffectiveTimeScale(dogMoving ? 1.55 : 1.0);
+    if (!humanMoving && dd <= 0.12) {
+      S.tapActive = false;
+      S.mode = 'Idle';
+      applyMode(); updateUI();
+    }
+  }
+
+  // ============================================================
   // main loop
   // ============================================================
   function animate(){
@@ -2509,6 +2734,7 @@
     if (S.human) S.human.mixer.update(dt);
     if (S.dog) S.dog.mixer.update(dt);
     if (S.strolling) updateStroll(dt);
+    updateTapWalk(dt);   // v3.0(item7): 바닥 탭 이동 + 백구 따라오기
     var tw = S.cameraTween;
     if (tw) {
       tw.t = Math.min(1, tw.t + dt / tw.dur);
@@ -2563,6 +2789,7 @@
       buildLights(layout);
 
       initControls();
+      initTapWalk();   // v3.0(item7): 바닥 탭/클릭 → 캐릭터 이동 (카메라 드래그와 구분)
       initStrollPath();
       setStep('친구들을 불러오는 중...');
 
@@ -2603,6 +2830,7 @@
           toggleStroll: toggleStroll,
           startStroll: startStroll,
           stopStroll: stopStroll,
+          walkTo: function(x, z){ return startTapWalk(x, z); },   // v3.0(item7): 월드 좌표로 탭 이동(테스트·검수용)
           resetView: function(){ setCamera('home', false); },
           setCamera: function(key, instant){ setCamera(key, instant !== false); S.fitRef = fitDist(key); updateCameraLimits(S.fitRef); },
           placeCamera: function(thetaDeg, phiDeg, target, pad, instant){
@@ -2628,7 +2856,11 @@
               sheds: S.objects.sheds.length, lamps: S.objects.lamps.length, windows: S.objects.windows.length,
               pools: S.glow.pools.length, emis: S.glow.emis.length, points: S.glow.points.length,
               coord: CO, time: S.time, view: S.viewKey, fit: S.fitRef,
-              dogRatio: S.dog.height / S.human.height
+              dogRatio: S.dog.height / S.human.height,
+              tapTarget: S.tapTarget, tapActive: !!S.tapActive,
+              humanPos: S.human ? [S.human.root.position.x, S.human.root.position.z] : null,
+              dogPos: S.dog ? [S.dog.root.position.x, S.dog.root.position.z] : null,
+              humanYaw: S.human ? S.human.root.rotation.y : null
             };
           }
         };
