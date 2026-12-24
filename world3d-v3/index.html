@@ -223,8 +223,25 @@
     .hud-pill{height:26px;padding:0 8px;font-size:11px;gap:4px;}
   }
 </style>
+<style id="v3aligncss">
+  /* 2026-12-25: 버튼·칩·배지·탭 가로·세로 정중앙 정렬 (+ − × 닫기 음량 아이콘 포함 · 글자 베이스라인 쏠림 없이) */
+  .hud-pill, .b-chip, .w-item, .op-btn, .c-toggle, .acct-btn, .sc-close, .w-close, #chat .c-form button, .btn, #hud-me {
+    display: inline-flex; align-items: center; justify-content: center; text-align: center; line-height: 1;
+  }
+  .s-item{ display: inline-flex; align-items: center; line-height: 1.25; }
+  .coin-ico{ display: inline-block; vertical-align: middle; }
+</style>
+<style id="embedcss">
+  /* 2026-12-25: ?embed=1 — 원래 홈페이지(index.html)의 둥근 맵 창 안에 들어갈 때의 모드.
+     남기는 것: 3D 캔버스(#stage)·#vignette·머리 위 말풍선(#bubbles)·친구 이름표(#peers)·로딩(#loading)
+     숨기는 것: 홈페이지 틀과 겹치는 상단 HUD(#hud)·배너(#banner)·하단 조작 바(#controls)·채팅 패널(#chat)·크레딧(#credit)·토스트(#toast → 부모 홈페이지 토스트로 전달)·시트(#wardrobe/#shop/#acct/#shareCard → 부모가 담당) */
+  body.embed #hud, body.embed #banner, body.embed #controls, body.embed #chat,
+  body.embed #credit, body.embed #toast,
+  body.embed #wardrobe, body.embed #shop, body.embed #acct, body.embed #shareCard { display: none !important; }
+</style>
 </head>
 <body>
+<script>/* 2026-12-25: ?embed=1 이면 첫 페인트 전에 body.embed 를 붙여 중복 UI 깜빡임 0 */try{ if(new URLSearchParams(location.search).get('embed')==='1'){ document.documentElement.classList.add('embed-root'); document.body.classList.add('embed'); } }catch(e){}</script>
 <div id="stage" aria-label="내사바 3D 미니 디오라마"></div>
 <div id="vignette"></div>
 <div id="credit">Rigged with Marrow</div>
@@ -334,6 +351,12 @@
   'use strict';
 
   var Q = new URLSearchParams(location.search);
+  // 2026-12-25: ?embed=1 — 원래 홈페이지 틀(index.html) 안에 들어가는 모드. 부모(같은 출처)와 postMessage 로 연결한다.
+  var EMBED = Q.get('embed') === '1';
+  function parentPost(msg){
+    if (!EMBED || window.parent === window) return false;
+    try { window.parent.postMessage(msg, location.origin); return true; } catch (e) { return false; }
+  }
   var L = null;   // layout.json (실측 584×448)
   var CO = null;  // 좌표 변환 정보
   var S = {
@@ -1258,61 +1281,72 @@
     var sash = winSashMat();
     var gold = M('#e8c572', { roughness: 0.4, metalness: 0.3 });
     var steel = M('#cfd6dc', { roughness: 0.35, metalness: 0.5 });
+    var leaf = new THREE.Group();
+    leaf.position.set(-w / 2, 0, 0);
+    g.add(leaf);
+    var ox = w / 2;
     if (style === 'glassFrameless'){
       // 문 3번 — 프레임리스 통유리: 문틀·문짝 테두리 없이 유리판 한 장 + 최소 손잡이(가느다란 세로 막대)만
       var pane = new THREE.Mesh(new THREE.BoxGeometry(w - 0.012, h - 0.02, 0.016), glass);
-      pane.position.set(0, 0.012 + (h - 0.02) / 2, 0);
+      pane.position.set(ox, 0.012 + (h - 0.02) / 2, 0);
       pane.renderOrder = 6;
-      g.add(pane);
+      leaf.add(pane);
       // 상·하단 최소 유리 클램프 2개 (경첩·고정 — 얇은 금속 조각)
-      put(g, rboxGeo(0.05, 0.028, 0.028, 0.006), steel, 0, h - 0.03, 0, 0, false, false);
-      put(g, rboxGeo(0.05, 0.022, 0.028, 0.006), steel, 0, 0.006, 0, 0, false, false);
+      put(leaf, rboxGeo(0.05, 0.028, 0.028, 0.006), steel, ox, h - 0.03, 0, 0, false, false);
+      put(leaf, rboxGeo(0.05, 0.022, 0.028, 0.006), steel, ox, 0.006, 0, 0, false, false);
       // 최소 손잡이 — 가느다란 세로 막대 (문 양쪽 면)
       [-1, 1].forEach(function(s){
-        put(g, new THREE.CylinderGeometry(0.009, 0.009, 0.16, 8), gold, w * 0.30, h * 0.50, s * 0.034, 0, false, false);
-        put(g, new THREE.CylinderGeometry(0.007, 0.007, 0.030, 8), gold, w * 0.30, h * 0.56, s * 0.018, 0, false, false);
-        put(g, new THREE.CylinderGeometry(0.007, 0.007, 0.030, 8), gold, w * 0.30, h * 0.44, s * 0.018, 0, false, false);
+        put(leaf, new THREE.CylinderGeometry(0.009, 0.009, 0.16, 8), gold, ox + w * 0.30, h * 0.50, s * 0.034, 0, false, false);
+        put(leaf, new THREE.CylinderGeometry(0.007, 0.007, 0.030, 8), gold, ox + w * 0.30, h * 0.56, s * 0.018, 0, false, false);
+        put(leaf, new THREE.CylinderGeometry(0.007, 0.007, 0.030, 8), gold, ox + w * 0.30, h * 0.44, s * 0.018, 0, false, false);
       });
+      registerAutoDoor(g, leaf, {});
       return g;
     }
     // 문 2번 — 테두리만 하얀색 플라스틱 샤시 + 안쪽 전체 통유리
     var ft = 0.05;                     // 샤시 테두리 폭
-    // 문틀(입구 둘레 흰 트림 — 다른 문과 같은 방식)
+    // 문틀(입구 둘레 흰 트림 — 다른 문과 같은 방식) — 고정
     put(g, rboxGeo(0.034, h + 0.03, 0.062, 0.01), sash, -(w / 2 + 0.017), 0, 0, 0, false, false);
     put(g, rboxGeo(0.034, h + 0.03, 0.062, 0.01), sash, (w / 2 + 0.017), 0, 0, 0, false, false);
     put(g, rboxGeo(w + 0.068, 0.034, 0.062, 0.01), sash, 0, h + 0.008, 0, 0, false, false);
-    // 문짝 샤시 테두리 (좌·우 스타일 + 위·아래 레일)
-    put(g, rboxGeo(ft, h - 0.02, 0.046, 0.01), sash, -(w / 2 - ft / 2), 0.012, 0, 0, false, false);
-    put(g, rboxGeo(ft, h - 0.02, 0.046, 0.01), sash, (w / 2 - ft / 2), 0.012, 0, 0, false, false);
-    put(g, rboxGeo(w - ft * 2, ft, 0.046, 0.01), sash, 0, h - ft, 0, 0, false, false);
-    put(g, rboxGeo(w - ft * 2, ft * 1.4, 0.046, 0.01), sash, 0, 0.012, 0, 0, false, false);
+    // 문짝 샤시 테두리 (좌·우 스타일 + 위·아래 레일) — leaf
+    put(leaf, rboxGeo(ft, h - 0.02, 0.046, 0.01), sash, ox - (w / 2 - ft / 2), 0.012, 0, 0, false, false);
+    put(leaf, rboxGeo(ft, h - 0.02, 0.046, 0.01), sash, ox + (w / 2 - ft / 2), 0.012, 0, 0, false, false);
+    put(leaf, rboxGeo(w - ft * 2, ft, 0.046, 0.01), sash, ox, h - ft, 0, 0, false, false);
+    put(leaf, rboxGeo(w - ft * 2, ft * 1.4, 0.046, 0.01), sash, ox, 0.012, 0, 0, false, false);
     // 안쪽 전체 통유리 1장
     var gw = w - ft * 2, gh = h - ft * 2.4;
     var gl = new THREE.Mesh(new THREE.BoxGeometry(gw, gh, 0.014), glass);
-    gl.position.set(0, 0.012 + ft * 1.4 + gh / 2, 0);
+    gl.position.set(ox, 0.012 + ft * 1.4 + gh / 2, 0);
     gl.renderOrder = 6;
-    g.add(gl);
+    leaf.add(gl);
     // 손잡이 (기존 문과 같은 금색 구)
-    put(g, new THREE.SphereGeometry(0.016, 10, 8), gold, w * 0.30, h * 0.46, 0.03, 0, false, false);
+    put(leaf, new THREE.SphereGeometry(0.016, 10, 8), gold, ox + w * 0.30, h * 0.46, 0.03, 0, false, false);
+    registerAutoDoor(g, leaf, {});
     return g;
   }
   function addDoor(parent, x, y0, z, ry, w, h, opts){
-    opts = opts || {};
+    opts = (opts && typeof opts === 'object') ? opts : {};   // buildPanelRoom 은 style 문자열을 7번째 인자로 넘긴다
     var g = new THREE.Group();
     g.position.set(x, y0, z);
     g.rotation.y = ry || 0;
     parent.add(g);
     var frame = M(opts.frame || '#f3ebd8');
-    var leaf = doorMat();
+    var leafMat = doorMat();
     var fTh = 0.062;
-    // jambs + lintel (both sides visible)
+    // jambs + lintel (both sides visible) — 고정
     put(g, rboxGeo(0.034, h + 0.03, fTh, 0.01), frame, -(w / 2 + 0.017), 0, 0);
     put(g, rboxGeo(0.034, h + 0.03, fTh, 0.01), frame, (w / 2 + 0.017), 0, 0);
     put(g, rboxGeo(w + 0.068, 0.034, fTh, 0.01), frame, 0, h + 0.008, 0);
-    // leaf
-    put(g, rboxGeo(w, h, 0.026, 0.008), leaf, 0, 0.008, 0.006, 0, true, true);
+    // leaf — 경첩(x=-w/2) 기준 자동문
+    var leaf = new THREE.Group();
+    leaf.position.set(-w / 2, 0, 0);
+    g.add(leaf);
+    var ox = w / 2;
+    put(leaf, rboxGeo(w, h, 0.026, 0.008), leafMat, ox, 0.008, 0.006, 0, true, true);
     // knob (gold)
-    put(g, new THREE.SphereGeometry(0.016, 10, 8), M('#e8c572', { roughness: 0.4, metalness: 0.3 }), w * 0.30, h * 0.46, 0.03, 0, false, false);
+    put(leaf, new THREE.SphereGeometry(0.016, 10, 8), M('#e8c572', { roughness: 0.4, metalness: 0.3 }), ox + w * 0.30, h * 0.46, 0.03, 0, false, false);
+    registerAutoDoor(g, leaf, opts);
     return g;
   }
 
@@ -1363,6 +1397,56 @@
   //   (GH_ARCH_P · GH_ARCH_BRATIO · GH_ARCH_LEGK · GH_ARCH_BASE 는 위 높이 실측 블록 참조)
 
   // 초록 메시 펜스 문 (견사 칸 문 — 2D 도면 갈색 표시를 실제 재질대로: 초록 메시 펜스 문)
+  // ============================================================
+  // 2026-12-25: 동숲식 자동문 — 문짝(leaf)만 경첩 기준으로 rotation.y 보간 (추가 드로우콜 0)
+  //   · 문턱 충돌(COLL gaps)은 열려 있음 · 닫힌 문을 막는 충돌 선분 없음 (뭉크 집·파란 지붕 창고만 잠금)
+  //   · 사람 또는 동행 강아지가 r(0.74 wu) 안에 오면 반대쪽(안쪽)으로 85° 스르륵, 멀어지면 천천히 닫힘
+  // ============================================================
+  var DOORS = [];
+  var DOOR_AUTO = { r: 0.74, openRate: 8.5, closeRate: 2.6, openDeg: 85 };
+  function registerAutoDoor(root, leaf, opts){
+    opts = opts || {};
+    if (opts.manual) return null;
+    var d = { root: root, leaf: leaf, hx: 0, hz: 0, ready: false, cur: 0, target: 0, dir: 1, autoDir: opts.autoDir !== false,
+      r: opts.r || DOOR_AUTO.r, ang: deg(opts.ang || DOOR_AUTO.openDeg), base: leaf.rotation.y };
+    if (opts.dir) d.dir = opts.dir;
+    DOORS.push(d);
+    return d;
+  }
+  var _doorV = new THREE.Vector3(), _doorQ = new THREE.Quaternion();
+  function updateDoors(dt){
+    if (!DOORS.length || !S.human) return;
+    var H = S.human.root.position, D = S.dog ? S.dog.root.position : null;
+    for (var i = 0; i < DOORS.length; i++){
+      var d = DOORS[i];
+      if (!d.ready){
+        d.root.updateWorldMatrix(true, false);
+        _doorV.setFromMatrixPosition(d.root.matrixWorld);
+        d.hx = _doorV.x; d.hz = _doorV.z; d.ready = true;
+      }
+      var dh = Math.hypot(H.x - d.hx, H.z - d.hz);
+      var dd = D ? Math.hypot(D.x - d.hx, D.z - d.hz) : 1e9;
+      var dm = dh <= dd ? dh : dd;
+      var near = d.target ? (dm <= d.r + 0.20) : (dm <= d.r);
+      if (near && !d.target){
+        d.target = 1;
+        if (d.autoDir){
+          _doorV.set(0, 0, 1).applyQuaternion(d.root.getWorldQuaternion(_doorQ));
+          var px = dh <= dd ? H.x : D.x, pz = dh <= dd ? H.z : D.z;
+          var side = (px - d.hx) * _doorV.x + (pz - d.hz) * _doorV.z;
+          d.dir = side > 0 ? 1 : -1;
+        }
+      } else if (!near && d.target){
+        d.target = 0;
+      }
+      if (d.cur !== d.target){
+        d.cur += (d.target - d.cur) * Math.min(1, dt * (d.target ? DOOR_AUTO.openRate : DOOR_AUTO.closeRate));
+        if (Math.abs(d.target - d.cur) < 0.004) d.cur = d.target;
+        d.leaf.rotation.y = d.base + d.dir * d.cur * d.ang;
+      }
+    }
+  }
+
   function addMeshDoor(parent, x, y0, z, ry, w, h, opts){
     opts = opts || {};
     var g = new THREE.Group();
@@ -1371,18 +1455,23 @@
     parent.add(g);
     var fm = M(opts.frame || PAL.frame), rm = M(opts.rail || PAL.rail);
     var gm = meshFenceMat(opts.mesh || PAL.mesh, opts.hi || PAL.meshHi);
-    // 문틀 (초록)
+    // 문틀 (초록) — 제자리 고정
     put(g, rboxGeo(0.032, h + 0.03, 0.04, 0.01), fm, -(w / 2 + 0.016), 0, 0, 0, false, false);
     put(g, rboxGeo(0.032, h + 0.03, 0.04, 0.01), fm, (w / 2 + 0.016), 0, 0, 0, false, false);
     put(g, rboxGeo(w + 0.064, 0.032, 0.04, 0.01), fm, 0, h + 0.008, 0, 0, false, false);
-    // 문짝 (메시 + 상·하·중 레일)
-    put(g, rboxGeo(w, 0.03, 0.03, 0.009), rm, 0, 0.012, 0.012, 0, false, false);
-    put(g, rboxGeo(w, 0.03, 0.03, 0.009), rm, 0, h - 0.018, 0.012, 0, false, false);
-    put(g, rboxGeo(0.026, h - 0.03, 0.03, 0.009), rm, -(w / 2 - 0.013), 0.012, 0.012, 0, false, false);
-    put(g, rboxGeo(0.026, h - 0.03, 0.03, 0.009), rm, (w / 2 - 0.013), 0.012, 0.012, 0, false, false);
-    addMeshPanel(g, 0, 0.042, 0.012, w - 0.05, h - 0.06, 0, gm, 0.085);
+    // 문짝 (메시 + 상·하·중 레일) — 경첩(x=-w/2) 기준으로 회전하는 leaf 그룹
+    var leaf = new THREE.Group();
+    leaf.position.set(-w / 2, 0, 0);
+    g.add(leaf);
+    var ox = w / 2;
+    put(leaf, rboxGeo(w, 0.03, 0.03, 0.009), rm, ox, 0.012, 0.012, 0, false, false);
+    put(leaf, rboxGeo(w, 0.03, 0.03, 0.009), rm, ox, h - 0.018, 0.012, 0, false, false);
+    put(leaf, rboxGeo(0.026, h - 0.03, 0.03, 0.009), rm, ox - (w / 2 - 0.013), 0.012, 0.012, 0, false, false);
+    put(leaf, rboxGeo(0.026, h - 0.03, 0.03, 0.009), rm, ox + (w / 2 - 0.013), 0.012, 0.012, 0, false, false);
+    addMeshPanel(leaf, ox, 0.042, 0.012, w - 0.05, h - 0.06, 0, gm, 0.085);
     // 손잡이
-    put(g, new THREE.SphereGeometry(0.014, 8, 6), M(opts.knob || '#e8c572', { roughness: 0.4, metalness: 0.25 }), w * 0.30, h * 0.46, 0.03, 0, false, false);
+    put(leaf, new THREE.SphereGeometry(0.014, 8, 6), M(opts.knob || '#e8c572', { roughness: 0.4, metalness: 0.25 }), ox + w * 0.30, h * 0.46, 0.03, 0, false, false);
+    registerAutoDoor(g, leaf, opts);
     return g;
   }
 
@@ -1555,6 +1644,7 @@
     put(dg, rboxGeo(fDoorW, 0.03, 0.03, 0.008), fMat, fDoorW / 2, fDoorH - 0.03, 0);
     put(dg, rboxGeo(fDoorW, 0.03, 0.03, 0.008), fMat, fDoorW / 2, 0, 0);
     g.add(dg);
+    registerAutoDoor(g, dg, { autoDir: false, dir: -1, ang: 61, r: 0.70 });   // 2026-12-25: 큰 방 칸막이 메시 문도 자동문 (닫힘 −24° → −85°)
     // v3.2 (창문 도면 2a5c5d34 · 빨간 6): 맨 오른쪽 방(R-B12 = 동쪽 절반 x 0..w/2) 남쪽 외벽에 하얀 샤시 + 투명 유리 단창 1개
     var wRed = 0.40, hRed = 0.36;
     var winG = makeWindowUnit(wRed, hRed, 1);
@@ -2793,6 +2883,20 @@
     setCameraRaw(c.target, c.theta, c.phi, d, instant);
     S.viewKey = key;
   }
+  // 2026-12-25: +/− 버튼 · 홈페이지 브릿지용 카메라 줌 — 각도 유지, 거리만 f 배 (min/maxDistance 클램프)
+  var _zoomV = new THREE.Vector3();
+  function zoomBy(f){
+    if (!S.controls || !S.camera) return false;
+    var t = S.controls.target;
+    var off = _zoomV.copy(S.camera.position).sub(t);
+    var len = off.length();
+    if (len < 1e-4) return false;
+    var nd = Math.max(S.controls.minDistance, Math.min(S.controls.maxDistance, len * f));
+    off.setLength(nd);
+    S.camera.position.copy(t).add(off);
+    S.controls.update();
+    return true;
+  }
   function setCameraRaw(target, theta, phi, dist, instant){
     var pos = new THREE.Vector3(
       target.x + dist * Math.sin(phi) * Math.sin(theta),
@@ -3092,7 +3196,7 @@
   //   · 밭 탭(심기→물주기→수확) · 똥 치우기 · 강아지 쓰다듬기(동작 클립 5종) · 옷장/악세서리 · BGM · 말풍선
   // ============================================================
   // v3.2: 사람 발밑 원 반지름 0.085 → 0.075 (지름 0.15 wu) — 좁은 견사 문틈(0.22~0.25 wu)도 넉넉히 통과 · 맵 골격·문 폭은 그대로
-  var COLL = { segs: [], R: 0.075, Rdog: 0.050 };
+  var COLL = { segs: [], R: 0.060, Rdog: 0.045 };   // 2026-12-25: 발밑 슬림 원반(사람 0.06 wu) — 머리·몸통 박스 충돌 없음 · 사람↔강아지 상호 충돌 없음
   var FENCE_POLY = null, FENCE_GATE_I = 1, GATE_MID = null, FENCE_CORS = [];
   var P2 = {
     ready: false, glb: {}, itemTpl: {}, partTpl: {},
@@ -3124,7 +3228,7 @@
     ['food_bowl', 'assets/props/food_bowl.glb', 366, 268, 20, 1.25],
     ['water_bowl', 'assets/props/water_bowl.glb', 357, 275, 0, 1.25],
     ['rope_toy', 'assets/props/rope_toy.glb', 374, 246, 40, 1.15],
-    ['snowman', 'assets/props/snowman.glb', 317, 194, 11.5, 1.1],
+    ['snowman', 'assets/props/snowman.glb', 317, 205, 11.5, 1.1],   // 2026-12-25: 눈사람만 견사 벽에서 마당 쪽 11 px(0.55 wu≈1칸) 이동 — 사람+강아지가 사이로 지나갈 간격 · 우체통 그대로
     ['mailbox', 'assets/props/mailbox.glb', 404, 224, -52.5, 1.05],
     ['watering_can_static', 'assets/props_core/watering_can.glb', 64, 141, 100, 0.62]
   ];
@@ -3208,7 +3312,7 @@
         if (c.id === 'R-W' || c.id === 'R-B11' || c.id === 'R-B12') return;
         w = wl(c.w); d = wl(c.d);
         var top = (c.id || '').indexOf('-T') >= 0;
-        gaps = [{ side: top ? 's' : 'n', pos: 0, w: Math.min(0.26, w * 0.48) }];   // 복도 쪽 앞면 메시 문
+        gaps = [{ side: top ? 's' : 'n', pos: 0, w: Math.max(0.28, Math.min(0.32, w * 0.52)) }];   // 복도 쪽 앞면 메시 문 (2026-12-25: 문턱을 넓혀 어떤 견사든 무조건 통과)
         addColRectW(wx(c.center[0]), wz(c.center[1]), c.axisU_deg, w, d, { gaps: gaps }, 'kennel ' + c.id);
       } else if (c.kind === 'ext' || c.id === 'gani' || c.id === 'gani2'){
         w = wl(c.w); d = wl(c.d);
@@ -3260,6 +3364,11 @@
       var zc = -0.14, fz = dTot / 2 - 0.055;
       var m0 = bigPt(0, -fz), m1 = bigPt(0, zc - 0.17); addColSeg(m0[0], m0[1], m1[0], m1[1], 'bigdiv');
       var m2 = bigPt(0, zc + 0.17), m3 = bigPt(0, fz); addColSeg(m2[0], m2[1], m3[0], m3[1], 'bigdiv');
+    }
+    // 2026-12-25: 파란 지붕 창고 — 내부가 아직 비어 있어 '잠금 유지'(자동문 없음 · 4면 충돌로 출입 불가). 우체통 등 다른 것은 그대로.
+    if (L.shed && L.shed.rect){
+      var sR = L.shed.rect;
+      addColRectW(wx(sR.cx), wz(sR.cy), sR.angle_deg + 90, wl(sR.h), wl(sR.w), {}, 'blueshed');
     }
     // 화단 F-01~F-08 바깥 경계
     (L.gardens || []).forEach(function(pl){
@@ -3624,6 +3733,7 @@
   // ------------------------------------------------------------
   var _toastTimer = null;
   function toast(msg){
+    if (EMBED && window.parent !== window){ parentPost({ t: 'w3d:toast', msg: String(msg) }); return; }
     var el = document.getElementById('toast'); if (!el) return;
     el.textContent = msg; el.classList.add('show');
     if (_toastTimer) clearTimeout(_toastTimer);
@@ -3634,6 +3744,7 @@
     var e = document.getElementById('hud-exp'); if (e) e.querySelector('b').textContent = String(P2.exp);
     var lv = document.getElementById('hud-lv'); if (lv) lv.querySelector('b').textContent = String(P2.level || 1);          // v3.3
     var at = document.getElementById('hud-att'); if (at) at.querySelector('b').textContent = String((typeof NET !== 'undefined' && NET.attDays) || 0);   // v3.3
+    if (EMBED) parentPost(w3dStatePayload());   // 2026-12-25: 홈페이지 헤더(Lv·코인) 동기화
   }
   function saveGame(){ if (typeof NET !== 'undefined' && NET.loggedIn) return; try { localStorage.setItem('naesaba_v3_p2', JSON.stringify({ coin: P2.coin, exp: P2.exp })); } catch (e) {} }   // v3.3: 로그인 중에는 서버(profiles)가 정본
   function loadGame(){
@@ -4899,6 +5010,7 @@
       P2.level = levelFromExp(P2.exp);
     }
     updateHud(); syncWardrobeUI(); shopRender(); renderMe(); renderAcct(); renderChat(); applyAdminUI();
+    if (EMBED) parentPost(w3dAuthPayload());   // 2026-12-25: 로그인/프로필 변화 → 홈페이지 헤더·상점 연동
   }
   // world3d_state 테이블 사용 가능 여부 — app_config('world3d_phase3') 표시줄을 먼저 확인한다.
   //   (이 표시줄은 supabase_phase3_migration.sql 이 넣는다. 200 OK 로 항상 열리므로 없는 테이블에 404 요청을 보내 콘솔 오류를 내지 않는다)
@@ -5152,6 +5264,7 @@
     return true;
   }
   function openShareCard(n){
+    if (EMBED){ parentPost({ t: 'w3d:milestone', n: n }); toast('함께 산책 ' + n + '회 달성!'); return; }   // 2026-12-25: embed 에서는 홈페이지 토스트로
     var el = document.getElementById('shareCard'); if (!el) return;
     var t = document.getElementById('scTitle'), s = document.getElementById('scSub');
     if (t) t.textContent = '함께 산책 ' + n + '회 달성!';
@@ -5426,6 +5539,7 @@
       if (!Array.isArray(rows)) return;
       var arr = rows.slice().reverse();
       NET.msgs = arr; renderChat();
+      if (EMBED) parentPost({ t: 'w3d:chat', msgs: arr.map(function(m){ return { id: m.id, user_id: String(m.user_id || ''), nickname: m.nickname || '봉사자', content: m.content || '', created_at: m.created_at }; }) });
       var now = Date.now(), myId = NET.user && NET.user.id;
       arr.forEach(function(m){
         var id = String(m.id); if (NET.seen[id]) return; NET.seen[id] = 1;
@@ -5446,19 +5560,26 @@
   }
   function chatSend(){
     var inp = document.getElementById('chat-input'); if (!inp) return;
-    if (!NET.loggedIn || !NET.user){ toast('로그인하고 채팅할 수 있어요'); openAcct(); return; }
-    var txt = String(inp.value || '').trim().slice(0, 200); if (!txt) return;
-    var now = Date.now(); if (now - NET.lastSend < 1400){ toast('잠깐! 조금 천천히 보내요'); return; }
-    NET.lastSend = now; inp.value = '';
+    var txt = String(inp.value || '').trim();
+    if (w3dChatSend(txt)) inp.value = '';
+  }
+  // 2026-12-25: 홈페이지(부모) 실시간 채팅창에서 보낸 글도 같은 경로로 — 머리 위 말풍선 즉시 표시
+  function w3dChatSend(text){
+    var txt = String(text == null ? '' : text).trim().slice(0, 200); if (!txt) return false;
+    if (!NET.loggedIn || !NET.user){ toast('로그인하고 채팅할 수 있어요'); parentPost({ t: 'w3d:needLogin' }); return false; }
+    var now = Date.now(); if (now - NET.lastSend < 1400){ toast('잠깐! 조금 천천히 보내요'); return false; }
+    NET.lastSend = now;
     sbPost('chat_messages', '', { user_id: NET.user.id, content: txt }, 'return=minimal').then(function(){
       showBubble('human', txt.slice(0, 40), 8000); chatPoll();
     }, function(){ toast('메시지를 보내지 못했어요'); });
+    return true;
   }
 
   // ------------------------------------------------------------
   // UI — 내 정보 · 계정/로그인 시트 · 상점 시트
   // ------------------------------------------------------------
   function openSheet(id){
+    if (EMBED){ parentPost({ t: id === 'shop' ? 'w3d:wantShop' : 'w3d:needLogin' }); return; }   // 2026-12-25: embed — 로그인·상점 시트는 홈페이지(2D 틀)가 담당
     ['shop', 'acct'].forEach(function(k){ if (k !== id) closeSheet(k); });
     if (WARD.open) toggleWardrobe(false);
     var el = document.getElementById(id); if (!el) return;
@@ -5472,6 +5593,7 @@
   }
   function openAcct(){ openSheet('acct'); }
   function toggleShop(on){
+    if (EMBED){ if (on !== false) parentPost({ t: 'w3d:wantShop' }); return; }
     var el = document.getElementById('shop'); if (!el) return;
     if (on == null) on = !el.classList.contains('open');
     if (on) openSheet('shop'); else closeSheet('shop');
@@ -5500,6 +5622,52 @@
       h += '<div class="s-note">닉네임은 채팅·친구 이름표에 표시돼요. 전화번호 같은 개인정보는 받지 않아요.</div>';
     }
     box.innerHTML = h;
+  }
+  // ============================================================
+  // 2026-12-25: 홈페이지(index.html) iframe 임베드 브릿지 — 같은 출처 postMessage
+  // ============================================================
+  function w3dStatePayload(){
+    var N = (typeof NET !== 'undefined' && NET) ? NET : null;
+    return { t: 'w3d:state', coin: P2.coin, exp: P2.exp, level: P2.level || 1, attDays: (N && N.attDays) || 0,
+      loggedIn: !!(N && N.loggedIn), nickname: (N && N.profile && N.profile.nickname) || '', isAdmin: adminAllowed() };
+  }
+  function w3dAuthPayload(){
+    var N = (typeof NET !== 'undefined' && NET) ? NET : null;
+    return { t: 'w3d:auth', loggedIn: !!(N && N.loggedIn), userId: (N && N.user && N.user.id) || null,
+      nickname: (N && N.profile && N.profile.nickname) || '', coins: P2.coin, exp: P2.exp, level: P2.level || 1,
+      attDays: (N && N.attDays) || 0, isAdmin: adminAllowed(), owned: ((N && N.owned) || []).slice() };
+  }
+  function w3dApplyWard(w){   // 홈페이지 상점 착용/변경 → 3D 아바타·백구 즉시 반영
+    if (!w || !P2.ready) return false;
+    var h = w.human || {}, p = w.pet || {};
+    WARD.human.hair = !!h.hair; WARD.human.hat = h.hat || null; WARD.human.vest = !!h.vest; WARD.human.scarf = !!h.scarf;
+    WARD.pet.neck = p.neck || null; WARD.pet.head = p.head || null; WARD.pet.back = p.back || null;
+    refreshHumanWorn(); refreshPetWorn(); syncWardrobeUI();
+    if (typeof stSetWard === 'function') stSetWard();
+    return true;
+  }
+  function w3dReloadProfile(){   // 홈페이지 상점에서 구매/착용 후 profiles 다시 읽기 (코인·보유)
+    if (!NET.loggedIn || !NET.user){ netApplyProfile(); return Promise.resolve(); }
+    return netLoadProfile().then(function(){ netApplyProfile(); parentPost(w3dStatePayload()); });
+  }
+  function w3dAuthChanged(){     // 홈페이지에서 로그인/로그아웃 → 세션 다시 읽기
+    var s = netLoadSession();
+    if (!s){
+      NET.session = null; NET.user = null; NET.profile = null; NET.loggedIn = false; NET.isAdmin = false; NET.owned = [];
+      Object.keys(NET.peers).forEach(function(id){ peerRemove(id); });
+      netApplyProfile();
+      return Promise.resolve();
+    }
+    return netInit().then(function(){ parentPost(w3dAuthPayload()); });
+  }
+  function postReady(){
+    if (!EMBED) return;
+    parentPost({ t: 'w3d:ready', ready: !!(window.__world && window.__world.ready && !window.__world.error),
+      loggedIn: !!(NET && NET.loggedIn), userId: (NET && NET.user && NET.user.id) || null,
+      nickname: (NET && NET.profile && NET.profile.nickname) || '',
+      coin: P2.coin, exp: P2.exp, level: P2.level || 1, attDays: (NET && NET.attDays) || 0,
+      rotLock: ROTLOCK.on, bgm: P2.bgm.on, time: S.time, isAdmin: adminAllowed(), doors: DOORS.length, embed: EMBED });
+    parentPost(w3dStatePayload()); parentPost(w3dAuthPayload());
   }
   function initNetUI(){
     var hm = document.getElementById('hud-me'); if (hm) hm.addEventListener('click', function(){ openAcct(); });
@@ -5569,6 +5737,7 @@
     if (S.strolling){ updateStroll(dt); S.followActive = true; }
     updateTapWalk(dt);   // v3.0(item7): 바닥 탭 이동 + 백구 따라오기 (v3.1: 충돌·경유·조깅)
     updateDogs(dt, now);
+    updateDoors(dt);   // 2026-12-25: 동숲식 자동문 (문짝 rotation.y 보간)
     updateFx(dt);
     updateTimers(now);
     var tw = S.cameraTween;
@@ -5718,6 +5887,7 @@
           equipPet: function(id){ var it = null; PET_ITEMS.forEach(function(h){ if (h.id === id) it = h; }); if (it) togglePetItem(it); return !!it; },
           worn: function(){ return { human: Object.keys(WARD.wornH), pet: Object.keys(WARD.wornP), state: { human: WARD.human, pet: WARD.pet } }; },
           setBgm: setBgm,
+          applyWard: w3dApplyWard, reloadProfile: w3dReloadProfile, reauth: w3dAuthChanged, chatSendText: w3dChatSend, embed: EMBED,
           bgmState: function(){ var a = P2.bgm.audio; return a ? { on: P2.bgm.on, paused: a.paused, currentTime: a.currentTime, duration: a.duration, volume: a.volume, muted: a.muted, src: a.src, readyState: a.readyState, error: a.error ? a.error.code : null } : null; },
           showBubble: showBubble,
           bubbles: function(){
@@ -5747,6 +5917,8 @@
           copyCoords: copyCoords,
           opReset: opResetDefaults,
           rotLock: function(on){ if (on === undefined) return ROTLOCK.on; setRotLock(on, true); return ROTLOCK.on; },
+          zoomBy: zoomBy,   // 2026-12-25: +/− 버튼
+          doors: function(){ return DOORS.map(function(d){ return { x: d.hx, z: d.hz, cur: +d.cur.toFixed(2), target: d.target, r: d.r, ang: Math.round(d.ang * 180 / Math.PI), dir: d.dir }; }); },
           navInfo: function(){ return { ready: NAV.ready, nx: NAV.nx, nz: NAV.nz, cell: NAV.cell, segs: COLL.segs.length }; },
           planRoute: function(fx, fz, tx, tz){ return planRoute(fx, fz, tx, tz); },
           navFree: function(x, z){ return navFree(x, z); },
@@ -5800,6 +5972,7 @@
           }
         };
         window.__ready = true;
+        postReady();   // 2026-12-25: embed 부모에게 준비 완료 알림
       });
     }).catch(function(err){
       console.error('3D world failed', err);
@@ -5808,6 +5981,7 @@
       setStep(String(err && err.message || err));
       window.__world = { ready: false, error: String(err && err.message || err) };
       window.__ready = true;
+      postReady();
     });
 
     window.addEventListener('resize', onResize);
@@ -5824,6 +5998,32 @@
     document.getElementById('btn-operator').addEventListener('click', function(){ setOperator(!OP.on); });
     document.getElementById('btn-copy-coords').addEventListener('click', function(){ copyCoords(); });
     document.getElementById('btn-op-reset').addEventListener('click', function(){ opResetDefaults(); });
+
+    // 2026-12-25: embed 브릿지 — 부모 홈페이지(같은 출처)에서 오는 명령
+    if (EMBED){
+      window.addEventListener('message', function(ev){
+        try {
+          if (ev.origin !== location.origin) return;
+          if (window.parent !== window && ev.source !== window.parent) return;
+          var d = ev.data || {}, t = d.t;
+          if (t === 'w3d:ping'){ postReady(); return; }
+          if (!window.__world || !window.__world.ready) return;
+          if (t === 'w3d:zoom') zoomBy(d.dir > 0 ? 0.80 : 1.25);
+          else if (t === 'w3d:bgm') setBgm(!!d.on);
+          else if (t === 'w3d:time') window.__world.toggleTime();
+          else if (t === 'w3d:walk') doWalk();
+          else if (t === 'w3d:nap') doNap();
+          else if (t === 'w3d:stroll') toggleStroll();
+          else if (t === 'w3d:resetView') window.__world.resetView();
+          else if (t === 'w3d:rotlock') setRotLock(!!d.on);
+          else if (t === 'w3d:ward') w3dApplyWard(d.ward);
+          else if (t === 'w3d:profile') w3dReloadProfile();
+          else if (t === 'w3d:auth') w3dAuthChanged();
+          else if (t === 'w3d:operator') setOperator(!!d.on);
+          else if (t === 'w3d:chatSend') w3dChatSend(d.text);
+        } catch (e) {}
+      });
+    }
   }
 
   boot();
