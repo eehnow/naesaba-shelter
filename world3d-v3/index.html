@@ -198,22 +198,22 @@
   //   측정·검증 스크립트: work/naesaba-plan-rebuild/measure_heights.py · measure_walls.py · measure_residual.py
   // ============================================================
   var MEAS_PX_PER_WU = 27;              // 도면 수직 스케일 (px / wu) — world3d 카메라 실측
-  var GH_RISE_KENNEL = 1.10;            // 견사동 비닐하우스 아치 rise = 지붕 반폭(HV) → 진짜 반원 (도면 아치 60~66 px)
-  var GH_RISE_OFFICE = 1.07;            // 사무실동 아치 rise = HV (도면 아치 59~63 px)
+  var GH_RISE_KENNEL = 2.05;            // 견사동 비닐하우스 아치 rise (도면 아치 55~72 px = 2.0~2.7 wu, 판넬 방 벽 위를 덮도록)
+  var GH_RISE_OFFICE = 2.05;            // 사무실동 아치 rise (도면 아치 59~63 px = 2.2~2.3 wu)
   var WH_H = 1.16;                      // 창고 4곳 판넬 벽 (도면 동벽 31~32 px = 1.15~1.19 wu)
-  var ROOM_H = 1.20;                    // 사무실동 판넬 방 5곳 (도면 벽 34 px = 1.26 wu)
+  var ROOM_H = 1.05;                    // 사무실동 판넬 방 5곳 (도면 벽 34 px → 아치 곡선에 flush 되도록 1.05 wu = 2.1 m)
   var BIGROOM_H = 1.20;                 // 대형방 R-B11+R-B12 (34 px)
   var KEN_H = 0.85;                     // 견사 칸 철조망 펜스 (도면 23~24 px = 0.85~0.89 wu)
   var EXT_H = 0.85;                     // 외부견사 2·3칸 + 간이견사 1·2 (24 px)
   var YARD_FENCE_H = 0.85;              // 운동장 초록 메시 펜스 (23 px)
   var DOOR_WH = 1.08;                   // 창고 나무 문 (30 px = 1.11 wu)
-  var DOOR_ROOM = 1.08;                 // 판넬 방 문
+  var DOOR_ROOM = 0.95;                 // 판넬 방 문
   var DOOR_MESH = 0.70;                 // 견사 칸·큰 방 검은 메시 문 (19~20 px)
   var DOOR_CORR = 1.00;                 // 복도 초록 메시 문 7개 (27 px)
-  var DOOR_WC = 1.08;                   // 화장실 보라 문
+  var DOOR_WC = 0.95;                   // 화장실 보라 문
   var SHED_H = 0.55;                    // 파란 지붕 창고 벽 (도면 벽 띠 = 얇은 저벽)
   var SHED_RISE = 0.45;                 // 배럴 지붕 — 벽+지붕 정점 1.00 wu (2.0 m, 도면 실루엣)
-  var WC_STALL_H = 0.95;                // 화장실 칸막이
+  var WC_STALL_H = 0.85;                // 화장실 칸막이
   var LAMP_SCALE = 1.0;                 // 마당 가로등은 도면 그대로(전구 1.91 wu)
   var DOOR_H = DOOR_ROOM;               // (호환용 별칭 — 새 기준 doorH, 강제 고정 1.08 해제)
 
@@ -968,7 +968,7 @@
   var GH_RISE = GH_RISE_KENNEL;          // 견사동 아치 rise 1.10 wu = 지붕 반폭 → 반원 (apex 1.15 wu = 2.3 m)
   var KENNEL_ARCH_U = [-7.10, -3.50, 0.20, 0.70, 3.95, 7.20];   // 견사동 좌·우 아치 6개 (map_3d_v23 실측)
   var OFFICE_ARCH_U = [-2.70, -2.20, -0.50, 0.60, 1.85, 2.45];  // 사무실동 아치 6개 (map_3d_v23 실측)
-  var GH_ROOF_OPACITY = 0.30;            // 비닐 투명도 (3D 도면 반투명)
+  var GH_ROOF_OPACITY = 0.18;            // 비닐 투명도 (도면처럼 거의 투명 — 안이 그대로 보이게)
 
   // 초록 메시 펜스 문 (견사 칸 문 — 2D 도면 갈색 표시를 실제 재질대로: 초록 메시 펜스 문)
   function addMeshDoor(parent, x, y0, z, ry, w, h, opts){
@@ -1237,7 +1237,7 @@
     parent.add(roof);
     // 아치 프레임 — 지면에서 시작 (무릎벽 없음)
     uArr.forEach(function(hx){
-      var hg = new THREE.TorusGeometry(HV + 0.022, 0.030, 6, 46, Math.PI);
+      var hg = new THREE.TorusGeometry(HV + 0.022, 0.024, 6, 46, Math.PI);
       hg.rotateY(Math.PI / 2);
       hg.scale(1, k, 1);
       put(parent, hg, M(PAL.arch), hx, gl, 0, 0, false, false);
@@ -1258,7 +1258,7 @@
     //   d5 좌 복도 서쪽 박공 끝 · #4 좌 복도/견사1 경계 · #2 사료창고·싱크대 블록 서쪽 끝
     //   d1 사료창고·싱크대 블록 동쪽 끝 · d2 우 복도 입구(견사 우 1번 앞) · #1 우 복도/12번 경계 · d6 우 복도 동쪽 박공 끝
     [[-7.733, -Math.PI / 2], [-7.02, -Math.PI / 2], [-0.42, -Math.PI / 2], [0.21, Math.PI / 2], [0.684, -Math.PI / 2], [6.95, Math.PI / 2], [7.733, Math.PI / 2]].forEach(function(cd){
-      addMeshDoor(blk, cd[0], 0.05, -0.0135, cd[1], 0.34, DOOR_CORR);   // v2.5: 복도 메시 문 1.00 wu (27 px 실측)
+      addMeshDoor(blk, cd[0], 0.05, -0.0135, cd[1], 0.34, DOOR_CORR);   // v2.5: 복도 메시 문 1.00 wu
     });
     // ---------- cells ----------
     var byId = {};
@@ -1430,7 +1430,7 @@
 
     // interior warm lamp
     var pl = new THREE.PointLight(0xffcf94, 0, 5.0, 2.0);
-    pl.position.set(0.4, 0.95, 0);   // 방 벽(1.20) 안쪽 천장등
+    pl.position.set(0.4, 0.85, 0);   // 방 벽(1.05) 안쪽 천장등
     g.add(pl);
     S.lights['room_office'] = pl;
 
@@ -1887,7 +1887,7 @@
     (lt.windows || []).forEach(function(w){
       var snap = snapWindowToHost(w, layout);
       var x = wx(snap.x), z = wz(snap.y);
-      var cy = 0.62;                          // v2.5: 방 벽(1.20 wu) 안쪽 창 높이
+      var cy = 0.55;                          // v2.5: 방 벽(1.05 wu) 안쪽 창 높이
       var g = new THREE.Group();
       g.position.set(x, 0, z);
       g.rotation.y = snap.rotY;
