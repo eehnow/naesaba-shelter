@@ -177,8 +177,10 @@
   var M2W = 0.5;                        // 1 m = 0.5 world unit
   var HUMAN_H = 1.80 * M2W;             // 0.90 wu  (사람 1.8 m)
   var DOG_LEN_M = 0.595;                // 진돗개 몸길이 실측 59.5 cm
-  var DOG_H_M = 0.50;                   // 진돗개 높이(귀 끝) 실측 50 cm
-  var DOG_H = DOG_H_M * M2W;            // 0.25 wu  (baekgu_rigged_v3.glb: 높이 0.8365 · 몸길이 1.0005 → 길이 0.598 m)
+  // v2.7 (2026-12-24 사용자 `[#70747]` "백구가 작아, 머리 끝이 사람 허리정도로"):
+  //   백구 귀 끝 높이 = 사람 키(1.80 m)의 43.3 % = 0.78 m (사람 허리 근처)
+  var DOG_H_M = 0.78;                   // 백구 높이(귀 끝) 78 cm — 사람 1.80 m의 43 %
+  var DOG_H = DOG_H_M * M2W;            // 0.39 wu  (baekgu_rigged_v3.glb: 높이 0.8365 → scale 0.4662 · 몸길이 1.0005 → 0.933 m)
 
   // ============================================================
   // 건물 높이 실측 (v2.5 heightfix, 2026-12-24) — 사람·백구는 건물 높이 계산에서 완전 분리
@@ -198,8 +200,17 @@
   //   측정·검증 스크립트: work/naesaba-plan-rebuild/measure_heights.py · measure_walls.py · measure_residual.py
   // ============================================================
   var MEAS_PX_PER_WU = 27;              // 도면 수직 스케일 (px / wu) — world3d 카메라 실측
-  var GH_RISE_KENNEL = 2.05;            // 견사동 비닐하우스 아치 rise (도면 아치 55~72 px = 2.0~2.7 wu, 판넬 방 벽 위를 덮도록)
-  var GH_RISE_OFFICE = 2.30;            // 사무실동 아치 rise (도면 아치 59~63 px = 2.2~2.3 wu — 판넬 방 벽을 덮도록)
+  // v2.7 (2026-12-24): 실제 보호소 사진(9580 정면 gable · 9576 측면) 픽셀 실측으로 비닐하우스 단면을 재조정.
+  //   · 9580 gable 윤곽 40점(기울기 0.12 원근 보정) 피팅 → 수직 다리 위 슈퍼타원 아치 |v/a|^p+|y/b|^p=1, p=1.5 · b=0.90a (rms 0.026)
+  //   · 9576 측면: 검정 벽 상단(아치 시작) = 0.42 × 아치높이 → 아치 시작 지면 위 0.64 wu
+  //   · 아치 스프링(수직 다리) = 0.50a 실측 → 판넬 모서리 여유 0.08 wu 이상 확보 위해 0.56a
+  //   · 아치 정점 = 0.64 + (0.56 + 0.90) × HV : 사무실 2.2026 wu(4.41 m) · 견사 2.2444 wu(4.49 m)
+  var GH_ARCH_P = 1.5;                  // 슈퍼타원 지수 p (실사 피팅값 — v2.6의 3.2 네모진 돔에서 교체)
+  var GH_ARCH_BRATIO = 0.90;            // 아치 높이 b = 0.90 × 반폭 HV
+  var GH_ARCH_LEGK = 0.56;              // 수직 다리(스프링) 높이 = 0.56 × HV
+  var GH_ARCH_BASE = 0.64;              // 아치 시작(검정 벽 상단) 지면 위 높이 wu (9576 실측)
+  var GH_RISE_KENNEL = 2.1944;          // 견사동 아치 정점 로컬 높이(gl 기준) = 0.64 + 1.46×1.09886 − 0.05
+  var GH_RISE_OFFICE = 2.1526;          // 사무실동 아치 정점 로컬 높이(gl 기준) = 0.64 + 1.46×1.07027 − 0.05
   var WH_H = 1.16;                      // 창고 4곳 판넬 벽 (도면 동벽 31~32 px = 1.15~1.19 wu)
   var ROOM_H = 1.15;                    // 사무실동 판넬 방 5곳 (도면 벽 34 px = 1.26 wu → 아치 곡선 안에 들어오게 1.15 wu = 2.3 m)
   var BIGROOM_H = 1.20;                 // 대형방 R-B11+R-B12 (34 px)
@@ -965,14 +976,12 @@
   // v2.5 (2026-12-24 heightfix): 아치 정점 높이를 도면 2.5D 실측(60 px/wu)으로 다시 피팅 — 견사 76 px(1.27 wu) · 사무실 60 px(1.00 wu).
   //   아치 위치(KENNEL_ARCH_U/OFFICE_ARCH_U)는 v2.4 확정값 유지.
   var GH_KNEE = 0;                       // 무릎벽 높이 0 (3D 도면에 없음)
-  var GH_RISE = GH_RISE_KENNEL;          // 견사동 아치 rise 1.10 wu = 지붕 반폭 → 반원 (apex 1.15 wu = 2.3 m)
+  var GH_RISE = GH_RISE_KENNEL;          // 견사동 아치 정점 로컬 높이 (다리 + 아치)
   var KENNEL_ARCH_U = [-7.10, -3.50, 0.20, 0.70, 3.95, 7.20];   // 견사동 좌·우 아치 6개 (map_3d_v23 실측)
   var OFFICE_ARCH_U = [-2.70, -2.20, -0.50, 0.60, 1.85, 2.45];  // 사무실동 아치 6개 (map_3d_v23 실측)
   var GH_ROOF_OPACITY = 0.18;            // 비닐 투명도 (도면처럼 거의 투명 — 안이 그대로 보이게)
-  // v2.6 (2026-12-24): 아치 단면 곡선 — 꼭대기가 뾰족한 타원(p=2) → 슈퍼타원 |v/a|^p + |y/b|^p = 1 (p=3.2)의 완만한 돔.
-  //   실측 폭(HV)·아치 위치/개수(OFFICE/KENNEL_ARCH_U) · 정점 높이(rise 2.30 / 2.05 wu)는 그대로 두고
-  //   바닥→어깨→정점의 '곡선 형태'만 바꿔 어깨를 둥글게 넘기고 샌드위치 판넬 모서리 여유를 확보한다.
-  var GH_ARCH_P = 3.2;
+  // v2.7: 아치 단면 = 수직 다리(0..K) + 슈퍼타원 아치(p=1.5, b=0.90a) — 실제 사진 실측.
+  //   (GH_ARCH_P · GH_ARCH_BRATIO · GH_ARCH_LEGK · GH_ARCH_BASE 는 위 높이 실측 블록 참조)
 
   // 초록 메시 펜스 문 (견사 칸 문 — 2D 도면 갈색 표시를 실제 재질대로: 초록 메시 펜스 문)
   function addMeshDoor(parent, x, y0, z, ry, w, h, opts){
@@ -1222,25 +1231,32 @@
     return g;
   }
 
-  // 슈퍼타원 아치 단면 도우미 — |v/a|^p + |y/b|^p = 1 (p>2: 측면은 거의 수직, 어깨는 둥글게, 꼭대기는 완만한 돔)
-  //   phi 0..π : v=-a(왼쪽 바닥) → v=0, y=b(정점) → v=+a(오른쪽 바닥)
-  function superArchPt(phi, a, b, p){
-    var c = Math.cos(phi), s = Math.sin(phi);
-    var v = -a * (c >= 0 ? 1 : -1) * Math.pow(Math.abs(c), 2 / p);
-    var y = b * Math.pow(Math.abs(s), 2 / p);
-    return [v, y];
-  }
-  // 통짜 비닐 지붕 — 슈퍼타원 단면을 u 방향으로 압출한 열린 곡면 (u0..u1)
-  function hoopRoofGeo(a, b, p, u0, u1, seg){
+  // ── v2.7 아치 단면 (실제 보호소 사진 9580·9576 실측) ───────────────────────────
+  //   수직 다리: v=±a, y=0..K  →  슈퍼타원 아치: |v/a|^p + |(y-K)/b|^p = 1 (p=1.5, b=0.90a)
+  //   phi 0..π : v=-a → 아치 정점(y=K+b) → v=+a
+  function archProfilePts(a, K, b, p, seg){
     seg = seg || 72;
-    var pos = [], idx = [];
-    for (var i = 0; i <= seg; i++){
-      var pt = superArchPt(Math.PI * i / seg, a, b, p);
-      pos.push(u0, pt[1], pt[0], u1, pt[1], pt[0]);
+    var pts = [];
+    pts.push([-a, 0]);
+    pts.push([-a, K]);
+    for (var i = 1; i < seg; i++){
+      var phi = Math.PI * i / seg;
+      var c = Math.cos(phi), s = Math.sin(phi);
+      var v = -a * (c >= 0 ? 1 : -1) * Math.pow(Math.abs(c), 2 / p);
+      var y = K + b * Math.pow(Math.abs(s), 2 / p);
+      pts.push([v, y]);
     }
-    for (var j = 0; j < seg; j++){
-      var k = j * 2;
-      idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+    pts.push([a, K]);
+    pts.push([a, 0]);
+    return pts;
+  }
+  // 통짜 비닐 지붕 — (다리 + 슈퍼타원 아치) 단면을 u 방향으로 압출한 열린 곡면 (u0..u1)
+  function hoopRoofGeo(a, K, b, p, u0, u1, seg){
+    var pts = archProfilePts(a, K, b, p, seg);
+    var pos = [], idx = [], n = pts.length;
+    for (var i = 0; i < n; i++){
+      pos.push(u0, pts[i][1], pts[i][0], u1, pts[i][1], pts[i][0]);
+      if (i < n - 1){ var k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
     }
     var geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -1248,35 +1264,43 @@
     geo.computeVertexNormals();
     return geo;
   }
-  // 아치 파이프 중심선 — 슈퍼타원 곡선 (v-z 평면: local z=±a, y=0..b)
-  function makeSuperArchCurve(a, b, p){
-    class SuperArch extends THREE.Curve {
+  // 아치 파이프 중심선 — 왼쪽 다리 → 슈퍼타원 아치 → 오른쪽 다리 (x=0, y=높이, z=v)
+  function makeArchCurve(a, K, b, p){
+    var path = new THREE.CurvePath();
+    path.add(new THREE.LineCurve3(new THREE.Vector3(0, 0, -a), new THREE.Vector3(0, K, -a)));
+    class ArchTop extends THREE.Curve {
       getPoint(t, target){
         target = target || new THREE.Vector3();
-        var pt = superArchPt(Math.PI * t, a, b, p);
-        return target.set(0, pt[1], pt[0]);
+        var phi = Math.PI * t;
+        var c = Math.cos(phi), s = Math.sin(phi);
+        var v = -a * (c >= 0 ? 1 : -1) * Math.pow(Math.abs(c), 2 / p);
+        var y = K + b * Math.pow(Math.abs(s), 2 / p);
+        return target.set(0, y, v);
       }
     }
-    return new SuperArch();
+    path.add(new ArchTop());
+    path.add(new THREE.LineCurve3(new THREE.Vector3(0, K, a), new THREE.Vector3(0, 0, a)));
+    return path;
   }
-  // 공통 비닐하우스 골조 — v2.6: v2.4(map_3d_v23 100% 일치) 실측 치수 유지 + 단면 곡선만 슈퍼타원(p=3.2)으로.
-  //   무릎벽(샌드위치 판넬) 없음 — 아치가 지면(gl)에서 시작, 통짜 반투명 비닐 지붕 + 짙은 회색 아치 프레임.
-  //   아치 위치(archU)·개수·폭(HV)·정점 높이(rise)는 실측 그대로, 곡선 형태만 완만한 돔.
-  //   opts: { HV, archU:[u...], rise, gl, p }   (지붕은 첫 아치~마지막 아치 구간을 덮는다)
+  // 공통 비닐하우스 골조 — v2.7: 실제 사진 실측 단면(수직 다리 + 슈퍼타원 아치 p=1.5, b=0.90a).
+  //   무릎벽(샌드위치 판넬) 없음 — 아치 다리가 지면(gl)에서 시작, 통짜 반투명 비닐 지붕 + 짙은 회색 아치 프레임.
+  //   아치 위치(archU)·개수·폭(HV)은 실측 그대로. opts: { HV, archU:[u...], gl, p, K, b }
   function buildHoopShell(parent, o){
-    var HV = o.HV, rise = (o.rise != null ? o.rise : GH_RISE), gl = (o.gl != null ? o.gl : 0.05);
+    var HV = o.HV, gl = (o.gl != null ? o.gl : 0.05);
     var P = (o.p != null ? o.p : GH_ARCH_P);
+    var K = (o.K != null ? o.K : (GH_ARCH_BASE + GH_ARCH_LEGK * HV - gl));   // 수직 다리(스프링) 로컬 높이
+    var b = (o.b != null ? o.b : GH_ARCH_BRATIO * HV);                        // 아치 높이
     var uArr = o.archU || [];
     var uMin = Math.min.apply(null, uArr), uMax = Math.max.apply(null, uArr);
     // 통짜 배럴 비닐 지붕 (은은한 반투명 — 내부 메시 펜스·칸이 비쳐 보이게)
-    var roofGeo = hoopRoofGeo(HV + 0.02, rise, P, uMin - 0.05, uMax + 0.05, 72);
+    var roofGeo = hoopRoofGeo(HV + 0.02, K, b, P, uMin - 0.05, uMax + 0.05, 72);
     roofGeo.translate(0, gl, 0);
     var roof = new THREE.Mesh(roofGeo, vinylRoofMat(GH_ROOF_OPACITY));
     roof.renderOrder = 3; roof.castShadow = false; roof.receiveShadow = false;
     parent.add(roof);
-    // 아치 프레임 — 지면에서 시작 (무릎벽 없음), 같은 슈퍼타원 곡선을 따라 파이프(반지름 0.024)로
-    var archCurve = makeSuperArchCurve(HV + 0.022, rise, P);
-    var archGeo = new THREE.TubeGeometry(archCurve, 72, 0.024, 6, false);
+    // 아치 프레임 — 다리 + 아치 파이프(반지름 0.024)
+    var archCurve = makeArchCurve(HV + 0.022, K, b, P);
+    var archGeo = new THREE.TubeGeometry(archCurve, 120, 0.024, 6, false);
     uArr.forEach(function(hx){
       put(parent, archGeo, M(PAL.arch), hx, gl, 0, 0, false, false);
     });
@@ -1290,7 +1314,7 @@
     // floor slab
     put(blk, rboxGeo(HU * 2 + 0.06, 0.045, HV * 2 + 0.06, 0.03), M(PAL.slab), 0, 0.006, 0, 0, false, true);
     // 비닐하우스 껍데기 (v2.4: 무릎벽 없음 · 지면 아치 6개 + 통짜 반투명 비닐 지붕 — map_3d_v23 실측 그대로)
-    buildHoopShell(blk, { HV: HV, archU: KENNEL_ARCH_U, rise: GH_RISE_KENNEL });   // v2.5: 견사동 아치 = 반원 (rise 1.10 = 지붕 반폭)
+    buildHoopShell(blk, { HV: HV, archU: KENNEL_ARCH_U });   // v2.7: 실사 실측 단면(다리 + 아치 p=1.5, 정점 2.24 wu)
 
     // ---------- 복도 초록 메시 펜스 문 7개 (실측 kUV 위치) ----------
     //   d5 좌 복도 서쪽 박공 끝 · #4 좌 복도/견사1 경계 · #2 사료창고·싱크대 블록 서쪽 끝
@@ -1366,7 +1390,7 @@
     return { u: uv[0], v: uv[1], w: wl(c.w), d: wl(c.d) };
   }
 
-  var GWH = { wallH: GH_KNEE, rise: GH_RISE_OFFICE, roomH: ROOM_H, doorH: DOOR_ROOM, doorW: 0.34 };   // v2.5: 사무실동 아치 1.07 wu · 방 벽 1.20 wu (도면 실측)
+  var GWH = { wallH: GH_KNEE, rise: GH_RISE_OFFICE, roomH: ROOM_H, doorH: DOOR_ROOM, doorW: 0.34 };   // v2.7: 사무실동 아치 정점 로컬 2.1526 wu (절대 2.2026)
 
   function buildPanelRoom(parent, r, doors){
     // r:{u,v,w,d}  doors:[{side:'n'|'s'|'w'|'e', pos, w, h, holeOnly}]
@@ -1424,7 +1448,7 @@
     put(g, rboxGeo(HU * 2 + 0.08, 0.05, HV * 2 + 0.08, 0.03), M(PAL.slab), 0, 0.004, 0, 0, false, true);
 
     // 껍데기 (v2.4: 무릎벽 없음 · 지면 아치 6개 + 통짜 반투명 비닐 지붕 — map_3d_v23 실측 그대로)
-    buildHoopShell(g, { HV: HV, archU: OFFICE_ARCH_U, rise: GH_RISE_OFFICE });   // v2.5: 사무실동 아치 = 반원 (rise 1.07 = 지붕 반폭)
+    buildHoopShell(g, { HV: HV, archU: OFFICE_ARCH_U });   // v2.7: 실사 실측 단면(다리 + 아치 p=1.5, 정점 2.20 wu)
 
     // ---------- rooms (2D 벡터 실측) ----------
     //  벽: u=-50(서)·-14(고양이 서)·+10(고양이/사무실)·+36.3(사무실/화장실 칸)·+49.7(동)
@@ -1826,7 +1850,10 @@
 
   // ② 아치 최상단 등 (hoodL · hoodR) — v2.1
   //    클램프가 비닐하우스 박공 아치 프레임 꼭대기에 딱 고정, 짧은 전봇대식 브래킷이 냄비(갓)의 가장 봉긋한 꼭대기에 연결.
-  //    갓 방향은 그대로: hoodL 은 왼쪽 끝 아치에서 안쪽(+U)을 향해 열림 / hoodR 은 오른쪽 끝 아치에서 안쪽(−U)을 향해 열림
+  //    v2.7 (2026-12-24 사용자 `[#70768]` "방향이 아니라 위치만 바꾸면 된다는거자나"):
+  //      각 램프의 방향·기울기(side)는 그대로 두고, 앉는 아치 위치만 서로 맞바꿈! → 각 램프가 바깥(박공·마당 쪽)을 비추게 됨.
+  //      · hoodL(archL, 갓 열림 +U) → 오른쪽(+U) 끝 아치 u=+2.45
+  //      · hoodR(archR, 갓 열림 −U) → 왼쪽(−U) 끝 아치 u=−2.70
   function buildArchHood(lt, key){
     var g = new THREE.Group();
     var HV = GW.halfV;
@@ -1839,9 +1866,10 @@
     //   hoodR(archR) = 오른쪽(+U) 끝 아치 (OFFICE_ARCH_U 최댓값 +2.45) · 갓은 안쪽(−U)을 향해 열림
     //   ※ 이전(v2.1~v2.5): uArch=±GW.halfU(±2.6466)라 실측 아치(−2.70/+2.45)에서 0.053/0.197 벗어나 클램프가 파이프를 감싸지 못하고
     //     한쪽(archL)은 지붕 끝(2.50) 밖 허공에 떠 있었고, 갓 크기도 0.17/0.195로 달랐음 → 실측 끝 아치 정점에 정확히 대칭 고정.
+    // v2.7: 위치만 맞바꿈 (각 램프의 side·기울기는 그대로)
     var isL = (key === 'archL');
-    var side = isL ? 1 : -1;                     // hoodL faces +U(안쪽), hoodR faces −U(안쪽)
-    var uArch = isL ? Math.min.apply(null, OFFICE_ARCH_U) : Math.max.apply(null, OFFICE_ARCH_U);
+    var side = isL ? 1 : -1;                     // hoodL 갓 열림 +U / hoodR 갓 열림 −U (방향·기울기 유지)
+    var uArch = isL ? Math.max.apply(null, OFFICE_ARCH_U) : Math.min.apply(null, OFFICE_ARCH_U);   // hoodL → +2.45 · hoodR → −2.70
     var metal = M(PAL.lampMetal, { roughness: 0.42, metalness: 0.35 });
     var metalD = M(PAL.lampDark, { roughness: 0.5, metalness: 0.3 });
     var shadeMat = M(PAL.lampShade, { roughness: 0.38, metalness: 0.18, side: THREE.DoubleSide });
@@ -2064,7 +2092,7 @@
   // ============================================================
   var CAMS = {
     // v2.1: 기본 시작 시점 — 캐릭터·백구가 시원하게 보이도록 살짝 당긴 시점 (전체 도감 뷰는 day 캡처용으로 따로 사용)
-    home: { target: [2.35, 0.22, 1.45], theta: -8, phi: 40, pad: 0.245 },
+    home: { target: [2.35, 0.22, 1.45], theta: -8, phi: 40, pad: 0.205 },   // v2.7: 모바일 가독성 위해 기본 시작 줌 살짝 당김 (0.245 → 0.205)
     wide: { target: [0.0, 0.20, 0.30], theta: 0, phi: 24, pad: 0.895 },
     top45: { target: [0.0, 0.15, 0.25], theta: 0, phi: 12, pad: 1.012 },
     detail: { target: [0.6, 0.30, 0.9], theta: 12, phi: 42, pad: 0.46 }
@@ -2213,15 +2241,31 @@
     var sz = box.getSize(new THREE.Vector3());
     var rawH = sz.y;
     var rawLen = Math.max(sz.x, sz.z);
+    // v2.7 (2026-12-24 사용자 확정 — work/naesaba-3d-ratio-cmp/REPORT.md · SELECTED.md):
+    //   사람 = 생동감 UP 색감 (sat 1.27 · 명도 1.22 · hue −3°), 백구 = 새 dogGrade 분기 (sat 1.60 · hue −9°)
     if (cfg.brighten) {
       model.traverse(function(o){
         if (o.isMesh && o.material && o.material.map) {
           var m = o.material;
-          m.map = brightenMap(m.map, 'brightness(1.40) saturate(0.46) contrast(0.86) hue-rotate(-12deg)');
-          m.color.setRGB(1.10, 1.06, 1.02);
-          m.emissive = new THREE.Color('#fff2e6');
+          m.map = brightenMap(m.map, 'brightness(1.22) saturate(1.27) contrast(1.05) hue-rotate(-3deg)');
+          m.color.setRGB(1.03, 1.01, 0.99);
+          m.emissive = new THREE.Color('#fff6ec');
           m.emissiveMap = m.map;
-          m.emissiveIntensity = 0.16;
+          m.emissiveIntensity = 0.13;
+          m.roughness = Math.max(0.55, Math.min(1, m.roughness != null ? m.roughness : 0.9));
+          m.needsUpdate = true;
+        }
+      });
+    }
+    if (cfg.dogGrade) {
+      model.traverse(function(o){
+        if (o.isMesh && o.material && o.material.map) {
+          var m = o.material;
+          m.map = brightenMap(m.map, 'brightness(1.14) saturate(1.60) contrast(1.08) hue-rotate(-9deg)');
+          m.color.setRGB(1.06, 1.02, 0.95);
+          m.emissive = new THREE.Color('#fff6ea');
+          m.emissiveMap = m.map;
+          m.emissiveIntensity = 0.15;
           m.roughness = Math.max(0.55, Math.min(1, m.roughness != null ? m.roughness : 0.9));
           m.needsUpdate = true;
         }
@@ -2437,9 +2481,9 @@
       ]).then(function(res){
         // 단일 실측 스케일(1 wu = 2 m): 사람 1.80 m = 0.90 wu · 백구 높이 0.50 m = 0.25 wu (몸길이 0.595 m)
         var hc = { x: wx(350), z: wz(262), rotY: deg(22), brighten: true };
-        var dc = { x: wx(366), z: wz(250), rotY: deg(-24) };
+        var dc = { x: wx(366), z: wz(250), rotY: deg(-24), dogGrade: true };
         S.human = setupChar(res[0], hc, HUMAN_H, false);
-        S.dog = setupChar(res[1], dc, DOG_H, false);   // baekgu_rigged_v3.glb: bbox 높이 0.8365 → 0.25 wu (0.50 m), 몸길이 1.0005 → 0.299 wu (0.598 m)
+        S.dog = setupChar(res[1], dc, DOG_H, false);   // v2.7: DOG_H_M 0.78 m (0.39 wu) — 사람 1.80 m의 43 %(허리 근처)
 
         S.mode = 'Idle';
         applyMode(); updateUI();
