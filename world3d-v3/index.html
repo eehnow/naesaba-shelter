@@ -969,6 +969,10 @@
   var KENNEL_ARCH_U = [-7.10, -3.50, 0.20, 0.70, 3.95, 7.20];   // 견사동 좌·우 아치 6개 (map_3d_v23 실측)
   var OFFICE_ARCH_U = [-2.70, -2.20, -0.50, 0.60, 1.85, 2.45];  // 사무실동 아치 6개 (map_3d_v23 실측)
   var GH_ROOF_OPACITY = 0.18;            // 비닐 투명도 (도면처럼 거의 투명 — 안이 그대로 보이게)
+  // v2.6 (2026-12-24): 아치 단면 곡선 — 꼭대기가 뾰족한 타원(p=2) → 슈퍼타원 |v/a|^p + |y/b|^p = 1 (p=3.2)의 완만한 돔.
+  //   실측 폭(HV)·아치 위치/개수(OFFICE/KENNEL_ARCH_U) · 정점 높이(rise 2.30 / 2.05 wu)는 그대로 두고
+  //   바닥→어깨→정점의 '곡선 형태'만 바꿔 어깨를 둥글게 넘기고 샌드위치 판넬 모서리 여유를 확보한다.
+  var GH_ARCH_P = 3.2;
 
   // 초록 메시 펜스 문 (견사 칸 문 — 2D 도면 갈색 표시를 실제 재질대로: 초록 메시 펜스 문)
   function addMeshDoor(parent, x, y0, z, ry, w, h, opts){
@@ -1188,7 +1192,9 @@
     var steel = M('#cdd3d8', { roughness: 0.35, metalness: 0.55 });
     var steelD = M('#aab2b9', { roughness: 0.4, metalness: 0.5 });
     var counterW = w - 0.14, counterD = 0.30;
-    var cz = -0.02;                        // 구역 가운데
+    // v2.6 (2026-12-24 사용자): 싱크대는 구역 아래쪽(남쪽 +Z = 남쪽 비닐하우스 벽 쪽)에 바짝 붙여 배치.
+    //   사람은 사료창고 쪽(북쪽 −Z)에 서서 남쪽(+Z)을 보고 설거지 — 수전·조작부는 북쪽(사람 쪽)을 향한다.
+    var cz = d / 2 - counterD / 2 - 0.02;  // 카운터 뒤쪽(남쪽) 등선을 슬래브 남쪽 끝에 가깝게
     // legs
     [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function(s){
       put(g, new THREE.BoxGeometry(0.03, 0.26, 0.03), steelD, s[0] * (counterW / 2 - 0.03), 0.05 + 0.13, cz + s[1] * (counterD / 2 - 0.03));
@@ -1200,47 +1206,79 @@
       put(g, rboxGeo(0.36, 0.012, 0.21, 0.008), M('#eef2f5', { roughness: 0.25, metalness: 0.5 }), bx * counterW, 0.356, cz);
       put(g, rboxGeo(0.30, 0.006, 0.16, 0.006), M('#b7c0c8', { roughness: 0.3, metalness: 0.5 }), bx * counterW, 0.362, cz);
     });
-    // faucet (북쪽 — 사람이 북쪽에 서서 사용)
-    var fz = cz - counterD / 2 + 0.05;
-    put(g, new THREE.CylinderGeometry(0.014, 0.016, 0.20, 10), steelD, 0, 0.36 + 0.10, fz);
+    // faucet — 남쪽(등받이) 쪽에 세우고 거위목 꼭지가 북쪽(사람 쪽)으로 넘어와 싱크볼 위로 떨어진다
+    var fz = cz + counterD / 2 - 0.05;
+    put(g, new THREE.CylinderGeometry(0.014, 0.016, 0.24, 10), steelD, 0, 0.335 + 0.12, fz);
     var spout = new THREE.TorusGeometry(0.075, 0.013, 8, 20, Math.PI);
-    var sm = put(g, spout, steelD, 0, 0.36 + 0.20, fz, 0, false, false);
+    var sm = put(g, spout, steelD, 0, 0.575, fz - 0.075, 0, false, false);
     sm.rotation.set(0, -Math.PI / 2, 0);
-    sm.rotation.z = Math.PI;
-    put(g, new THREE.CylinderGeometry(0.013, 0.013, 0.06, 8), steelD, 0, 0.36 + 0.125, fz + 0.075);
+    put(g, new THREE.CylinderGeometry(0.013, 0.013, 0.07, 8), steelD, 0, 0.54, fz - 0.15);
     // dish rack & soap on the counter
-    put(g, rboxGeo(0.20, 0.03, 0.14, 0.01), M('#dfe6ea', { roughness: 0.5 }), -counterW / 2 + 0.14, 0.36, cz + 0.02);
-    put(g, new THREE.CylinderGeometry(0.022, 0.022, 0.09, 8), M('#f2b6c1', { roughness: 0.7 }), counterW / 2 - 0.10, 0.36, cz - 0.04);
+    put(g, rboxGeo(0.20, 0.03, 0.14, 0.01), M('#dfe6ea', { roughness: 0.5 }), -counterW / 2 + 0.14, 0.36, cz + 0.03);
+    put(g, new THREE.CylinderGeometry(0.022, 0.022, 0.09, 8), M('#f2b6c1', { roughness: 0.7 }), counterW / 2 - 0.10, 0.36, cz - 0.05);
     S.scene.add(g);
     S.objects.sheds.push(g);
     S.objects.sink = g;
     return g;
   }
 
-  // 공통 비닐하우스 골조 — v2.4 (map_3d_v23.webp 3D 도면과 100% 일치):
-  //   무릎벽(샌드위치 판넬) 없음 — 아치가 지면(gl)에서 시작, 통짜 반투명 비닐 배럴 지붕 + 짙은 회색 아치 프레임.
-  //   아치 위치(archU)·높이(rise 2.00 wu)는 map_3d_v23 실루엣 실측 피팅값 그대로.
-  //   opts: { HV, archU:[u...], rise, gl }   (지붕은 첫 아치~마지막 아치 구간을 덮는다)
+  // 슈퍼타원 아치 단면 도우미 — |v/a|^p + |y/b|^p = 1 (p>2: 측면은 거의 수직, 어깨는 둥글게, 꼭대기는 완만한 돔)
+  //   phi 0..π : v=-a(왼쪽 바닥) → v=0, y=b(정점) → v=+a(오른쪽 바닥)
+  function superArchPt(phi, a, b, p){
+    var c = Math.cos(phi), s = Math.sin(phi);
+    var v = -a * (c >= 0 ? 1 : -1) * Math.pow(Math.abs(c), 2 / p);
+    var y = b * Math.pow(Math.abs(s), 2 / p);
+    return [v, y];
+  }
+  // 통짜 비닐 지붕 — 슈퍼타원 단면을 u 방향으로 압출한 열린 곡면 (u0..u1)
+  function hoopRoofGeo(a, b, p, u0, u1, seg){
+    seg = seg || 72;
+    var pos = [], idx = [];
+    for (var i = 0; i <= seg; i++){
+      var pt = superArchPt(Math.PI * i / seg, a, b, p);
+      pos.push(u0, pt[1], pt[0], u1, pt[1], pt[0]);
+    }
+    for (var j = 0; j < seg; j++){
+      var k = j * 2;
+      idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+    }
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
+  }
+  // 아치 파이프 중심선 — 슈퍼타원 곡선 (v-z 평면: local z=±a, y=0..b)
+  function makeSuperArchCurve(a, b, p){
+    class SuperArch extends THREE.Curve {
+      getPoint(t, target){
+        target = target || new THREE.Vector3();
+        var pt = superArchPt(Math.PI * t, a, b, p);
+        return target.set(0, pt[1], pt[0]);
+      }
+    }
+    return new SuperArch();
+  }
+  // 공통 비닐하우스 골조 — v2.6: v2.4(map_3d_v23 100% 일치) 실측 치수 유지 + 단면 곡선만 슈퍼타원(p=3.2)으로.
+  //   무릎벽(샌드위치 판넬) 없음 — 아치가 지면(gl)에서 시작, 통짜 반투명 비닐 지붕 + 짙은 회색 아치 프레임.
+  //   아치 위치(archU)·개수·폭(HV)·정점 높이(rise)는 실측 그대로, 곡선 형태만 완만한 돔.
+  //   opts: { HV, archU:[u...], rise, gl, p }   (지붕은 첫 아치~마지막 아치 구간을 덮는다)
   function buildHoopShell(parent, o){
     var HV = o.HV, rise = (o.rise != null ? o.rise : GH_RISE), gl = (o.gl != null ? o.gl : 0.05);
+    var P = (o.p != null ? o.p : GH_ARCH_P);
     var uArr = o.archU || [];
     var uMin = Math.min.apply(null, uArr), uMax = Math.max.apply(null, uArr);
-    var R = HV + 0.02, k = rise / HV;
-    var len = (uMax - uMin) + 0.10, uMid = (uMin + uMax) / 2;
     // 통짜 배럴 비닐 지붕 (은은한 반투명 — 내부 메시 펜스·칸이 비쳐 보이게)
-    var roofGeo = new THREE.CylinderGeometry(R, R, len, 64, 1, true, 0, Math.PI);
-    roofGeo.rotateZ(Math.PI / 2);
-    roofGeo.scale(1, k, 1);
-    roofGeo.translate(uMid, gl, 0);
+    var roofGeo = hoopRoofGeo(HV + 0.02, rise, P, uMin - 0.05, uMax + 0.05, 72);
+    roofGeo.translate(0, gl, 0);
     var roof = new THREE.Mesh(roofGeo, vinylRoofMat(GH_ROOF_OPACITY));
     roof.renderOrder = 3; roof.castShadow = false; roof.receiveShadow = false;
     parent.add(roof);
-    // 아치 프레임 — 지면에서 시작 (무릎벽 없음)
+    // 아치 프레임 — 지면에서 시작 (무릎벽 없음), 같은 슈퍼타원 곡선을 따라 파이프(반지름 0.024)로
+    var archCurve = makeSuperArchCurve(HV + 0.022, rise, P);
+    var archGeo = new THREE.TubeGeometry(archCurve, 72, 0.024, 6, false);
     uArr.forEach(function(hx){
-      var hg = new THREE.TorusGeometry(HV + 0.022, 0.024, 6, 46, Math.PI);
-      hg.rotateY(Math.PI / 2);
-      hg.scale(1, k, 1);
-      put(parent, hg, M(PAL.arch), hx, gl, 0, 0, false, false);
+      put(parent, archGeo, M(PAL.arch), hx, gl, 0, 0, false, false);
     });
   }
 
@@ -1791,17 +1829,23 @@
   //    갓 방향은 그대로: hoodL 은 왼쪽 끝 아치에서 안쪽(+U)을 향해 열림 / hoodR 은 오른쪽 끝 아치에서 안쪽(−U)을 향해 열림
   function buildArchHood(lt, key){
     var g = new THREE.Group();
-    var HU = GW.halfU, HV = GW.halfV;
-    var eaveY = 0.05 + GWH.wallH;
-    var topY = eaveY + GWH.rise;                 // 박공 아치 프레임 꼭대기
+    var HV = GW.halfV;
+    var gl = 0.05;
+    var topY = gl + GWH.rise;                    // 새 슈퍼타원 아치 '끝 아치' 프레임 정점 (파이프 중심선 y = gl + rise)
     g.position.set(wx(GW.cx), 0, wz(GW.cy));
     g.rotation.y = -GW.ang;
-    var side = (key === 'archL') ? 1 : -1;      // hoodL faces +U, hoodR faces −U
-    var uArch = side * HU;                      // 박공 아치 프레임 위치
+    // v2.6 (2026-12-24): 양쪽 끝 아치 최상단에 좌우 완전 대칭으로 클램프 고정.
+    //   hoodL(archL) = 왼쪽(−U) 끝 아치 (OFFICE_ARCH_U 최솟값 −2.70) · 갓은 안쪽(+U)을 향해 열림
+    //   hoodR(archR) = 오른쪽(+U) 끝 아치 (OFFICE_ARCH_U 최댓값 +2.45) · 갓은 안쪽(−U)을 향해 열림
+    //   ※ 이전(v2.1~v2.5): uArch=±GW.halfU(±2.6466)라 실측 아치(−2.70/+2.45)에서 0.053/0.197 벗어나 클램프가 파이프를 감싸지 못하고
+    //     한쪽(archL)은 지붕 끝(2.50) 밖 허공에 떠 있었고, 갓 크기도 0.17/0.195로 달랐음 → 실측 끝 아치 정점에 정확히 대칭 고정.
+    var isL = (key === 'archL');
+    var side = isL ? 1 : -1;                     // hoodL faces +U(안쪽), hoodR faces −U(안쪽)
+    var uArch = isL ? Math.min.apply(null, OFFICE_ARCH_U) : Math.max.apply(null, OFFICE_ARCH_U);
     var metal = M(PAL.lampMetal, { roughness: 0.42, metalness: 0.35 });
     var metalD = M(PAL.lampDark, { roughness: 0.5, metalness: 0.3 });
     var shadeMat = M(PAL.lampShade, { roughness: 0.38, metalness: 0.18, side: THREE.DoubleSide });
-    var R = (key === 'archL') ? 0.17 : 0.195;
+    var R = 0.195;                               // 양쪽 같은 크기 (기존 hoodR 기준 — 사용자 "반대쪽은 괜찮다")
     var Hh = R * 0.92;
 
     // ① 아치 프레임 꼭대기 클램프 — 아치 파이프(V 방향)를 감싸는 링 + 몸통
