@@ -99,8 +99,23 @@
   #loading.error .label{max-width:280px;text-align:center;line-height:1.6;color:#6b3d2e}
   @keyframes loadslide{0%{transform:translateX(-110%)}100%{transform:translateX(330%)}}
 
+  /* v3.2 (2026-12-24): 좁은 세로 화면(360~412px)에서도 '시점 초기화' 등 버튼 글자가 절대 잘리지 않게 — 컴팩트 + 2줄 flex-wrap */
+  #controls{flex-direction:column;align-items:center;gap:6px;}
+  .op-bar{pointer-events:auto;display:flex;align-items:center;gap:6px;max-width:96vw;padding:6px 10px;border-radius:16px;background:rgba(24,34,58,.88);color:#f3f7ff;font-size:11px;font-weight:700;letter-spacing:-.01em;box-shadow:0 4px 14px rgba(6,10,24,.3);flex-wrap:wrap;justify-content:center;}
+  .op-bar[hidden]{display:none;}
+  .op-bar .op-tip b{color:#ffd58a;}
+  .op-btn{height:30px;padding:0 10px;border-radius:15px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.14);color:#fff;font-family:inherit;font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap;}
+  .op-btn:active{transform:scale(.96)}
+  @media (max-width:520px){
+    #controls{padding:20px 6px calc(10px + env(safe-area-inset-bottom));}
+    #controls .row{flex-wrap:wrap;row-gap:6px;gap:4px;overflow-x:visible;justify-content:center;padding:0 2px;}
+    .btn{height:38px;min-width:38px;padding:0 10px;border-radius:19px;font-size:11.5px;}
+    .sep{display:none;}
+    #toast{bottom:calc(118px + env(safe-area-inset-bottom));}
+  }
   @media (max-width:380px){
-    .btn{padding:0 9px;font-size:11.5px}
+    .btn{padding:0 8px;font-size:11px;height:36px}
+    .op-bar{font-size:10px;padding:5px 8px}
     .sep{margin:0 1px}
   }
 
@@ -147,6 +162,11 @@
 <div id="bubbles" aria-hidden="true"></div>
 
 <div id="controls">
+  <div class="op-bar" id="op-bar" hidden>
+    <span class="op-tip">운영자 모드 — 소품을 <b>길게 눌러</b> 끌어 옮기고, <b>두 번 탭</b>하면 45° 회전</span>
+    <button class="op-btn" id="btn-copy-coords" type="button">좌표 복사</button>
+    <button class="op-btn" id="btn-op-reset" type="button">기본 위치</button>
+  </div>
   <div class="row" role="toolbar" aria-label="3D 디오라마 조작">
     <button class="btn" id="btn-time" type="button" aria-pressed="false" aria-label="낮과 밤 전환">낮 / 밤</button>
     <span class="sep" aria-hidden="true"></span>
@@ -155,8 +175,10 @@
     <button class="btn" id="btn-stroll" type="button" aria-pressed="false">함께 산책</button>
     <span class="sep" aria-hidden="true"></span>
     <button class="btn" id="btn-wardrobe" type="button" aria-pressed="false">옷장</button>
+    <button class="btn on" id="btn-rotlock" type="button" aria-pressed="true" aria-label="카메라 회전 잠금">회전 잠금</button>
     <button class="btn on" id="btn-bgm" type="button" aria-pressed="true">BGM 켬</button>
     <span class="sep" aria-hidden="true"></span>
+    <button class="btn" id="btn-operator" type="button" aria-pressed="false">운영자</button>
     <button class="btn" id="btn-reset" type="button">시점 초기화</button>
   </div>
 </div>
@@ -213,6 +235,7 @@
     dogs: [],
     tapTarget: null, tapActive: false, tapHumanSpd: 0, tapDogSpd: 0,   // v3.0(item7): 바닥 탭 이동
     tapRoute: null, tapRi: 0, followActive: false, followOn: true,   // v3.1: 경유 길찾기 · 카메라 캐릭터 추적
+    tapGoal: null, stuck: null, bypass: false, crumbs: [],           // v3.2: 최종 목적지 · 끼임 워치독 · 유령통과 · 백구 발자취 큐
     lights: {}, glow: { pools: [], emis: [], points: [] },
     tex: {}, objects: { rooms: [], lamps: [], windows: [], cages: [], sheds: [] }
   };
@@ -227,10 +250,15 @@
   var M2W = 0.5;                        // 1 m = 0.5 world unit
   var HUMAN_H = 1.80 * M2W;             // 0.90 wu  (사람 1.8 m)
   var DOG_LEN_M = 0.595;                // 진돗개 몸길이 실측 59.5 cm
-  // v2.7 (2026-12-24 사용자 `[#70747]` "백구가 작아, 머리 끝이 사람 허리정도로"):
-  //   백구 귀 끝 높이 = 사람 키(1.80 m)의 43.3 % = 0.78 m (사람 허리 근처)
-  var DOG_H_M = 0.78;                   // 백구 높이(귀 끝) 78 cm — 사람 1.80 m의 43 %
-  var DOG_H = DOG_H_M * M2W;            // 0.39 wu  (baekgu_rigged_v3.glb: 높이 0.8365 → scale 0.4662 · 몸길이 1.0005 → 0.933 m)
+  // v3.2 (2026-12-24 사용자 "백구 귀 끝이 사람 입 높이!" · 전체 몸 비율 유지 균일 스케일):
+  //   사람 아바타(human_boy_rigged.glb) 정면 실측 — 모델 높이 1.80 m(발바닥 0 → 정수리 1.80)·
+  //   입(미소선) 높이 1.168 m = 64.88 %  (정면 렌더 실측: 발바닥 652px · 꼭대기 55px · 입 264px → (652-264)/(652-55)=0.6488)
+  //   → world: HUMAN_H(0.90 wu) × 0.6488 = 0.584 wu
+  //   진돗개 3종(v5)은 root.scale.setScalar 로 균일 확대 — 귀 끝(box max y = 0.8365)이 정확히 그 높이에 닿는다.
+  var HUMAN_MOUTH_K = 0.6488;                    // 입 높이 비율 (1.168 m / 1.80 m)
+  var HUMAN_MOUTH_Y = HUMAN_H * HUMAN_MOUTH_K;   // 0.584 wu (world) == 1.168 m
+  var DOG_H_M = 1.168;                  // 백구 귀 끝 높이 = 사람 입 높이 1.168 m
+  var DOG_H = HUMAN_MOUTH_Y;            // 0.584 wu (baekgu_rigged_v5.glb 높이 0.8365 → scale 0.6982 · 몸길이 1.0005 → 1.399 m)
 
   // ============================================================
   // 건물 높이 실측 (v2.5 heightfix, 2026-12-24) — 사람·백구는 건물 높이 계산에서 완전 분리
@@ -1068,29 +1096,33 @@
   // wall helpers (local XZ)
   // ============================================================
   function wallX(parent, z, x0, x1, y0, h, th, mat, holes, cast){
-    // wall running along X at local z ; holes: [{x, hw, h}]
+    // wall running along X at local z ; holes: [{x, hw, h, yb?}] (yb 있으면 창처럼 바닥 위로 띄운 개구부)
     holes = (holes || []).filter(function(o){ return o.x + o.hw > x0 + 0.01 && o.x - o.hw < x1 - 0.01; })
       .sort(function(a, b){ return a.x - b.x; });
     var s = x0;
     var r = Math.min(0.012, th * 0.3);
     holes.forEach(function(o){
       var a = Math.max(x0, o.x - o.hw), b = Math.min(x1, o.x + o.hw);
+      var yb = o.yb || 0;
       if (a - s > 0.004) put(parent, rboxGeo(a - s, h, th, r), mat, (s + a) / 2, y0, z, 0, cast !== false, true);
-      if (h - o.h > 0.008) put(parent, rboxGeo(b - a, h - o.h, th, r), mat, (a + b) / 2, y0 + o.h, z, 0, cast !== false, true);
+      if (yb > 0.006) put(parent, rboxGeo(b - a, yb, th, r), mat, (a + b) / 2, y0, z, 0, cast !== false, true);
+      if (h - yb - o.h > 0.008) put(parent, rboxGeo(b - a, h - yb - o.h, th, r), mat, (a + b) / 2, y0 + yb + o.h, z, 0, cast !== false, true);
       s = b;
     });
     if (x1 - s > 0.004) put(parent, rboxGeo(x1 - s, h, th, r), mat, (s + x1) / 2, y0, z, 0, cast !== false, true);
   }
   function wallZ(parent, x, z0, z1, y0, h, th, mat, holes, cast){
-    // wall running along Z at local x ; holes: [{z, hw, h}]
+    // wall running along Z at local x ; holes: [{z, hw, h, yb?}]
     holes = (holes || []).filter(function(o){ return o.z + o.hw > z0 + 0.01 && o.z - o.hw < z1 - 0.01; })
       .sort(function(a, b){ return a.z - b.z; });
     var s = z0;
     var r = Math.min(0.012, th * 0.3);
     holes.forEach(function(o){
       var a = Math.max(z0, o.z - o.hw), b = Math.min(z1, o.z + o.hw);
+      var yb = o.yb || 0;
       if (a - s > 0.004) put(parent, rboxGeo(a - s, h, th, r), mat, x, y0, (s + a) / 2, -Math.PI / 2, cast !== false, true);
-      if (h - o.h > 0.008) put(parent, rboxGeo(b - a, h - o.h, th, r), mat, x, y0 + o.h, (a + b) / 2, -Math.PI / 2, cast !== false, true);
+      if (yb > 0.006) put(parent, rboxGeo(b - a, yb, th, r), mat, x, y0, (a + b) / 2, -Math.PI / 2, cast !== false, true);
+      if (h - yb - o.h > 0.008) put(parent, rboxGeo(b - a, h - yb - o.h, th, r), mat, x, y0 + yb + o.h, (a + b) / 2, -Math.PI / 2, cast !== false, true);
       s = b;
     });
     if (z1 - s > 0.004) put(parent, rboxGeo(z1 - s, h, th, r), mat, x, y0, (s + z1) / 2, -Math.PI / 2, cast !== false, true);
@@ -1104,6 +1136,56 @@
     var w = z1 - z0;
     if (w < 0.02) return;
     addMeshPanel(parent, x, y0, (z0 + z1) / 2, w, h, Math.PI / 2, mat, cell || 0.11);
+  }
+  // v3.2 (2026-12-24 · 문 번호 v2):
+  //   style 'glassSash'      = 문 2번(고양이방 문) — 테두리만 하얀색 플라스틱 샤시 + 안쪽 전체가 다 통유리 (문틀·크기는 기존 그대로)
+  //   style 'glassFrameless' = 문 3번(사무실→화장실 칸 문) — 테두리 없는 완전 통유리(프레임리스) + 최소 손잡이만
+  function addGlassDoor(parent, x, y0, z, ry, w, h, style){
+    var g = new THREE.Group();
+    g.position.set(x, y0, z);
+    g.rotation.y = ry || 0;
+    parent.add(g);
+    var glass = winDoorGlassMat();
+    var sash = winSashMat();
+    var gold = M('#e8c572', { roughness: 0.4, metalness: 0.3 });
+    var steel = M('#cfd6dc', { roughness: 0.35, metalness: 0.5 });
+    if (style === 'glassFrameless'){
+      // 문 3번 — 프레임리스 통유리: 문틀·문짝 테두리 없이 유리판 한 장 + 최소 손잡이(가느다란 세로 막대)만
+      var pane = new THREE.Mesh(new THREE.BoxGeometry(w - 0.012, h - 0.02, 0.016), glass);
+      pane.position.set(0, 0.012 + (h - 0.02) / 2, 0);
+      pane.renderOrder = 6;
+      g.add(pane);
+      // 상·하단 최소 유리 클램프 2개 (경첩·고정 — 얇은 금속 조각)
+      put(g, rboxGeo(0.05, 0.028, 0.028, 0.006), steel, 0, h - 0.03, 0, 0, false, false);
+      put(g, rboxGeo(0.05, 0.022, 0.028, 0.006), steel, 0, 0.006, 0, 0, false, false);
+      // 최소 손잡이 — 가느다란 세로 막대 (문 양쪽 면)
+      [-1, 1].forEach(function(s){
+        put(g, new THREE.CylinderGeometry(0.009, 0.009, 0.16, 8), gold, w * 0.30, h * 0.50, s * 0.034, 0, false, false);
+        put(g, new THREE.CylinderGeometry(0.007, 0.007, 0.030, 8), gold, w * 0.30, h * 0.56, s * 0.018, 0, false, false);
+        put(g, new THREE.CylinderGeometry(0.007, 0.007, 0.030, 8), gold, w * 0.30, h * 0.44, s * 0.018, 0, false, false);
+      });
+      return g;
+    }
+    // 문 2번 — 테두리만 하얀색 플라스틱 샤시 + 안쪽 전체 통유리
+    var ft = 0.05;                     // 샤시 테두리 폭
+    // 문틀(입구 둘레 흰 트림 — 다른 문과 같은 방식)
+    put(g, rboxGeo(0.034, h + 0.03, 0.062, 0.01), sash, -(w / 2 + 0.017), 0, 0, 0, false, false);
+    put(g, rboxGeo(0.034, h + 0.03, 0.062, 0.01), sash, (w / 2 + 0.017), 0, 0, 0, false, false);
+    put(g, rboxGeo(w + 0.068, 0.034, 0.062, 0.01), sash, 0, h + 0.008, 0, 0, false, false);
+    // 문짝 샤시 테두리 (좌·우 스타일 + 위·아래 레일)
+    put(g, rboxGeo(ft, h - 0.02, 0.046, 0.01), sash, -(w / 2 - ft / 2), 0.012, 0, 0, false, false);
+    put(g, rboxGeo(ft, h - 0.02, 0.046, 0.01), sash, (w / 2 - ft / 2), 0.012, 0, 0, false, false);
+    put(g, rboxGeo(w - ft * 2, ft, 0.046, 0.01), sash, 0, h - ft, 0, 0, false, false);
+    put(g, rboxGeo(w - ft * 2, ft * 1.4, 0.046, 0.01), sash, 0, 0.012, 0, 0, false, false);
+    // 안쪽 전체 통유리 1장
+    var gw = w - ft * 2, gh = h - ft * 2.4;
+    var gl = new THREE.Mesh(new THREE.BoxGeometry(gw, gh, 0.014), glass);
+    gl.position.set(0, 0.012 + ft * 1.4 + gh / 2, 0);
+    gl.renderOrder = 6;
+    g.add(gl);
+    // 손잡이 (기존 문과 같은 금색 구)
+    put(g, new THREE.SphereGeometry(0.016, 10, 8), gold, w * 0.30, h * 0.46, 0.03, 0, false, false);
+    return g;
   }
   function addDoor(parent, x, y0, z, ry, w, h, opts){
     opts = opts || {};
@@ -1336,7 +1418,8 @@
     // north wall (-Z): 서쪽 절반(R-B11)에만 나무 문 1개 — 끝방(R-B12)은 창고 쪽 문 없음(검은 메시 펜스 문으로 출입)
     var holes = [{ x: -w / 4, hw: dw / 2 + 0.02, h: dh + 0.04 }];
     wallX(g, -(d / 2 - th / 2), -w / 2, w / 2, 0.05, H, th, pm, holes);       // north
-    wallX(g, (d / 2 - th / 2), -w / 2, w / 2, 0.05, H, th, pm, []);            // south
+    // v3.2: 남쪽 외벽에 빨간 단창 개구부 (동쪽 절반 R-B12 중앙 x=w/4 · 창턱 0.39 · 높이 0.36)
+    wallX(g, (d / 2 - th / 2), -w / 2, w / 2, 0.05, H, th, pm, [{ x: w / 4, hw: 0.20, yb: 0.39, h: 0.36 }]);   // south
     wallZ(g, -(w / 2 - th / 2), -d / 2, d / 2, 0.05, H, th, pm, []);           // west
     wallZ(g, (w / 2 - th / 2), -d / 2, d / 2, 0.05, H, th, pm, []);            // east
     addDoor(g, -w / 4, 0.05, -(d / 2 - th / 2), Math.PI, dw, dh);
@@ -1363,6 +1446,12 @@
     put(dg, rboxGeo(fDoorW, 0.03, 0.03, 0.008), fMat, fDoorW / 2, fDoorH - 0.03, 0);
     put(dg, rboxGeo(fDoorW, 0.03, 0.03, 0.008), fMat, fDoorW / 2, 0, 0);
     g.add(dg);
+    // v3.2 (창문 도면 2a5c5d34 · 빨간 6): 맨 오른쪽 방(R-B12 = 동쪽 절반 x 0..w/2) 남쪽 외벽에 하얀 샤시 + 투명 유리 단창 1개
+    var wRed = 0.40, hRed = 0.36;
+    var winG = makeWindowUnit(wRed, hRed, 1);
+    winG.position.set(w / 4, 0.05 + 0.39, (d / 2 - th / 2));
+    g.add(winG);
+    S.objects.windows.push(winG);
     S.scene.add(g);
     S.objects.rooms.push(g);
     return g;
@@ -1607,6 +1696,14 @@
       if (d.side === 'w') hW.push({ z: d.pos, hw: hw, h: h });
       if (d.side === 'e') hE.push({ z: d.pos, hw: hw, h: h });
     });
+    // v3.2: 창문 개구부 (벽에 진짜로 뚫어 유리 너머 실내가 보이게) — r.win: [{side, pos, hw, yb, h}]
+    (r.win || []).forEach(function(wn){
+      var o = { hw: wn.hw, h: wn.h, yb: wn.yb };
+      if (wn.side === 's') { o.x = wn.pos; hS.push(o); }
+      if (wn.side === 'n') { o.x = wn.pos; hN.push(o); }
+      if (wn.side === 'w') { o.z = wn.pos; hW.push(o); }
+      if (wn.side === 'e') { o.z = wn.pos; hE.push(o); }
+    });
     wallX(parent, z0 + th / 2, x0, x1, 0.05, H, th, pm, hN);          // north (-Z) wall
     wallX(parent, z1 - th / 2, x0, x1, 0.05, H, th, pm, hS);          // south (+Z) wall
     wallZ(parent, x0 + th / 2, z0, z1, 0.05, H, th, pm, hW);          // west (-X) wall
@@ -1614,10 +1711,12 @@
     (doors || []).forEach(function(d){
       if (d.holeOnly) return;
       var w = d.w || GWH.doorW, h = d.h || GWH.doorH;
-      if (d.side === 's') addDoor(parent, d.pos, 0.05, z1 - th / 2, 0, w, h);
-      if (d.side === 'n') addDoor(parent, d.pos, 0.05, z0 + th / 2, Math.PI, w, h);
-      if (d.side === 'w') addDoor(parent, x0 + th / 2, 0.05, d.pos, -Math.PI / 2, w, h);
-      if (d.side === 'e') addDoor(parent, x1 - th / 2, 0.05, d.pos, Math.PI / 2, w, h);
+      // v3.2: d.style 이 있으면 유리문(addGlassDoor) — 문 크기·위치·벽 개구부는 그대로
+      var fn = d.style ? addGlassDoor : addDoor;
+      if (d.side === 's') fn(parent, d.pos, 0.05, z1 - th / 2, 0, w, h, d.style);
+      if (d.side === 'n') fn(parent, d.pos, 0.05, z0 + th / 2, Math.PI, w, h, d.style);
+      if (d.side === 'w') fn(parent, x0 + th / 2, 0.05, d.pos, -Math.PI / 2, w, h, d.style);
+      if (d.side === 'e') fn(parent, x1 - th / 2, 0.05, d.pos, Math.PI / 2, w, h, d.style);
     });
     // corner posts (protruding slightly)
     [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].forEach(function(p){
@@ -1636,6 +1735,39 @@
     // 변기 (작은 흰 오브제)
     put(parent, rboxGeo(0.13, 0.20, 0.16, 0.03), M('#fffdf8', { roughness: 0.5 }), (x0 + x1) / 2, 0.05, (z0 + z1) / 2 + 0.04);
     put(parent, rboxGeo(0.15, 0.16, 0.07, 0.02), M('#fffdf8', { roughness: 0.5 }), (x0 + x1) / 2, 0.25, z1 - 0.09);
+  }
+
+  // v3.2 (2026-12-24 창문 도면 2a5c5d34 · 주황색 1곳): 사무실동 안쪽 입구 홀(쪼꼬미방–고양이방 사이) 남쪽 벽 앞에 싱크대 1개 추가.
+  //   · 기존 사료창고 옆 싱크대(buildSinkArea)와 같은 철제 카운터·쌍 싱크볼·거위목 수전·접시대·비누 — 재질·색감 동일
+  //   · 운동장(북쪽, −Z) 방향에서 서서 남쪽(+Z)을 보고 설거지하는 방향: 수전은 남쪽 등받이에 서고 꼭지가 북쪽 사람 쪽으로 넘어온다
+  //   · 주황색은 위치 표시일 뿐 — 실제 색은 기존 싱크대와 같은 스테인리스/회백색
+  function buildHallSink(parent){
+    var g = new THREE.Group();
+    g.position.set(-0.937, 0.05, 0.768);   // wing local (u, v): 등받이 판넬이 남쪽 방 경계선 v=0.92 에 맞닿도록
+    parent.add(g);
+    var steel = M('#cdd3d8', { roughness: 0.35, metalness: 0.55 });
+    var steelD = M('#aab2b9', { roughness: 0.4, metalness: 0.5 });
+    var counterW = 0.40, counterD = 0.26;
+    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function(s){
+      put(g, new THREE.BoxGeometry(0.03, 0.26, 0.03), steelD, s[0] * (counterW / 2 - 0.03), 0.13, s[1] * (counterD / 2 - 0.03));
+    });
+    put(g, rboxGeo(counterW, 0.05, counterD, 0.015), steel, 0, 0.26, 0);                 // 카운터 상판 (y 0.26..0.31)
+    [-0.10, 0.10].forEach(function(bx){                                                   // 쌍 싱크볼
+      put(g, rboxGeo(0.16, 0.012, 0.18, 0.008), M('#eef2f5', { roughness: 0.25, metalness: 0.5 }), bx, 0.306, 0);
+      put(g, rboxGeo(0.13, 0.006, 0.14, 0.006), M('#b7c0c8', { roughness: 0.3, metalness: 0.5 }), bx, 0.312, 0);
+    });
+    var fz = counterD / 2 - 0.04;                                                          // 수전 밑동 = 남쪽(+Z) 등받이
+    put(g, new THREE.CylinderGeometry(0.014, 0.016, 0.24, 10), steelD, 0, 0.285 + 0.12, fz);
+    var spout = new THREE.TorusGeometry(0.075, 0.013, 8, 20, Math.PI);
+    var sm = put(g, spout, steelD, 0, 0.525, fz - 0.075, 0, false, false);
+    sm.rotation.set(0, -Math.PI / 2, 0);
+    put(g, new THREE.CylinderGeometry(0.013, 0.013, 0.07, 8), steelD, 0, 0.49, fz - 0.15);
+    put(g, rboxGeo(0.16, 0.03, 0.12, 0.01), M('#dfe6ea', { roughness: 0.5 }), -counterW / 2 + 0.11, 0.31, 0.02);   // 접시대
+    put(g, new THREE.CylinderGeometry(0.022, 0.022, 0.09, 8), M('#f2b6c1', { roughness: 0.7 }), counterW / 2 - 0.07, 0.31, -0.03);   // 비누
+    // 남쪽 낮은 판넬 등받이 0.28 (기존 싱크대 구역의 낮은 판넬과 같은 panelMat)
+    put(g, rboxGeo(counterW + 0.02, 0.28, 0.035, 0.008), panelMat(), 0, 0.0, counterD / 2 + 0.022);
+    S.objects.hallSink = g;
+    return g;
   }
 
   function buildGreenhouseWing(layout){
@@ -1660,22 +1792,45 @@
     //   cat: 서벽 v = r.v ± d/2 → 문 중심 v = r.v (= 0.0)
     //   office→화장실칸(e) · 화장실칸→동쪽(e): 벽 v = ±0.9201 → 문 중심 v = 0.0 (이전 -0.07)
     //   문 모양·재질(addDoor: 판넬 틀 + 나무 문짝 + 금색 손잡이)은 v2.7 그대로 유지.
+    // v3.2 창문 개구부(벽 뚫림): 창턱 0.44(바닥 0.05 위 0.39) · 단창 h 0.36 · 연창 h 0.42
+    var WH_YB = 0.39, WH_R = 0.36, WH_P = 0.42;
     if (byId['kkomul']) {
       var r = gCell(byId['kkomul']);
+      r.win = [
+        { side: 'n', pos: -1.827, hw: 0.52, yb: WH_YB, h: WH_P },     // 보라 연창 (북벽)
+        { side: 's', pos: -2.282, hw: 0.17, yb: WH_YB, h: WH_R },     // 빨간 단창 2개 (복도 벽)
+        { side: 's', pos: -1.448, hw: 0.17, yb: WH_YB, h: WH_R }
+      ];
       buildPanelRoom(g, r, [{ side: 's', pos: r.u, w: 0.34, h: DOOR_ROOM }]);
     }
     if (byId['jjokomi']) {
       var r2 = gCell(byId['jjokomi']);
+      r2.win = [
+        { side: 'n', pos: -2.254, hw: 0.17, yb: WH_YB, h: WH_R },     // 빨간 단창 2개 (복도 벽)
+        { side: 'n', pos: -1.435, hw: 0.17, yb: WH_YB, h: WH_R },
+        { side: 'e', pos: 0.593, hw: 0.17, yb: WH_YB, h: WH_R },      // 빨간 단창 (동벽)
+        { side: 's', pos: -1.827, hw: 0.52, yb: WH_YB, h: WH_P }      // 보라 연창 (남벽)
+      ];
       buildPanelRoom(g, r2, [{ side: 'n', pos: r2.u, w: 0.34, h: DOOR_ROOM }]);
     }
     if (byId['cat']) {
       var r3 = gCell(byId['cat']);
+      r3.win = [
+        { side: 'n', pos: -0.096, hw: 0.46, yb: WH_YB, h: WH_P },     // 보라 연창 (북벽)
+        { side: 's', pos: -0.096, hw: 0.46, yb: WH_YB, h: WH_P }      // 보라 연창 (남벽)
+      ];
       // 고양이방 서벽 문 — 복도 폭(0.487 wu)만큼만 짧게
-      buildPanelRoom(g, r3, [{ side: 'w', pos: r3.v, w: 0.44, h: DOOR_ROOM }]);
+      // v3.2 (문 번호 v2 · 2번): 테두리만 하얀색 플라스틱 샤시 + 안쪽 전체 통유리 문
+      buildPanelRoom(g, r3, [{ side: 'w', pos: r3.v, w: 0.44, h: DOOR_ROOM, style: 'glassSash' }]);
     }
     // 사무실: u +10..+36.3, v -18.4..+18.4
     var officeR = { u: dv(23.15), v: 0, w: dv(26.3), d: dv(36.8) };
-    buildPanelRoom(g, officeR, [{ side: 'e', pos: officeR.v, w: 0.34, h: DOOR_WC }]);   // 보라색 문: 사무실 → 화장실 칸 (v 중앙 0.0)
+    officeR.win = [
+      { side: 'n', pos: officeR.u, hw: 0.52, yb: 0.39, h: 0.42 },     // 보라 연창 (북벽)
+      { side: 's', pos: officeR.u, hw: 0.52, yb: 0.39, h: 0.42 }      // 보라 연창 (남벽)
+    ];
+    // v3.2 (문 번호 v2 · 3번): 사무실 → 화장실 칸 문 = 테두리도 없는 완전 통유리(프레임리스) + 최소 손잡이만
+    buildPanelRoom(g, officeR, [{ side: 'e', pos: officeR.v, w: 0.34, h: DOOR_WC, style: 'glassFrameless' }]);
     // 화장실 칸: u +36.3..+49.7 — 서벽 칸막이 개구부(문짝은 사무실 쪽) · 동벽 보라색 문(d4) · 바깥 박공 개방 메인 문
     var wcR = { u: dv(43.0), v: 0, w: dv(13.4), d: dv(36.8) };
     buildPanelRoom(g, wcR, [
@@ -1697,6 +1852,7 @@
 
     // corridor floor accent (between kkomul & jjokomi + passage to cat)
     put(g, rboxGeo(1.34, 0.012, 0.487, 0.02), M('#f8f1df'), -1.826, 0.052, 0, 0, false, true);
+    buildHallSink(g);   // v3.2: 주황 표시 자리 — 추가 싱크대 1개 (운동장 쪽에서 서서 설거지하는 방향)
 
     S.objects.rooms.push(g);
     return g;
@@ -1827,7 +1983,15 @@
     var cm = containerMat();
     put(g, rboxGeo(w + 0.06, 0.05, d + 0.06, 0.02), M(PAL.slab), 0, 0, 0);
     // container box walls
-    put(g, rboxGeo(w - 0.04, H, 0.045, 0.012), cm, 0, 0.05, -(d / 2 - 0.025));
+    // v3.2: 북면(-Z) 벽에 보라 연창 개구부 (x 0.06..0.88 · y 0.05+0.21 .. +0.32) — 회색 문(x −0.75..−0.27)은 그대로
+    (function(){
+      var zN = -(d / 2 - 0.025), x0w = -(w / 2 - 0.02), x1w = (w / 2 - 0.02);
+      var wx0 = 0.06, wx1 = 0.88, wy0 = 0.21, wy1 = 0.53;   // 벽 바닥(0.05) 기준
+      put(g, rboxGeo(wx0 - x0w, H, 0.045, 0.012), cm, (x0w + wx0) / 2, 0.05, zN);
+      put(g, rboxGeo(x1w - wx1, H, 0.045, 0.012), cm, (wx1 + x1w) / 2, 0.05, zN);
+      put(g, rboxGeo(wx1 - wx0, wy0, 0.045, 0.012), cm, (wx0 + wx1) / 2, 0.05, zN);
+      put(g, rboxGeo(wx1 - wx0, H - wy1, 0.045, 0.012), cm, (wx0 + wx1) / 2, 0.05 + wy1, zN);
+    })();
     put(g, rboxGeo(w - 0.04, H, 0.045, 0.012), cm, 0, 0.05, (d / 2 - 0.025));
     put(g, rboxGeo(0.045, H, d - 0.05, 0.012), cm, -(w / 2 - 0.025), 0.05, 0);
     put(g, rboxGeo(0.045, H, d - 0.05, 0.012), cm, (w / 2 - 0.025), 0.05, 0);
@@ -2163,6 +2327,117 @@
     return g;
   }
 
+  // ============================================================
+  // v3.2 (2026-12-24) 창문 계획 — 사용자 최종 도면 `2a5c5d34` (빨간 6 · 보라 7 · 주황 싱크대 1)
+  //   · 빨간 6 = 하얀색 플라스틱 샤시 + 투명 유리 단창:
+  //       사무실동 안쪽 벽 5곳(복도 양쪽 벽 4 + 쪼꼬미방 동벽 1) + 우측 견사동 맨 오른쪽 방(R-B12) 남쪽 외벽 1
+  //   · 보라 7 = 같은 샤시·유리를 4짝 이어 붙인 큰 연창(벽을 꼭 채우지 않고 벽 중앙 정렬 · 좌우 여백 0.13~0.15 wu):
+  //       꼬물이방 북벽 · 쪼꼬미방 남벽 · 고양이방 북·남벽 · 사무실 북·남벽 + 파란 지붕 창고 북면(회색 문 오른쪽 옆)
+  //   · 높이 실측: 바닥 0.05 · 창턱 0.44(=0.05+0.39) · 단창 높이 0.36 · 연창 높이 0.42 (실내 벽 1.15 · 문 1.00 기준)
+  //   · 밤 모드: 유리 = regEmis('win') → 실내등이 켜지면 유리 너머로 따뜻한 불빛이 은은하게 새어 나온다
+  // ============================================================
+  var _winSashMat = null, _winGlassMat = null, _winDoorGlassMat = null;
+  function winSashMat(){ if (!_winSashMat) _winSashMat = new THREE.MeshStandardMaterial({ color: '#fdfcf8', roughness: 0.5, metalness: 0.0 }); return _winSashMat; }
+  // 문 2·3번 통유리 전용 — 창 유리보다 살짝 더 또렷하게(투명도 0.42 · 옅은 하늘빛) 보이도록
+  function winDoorGlassMat(){
+    if (!_winDoorGlassMat){
+      _winDoorGlassMat = new THREE.MeshStandardMaterial({
+        color: '#d6ecff', transparent: true, opacity: 0.42, roughness: 0.05, metalness: 0.0,
+        emissive: new THREE.Color('#ffbb62'), emissiveIntensity: 0.08, depthWrite: false, side: THREE.DoubleSide
+      });
+      regEmis(_winDoorGlassMat, 'win');
+    }
+    return _winDoorGlassMat;
+  }
+  function winGlassMat(){
+    if (!_winGlassMat){
+      _winGlassMat = new THREE.MeshStandardMaterial({
+        color: '#e9f5ff', transparent: true, opacity: 0.34, roughness: 0.06, metalness: 0.0,
+        emissive: new THREE.Color('#ffbb62'), emissiveIntensity: 0.08, depthWrite: false, side: THREE.DoubleSide
+      });
+      regEmis(_winGlassMat, 'win');
+    }
+    return _winGlassMat;
+  }
+  // 창 1대 — 로컬 X = 벽 방향, Y = 창턱 0, Z = 벽 두께 방향 · w×h 전체 크기 · panes(1=단창, 4=연창)
+  function makeWindowUnit(w, h, panes){
+    var g = new THREE.Group();
+    var sash = winSashMat(), glass = winGlassMat();
+    var ft = 0.024, fd = 0.068;   // fd: 판넬 벽 두께 0.055 보다 살짝 두꺼워 양쪽 면에 샤시가 보이게
+    put(g, rboxGeo(w, ft, fd, 0.008), sash, 0, h - ft, 0, 0, false, false);                 // 윗틀
+    put(g, rboxGeo(w, ft, fd, 0.008), sash, 0, 0, 0, 0, false, false);                       // 아랫틀
+    put(g, rboxGeo(ft, h - ft * 2, fd, 0.008), sash, -(w / 2 - ft / 2), ft, 0, 0, false, false);
+    put(g, rboxGeo(ft, h - ft * 2, fd, 0.008), sash, (w / 2 - ft / 2), ft, 0, 0, false, false);
+    for (var i = 1; i < panes; i++){                                                        // 짝대기(세로)
+      var mx = -w / 2 + (w / panes) * i;
+      put(g, rboxGeo(ft * 0.8, h - ft * 2, fd * 0.92, 0.006), sash, mx, ft, 0, 0, false, false);
+    }
+    var gl = new THREE.Mesh(new THREE.PlaneGeometry(w - ft * 2, h - ft * 2), glass);        // 투명 유리 1장
+    gl.position.set(0, h / 2, 0);
+    gl.renderOrder = 6;
+    g.add(gl);
+    put(g, rboxGeo(w + 0.05, 0.022, fd + 0.038, 0.008), sash, 0, -0.024, 0, 0, false, false);   // 창턱 선반
+    return g;
+  }
+  function buildWindowPlan(){
+    if (!GW) return;
+    var wingG = groupAt(S.scene, wx(GW.cx), wz(GW.cy), -GW.ang);   // 사무실동과 같은 로컬 (u=X, v=Z)
+    var Y0 = 0.05 + 0.39;                                          // 창턱 0.44
+    var R_W = 0.34, R_H = 0.36, P_H = 0.42;
+    function addWin(g, u, v, alongU, w, h, panes, tag){
+      var unit = makeWindowUnit(w, h, panes);
+      unit.position.set(u, Y0, v);
+      if (!alongU) unit.rotation.y = Math.PI / 2;
+      unit.userData.winTag = tag;
+      g.add(unit);
+      S.objects.windows.push(unit);
+      return unit;
+    }
+    // 판넬 벽 두께 0.055 → 벽 중심선 (방 경계에서 안쪽 0.0275)
+    var KK_N = -0.9203 + 0.0275, KK_S = -0.2435 - 0.0275;      // 꼬물이방 북벽 · 복도 북벽
+    var JJ_N = 0.2435 + 0.0275,  JJ_S = 0.9203 - 0.0275;        // 복도 남벽 · 쪼꼬미방 남벽
+    var CT_N = -0.9201 + 0.0275, CT_S = 0.9201 - 0.0275;        // 고양이방 북·남벽
+    var OF_N = -0.9200 + 0.0275, OF_S = 0.9200 - 0.0275;        // 사무실 북·남벽
+    var JJ_E = -1.157 - 0.0275;                                 // 쪼꼬미방 동벽
+    // ── 빨간 5 (사무실동 안쪽 벽) ──
+    addWin(wingG, -2.282, KK_S, true,  R_W, R_H, 1, 'red');
+    addWin(wingG, -2.254, JJ_N, true,  R_W, R_H, 1, 'red');
+    addWin(wingG, -1.448, KK_S, true,  R_W, R_H, 1, 'red');
+    addWin(wingG, -1.435, JJ_N, true,  R_W, R_H, 1, 'red');
+    addWin(wingG, JJ_E, +0.593, false, R_W, R_H, 1, 'red');
+    // ── 보라 6 (사무실동 연창 4짝 — 벽 중앙 정렬) ──
+    addWin(wingG, -1.827, KK_N, true, 1.04, P_H, 4, 'purple');   // 꼬물이방 북벽 (벽 1.34)
+    addWin(wingG, -1.827, JJ_S, true, 1.04, P_H, 4, 'purple');   // 쪼꼬미방 남벽 (벽 1.34)
+    addWin(wingG, -0.096, CT_N, true, 0.92, P_H, 4, 'purple');   // 고양이방 북벽 (벽 1.19)
+    addWin(wingG, -0.096, CT_S, true, 0.92, P_H, 4, 'purple');   // 고양이방 남벽 (벽 1.19)
+    addWin(wingG, 1.1575, OF_N, true, 1.04, P_H, 4, 'purple');   // 사무실 북벽 (벽 1.315)
+    addWin(wingG, 1.1575, OF_S, true, 1.04, P_H, 4, 'purple');   // 사무실 남벽 (벽 1.315)
+    // ── 보라 1 (파란 지붕 창고 북면 · 회색 컨테이너 문 x −0.75..−0.27 오른쪽 옆) ──
+    (function(){
+      if (!L || !L.shed || !L.shed.rect) return;
+      var sr = L.shed.rect;
+      var sc = { center: [sr.cx, sr.cy], w: sr.h, d: sr.w, axisU_deg: sr.angle_deg + 90 };
+      var sg = groupAt(S.scene, wx(sc.center[0]), wz(sc.center[1]), -deg(sc.axisU_deg));
+      var dShed = wl(sc.d);               // 1.0375
+      var unit = makeWindowUnit(0.82, 0.32, 4);
+      unit.position.set(0.47, 0.05 + 0.21, -(dShed / 2 - 0.025));
+      unit.userData.winTag = 'purple';
+      sg.add(unit);
+      S.objects.windows.push(unit);
+      // 창고 창 앞 바닥 불빛 웅덩이
+      var wxg = wx(sc.center[0]) + unit.position.x * Math.cos(deg(sc.axisU_deg)) + (unit.position.z - 0.34) * -Math.sin(deg(sc.axisU_deg));
+      var wzg = wz(sc.center[1]) + unit.position.x * Math.sin(deg(sc.axisU_deg)) + (unit.position.z - 0.34) * Math.cos(deg(sc.axisU_deg));
+      addPool(wxg, wzg, 0.5, 'win');
+    })();
+    // ── 밤 바닥 불빛 웅덩이 (마당 쪽 북벽 큰창 3곳) ──
+    [[-1.827, KK_N - 0.36], [-0.096, CT_N - 0.36], [1.1575, OF_N - 0.36]].forEach(function(p){
+      var px = wx(GW.cx) + p[0] * GW.ux + p[1] * GW.vx;
+      var pz = wz(GW.cy) + p[0] * GW.uy + p[1] * GW.vy;
+      addPool(px, pz, 0.6, 'win');
+    });
+    S.objects.windowPlan = wingG;
+  }
+
   // 창문 불빛 5곳 (V2519 실측 지점 → 호스트 구조물 앞면에 스냅)
   function snapWindowToHost(w, layout){
     var hosts = [];
@@ -2192,6 +2467,8 @@
   }
   function buildWindows(lt, layout){
     (lt.windows || []).forEach(function(w){
+      // v3.2: 사무실동 창(win4·win5)은 실측 창문 계획(buildWindowPlan — 빨간 5·보라 6)으로 대체
+      if (w.key === 'win4' || w.key === 'win5') return;
       var snap = snapWindowToHost(w, layout);
       var x = wx(snap.x), z = wz(snap.y);
       var cy = 0.55;                          // v2.5: 방 벽(1.05 wu) 안쪽 창 높이
@@ -2243,6 +2520,7 @@
     buildArchHood(lt.archL, 'archL');
     buildArchHood(lt.archR, 'archR');
     buildWindows(lt, layout);
+    buildWindowPlan();            // v3.2: 실측 창문 계획 (빨간 6 · 보라 7)
   }
 
   // ============================================================
@@ -2351,7 +2629,8 @@
   // ============================================================
   var CAMS = {
     // v2.1: 기본 시작 시점 — 캐릭터·백구가 시원하게 보이도록 살짝 당긴 시점 (전체 도감 뷰는 day 캡처용으로 따로 사용)
-    home: { target: [2.35, 0.22, 1.45], theta: -8, phi: 40, pad: 0.205 },   // v2.7: 모바일 가독성 위해 기본 시작 줌 살짝 당김 (0.245 → 0.205)
+    // v3.2 (2026-12-24): 동숲 3/4 쿼터뷰 — 너무 위에서 정수리만 보지 않게 phi 40→56°, 사람·백구 얼굴이 잘 보이는 각도 (회전 잠금 기본)
+    home: { target: [2.35, 0.30, 1.45], theta: -8, phi: 50, pad: 0.205 },
     wide: { target: [0.0, 0.20, 0.30], theta: 0, phi: 24, pad: 0.895 },
     top45: { target: [0.0, 0.15, 0.25], theta: 0, phi: 12, pad: 1.012 },
     detail: { target: [0.6, 0.30, 0.9], theta: 12, phi: 42, pad: 0.46 }
@@ -2434,7 +2713,22 @@
     S.controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
     S.controls.addEventListener('start', function(){ S.cameraTween = null; S.camDragging = true; });
     S.controls.addEventListener('end', function(){ S.camDragging = false; });
+    applyRotLock();   // v3.2: 기본 = 수평 회전 잠금(동숲 3/4 쿼터뷰) · 핀치 줌만 허용
   }
+  // v3.2 (2026-12-24): 카메라 회전 잠금(동숲式) — 기본 잠금, '자유 시점'으로 바꾸면 360° 회전, 다시 '회전 잠금'을 누르면 그 각도 그대로 고정
+  var ROTLOCK = { on: true };
+  function applyRotLock(){
+    if (S.controls) S.controls.enableRotate = !ROTLOCK.on;
+    var b = document.getElementById('btn-rotlock');
+    if (b){ b.classList.toggle('on', ROTLOCK.on); b.setAttribute('aria-pressed', ROTLOCK.on ? 'true' : 'false'); b.textContent = ROTLOCK.on ? '회전 잠금' : '자유 시점'; }
+  }
+  function setRotLock(on, silent){
+    ROTLOCK.on = !!on;
+    applyRotLock();
+    if (!silent) toast(ROTLOCK.on ? '회전 잠금 — 지금 각도 그대로 고정' : '자유 시점 — 드래그로 360° 회전');
+    return ROTLOCK.on;
+  }
+  function toggleRotLock(){ return setRotLock(!ROTLOCK.on); }
   function updateCameraLimits(fit){
     S.controls.minDistance = fit * 0.14;
     S.controls.maxDistance = fit * 1.55;
@@ -2681,7 +2975,8 @@
   //     펜스 모서리 우회 경유점으로 길 찾기
   //   · 밭 탭(심기→물주기→수확) · 똥 치우기 · 강아지 쓰다듬기(동작 클립 5종) · 옷장/악세서리 · BGM · 말풍선
   // ============================================================
-  var COLL = { segs: [], R: 0.085, Rdog: 0.060 };
+  // v3.2: 사람 발밑 원 반지름 0.085 → 0.075 (지름 0.15 wu) — 좁은 견사 문틈(0.22~0.25 wu)도 넉넉히 통과 · 맵 골격·문 폭은 그대로
+  var COLL = { segs: [], R: 0.075, Rdog: 0.050 };
   var FENCE_POLY = null, FENCE_GATE_I = 1, GATE_MID = null, FENCE_CORS = [];
   var P2 = {
     ready: false, glb: {}, itemTpl: {}, partTpl: {},
@@ -2704,15 +2999,20 @@
     watering_can: 'assets/props_core/watering_can.glb'
   };
   // [key, url, mapX, mapY, rotDeg, scaleWu]
+  // v3.2 (2026-12-24):
+  //   · doghouse 삭제 (뭉크 집과 중복)
+  //   · 눈사람 = 사용자 스샷 빨간 원 자리(map 317,194) · 화살표가 가리키는 남쪽(+Z, 11.5°)이 정면(당근 코 = GLB +Z)
+  //   · 우체통 = 파란 원 자리(map 404,224) · 화살표가 가리키는 남서쪽(-52.5°)이 정면(명판·투입구 = GLB +Z)
+  //   · 밥그릇·물그릇(나란히)·로프토이·똥 자리를 겹치지 않게 정돈
   var YARD_PROPS = [
-    ['doghouse', 'assets/props/doghouse.glb', 388, 236, -56, 1.05],
-    ['food_bowl', 'assets/props/food_bowl.glb', 368, 271, 20, 1.25],
-    ['water_bowl', 'assets/props/water_bowl.glb', 359, 277, 0, 1.25],
-    ['rope_toy', 'assets/props/rope_toy.glb', 358, 240, 40, 1.15],
-    ['snowman', 'assets/props/snowman.glb', 402, 214, -47, 1.1],
-    ['mailbox', 'assets/props/mailbox.glb', 399, 240, -66, 1.05],
+    ['food_bowl', 'assets/props/food_bowl.glb', 366, 268, 20, 1.25],
+    ['water_bowl', 'assets/props/water_bowl.glb', 357, 275, 0, 1.25],
+    ['rope_toy', 'assets/props/rope_toy.glb', 374, 246, 40, 1.15],
+    ['snowman', 'assets/props/snowman.glb', 317, 194, 11.5, 1.1],
+    ['mailbox', 'assets/props/mailbox.glb', 404, 224, -52.5, 1.05],
     ['watering_can_static', 'assets/props_core/watering_can.glb', 64, 141, 100, 0.62]
   ];
+  var OP_PROPS = ['snowman', 'mailbox', 'food_bowl', 'water_bowl', 'rope_toy'];   // 운영자 모드에서 이동·회전 가능한 마당 소품
   var PET_ITEMS = [
     { id: 'collar_red_bell', title: '빨간 목걸이·방울', slot: 'neck', bone: 'Neck', mode: 'skinned', off: [0.01428, -0.16257, -0.2149] },
     { id: 'collar_ribbon_mint', title: '민트 리본', slot: 'neck', bone: 'Neck', mode: 'skinned', off: [0.01428, -0.16257, -0.2149] },
@@ -2734,7 +3034,7 @@
     { id: 'scarf_red', title: '빨간 목도리', bone: 'Spine', slot: 'scarf' }
   ];
   var DOG_TRICKS = ['Sit', 'Sniff', 'Sleep', 'Belly', 'Jump'];
-  var POOP_SPOTS = [[358, 254], [340, 246], [381, 232], [352, 276], [320, 232], [398, 203], [331, 262], [372, 257], [305, 252], [350, 234]];
+  var POOP_SPOTS = [[338, 238], [354, 232], [328, 252], [346, 262], [384, 252], [394, 268], [378, 286], [350, 288], [322, 272], [400, 240]];
 
   // ------------------------------------------------------------
   // 충돌 세그먼트
@@ -2924,7 +3224,200 @@
       return { x: p[0] + dx / l * 0.55, z: p[1] + dz / l * 0.55 };
     });
   }
-  function planRoute(fx, fz, tx, tz){
+  // ============================================================
+  // v3.2 (2026-12-24) — 경량 A* 그리드 길찾기 · 끼임 워치독 · 유령 통과 탈출
+  //   · 376 충돌 세그먼트(COLL.segs)를 그대로 재사용 · 셀 0.12 wu (244×187 ≈ 4.6만 셀, Uint8Array 46KB)
+  //   · 세그먼트 옆 0.050 wu 만 막는다 → 좁은 견사 문틈(0.22~0.25 wu)까지 열린 채로 길이 이어진다
+  //   · 직선 가시성(line-of-sight)으로 경로를 다듬고, 막힌 목표는 '가장 가까운 도달 가능 자유 셀'로 보정
+  // ============================================================
+  // v3.2: 셀 0.06 wu(487×374 ≈ 18만 셀 · 182KB) — 벽 두께 방향 차단 띠(2×clear=0.104)가 셀 간격보다 넓어 대각선 벽에도 누수 없음 · 문틈 0.22+ 는 열림
+  var NAV = { cell: 0.06, clear: 0.052, nx: 0, nz: 0, x0: 0, z0: 0, blk: null, reach: null, ready: false, hw: 0, hd: 0 };
+  function navBuild(){
+    if (!CO || !COLL.segs.length) return;
+    var cell = NAV.cell;
+    NAV.x0 = -CO.W / 2; NAV.z0 = -CO.D / 2;
+    NAV.nx = Math.ceil(CO.W / cell); NAV.nz = Math.ceil(CO.D / cell);
+    NAV.hw = CO.W / 2 - 0.45; NAV.hd = CO.D / 2 - 0.45;
+    var nx = NAV.nx, nz = NAV.nz, blk = new Uint8Array(nx * nz);
+    for (var j = 0; j < nz; j++){
+      var z = NAV.z0 + (j + 0.5) * cell;
+      for (var i = 0; i < nx; i++){
+        var x = NAV.x0 + (i + 0.5) * cell;
+        if (Math.abs(x) > NAV.hw || Math.abs(z) > NAV.hd) blk[j * nx + i] = 1;
+      }
+    }
+    var c = NAV.clear, c2 = c * c;
+    for (var s = 0; s < COLL.segs.length; s++){
+      var sg = COLL.segs[s];
+      var minx = Math.min(sg.ax, sg.bx) - c, maxx = Math.max(sg.ax, sg.bx) + c;
+      var minz = Math.min(sg.az, sg.bz) - c, maxz = Math.max(sg.az, sg.bz) + c;
+      var i0 = Math.max(0, Math.floor((minx - NAV.x0) / cell)), i1 = Math.min(nx - 1, Math.floor((maxx - NAV.x0) / cell));
+      var j0 = Math.max(0, Math.floor((minz - NAV.z0) / cell)), j1 = Math.min(nz - 1, Math.floor((maxz - NAV.z0) / cell));
+      var dx = sg.bx - sg.ax, dz = sg.bz - sg.az, L2 = dx * dx + dz * dz || 1e-9;
+      for (var jj = j0; jj <= j1; jj++){
+        var cz = NAV.z0 + (jj + 0.5) * cell;
+        for (var ii = i0; ii <= i1; ii++){
+          var cx = NAV.x0 + (ii + 0.5) * cell;
+          var t = ((cx - sg.ax) * dx + (cz - sg.az) * dz) / L2;
+          if (t < 0) t = 0; else if (t > 1) t = 1;
+          var ex = cx - (sg.ax + t * dx), ez = cz - (sg.az + t * dz);
+          if (ex * ex + ez * ez < c2) blk[jj * nx + ii] = 1;
+        }
+      }
+    }
+    NAV.blk = blk; NAV.ready = true;
+    navFlood();
+  }
+  // 시작 위치(마당)에서 8방향으로 닿는 셀 = 도달 가능(reach) — 닫힌 방(뭉크 집 등) 안쪽은 제외
+  function navFlood(){
+    if (!NAV.ready) return;
+    var N = NAV.nx * NAV.nz, reach = new Uint8Array(N), q = new Int32Array(N), h = 0, t = 0;
+    var si = navNearestFree(wx(350), wz(262), 16);
+    if (si < 0) return;
+    reach[si] = 1; q[t++] = si;
+    var nx = NAV.nx, nz = NAV.nz, blk = NAV.blk;
+    while (h < t){
+      var c = q[h++], cx = c % nx, cy = (c - cx) / nx;
+      for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++){
+        if (!dx && !dy) continue;
+        var xx = cx + dx, yy = cy + dy;
+        if (xx < 0 || yy < 0 || xx >= nx || yy >= nz) continue;
+        var ni = yy * nx + xx;
+        if (blk[ni] || reach[ni]) continue;
+        if (dx && dy && (blk[cy * nx + xx] || blk[yy * nx + cx])) continue;
+        reach[ni] = 1; q[t++] = ni;
+      }
+    }
+    NAV.reach = reach;
+  }
+  function navIdx(x, z){
+    var i = Math.floor((x - NAV.x0) / NAV.cell), j = Math.floor((z - NAV.z0) / NAV.cell);
+    if (i < 0 || j < 0 || i >= NAV.nx || j >= NAV.nz) return -1;
+    return j * NAV.nx + i;
+  }
+  function navCellXZ(idx){ var i = idx % NAV.nx, j = (idx - i) / NAV.nx; return { x: NAV.x0 + (i + 0.5) * NAV.cell, z: NAV.z0 + (j + 0.5) * NAV.cell }; }
+  function navFree(x, z){ var k = navIdx(x, z); return k >= 0 && !NAV.blk[k]; }
+  function navReachable(x, z){ var k = navIdx(x, z); return k >= 0 && !NAV.blk[k] && (!NAV.reach || NAV.reach[k] === 1); }
+  // 반경 maxR 셀 안에서 가장 가까운 자유(또는 도달 가능) 셀
+  function navNearestFree(x, z, maxR, needReach){
+    var ci = Math.floor((x - NAV.x0) / NAV.cell), cj = Math.floor((z - NAV.z0) / NAV.cell);
+    var best = -1, bd = 1e9;
+    for (var r = 0; r <= maxR; r++){
+      for (var dj = -r; dj <= r; dj++) for (var di = -r; di <= r; di++){
+        if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
+        var i = ci + di, j = cj + dj;
+        if (i < 0 || j < 0 || i >= NAV.nx || j >= NAV.nz) continue;
+        var k = j * NAV.nx + i;
+        if (NAV.blk[k]) continue;
+        if (needReach && NAV.reach && !NAV.reach[k]) continue;
+        var cx = NAV.x0 + (i + 0.5) * NAV.cell, cz = NAV.z0 + (j + 0.5) * NAV.cell;
+        var dd = (cx - x) * (cx - x) + (cz - z) * (cz - z);
+        if (dd < bd){ bd = dd; best = k; }
+      }
+      if (best >= 0) return best;
+    }
+    return -1;
+  }
+  function segPtDist(px, pz, ax, az, bx, bz){
+    var dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-9;
+    var t = ((px - ax) * dx + (pz - az) * dz) / L2;
+    if (t < 0) t = 0; else if (t > 1) t = 1;
+    return Math.hypot(px - (ax + t * dx), pz - (az + t * dz));
+  }
+  function navLine(a, b){   // v3.2: 직선 가시성 — 충돌 세그먼트와 정확한 거리(그리드 누수 무관) · 0.068 wu 보다 가까이 스치면 막힘
+    if (!NAV.ready) return true;
+    var R = 0.068;
+    for (var i = 0; i < COLL.segs.length; i++){
+      var s = COLL.segs[i];
+      if (segCross(a.x, a.z, b.x, b.z, s.ax, s.az, s.bx, s.bz)) return false;
+      if (segPtDist(a.x, a.z, s.ax, s.az, s.bx, s.bz) < R) return false;
+      if (segPtDist(b.x, b.z, s.ax, s.az, s.bx, s.bz) < R) return false;
+      if (segPtDist(s.ax, s.az, a.x, a.z, b.x, b.z) < R) return false;
+      if (segPtDist(s.bx, s.bz, a.x, a.z, b.x, b.z) < R) return false;
+    }
+    return true;
+  }
+  var _navG = null, _navFrom = null, _navSeen = null, _navClosed = null, _navStamp = 0;
+  function navAstar(sx, sz, tx, tz){
+    if (!NAV.ready) return null;
+    var si = navNearestFree(sx, sz, 8, true), gi = navNearestFree(tx, tz, 28, true);
+    if (si < 0 || gi < 0) return null;
+    if (si === gi) return [{ x: tx, z: tz }];
+    var nx = NAV.nx, nz = NAV.nz, blk = NAV.blk, N = nx * nz;
+    if (!_navG){ _navG = new Float32Array(N); _navFrom = new Int32Array(N); _navSeen = new Uint32Array(N); _navClosed = new Uint32Array(N); }
+    _navStamp++;
+    var stamp = _navStamp;
+    var gx = gi % nx, gy = (gi - gx) / nx;
+    var heapI = [], heapF = [];
+    function hPush(i, f){
+      heapI.push(i); heapF.push(f);
+      var k = heapI.length - 1;
+      while (k > 0){
+        var p = (k - 1) >> 1;
+        if (heapF[p] <= heapF[k]) break;
+        var ti = heapI[p], tf = heapF[p]; heapI[p] = heapI[k]; heapF[p] = heapF[k]; heapI[k] = ti; heapF[k] = tf; k = p;
+      }
+    }
+    function hPop(){
+      var top = heapI[0], li = heapI.pop(), lf = heapF.pop();
+      if (heapI.length){
+        heapI[0] = li; heapF[0] = lf;
+        var k = 0, n = heapI.length;
+        for (;;){
+          var l = k * 2 + 1, r = l + 1, m = k;
+          if (l < n && heapF[l] < heapF[m]) m = l;
+          if (r < n && heapF[r] < heapF[m]) m = r;
+          if (m === k) break;
+          var ti = heapI[m], tf = heapF[m]; heapI[m] = heapI[k]; heapF[m] = heapF[k]; heapI[k] = ti; heapF[k] = tf; k = m;
+        }
+      }
+      return top;
+    }
+    function heur(i){ var x = i % nx, y = (i - x) / nx; var ax = Math.abs(x - gx), ay = Math.abs(y - gy); return Math.max(ax, ay) + 0.4142 * Math.min(ax, ay); }
+    _navSeen[si] = stamp; _navG[si] = 0; _navFrom[si] = -1;
+    hPush(si, heur(si));
+    var found = false, guard = 0;
+    while (heapI.length && guard++ < 260000){
+      var cur = hPop();
+      if (_navClosed[cur] === stamp) continue;
+      _navClosed[cur] = stamp;
+      if (cur === gi){ found = true; break; }
+      var cx = cur % nx, cy = (cur - cx) / nx;
+      for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++){
+        if (!dx && !dy) continue;
+        var xx = cx + dx, yy = cy + dy;
+        if (xx < 0 || yy < 0 || xx >= nx || yy >= nz) continue;
+        var ni = yy * nx + xx;
+        if (blk[ni] || _navClosed[ni] === stamp) continue;
+        if (dx && dy && (blk[cy * nx + xx] || blk[yy * nx + cx])) continue;   // 모서리 대각선 금지
+        var step = (dx && dy) ? 1.4142 : 1;
+        var ng = _navG[cur] + step;
+        if (_navSeen[ni] !== stamp || ng < _navG[ni]){
+          _navSeen[ni] = stamp; _navG[ni] = ng; _navFrom[ni] = cur;
+          hPush(ni, ng + heur(ni));
+        }
+      }
+    }
+    if (!found) return null;
+    var cells = [];
+    for (var c = gi; c !== -1; c = _navFrom[c]) cells.push(c);
+    cells.reverse();
+    var pts = cells.map(navCellXZ);
+    // 직선 가시성으로 다듬기
+    var out = [];
+    var curP = { x: sx, z: sz }, idx = 0;
+    while (idx < pts.length){
+      var far = idx;
+      for (var k = pts.length - 1; k > idx; k--){ if (navLine(curP, pts[k])){ far = k; break; } }
+      out.push({ x: pts[far].x, z: pts[far].z });
+      curP = pts[far]; idx = far + 1;
+    }
+    // 도착점: 목표 셀이 자유·도달 가능하면 실제 목표 좌표로
+    if (navReachable(tx, tz)) out[out.length - 1] = { x: tx, z: tz };
+    return out;
+  }
+  // v3.1 까지의 대문 우회 경로 (그리드가 없거나 A* 실패 시 폴백)
+  function planRouteOld(fx, fz, tx, tz){
     if (!FENCE_POLY) return [{ x: tx, z: tz }];
     var inF = pipW(fx, fz, FENCE_POLY), inT = pipW(tx, tz, FENCE_POLY);
     if (inF === inT) return [{ x: tx, z: tz }];
@@ -2951,6 +3444,19 @@
     }
     out.push({ x: tx, z: tz });
     return out;
+  }
+  // 최종 경로: 막힌 목표는 가장 가까운 '도달 가능' 자유 셀로 보정 → 직선 가능하면 그대로 → A* → 폴백
+  function planRoute(fx, fz, tx, tz){
+    if (!NAV.ready) return planRouteOld(fx, fz, tx, tz);
+    var gt = { x: tx, z: tz };
+    if (!navReachable(tx, tz)){
+      var gi = navNearestFree(tx, tz, 40, true);
+      if (gi >= 0){ var g = navCellXZ(gi); gt = { x: g.x, z: g.z }; }
+    }
+    if (navLine({ x: fx, z: fz }, gt)) return [{ x: gt.x, z: gt.z }];
+    var path = navAstar(fx, fz, gt.x, gt.z);
+    if (path && path.length) return path;
+    return planRouteOld(fx, fz, tx, tz);
   }
 
   // ------------------------------------------------------------
@@ -3172,9 +3678,11 @@
         P2.pick.push(hit);
         dg.trick = null;
         dg.nextAct = performance.now() + 5000 + i * 3500;
+        dg.stuck = null; dg.lostT = 0; dg.navPath = null; dg.navI = 0; dg.catchUp = null;   // v3.2: 끼임·합류 상태
       });
     }
     P2.ready = true;
+    opInit();   // v3.2: 운영자 소품 편집(저장 좌표 복원 + 히트판)
   }
   function spawnPoop(mx, my, idx){
     var g = new THREE.Group();
@@ -3639,7 +4147,7 @@
     // #bubbles 레이어는 HTML 에 이미 있음 — 여기서는 특별한 초기화 없음
   }
 
-  var TAPMOVE = { speed: 0.64, jog: 1.42, dogSpeed: 1.0, dogRun: 2.05, arrive: 0.04, dogFollow: 0.46, dogSide: 0.18, turn: 9.0 };
+  var TAPMOVE = { speed: 0.64, jog: 1.42, dogSpeed: 1.0, dogRun: 2.05, arrive: 0.04, dogFollow: 0.62, dogSide: 0.24, turn: 9.0 };
   var _tap = { id: null, x: 0, y: 0, t: 0, moved: false, multi: false };
   var _ray = new THREE.Raycaster(), _ndc = new THREE.Vector2(), _hitV = new THREE.Vector3();
   var _groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.012);
@@ -3649,6 +4157,164 @@
     var hit = _ray.ray.intersectPlane(_groundPlane, _hitV);
     if (!hit) return null;
     return { x: hit.x, z: hit.z };
+  }
+  // ============================================================
+  // v3.2 (2026-12-24) 운영자 전용 소품 편집 — 길게 눌러 바닥 이동 · 두 번 탭 45° 회전 · localStorage 저장 · 좌표 복사(JSON)
+  //   · 기본 일반 모드는 잠금(실수 이동 방지) · '운영자' 버튼 ON 일 때만 동작
+  //   · 추후 3단계에서 Supabase 운영자 계정만 이 토글을 켤 수 있게 연결 예정 (지금은 오프라인 테스트용)
+  // ============================================================
+  var OP = { on: false, props: {}, drag: null, timer: null, pressKey: null, pressId: null, pressX: 0, pressY: 0, pressT: 0, pressMoved: false, lastTapT: 0, lastTapKey: null, blockTapId: null };
+  var OP_KEY = 'naesaba_v3_prop_coords';
+  function opCoords(){
+    var o = {};
+    OP_PROPS.forEach(function(k){ var pr = OP.props[k]; if (pr) o[k] = { x: +pr.x.toFixed(3), z: +pr.z.toFixed(3), rot: Math.round(pr.rotDeg * 10) / 10 }; });
+    return o;
+  }
+  function opSave(){ var o = opCoords(); try { localStorage.setItem(OP_KEY, JSON.stringify(o)); } catch (e) {} return o; }
+  function opApply(k, x, z, rotDeg){
+    var pr = OP.props[k]; if (!pr) return null;
+    if (x != null) pr.x = x; if (z != null) pr.z = z; if (rotDeg != null) pr.rotDeg = rotDeg;
+    pr.mesh.position.set(pr.x, pr.mesh.position.y, pr.z);
+    pr.mesh.rotation.y = deg(pr.rotDeg);
+    return opCoords()[k];
+  }
+  function opInit(){
+    OP.props = {};
+    YARD_PROPS.forEach(function(pd){
+      if (OP_PROPS.indexOf(pd[0]) < 0) return;
+      var m = pd[6]; if (!m) return;   // pd = [key,url,mx,my,rot,scale, mesh(설치 후 push)]
+      OP.props[pd[0]] = { key: pd[0], mesh: m, x: m.position.x, z: m.position.z, rotDeg: pd[4], hit: null };
+    });
+    // 저장된 좌표 복원
+    var saved = null; try { saved = JSON.parse(localStorage.getItem(OP_KEY) || 'null'); } catch (e) {}
+    if (saved) OP_PROPS.forEach(function(k){ if (saved[k] && isFinite(saved[k].x) && isFinite(saved[k].z)) opApply(k, saved[k].x, saved[k].z, isFinite(saved[k].rot) ? saved[k].rot : null); });
+    // 길게 누르기·두 번 탭 판정용 보이지 않는 원기둥 히트판
+    OP_PROPS.forEach(function(k){
+      var pr = OP.props[k]; if (!pr || !P2.hitMat) return;
+      var box = new THREE.Box3(); box.setFromObject(pr.mesh);
+      var sz = box.getSize(new THREE.Vector3());
+      var r = Math.max(0.15, Math.min(0.30, Math.max(sz.x, sz.z) * 0.5 + 0.05));
+      var h = Math.max(0.22, sz.y);
+      var hit = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 10), P2.hitMat);
+      hit.position.set(0, h / 2, 0);
+      hit.userData.opKey = k;
+      pr.mesh.add(hit);
+      pr.hit = hit;
+    });
+  }
+  function opHit(cx, cy){
+    var list = [];
+    OP_PROPS.forEach(function(k){ var pr = OP.props[k]; if (pr && pr.hit) list.push(pr.hit); });
+    if (!list.length) return null;
+    _ndc.set((cx / window.innerWidth) * 2 - 1, -(cy / window.innerHeight) * 2 + 1);
+    _ray.setFromCamera(_ndc, S.camera);
+    var hits = _ray.intersectObjects(list, false);
+    return hits.length ? (hits[0].object.userData.opKey || null) : null;
+  }
+  function opLabel(k){ return k === 'snowman' ? '눈사람' : k === 'mailbox' ? '우체통' : k === 'food_bowl' ? '밥그릇' : k === 'water_bowl' ? '물그릇' : k === 'rope_toy' ? '로프토이' : k; }
+  function initOperator(){
+    var el = S.renderer.domElement;
+    el.addEventListener('pointerdown', function(e){
+      if (!OP.on || !P2.ready || !S.ready) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      var k = opHit(e.clientX, e.clientY);
+      if (!k) return;
+      OP.blockTapId = e.pointerId;          // 운영자 조작 중에는 바닥 탭 이동 금지
+      OP.pressKey = k; OP.pressId = e.pointerId; OP.pressX = e.clientX; OP.pressY = e.clientY; OP.pressT = performance.now(); OP.pressMoved = false;
+      clearTimeout(OP.timer);
+      OP.timer = setTimeout(function(){
+        var pr = OP.props[k]; if (!pr || !OP.pressKey) return;
+        OP.drag = { key: k, id: e.pointerId };
+        OP.pressMoved = true;
+        if (S.controls) S.controls.enabled = false;   // 끄는 동안 카메라 회전·이동 정지
+        pr.mesh.position.y = 0.035;
+        toast('운영자 — 끌어서 옮기는 중...');
+      }, 420);
+    }, true);
+    el.addEventListener('pointermove', function(e){
+      if (OP.on && OP.pressKey && e.pointerId === OP.pressId && !OP.drag){
+        if (Math.hypot(e.clientX - OP.pressX, e.clientY - OP.pressY) > 10){ clearTimeout(OP.timer); OP.pressKey = null; }
+      }
+      if (OP.drag && e.pointerId === OP.drag.id){
+        var gp = screenToGround(e.clientX, e.clientY);
+        var pr = OP.props[OP.drag.key];
+        if (gp && pr){
+          var hw = CO.W / 2 - 0.6, hd = CO.D / 2 - 0.6;
+          pr.x = Math.max(-hw, Math.min(hw, gp.x)); pr.z = Math.max(-hd, Math.min(hd, gp.z));
+          pr.mesh.position.set(pr.x, 0.035, pr.z);
+        }
+      }
+    }, true);
+    function opUp(e){
+      if (OP.drag && e.pointerId === OP.drag.id){
+        var pr = OP.props[OP.drag.key];
+        OP.drag = null; OP.pressKey = null; clearTimeout(OP.timer);
+        if (S.controls) S.controls.enabled = true;
+        setTimeout(function(){ OP.blockTapId = null; }, 60);
+        if (pr){ pr.mesh.position.y = 0; opSave(); toast(opLabel(pr.key) + ' 위치 저장 (' + pr.x.toFixed(2) + ', ' + pr.z.toFixed(2) + ')'); }
+        return;
+      }
+      if (OP.on && OP.pressKey && e.pointerId === OP.pressId){
+        clearTimeout(OP.timer);
+        var k = OP.pressKey; OP.pressKey = null;
+        var now = performance.now();
+        setTimeout(function(){ OP.blockTapId = null; }, 60);
+        if (!OP.pressMoved && now - OP.pressT < 420){
+          if (OP.lastTapKey === k && now - OP.lastTapT < 380){
+            var pr2 = OP.props[k];
+            if (pr2){ pr2.rotDeg = ((pr2.rotDeg + 45) % 360 + 360) % 360; opApply(k); opSave(); toast(opLabel(k) + ' 45° 회전 — ' + Math.round(pr2.rotDeg) + '°'); }
+            OP.lastTapKey = null; OP.lastTapT = 0;
+          } else { OP.lastTapKey = k; OP.lastTapT = now; }
+        }
+      }
+    }
+    el.addEventListener('pointerup', opUp, true);
+    el.addEventListener('pointercancel', function(e){
+      if (OP.drag && e.pointerId === OP.drag.id){
+        var pr = OP.props[OP.drag.key]; if (pr) pr.mesh.position.y = 0;
+        OP.drag = null; if (S.controls) S.controls.enabled = true;
+      }
+      clearTimeout(OP.timer); OP.pressKey = null; OP.blockTapId = null;
+    }, true);
+  }
+  function setOperator(on, silent){
+    OP.on = !!on;
+    var b = document.getElementById('btn-operator');
+    if (b){ b.classList.toggle('on', OP.on); b.setAttribute('aria-pressed', OP.on ? 'true' : 'false'); }
+    var bar = document.getElementById('op-bar'); if (bar) bar.hidden = !OP.on;
+    if (!OP.on && OP.drag){ OP.drag = null; if (S.controls) S.controls.enabled = true; }
+    if (!silent) toast(OP.on ? '운영자 모드 ON — 소품을 길게 눌러 옮기고, 두 번 탭하면 45° 회전' : '운영자 모드 OFF — 소품 잠금');
+    return OP.on;
+  }
+  function copyCoords(){
+    var json = JSON.stringify(opCoords(), null, 2);
+    function done(ok){ toast(ok ? '좌표 JSON을 복사했어요' : '복사 실패 — 길게 눌러 선택해 주세요'); }
+    function fallback(){
+      try {
+        var ta = document.createElement('textarea'); ta.value = json; ta.style.position = 'fixed'; ta.style.left = '-9999px';
+        document.body.appendChild(ta); ta.select(); var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+        document.body.removeChild(ta); done(ok);
+      } catch (e2) { done(false); }
+    }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(json).then(function(){ done(true); }, fallback);
+        return json;
+      }
+    } catch (e) {}
+    fallback();
+    return json;
+  }
+  function opResetDefaults(){
+    try { localStorage.removeItem(OP_KEY); } catch (e) {}
+    YARD_PROPS.forEach(function(pd){
+      if (OP_PROPS.indexOf(pd[0]) < 0) return;
+      var pr = OP.props[pd[0]]; if (!pr) return;
+      pr.x = wx(pd[2]); pr.z = wz(pd[3]); pr.rotDeg = pd[4];
+      pr.mesh.position.set(pr.x, 0, pr.z); pr.mesh.rotation.y = deg(pr.rotDeg);
+    });
+    toast('소품을 기본 위치로 되돌렸어요');
+    return opCoords();
   }
   function initTapWalk(){
     var el = S.renderer.domElement;
@@ -3663,6 +4329,7 @@
     });
     function endPointer(e){
       if (_tap.id !== e.pointerId) return;
+      if (OP && OP.blockTapId === e.pointerId){ OP.blockTapId = null; _tap.id = null; _tap.moved = false; _tap.multi = false; return; }   // v3.2: 운영자 조작(길게 누르기·두 번 탭)은 바닥 탭 이동으로 넘기지 않는다
       var dtms = performance.now() - _tap.t;
       var isTap = !_tap.moved && !_tap.multi && dtms < 800;   // 길게 눌러도 9px 미만이면 탭 — 드래그(회전·이동·줌)만 제외
       _tap.id = null; _tap.moved = false; _tap.multi = false;
@@ -3681,9 +4348,11 @@
     x = Math.max(-hw, Math.min(hw, x)); z = Math.max(-hd, Math.min(hd, z));
     var pts = P2.ready ? planRoute(S.human.root.position.x, S.human.root.position.z, x, z) : [{ x: x, z: z }];
     S.tapRoute = pts; S.tapRi = 0;
+    S.tapGoal = pts[pts.length - 1] || { x: x, z: z };   // v3.2: 최종 목적지 (워치독 재경로·유령통과 기준)
     S.tapTarget = pts[0] || { x: x, z: z };
     S.tapActive = true; S.tapHumanSpd = 0; S.tapDogSpd = 0;
     S.followActive = true;
+    S.stuck = null; S.bypass = false;                   // v3.2: 끼임 워치독 리셋
     if (!noMode){ S.mode = 'Walk'; updateUI(); }
     return { x: x, z: z };
   }
@@ -3705,6 +4374,49 @@
     }
     return true;
   }
+  // v3.2: 충돌 무시 직진 (유령 통과 탈출 전용 — 도착 즉시 해제)
+  function stepTowardFree(ch, tx, tz, speed, dt, turnRate){
+    var px = ch.root.position.x, pz = ch.root.position.z;
+    var dx = tx - px, dz = tz - pz;
+    var d = Math.hypot(dx, dz);
+    if (d < 1e-5) return false;
+    var step = Math.min(d, speed * dt);
+    ch.root.position.x = px + dx / d * step; ch.root.position.z = pz + dz / d * step; ch.root.position.y = 0.03;
+    var yaw = Math.atan2(dx, dz);
+    var diff = yaw - ch.root.rotation.y;
+    diff = ((diff + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+    ch.root.rotation.y += diff * Math.min(1, turnRate * dt);
+    return true;
+  }
+  // v3.2: 1차 끼임 탈출 — A* 재경로 + 좌우 미끄러짐 웨이포인트
+  function reRouteHuman(){
+    var H = S.human; if (!H) return;
+    var g = S.tapGoal || S.tapTarget; if (!g) return;
+    var p = H.root.position;
+    var pts = planRoute(p.x, p.z, g.x, g.z);
+    if (!pts || !pts.length) return;
+    // 좌우 미끄러짐: 목표 방향의 수직으로 0.14 wu 비켜서는 점이 자유 바닥이면 앞에 끼워 넣는다
+    var dx = (pts[0].x - p.x), dz = (pts[0].z - p.z), dl = Math.hypot(dx, dz) || 1;
+    var sx = p.x + (-dz / dl) * 0.14, sz = p.z + (dx / dl) * 0.14;
+    var tx2 = p.x + (dz / dl) * 0.14, tz2 = p.z + (-dx / dl) * 0.14;
+    if (navReachable(sx, sz) && navLine(p, { x: sx, z: sz })) pts.unshift({ x: sx, z: sz });
+    else if (navReachable(tx2, tz2) && navLine(p, { x: tx2, z: tz2 })) pts.unshift({ x: tx2, z: tz2 });
+    S.tapRoute = pts; S.tapRi = 0; S.tapTarget = pts[0];
+  }
+  // v3.2: 백구 합류 안전장치 — 사람 바로 뒤 열린 바닥으로 부드럽게 합류(짧은 포물선 트윈)
+  function dogCatchUp(){
+    var D = S.dog, H = S.human; if (!D || !H) return;
+    var hx = Math.sin(H.root.rotation.y), hz = Math.cos(H.root.rotation.y);
+    var base = { x: H.root.position.x - hx * 0.50, z: H.root.position.z - hz * 0.50 };
+    var spot = base;
+    if (NAV.ready && !navReachable(base.x, base.z)){
+      var si = navNearestFree(base.x, base.z, 16, true);
+      if (si >= 0) spot = navCellXZ(si);
+    }
+    D.catchUp = { t: 0, dur: 0.38, fx: D.root.position.x, fz: D.root.position.z, tx: spot.x, tz: spot.z };
+    D.lostT = 0; D.stuck = null; D.navPath = null; D.navI = 0;
+    if (S.crumbs) S.crumbs.length = 0;
+  }
   function updateTapWalk(dt){
     if (S.strolling) return;
     if (!S.human || !S.dog || (!S.tapActive && !S.tapTarget)) return;
@@ -3719,44 +4431,125 @@
       if (dist <= arrive){
         S.tapRi = (S.tapRi || 0) + 1;
         if (S.tapRoute && S.tapRi < S.tapRoute.length){ S.tapTarget = S.tapRoute[S.tapRi]; S.tapHumanSpd *= 0.6; }
-        else { S.tapTarget = null; S.tapHumanSpd = 0; }
+        else { S.tapTarget = null; S.tapHumanSpd = 0; S.bypass = false; }
+        S.stuck = null;
       } else {
         var want = (lastLeg && dist > 2.2) ? T.jog : Math.min(T.jog, Math.max(0.16, dist * 3.0));
         S.tapHumanSpd += (want - S.tapHumanSpd) * Math.min(1, 7 * dt);
-        stepToward(H, S.tapTarget.x, S.tapTarget.z, S.tapHumanSpd, dt, T.turn, COLL.R);
+        if (S.bypass) stepTowardFree(H, S.tapTarget.x, S.tapTarget.z, S.tapHumanSpd, dt, T.turn);   // 유령 통과
+        else stepToward(H, S.tapTarget.x, S.tapTarget.z, S.tapHumanSpd, dt, T.turn, COLL.R);
         moving = true; jogging = S.tapHumanSpd > 0.95;
+        // ── 끼임 워치독 (v3.2): 0.9초 동안 0.04 wu 도 못 움직이면 1차 재경로 → 또 막히면 유령 통과로 확실히 도달 ──
+        if (!S.stuck) S.stuck = { t: 0, x: H.root.position.x, z: H.root.position.z, phase: 0 };
+        var st = S.stuck;
+        st.t += dt * 1000;
+        if (st.t >= 900){
+          var moved = Math.hypot(H.root.position.x - st.x, H.root.position.z - st.z);
+          st.t = 0; st.x = H.root.position.x; st.z = H.root.position.z;
+          if (moved < 0.04){
+            st.phase++;
+            if (st.phase === 1){
+              reRouteHuman();                              // 1차: A* 재경로 + 좌우 미끄러짐
+            } else if (!S.bypass){
+              var g2 = S.tapGoal || S.tapTarget;           // 2차: 유령 통과 — 목적지가 막힌 곳이면 가장 가까운 도달 가능 바닥으로
+              if (g2 && !navReachable(g2.x, g2.z)){
+                var gi = navNearestFree(g2.x, g2.z, 40, true);
+                if (gi >= 0){ var gc = navCellXZ(gi); g2 = { x: gc.x, z: gc.z }; S.tapGoal = g2; }
+              }
+              if (g2){ S.tapRoute = [{ x: g2.x, z: g2.z }]; S.tapRi = 0; S.tapTarget = { x: g2.x, z: g2.z }; }
+              S.bypass = true;
+              toast('끼임 탈출 — 잠깐 충돌을 풀고 목적지로 이동해요');
+            }
+          } else if (st.phase > 0) st.phase = 0;
+        }
       }
     }
-    // 백구 follow point — 사람의 진행 방향(rotation.y) 기준 뒤 0.46 · 옆 0.18 wu
+    // ── 사람 발자취(Breadcrumb) — 0.17 wu 간격으로 기록 (최근 90개) ──
+    if (!S.crumbs) S.crumbs = [];
+    var cr = S.crumbs;
+    var hpx = H.root.position.x, hpz = H.root.position.z;
+    var lastC = cr.length ? cr[cr.length - 1] : null;
+    if (!lastC || Math.hypot(hpx - lastC.x, hpz - lastC.z) >= 0.17){
+      cr.push({ x: hpx, z: hpz });
+      if (cr.length > 90) cr.shift();
+    }
+    // ── 백구: 사람 ↔ 강아지 상호 충돌 없음 · 발자취 큐를 순서대로 밟아 좁은 문틀도 줄줄이 통과 (v3.2) ──
     var hx = Math.sin(H.root.rotation.y), hz = Math.cos(H.root.rotation.y);
     var followX = H.root.position.x - hx * T.dogFollow + hz * T.dogSide;
     var followZ = H.root.position.z - hz * T.dogFollow - hx * T.dogSide;
-    var ddx = followX - D.root.position.x, ddz = followZ - D.root.position.z;
-    var dd = Math.hypot(ddx, ddz);
+    var ddH = Math.hypot(H.root.position.x - D.root.position.x, H.root.position.z - D.root.position.z);
     var dogMoving = false, dogRun = false;
-    if (!D.trick){
-      if (dd > 0.07){
+    if (D.catchUp){
+      // 합류 트윈 진행
+      var cp = D.catchUp; cp.t += dt;
+      var kc = Math.min(1, cp.t / cp.dur), ec = kc * kc * (3 - 2 * kc);
+      D.root.position.x = cp.fx + (cp.tx - cp.fx) * ec;
+      D.root.position.z = cp.fz + (cp.tz - cp.fz) * ec;
+      D.root.position.y = 0.03 + Math.sin(kc * Math.PI) * 0.12;
+      if (Math.hypot(cp.tx - cp.fx, cp.tz - cp.fz) > 0.01) D.root.rotation.y = Math.atan2(cp.tx - cp.fx, cp.tz - cp.fz);
+      if (kc >= 1){ D.root.position.y = 0.03; D.catchUp = null; D.stuck = null; D.lostT = 0; }
+      dogMoving = true;
+    } else if (!D.trick){
+      // 목표점: 발자취 큐의 맨 앞 → 다 밟았으면 사람 뒤 직선 팔로우 포인트
+      var tx = followX, tz = followZ, usingFollow = true;
+      while (cr.length){
+        var c0 = cr[0];
+        var d0 = Math.hypot(c0.x - D.root.position.x, c0.z - D.root.position.z);
+        if (d0 < 0.16){ cr.shift(); continue; }
+        if (ddH < 0.9 && navLine({ x: D.root.position.x, z: D.root.position.z }, { x: followX, z: followZ })){ tx = followX; tz = followZ; usingFollow = true; }
+        else { tx = c0.x; tz = c0.z; usingFollow = false; }
+        break;
+      }
+      // 강아지가 끼었을 때를 위한 A* 경로(1차 stuck)
+      if (D.navPath && D.navI < D.navPath.length){
+        tx = D.navPath[D.navI].x; tz = D.navPath[D.navI].z; usingFollow = false;
+        if (Math.hypot(tx - D.root.position.x, tz - D.root.position.z) < 0.14) D.navI++;
+      }
+      var ddx = tx - D.root.position.x, ddz = tz - D.root.position.z;
+      var dd = Math.hypot(ddx, ddz);
+      // 팔로우 포인트가 벽 안/구석이면 0.34 wu 안에서 충분히 따라온 것 → 멈춤 (무한 제자리걸음 방지)
+      if (usingFollow && dd <= 0.34){ S.tapDogSpd = 0; D.lostT = 0; if (ddH < 1.0) D.navPath = null; }
+      else if (dd > 0.07){
         var dwant = Math.min(dd > 1.1 ? T.dogRun : T.dogSpeed, Math.max(0.12, dd * 3.4));
         S.tapDogSpd += (dwant - S.tapDogSpd) * Math.min(1, 8 * dt);
-        stepToward(D, followX, followZ, S.tapDogSpd, dt, 10, COLL.Rdog);
+        stepToward(D, tx, tz, S.tapDogSpd, dt, 10, COLL.Rdog);
         dogMoving = true; dogRun = S.tapDogSpd > 1.15;
-      } else { S.tapDogSpd = 0; }
+        // ── 강아지 끼임 감지 · 합류 안전장치 ──
+        if (!D.stuck) D.stuck = { t: 0, x: D.root.position.x, z: D.root.position.z, wd: 0 };
+        D.stuck.t += dt * 1000;
+        if (D.stuck.t >= 900){
+          var dm = Math.hypot(D.root.position.x - D.stuck.x, D.root.position.z - D.stuck.z);
+          D.stuck.t = 0; D.stuck.x = D.root.position.x; D.stuck.z = D.root.position.z;
+          if (dm < 0.03){
+            D.stuck.wd++;
+            if (D.stuck.wd === 1 && !D.navPath){
+              var np = planRoute(D.root.position.x, D.root.position.z, H.root.position.x, H.root.position.z);
+              if (np && np.length){ D.navPath = np; D.navI = 0; }
+            }
+          } else { D.stuck.wd = 0; if (D.navPath && ddH < 1.2) D.navPath = null; }
+        }
+        if (ddH > 2.5 || D.stuck.wd >= 3) D.lostT += dt; else D.lostT = 0;
+      } else { S.tapDogSpd = 0; D.lostT = 0; if (ddH < 1.0) D.navPath = null; }
+      // 2.5 wu 보다 멀거나 2.0초 이상 못 따라오면 → 사람 바로 뒤 열린 바닥으로 부드럽게 합류
+      if (ddH > 2.5) D.lostT += (dogMoving ? 0 : dt);
+      if (D.lostT > 2.0) dogCatchUp();
     }
     var hMoved = Math.hypot(H.root.position.x - hx0, H.root.position.z - hz0) > 1e-4;
     crossFadeTo(H, hMoved ? (jogging ? 'Jog' : 'Walk') : 'Idle', 0.2, false);
     if (H.actions['Jog']) H.actions['Jog'].setEffectiveTimeScale(1.0);
-    if (!D.trick){
+    if (!D.trick && !D.catchUp){
       crossFadeTo(D, dogMoving ? (dogRun ? 'Trot' : 'Walk') : 'Idle', 0.22, false);
       if (D.actions['Walk']) D.actions['Walk'].setEffectiveTimeScale(1.35);
       if (D.actions['Trot']) D.actions['Trot'].setEffectiveTimeScale(1.25);
     }
     if (!S.tapTarget){
-      if (!D.trick && dogMoving){ /* 백구가 아직 따라오는 중이면 tapActive 유지 */ }
+      S.tapWait = (S.tapWait || 0) + dt;
+      if (!D.trick && dogMoving && S.tapWait < 2.5){ /* 백구가 아직 따라오는 중이면 잠시 tapActive 유지 (최대 2.5초) */ }
       else {
-        S.tapActive = false; S.tapRoute = null;
+        S.tapActive = false; S.tapRoute = null; S.tapWait = 0;
         S.mode = 'Idle'; updateUI();
       }
-    }
+    } else S.tapWait = 0;
   }
 
   // ============================================================
@@ -3839,6 +4632,7 @@
       initControls();
       buildColliders();    // v3.1: layout.json 실측 충돌 경계 (펜스·건물 벽·창고·화단 / 문·통로는 통과)
       initFenceRoute();
+      navBuild();          // v3.2: 경량 A* 그리드(0.12 wu 셀) + 도달 가능 영역 flood
       initTapWalk();   // v3.0(item7) → v3.1: 탭 레이캐스팅 (밭·똥·강아지 상호작용 / 바닥 이동)
       initStrollPath();
       initBubbles();
@@ -3944,6 +4738,18 @@
           insideFence: function(x, z){ return FENCE_POLY ? pipW(x, z, FENCE_POLY) : null; },
           gateMid: function(){ return GATE_MID ? [GATE_MID.x, GATE_MID.z] : null; },
           collCount: function(){ return COLL.segs.length; },
+          // ---- v3.2 (2026-12-24) API: 운영자 소품 편집 · 회전 잠금 · A* 길찾기 · 합류 ----
+          operator: function(on){ if (on === undefined) return OP.on; setOperator(on); return OP.on; },
+          propCoords: function(){ return opCoords(); },
+          moveProp: function(key, x, z, rot){ var r = opApply(key, x, z, rot); if (r) opSave(); return r; },
+          copyCoords: copyCoords,
+          opReset: opResetDefaults,
+          rotLock: function(on){ if (on === undefined) return ROTLOCK.on; setRotLock(on, true); return ROTLOCK.on; },
+          navInfo: function(){ return { ready: NAV.ready, nx: NAV.nx, nz: NAV.nz, cell: NAV.cell, segs: COLL.segs.length }; },
+          planRoute: function(fx, fz, tx, tz){ return planRoute(fx, fz, tx, tz); },
+          navFree: function(x, z){ return navFree(x, z); },
+          navReachable: function(x, z){ return navReachable(x, z); },
+          dogCatchUp: dogCatchUp,
           phase2: P2, ward: WARD, coll: COLL,
           get info(){
             return {
@@ -3970,6 +4776,9 @@
               collSegs: COLL.segs.length,
               bubbles: P2.bubbles.length,
               followActive: !!S.followActive,
+              mouthY: HUMAN_MOUTH_Y, rotLock: ROTLOCK.on, operator: OP.on, bypass: !!S.bypass,
+              crumbs: S.crumbs ? S.crumbs.length : 0, dogCatchUp: !!(S.dog && S.dog.catchUp),
+              humanR: COLL.R, dogR: COLL.Rdog, winPlan: S.objects.windowPlan ? 1 : 0,
               target: S.controls ? [S.controls.target.x, S.controls.target.y, S.controls.target.z] : null
             };
           }
@@ -3994,7 +4803,11 @@
     document.getElementById('btn-walk').addEventListener('click', function(){ setMode('Walk'); });
     document.getElementById('btn-idle').addEventListener('click', function(){ setMode('Idle'); });
     document.getElementById('btn-stroll').addEventListener('click', toggleStroll);
-    document.getElementById('btn-reset').addEventListener('click', function(){ setCamera('home', false); });
+    initOperator();   // v3.2: 운영자 길게 누르기·두 번 탭
+    document.getElementById('btn-rotlock').addEventListener('click', toggleRotLock);
+    document.getElementById('btn-operator').addEventListener('click', function(){ setOperator(!OP.on); });
+    document.getElementById('btn-copy-coords').addEventListener('click', function(){ copyCoords(); });
+    document.getElementById('btn-op-reset').addEventListener('click', function(){ opResetDefaults(); });
   }
 
   boot();
