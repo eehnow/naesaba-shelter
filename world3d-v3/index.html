@@ -176,10 +176,46 @@
   // ============================================================
   var M2W = 0.5;                        // 1 m = 0.5 world unit
   var HUMAN_H = 1.80 * M2W;             // 0.90 wu  (사람 1.8 m)
-  var DOOR_H = HUMAN_H * 1.20;          // 1.08 wu  (2.16 m — 사람 키 × 1.2 치비 타협)
   var DOG_LEN_M = 0.595;                // 진돗개 몸길이 실측 59.5 cm
   var DOG_H_M = 0.50;                   // 진돗개 높이(귀 끝) 실측 50 cm
   var DOG_H = DOG_H_M * M2W;            // 0.25 wu  (baekgu_rigged_v3.glb: 높이 0.8365 · 몸길이 1.0005 → 길이 0.598 m)
+
+  // ============================================================
+  // 건물 높이 실측 (v2.5 heightfix, 2026-12-24) — 사람·백구는 건물 높이 계산에서 완전 분리
+  //   map_3d_v23.webp 은 measured_basis.json 대로 'orthographic plan + vertical screen extrusion(2.5D)' 도면:
+  //     · 지면 = 직교 평면 : px = (3*mx, 3*my)   (1 wu = 20 map = 60 px)
+  //     · 높이 = 화면 위쪽 수직 압출 : py = 3*my − SV·h_wu
+  //   도면의 수직 스케일 SV 는 '같은 카메라(정남 0°·24°·fov 9°)에서 수직 1 wu 가 화면에서 몇 px 인가'로 측정:
+  //     SV ≈ 27 px/wu  (수평 지면 60 px/wu 의 0.45 — 24° 내려보는 카메라의 수직 단축)
+  //     근거: 이 값 하나로 도면의 모든 수직 요소가 서로 모순 없이 실측 치수가 된다
+  //       창고 벽 31 px = 1.16 wu = 2.32 m · 창고 문 30 px = 1.11 wu = 2.2 m · 방 벽 34 px = 1.26 wu = 2.5 m
+  //       외부·간이 견사 펜스 24 px = 0.89 wu = 1.8 m · 운동장 펜스 23 px = 0.85 wu = 1.7 m
+  //       파란 지붕 창고 실루엣 36 px = 1.33 wu · 비닐하우스 아치 반원 지름은 지붕 폭 그대로(진짜 반원)
+  //   기존 v2.1~v2.4 는 이 도면 비율에서 벗어나 있던 곳이 있었다:
+  //     · 비닐하우스 아치 rise 2.00 wu (지붕 반폭 1.10 의 1.8배 → 좁고 높은 터널)  → 반원(1.10/1.07)로
+  //     · 파란 지붕 창고 벽 1.20 + rise 0.46 = 1.66 wu (3.3 m) → 0.55 + 0.45 = 1.00 wu (2.0 m)
+  //     · 견사 칸·외부견사·운동장 펜스 0.52~0.60 wu → 도면 0.85 wu
+  //   측정·검증 스크립트: work/naesaba-plan-rebuild/measure_heights.py · measure_walls.py · measure_residual.py
+  // ============================================================
+  var MEAS_PX_PER_WU = 27;              // 도면 수직 스케일 (px / wu) — world3d 카메라 실측
+  var GH_RISE_KENNEL = 1.10;            // 견사동 비닐하우스 아치 rise = 지붕 반폭(HV) → 진짜 반원 (도면 아치 60~66 px)
+  var GH_RISE_OFFICE = 1.07;            // 사무실동 아치 rise = HV (도면 아치 59~63 px)
+  var WH_H = 1.16;                      // 창고 4곳 판넬 벽 (도면 동벽 31~32 px = 1.15~1.19 wu)
+  var ROOM_H = 1.20;                    // 사무실동 판넬 방 5곳 (도면 벽 34 px = 1.26 wu)
+  var BIGROOM_H = 1.20;                 // 대형방 R-B11+R-B12 (34 px)
+  var KEN_H = 0.85;                     // 견사 칸 철조망 펜스 (도면 23~24 px = 0.85~0.89 wu)
+  var EXT_H = 0.85;                     // 외부견사 2·3칸 + 간이견사 1·2 (24 px)
+  var YARD_FENCE_H = 0.85;              // 운동장 초록 메시 펜스 (23 px)
+  var DOOR_WH = 1.08;                   // 창고 나무 문 (30 px = 1.11 wu)
+  var DOOR_ROOM = 1.08;                 // 판넬 방 문
+  var DOOR_MESH = 0.70;                 // 견사 칸·큰 방 검은 메시 문 (19~20 px)
+  var DOOR_CORR = 1.00;                 // 복도 초록 메시 문 7개 (27 px)
+  var DOOR_WC = 1.08;                   // 화장실 보라 문
+  var SHED_H = 0.55;                    // 파란 지붕 창고 벽 (도면 벽 띠 = 얇은 저벽)
+  var SHED_RISE = 0.45;                 // 배럴 지붕 — 벽+지붕 정점 1.00 wu (2.0 m, 도면 실루엣)
+  var WC_STALL_H = 0.95;                // 화장실 칸막이
+  var LAMP_SCALE = 1.0;                 // 마당 가로등은 도면 그대로(전구 1.91 wu)
+  var DOOR_H = DOOR_ROOM;               // (호환용 별칭 — 새 기준 doorH, 강제 고정 1.08 해제)
 
   // ============================================================
   // small utilities
@@ -792,7 +828,7 @@
     var F = layout.fence;
     var pts = F.polygon, gi = F.gateIndex;
     var grp = new THREE.Group();
-    var H = 0.52;
+    var H = YARD_FENCE_H;                       // 0.85 wu (23 px) — v2.5 도면 실측
     var postMat = M(PAL.frame), capMat = M(PAL.cap), railMat = M(PAL.rail);
     var gridMat = meshFenceMat(PAL.mesh, PAL.meshHi);
 
@@ -809,21 +845,21 @@
       if (len < 0.02) continue;
       var ang = Math.atan2(-dz, dx);
       var mx = (x1 + x2) / 2, mz = (z1 + z2) / 2;
-      var n = Math.max(1, Math.round(len / 0.52));
+      var n = Math.max(1, Math.round(len / 0.40));
       for (var k = 0; k <= n; k++) {
         addPost(x1 + dx * k / n, z1 + dz * k / n, H);
       }
       put(grp, rboxGeo(len, 0.028, 0.028, 0.01), railMat, mx, H * 0.84, mz, ang);
       put(grp, rboxGeo(len, 0.028, 0.028, 0.01), railMat, mx, H * 0.20, mz, ang);
-      addMeshPanel(grp, mx, H * 0.44 - 0.20, mz, len - 0.06, 0.42, ang, gridMat, 0.115);
+      addMeshPanel(grp, mx, H * 0.20, mz, len - 0.06, H * 0.64, ang, gridMat, 0.115);
     }
     // 정문 문기둥 2개 (실측 gateA / gateB) — 크고 둥근 초록 기둥
     [F.gateA, F.gateB].forEach(function(gp){
       var x = wx(gp[0]), z = wz(gp[1]);
-      addPost(x, z, 0.84, 2.0);
+      addPost(x, z, 1.30, 2.0);                 // 대문 기둥 1.30 wu (펜스의 1.5배 + 둥근 캡)
     });
     // 열린 초록 문짝 2개 (map_3d_v23 실측: gateA→(443,251) / gateB→(411,303))
-    var leafH = 0.60;
+    var leafH = 0.95;                           // 문짝 (펜스 0.85 의 1.1배)
     addFenceLeaf(grp, wx(F.gateA[0]), wz(F.gateA[1]), wx(443.0), wz(251.0), leafH, gridMat, postMat, capMat, railMat);
     addFenceLeaf(grp, wx(F.gateB[0]), wz(F.gateB[1]), wx(411.0), wz(303.0), leafH, gridMat, postMat, capMat, railMat);
     S.scene.add(grp);
@@ -924,11 +960,12 @@
     return g;
   }
 
-  var KEN = { H: 0.55, wallH: 0.55, rise: 1.45, arches: 9, eave: 0.55 };
+  var KEN = { H: KEN_H, wallH: KEN_H, rise: GH_RISE_KENNEL, arches: 6, eave: KEN_H };
   // v2.4 (2026-12-24): map_3d_v23.webp 3D 도면과 100% 일치 — 무릎벽(판넬) 없음, 아치는 지면에서 시작.
-  //   아치 위치·높이는 map_3d_v23 실루엣 실측 피팅값 (거리변환 피팅, 2026-12-24).
+  // v2.5 (2026-12-24 heightfix): 아치 정점 높이를 도면 2.5D 실측(60 px/wu)으로 다시 피팅 — 견사 76 px(1.27 wu) · 사무실 60 px(1.00 wu).
+  //   아치 위치(KENNEL_ARCH_U/OFFICE_ARCH_U)는 v2.4 확정값 유지.
   var GH_KNEE = 0;                       // 무릎벽 높이 0 (3D 도면에 없음)
-  var GH_RISE = 2.00;                    // 아치 정점 2.00 wu = 4.0 m (지면 gl 0.05 + 2.00)
+  var GH_RISE = GH_RISE_KENNEL;          // 견사동 아치 rise 1.10 wu = 지붕 반폭 → 반원 (apex 1.15 wu = 2.3 m)
   var KENNEL_ARCH_U = [-7.10, -3.50, 0.20, 0.70, 3.95, 7.20];   // 견사동 좌·우 아치 6개 (map_3d_v23 실측)
   var OFFICE_ARCH_U = [-2.70, -2.20, -0.50, 0.60, 1.85, 2.45];  // 사무실동 아치 6개 (map_3d_v23 실측)
   var GH_ROOF_OPACITY = 0.30;            // 비닐 투명도 (3D 도면 반투명)
@@ -968,8 +1005,8 @@
     var pm = panelMat();
     var frameMat = M(PAL.frame), railMat = M(PAL.rail);
     var gridMat = meshFenceMat(PAL.mesh, PAL.meshHi);
-    var meshH = H - 0.17;
-    var lowH = 0.17;
+    var lowH = 0.28;                              // 낮은 판넬 하단 (펜스 0.85 의 1/3)
+    var meshH = H - lowH;
     var th = 0.035;
     var top = (c.id || '').indexOf('-T') >= 0;
     // floor
@@ -994,8 +1031,8 @@
     wallMeshX(g, frontZ, -w / 2 + 0.03, w / 2 - 0.03, 0.125, H - 0.085, gridMat, 0.105);
     if (!opts.noDoor) {
       // 복도 쪽 앞면 가운데: 초록 메시 펜스 문 (견사 칸 문은 전부 메시 문)
-      var dw = Math.min(0.26, w * 0.48), dh = H - 0.10;
-      addMeshDoor(g, 0, 0.115, frontZ + (top ? 0.018 : -0.018), top ? 0 : Math.PI, dw, dh);
+      var dw = Math.min(0.26, w * 0.48), dh = H - 0.12;
+      addMeshDoor(g, 0, 0.10, frontZ + (top ? 0.018 : -0.018), top ? 0 : Math.PI, dw, dh);
     }
     // side partitions: panel lower + mesh upper
     [-1, 1].forEach(function(s){
@@ -1015,8 +1052,8 @@
     g.position.set(wx(c.center[0]), 0, wz(c.center[1]));
     g.rotation.y = -deg(c.axisU_deg);
     var w = wl(c.w), d = wl(c.d);
-    var H = opts.h || 0.60;                       // 1.20 m 펜스 높이
-    var curb = 0.10;                              // 0.20 m 낮은 흰 커브
+    var H = opts.h || EXT_H;                      // 0.85 wu (24 px) — 도면 실측 펜스 높이
+    var curb = 0.12;                              // 낮은 흰 커브 (도면 비례)
     var meshCol = '#6f7d8c', frameCol = '#5f6c7a';
     var gridMat = meshFenceMat(meshCol, '#9fb0c0');
     var postGeo = new THREE.BoxGeometry(0.036, H, 0.036);
@@ -1040,7 +1077,7 @@
     addMeshPanel(g, (w / 2 - 0.03), 0.05 + curb, 0, d - 0.06, H - curb - 0.08, Math.PI / 2, gridMat, 0.1);
     // 검정(진한) 메시 펜스 문 — 닫힌 상태 (벽면: 'n' 북쪽 -v / 'w' 서쪽(마당 쪽) -u)
     var door = opts.door || { wall: 'n', pos: 0, w: Math.min(0.30, w * 0.5) };
-    var dh = H - 0.16, dw = door.w;
+    var dh = H - 0.13, dw = door.w;
     var dopt = { frame: '#3e4856', rail: '#48535f', mesh: '#3f4a58', hi: '#8ea0b4', knob: '#c9ced4' };
     if (door.wall === 'w') {
       addMeshDoor(g, -(w / 2 - 0.03) - 0.012, 0.115, door.pos, -Math.PI / 2, dw, dh, dopt);
@@ -1065,10 +1102,10 @@
     var g = new THREE.Group();
     g.position.set(x, 0, z);
     g.rotation.y = ry;
-    var H = 1.16, th = 0.055;                    // 2.32 m 판넬 방 (사람 키 1.8 m)
+    var H = WH_H, th = 0.055;                    // 1.16 wu (31 px) 판넬 방 — v2.5 도면 실측
     var pm = panelMat();
     put(g, rboxGeo(w + 0.02, 0.05, d + 0.02, 0.02), M(PAL.slab), 0, 0, 0);
-    var dw = Math.min(0.42, w * 0.66), dh = DOOR_H;
+    var dw = Math.min(0.42, w * 0.66), dh = DOOR_WH;
     // doorSide: '+z' | '-z' | '+x' | '-x'
     var holesX = [], holesZ = [];
     if (doorSide === '+z' || doorSide === '-z') holesX.push({ x: 0, hw: dw / 2 + 0.02, h: dh + 0.04 });
@@ -1091,10 +1128,10 @@
     var g = new THREE.Group();
     g.position.set(x, 0, z);
     g.rotation.y = ry;
-    var H = 1.25, th = 0.06;                     // 2.50 m 판넬 방
+    var H = BIGROOM_H, th = 0.06;                // 1.20 wu (34 px) 판넬 방 — v2.5 도면 실측
     var pm = panelMat();
     put(g, rboxGeo(w + 0.03, 0.05, d + 0.03, 0.02), M(PAL.floor), 0, 0, 0);
-    var dw = 0.44, dh = DOOR_H;
+    var dw = 0.44, dh = DOOR_WH;
     // north wall (-Z): 서쪽 절반(R-B11)에만 나무 문 1개 — 끝방(R-B12)은 창고 쪽 문 없음(검은 메시 펜스 문으로 출입)
     var holes = [{ x: -w / 4, hw: dw / 2 + 0.02, h: dh + 0.04 }];
     wallX(g, -(d / 2 - th / 2), -w / 2, w / 2, 0.05, H, th, pm, holes);       // north
@@ -1104,10 +1141,10 @@
     addDoor(g, -w / 4, 0.05, -(d / 2 - th / 2), Math.PI, dw, dh);
     // middle divider: black mesh fence 1겹 (+ 검은 메시 문 — 북쪽 벽면 쪽 치우친 위치)
     var blk = meshFenceMat(PAL.blackMesh, '#5a6377');
-    var fH = 1.22, fTh = 0.035;
+    var fH = KEN_H, fTh = 0.035;
     var fMat = M(PAL.blackFrame);
     var fz0 = -(d / 2 - th), fz1 = (d / 2 - th);
-    var fDoorW = 0.34, fDoorH = DOOR_H, zc = -0.14;
+    var fDoorW = 0.34, fDoorH = DOOR_MESH, zc = -0.14;
     put(g, rboxGeo(fTh, 0.05, fz1 - fz0, 0.012), fMat, 0, 0.05, 0);
     wallMeshZ(g, 0, fz0, zc - fDoorW / 2, 0.10, fH - 0.05, blk, 0.095);
     wallMeshZ(g, 0, zc + fDoorW / 2, fz1, 0.10, fH - 0.05, blk, 0.095);
@@ -1136,9 +1173,48 @@
   //   4면 샌드위치 판넬 방(높이 1.16 wu = 2.32 m, 문·개구부 없음, 바닥 판넬 슬래브)만 둔다.
   //   ※ 위치·크기는 layout.json extras['v236-wh-sink'] 실측 그대로 (좌표 변경 0).
   //   ※ 이전 v2.1 코드(서+남 낮은 L 판넬 + 카운터)는 index.v21-before-sink-v24.bak.html 에 보존.
-  var SINK_CFG = { mode: 'v23_wall_only' };
+  // v2.5 (2026-12-24 최종): 사용자 확정 — 싱크대 칸은 **4면 판넬 전부 없음(완전 오픈, 바닥 슬래브만)**
+  //   + 그 바닥 위에 v2.1 백업(index.v21-before-sink-v24.bak.html)의 싱크대 기구만 복원:
+  //     철제 카운터·다리·쌍 싱크볼·수전(북쪽에서 설거지하는 방향)·접시대·비누.
+  //   L자 낮은 판넬·'싱크대' 간판·기둥은 가져오지 않는다.
+  var SINK_CFG = { mode: 'open_4sides_v21_fixtures' };
   function buildSinkArea(x, z, w, d, ry){
-    buildWarehouseRoom(x, z, w, d, ry, null);   // doorSide null → 4면 판넬 벽 + 바닥만 (3D 도면 그대로)
+    var g = new THREE.Group();
+    g.position.set(x, 0, z);
+    g.rotation.y = ry;
+    // 바닥 슬래브만 (4면 벽 없음)
+    put(g, rboxGeo(w + 0.02, 0.05, d + 0.02, 0.02), M(PAL.slab), 0, 0, 0, 0, false, true);
+    // ---- 싱크대 기구 (v2.1 백업 그대로, 판넬·간판 제외) ----
+    var steel = M('#cdd3d8', { roughness: 0.35, metalness: 0.55 });
+    var steelD = M('#aab2b9', { roughness: 0.4, metalness: 0.5 });
+    var counterW = w - 0.14, counterD = 0.30;
+    var cz = -0.02;                        // 구역 가운데
+    // legs
+    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function(s){
+      put(g, new THREE.BoxGeometry(0.03, 0.26, 0.03), steelD, s[0] * (counterW / 2 - 0.03), 0.05 + 0.13, cz + s[1] * (counterD / 2 - 0.03));
+    });
+    // counter top
+    put(g, rboxGeo(counterW, 0.05, counterD, 0.015), steel, 0, 0.31, cz);
+    // twin basin
+    [-0.27, 0.27].forEach(function(bx){
+      put(g, rboxGeo(0.36, 0.012, 0.21, 0.008), M('#eef2f5', { roughness: 0.25, metalness: 0.5 }), bx * counterW, 0.356, cz);
+      put(g, rboxGeo(0.30, 0.006, 0.16, 0.006), M('#b7c0c8', { roughness: 0.3, metalness: 0.5 }), bx * counterW, 0.362, cz);
+    });
+    // faucet (북쪽 — 사람이 북쪽에 서서 사용)
+    var fz = cz - counterD / 2 + 0.05;
+    put(g, new THREE.CylinderGeometry(0.014, 0.016, 0.20, 10), steelD, 0, 0.36 + 0.10, fz);
+    var spout = new THREE.TorusGeometry(0.075, 0.013, 8, 20, Math.PI);
+    var sm = put(g, spout, steelD, 0, 0.36 + 0.20, fz, 0, false, false);
+    sm.rotation.set(0, -Math.PI / 2, 0);
+    sm.rotation.z = Math.PI;
+    put(g, new THREE.CylinderGeometry(0.013, 0.013, 0.06, 8), steelD, 0, 0.36 + 0.125, fz + 0.075);
+    // dish rack & soap on the counter
+    put(g, rboxGeo(0.20, 0.03, 0.14, 0.01), M('#dfe6ea', { roughness: 0.5 }), -counterW / 2 + 0.14, 0.36, cz + 0.02);
+    put(g, new THREE.CylinderGeometry(0.022, 0.022, 0.09, 8), M('#f2b6c1', { roughness: 0.7 }), counterW / 2 - 0.10, 0.36, cz - 0.04);
+    S.scene.add(g);
+    S.objects.sheds.push(g);
+    S.objects.sink = g;
+    return g;
   }
 
   // 공통 비닐하우스 골조 — v2.4 (map_3d_v23.webp 3D 도면과 100% 일치):
@@ -1176,13 +1252,13 @@
     // floor slab
     put(blk, rboxGeo(HU * 2 + 0.06, 0.045, HV * 2 + 0.06, 0.03), M(PAL.slab), 0, 0.006, 0, 0, false, true);
     // 비닐하우스 껍데기 (v2.4: 무릎벽 없음 · 지면 아치 6개 + 통짜 반투명 비닐 지붕 — map_3d_v23 실측 그대로)
-    buildHoopShell(blk, { HV: HV, archU: KENNEL_ARCH_U, rise: GH_RISE });
+    buildHoopShell(blk, { HV: HV, archU: KENNEL_ARCH_U, rise: GH_RISE_KENNEL });   // v2.5: 견사동 아치 = 반원 (rise 1.10 = 지붕 반폭)
 
     // ---------- 복도 초록 메시 펜스 문 7개 (실측 kUV 위치) ----------
     //   d5 좌 복도 서쪽 박공 끝 · #4 좌 복도/견사1 경계 · #2 사료창고·싱크대 블록 서쪽 끝
     //   d1 사료창고·싱크대 블록 동쪽 끝 · d2 우 복도 입구(견사 우 1번 앞) · #1 우 복도/12번 경계 · d6 우 복도 동쪽 박공 끝
     [[-7.733, -Math.PI / 2], [-7.02, -Math.PI / 2], [-0.42, -Math.PI / 2], [0.21, Math.PI / 2], [0.684, -Math.PI / 2], [6.95, Math.PI / 2], [7.733, Math.PI / 2]].forEach(function(cd){
-      addMeshDoor(blk, cd[0], 0.05, -0.0135, cd[1], 0.34, DOOR_H);
+      addMeshDoor(blk, cd[0], 0.05, -0.0135, cd[1], 0.34, DOOR_CORR);   // v2.5: 복도 메시 문 1.00 wu (27 px 실측)
     });
     // ---------- cells ----------
     var byId = {};
@@ -1252,7 +1328,7 @@
     return { u: uv[0], v: uv[1], w: wl(c.w), d: wl(c.d) };
   }
 
-  var GWH = { wallH: GH_KNEE, rise: GH_RISE, roomH: 1.20, doorH: DOOR_H, doorW: 0.34 };
+  var GWH = { wallH: GH_KNEE, rise: GH_RISE_OFFICE, roomH: ROOM_H, doorH: DOOR_ROOM, doorW: 0.34 };   // v2.5: 사무실동 아치 1.07 wu · 방 벽 1.20 wu (도면 실측)
 
   function buildPanelRoom(parent, r, doors){
     // r:{u,v,w,d}  doors:[{side:'n'|'s'|'w'|'e', pos, w, h, holeOnly}]
@@ -1288,7 +1364,7 @@
 
   // 화장실 칸 (WC stall) — 방 남서쪽 모서리에 붙는 작은 판넬 칸, 북쪽 면 중앙에 개구부
   function buildWcStall(parent, x0, x1, z0, z1, H){
-    var th = 0.04, pm = panelMat(), h = H || 0.95;
+    var th = 0.04, pm = panelMat(), h = H || WC_STALL_H;
     wallZ(parent, x1 - th / 2, z0, z1, 0.05, h, th, pm, []);          // 동쪽 칸막이
     var gapW = 0.16, gx = (x0 + x1) / 2 + 0.02;
     wallX(parent, z0 + th / 2, x0, gx - gapW / 2, 0.05, h, th, pm, []);
@@ -1310,7 +1386,7 @@
     put(g, rboxGeo(HU * 2 + 0.08, 0.05, HV * 2 + 0.08, 0.03), M(PAL.slab), 0, 0.004, 0, 0, false, true);
 
     // 껍데기 (v2.4: 무릎벽 없음 · 지면 아치 6개 + 통짜 반투명 비닐 지붕 — map_3d_v23 실측 그대로)
-    buildHoopShell(g, { HV: HV, archU: OFFICE_ARCH_U, rise: GH_RISE });
+    buildHoopShell(g, { HV: HV, archU: OFFICE_ARCH_U, rise: GH_RISE_OFFICE });   // v2.5: 사무실동 아치 = 반원 (rise 1.07 = 지붕 반폭)
 
     // ---------- rooms (2D 벡터 실측) ----------
     //  벽: u=-50(서)·-14(고양이 서)·+10(고양이/사무실)·+36.3(사무실/화장실 칸)·+49.7(동)
@@ -1318,32 +1394,32 @@
     function dv(mapU){ return mapU / CO.ws; }   // map → world
     if (byId['kkomul']) {
       var r = gCell(byId['kkomul']);
-      buildPanelRoom(g, r, [{ side: 's', pos: -1.90, w: 0.34, h: DOOR_H }]);
+      buildPanelRoom(g, r, [{ side: 's', pos: -1.90, w: 0.34, h: DOOR_ROOM }]);
     }
     if (byId['jjokomi']) {
       var r2 = gCell(byId['jjokomi']);
-      buildPanelRoom(g, r2, [{ side: 'n', pos: -1.945, w: 0.34, h: DOOR_H }]);
+      buildPanelRoom(g, r2, [{ side: 'n', pos: -1.945, w: 0.34, h: DOOR_ROOM }]);
     }
     if (byId['cat']) {
       var r3 = gCell(byId['cat']);
       // 고양이방 서벽 문 — 복도 폭(0.487 wu)만큼만 짧게
-      buildPanelRoom(g, r3, [{ side: 'w', pos: 0.0, w: 0.44, h: DOOR_H }]);
+      buildPanelRoom(g, r3, [{ side: 'w', pos: 0.0, w: 0.44, h: DOOR_ROOM }]);
     }
     // 사무실: u +10..+36.3, v -18.4..+18.4
     var officeR = { u: dv(23.15), v: 0, w: dv(26.3), d: dv(36.8) };
-    buildPanelRoom(g, officeR, [{ side: 'e', pos: -0.07, w: 0.34, h: DOOR_H }]);   // 보라색 문: 사무실 → 화장실 칸
+    buildPanelRoom(g, officeR, [{ side: 'e', pos: -0.07, w: 0.34, h: DOOR_WC }]);   // 보라색 문: 사무실 → 화장실 칸
     // 화장실 칸: u +36.3..+49.7 — 서벽 칸막이 개구부(문짝은 사무실 쪽) · 동벽 보라색 문(d4) · 바깥 박공 개방 메인 문
     var wcR = { u: dv(43.0), v: 0, w: dv(13.4), d: dv(36.8) };
     buildPanelRoom(g, wcR, [
-      { side: 'w', pos: -0.07, w: 0.34, h: DOOR_H, holeOnly: true },
-      { side: 'e', pos: 0.0, w: 0.50, h: DOOR_H }
+      { side: 'w', pos: -0.07, w: 0.34, h: DOOR_WC, holeOnly: true },
+      { side: 'e', pos: 0.0, w: 0.50, h: DOOR_WC }
     ]);
     // 화장실 1 칸 (사무실 남서쪽 모서리) · 화장실 2 칸 (화장실 칸 남서쪽 모서리)
-    buildWcStall(g, 0.5275, 0.80, 0.64, 0.8925, 0.95);
-    buildWcStall(g, 1.8725, 2.14, 0.58, 0.8925, 0.95);
+    buildWcStall(g, 0.5275, 0.80, 0.64, 0.8925, WC_STALL_H);
+    buildWcStall(g, 1.8725, 2.14, 0.58, 0.8925, WC_STALL_H);
     // 서쪽 입구 안쪽 문짝 (comp9) — 문틀 없이 문짝만(열린 상태 그대로)
     (function(){
-      var u9 = dv(-48.6), v9 = dv(0.7), w9 = 0.46, h9 = DOOR_H;
+      var u9 = dv(-48.6), v9 = dv(0.7), w9 = 0.46, h9 = DOOR_ROOM;
       var dg = new THREE.Group();
       dg.position.set(u9, GL, v9);
       dg.rotation.y = -Math.PI / 2;
@@ -1354,7 +1430,7 @@
 
     // interior warm lamp
     var pl = new THREE.PointLight(0xffcf94, 0, 5.0, 2.0);
-    pl.position.set(0.4, 1.55, 0);
+    pl.position.set(0.4, 0.95, 0);   // 방 벽(1.20) 안쪽 천장등
     g.add(pl);
     S.lights['room_office'] = pl;
 
@@ -1454,7 +1530,7 @@
     g.position.set(wx(c.center[0]), 0, wz(c.center[1]));
     g.rotation.y = -deg(c.axisU_deg);
     var w = wl(c.w), d = wl(c.d);         // along U(31.3°) × along V
-    var H = 1.20, rise = 0.46;            // 2.40 m 컨테이너 + 0.92 m 배럴 지붕
+    var H = SHED_H, rise = SHED_RISE;     // v2.5: 벽 0.55 + 배럴 0.45 = 정점 1.00 wu (2.0 m) — 도면 실루엣
     var cm = containerMat();
     put(g, rboxGeo(w + 0.06, 0.05, d + 0.06, 0.02), M(PAL.slab), 0, 0, 0);
     // container box walls
@@ -1467,7 +1543,7 @@
       put(g, new THREE.BoxGeometry(0.055, H + 0.02, 0.055), M('#d9c8a6', { roughness: 0.8 }), q[0] * (w / 2 - 0.025), 0.05, q[1] * (d / 2 - 0.025));
     });
     // 회색 컨테이너 문 (−Z 넓은 면, −X 끝 쪽으로 치우침: 중심 x −0.51, 폭 0.48)
-    var dw = 0.48, dh = DOOR_H, dx = -0.51;
+    var dw = 0.48, dh = 0.45, dx = -0.51;   // v2.5: 벽 0.55 에 맞춘 문 높이 (위치 ⑨ 유지)
     var dm = containerDoorMat();
     put(g, rboxGeo(dw + 0.05, dh + 0.04, 0.03, 0.012), M('#a9adb2', { roughness: 0.55, metalness: 0.3 }), dx, 0.06, -(d / 2 - 0.005), 0, false, false);
     put(g, rboxGeo(dw, dh, 0.036, 0.012), dm, dx, 0.08, -(d / 2 - 0.006), 0, true, true);
@@ -1633,6 +1709,7 @@
     var reach = (lt.bulb[0] - lt.base[0]) / CO.ws;      // −0.215 world (갓이 서쪽으로)
     var g = new THREE.Group();
     g.position.set(bx, 0, bz);
+    g.scale.setScalar(LAMP_SCALE);   // v2.5: 가로등은 도면 그대로 (배율 1.0)
     var metal = M(PAL.lampMetal, { roughness: 0.42, metalness: 0.35 });
     var metalD = M(PAL.lampDark, { roughness: 0.5, metalness: 0.3 });
     var shadeMat = M(PAL.lampShade, { roughness: 0.38, metalness: 0.18, side: THREE.DoubleSide });
@@ -1703,7 +1780,7 @@
     g.add(pl);
     regPoint(pl, 'streetlamp');
     S.lights.streetlamp = pl;
-    addPool(bx + reach, bz, Math.min(lt.haloR / CO.ws, 2.9), 'streetlamp');
+    addPool(bx + reach * LAMP_SCALE, bz, Math.min(lt.haloR / CO.ws, 2.9) * LAMP_SCALE, 'streetlamp');
     S.scene.add(g);
     S.objects.lamps.push(g);
     return g;
@@ -1810,7 +1887,7 @@
     (lt.windows || []).forEach(function(w){
       var snap = snapWindowToHost(w, layout);
       var x = wx(snap.x), z = wz(snap.y);
-      var cy = 0.82;                          // 창 높이 1.64 m (사람 키 1.8 m 기준)
+      var cy = 0.62;                          // v2.5: 방 벽(1.20 wu) 안쪽 창 높이
       var g = new THREE.Group();
       g.position.set(x, 0, z);
       g.rotation.y = snap.rotY;
