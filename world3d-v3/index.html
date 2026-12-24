@@ -85,6 +85,7 @@
   body.night .sep{background:rgba(190,208,255,.34);box-shadow:none}
 
   body.no-ui #controls, body.no-ui #credit, body.no-ui #vignette{display:none}
+  body.no-ui #hud, body.no-ui #banner, body.no-ui #chat, body.no-ui #peers, body.no-ui #shop, body.no-ui #acct, body.no-ui #wardrobe, body.no-ui #toast{display:none !important}
 
   #loading{
     position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
@@ -120,7 +121,7 @@
   }
 
   /* ===== v3.1 (2026-12-24 2단계): 3D 오프라인 체험판 — HUD · 토스트 · 말풍선 · 옷장 ===== */
-  #hud{position:fixed;left:12px;top:calc(10px + env(safe-area-inset-top));z-index:8;display:flex;gap:6px;pointer-events:none;}
+  #hud{position:fixed;left:12px;top:calc(10px + env(safe-area-inset-top));z-index:8;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none;max-width:calc(100vw - 24px);}
   .hud-pill{display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 11px;border-radius:16px;background:rgba(255,255,255,.88);border:1px solid rgba(255,255,255,.78);box-shadow:0 3px 10px rgba(20,28,22,.14);font-size:12px;font-weight:700;letter-spacing:-.02em;color:#22352b;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);white-space:nowrap;font-variant-numeric:tabular-nums;}
   .hud-pill b{font-weight:800}
   body.night .hud-pill{background:rgba(24,34,58,.74);color:#e6ecff;border-color:rgba(190,208,255,.3)}
@@ -148,6 +149,75 @@
   .w-item.dis{opacity:.48;}
   .w-item.hid::after{content:' · 숨김';font-weight:700;}
   .w-item:focus-visible{outline:2px solid #1e6e5a;outline-offset:2px;}
+
+  /* ===== v3.3 (2026-12-24 · 3단계): 온라인 — 내 정보 · 배너 · 채팅 · 상점 · 계정 · 공유카드 · 친구 이름표 ===== */
+  #hud-me{pointer-events:auto;cursor:pointer;font-family:inherit;border:1px solid rgba(255,255,255,.78);}
+  #hud-me.on{background:var(--emerald);color:#fff;border-color:rgba(255,255,255,.3);}
+  body.night #hud-me.on{background:#e0a14f;color:#231708;}
+
+  #banner{position:fixed;left:50%;top:calc(48px + env(safe-area-inset-top));transform:translateX(-50%);z-index:8;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:nowrap;max-width:calc(100vw - 12px);padding:5px 6px 5px 12px;border-radius:19px;background:rgba(255,255,255,.9);border:1px solid rgba(255,255,255,.82);box-shadow:0 3px 10px rgba(20,28,22,.14);font-size:11.5px;font-weight:700;color:#22352b;letter-spacing:-.02em;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);}
+  #banner .b-tx{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  #banner .b-chip{flex:0 0 auto;height:26px;padding:0 10px;border-radius:13px;border:1px solid rgba(30,110,90,.28);background:#fff;color:var(--emerald);font-family:inherit;font-size:11.5px;font-weight:800;letter-spacing:-.02em;cursor:pointer;white-space:nowrap;}
+  #banner .b-chip:active{transform:scale(.96)}
+  body.night #banner{background:rgba(24,34,58,.8);border-color:rgba(190,208,255,.3);color:#e6ecff;}
+  body.night #banner .b-chip{background:rgba(255,255,255,.1);color:#8fe3c8;border-color:rgba(143,227,200,.35);}
+
+  #peers{position:fixed;inset:0;z-index:6;pointer-events:none;overflow:hidden;}
+  .peer-tag{position:absolute;left:0;top:0;padding:2px 8px;border-radius:10px;background:rgba(31,42,36,.74);color:#fff;font-size:10.5px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;will-change:transform;}
+
+  #chat{position:fixed;right:8px;bottom:calc(96px + env(safe-area-inset-bottom));z-index:9;width:min(48vw,236px);border-radius:14px;background:rgba(255,255,255,.84);border:1px solid rgba(255,255,255,.82);box-shadow:0 4px 14px rgba(20,28,22,.16);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);overflow:hidden;font-size:11px;}
+  body.night #chat{background:rgba(24,34,58,.8);border-color:rgba(190,208,255,.3);color:#e6ecff;}
+  #chat .c-head{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 6px 4px 9px;font-weight:800;color:var(--emerald);}
+  body.night #chat .c-head{color:#8fe3c8;}
+  #chat .c-toggle{height:20px;padding:0 8px;border-radius:10px;border:1px solid rgba(30,110,90,.22);background:rgba(30,110,90,.08);color:inherit;font-family:inherit;font-size:10px;font-weight:800;cursor:pointer;}
+  #chat .c-list{max-height:64px;overflow-y:auto;padding:0 8px 4px;line-height:1.5;color:#22352b;-webkit-overflow-scrolling:touch;}
+  body.night #chat .c-list{color:#e6ecff;}
+  #chat .c-line{word-break:break-all;}
+  #chat .c-line b{font-weight:800;color:var(--emerald);}
+  body.night #chat .c-line b{color:#8fe3c8;}
+  #chat .c-empty{color:#6b7a70;padding:2px 0;}
+  #chat .c-form{display:flex;gap:4px;padding:4px 5px 5px;border-top:1px solid rgba(30,60,45,.08);}
+  #chat .c-form input{flex:1;min-width:0;height:26px;border-radius:9px;border:1px solid rgba(30,60,45,.16);padding:0 7px;font-family:inherit;font-size:11px;background:rgba(255,255,255,.92);color:#1d2c24;outline:none;-webkit-user-select:text;user-select:text;}
+  #chat .c-form button{flex:0 0 auto;height:26px;padding:0 8px;border-radius:9px;border:0;background:var(--emerald);color:#fff;font-family:inherit;font-size:10.5px;font-weight:800;cursor:pointer;white-space:nowrap;}
+  #chat.collapsed{width:auto;}
+  #chat.collapsed .c-list, #chat.collapsed .c-form{display:none;}
+
+  #shop, #acct{position:fixed;left:0;right:0;bottom:0;z-index:14;background:rgba(255,252,244,.97);border-radius:20px 20px 0 0;box-shadow:0 -10px 30px rgba(15,25,20,.28);transform:translateY(104%);transition:transform .26s ease;max-height:64vh;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 14px calc(16px + env(safe-area-inset-bottom));}
+  #acct{max-height:54vh;}
+  #shop.open, #acct.open{transform:translateY(0);}
+  .s-item{height:auto;min-height:32px;padding:6px 11px;border-radius:14px;line-height:1.25;text-align:left;white-space:normal;}
+  .s-item.own{background:rgba(30,110,90,.1);border-color:rgba(30,110,90,.32);color:var(--emerald-deep);}
+  .s-note{font-size:11px;line-height:1.6;color:#6b6a5c;margin:8px 2px 0;}
+  .acct-row{display:flex;flex-wrap:wrap;gap:6px;margin:6px 2px 2px;}
+  .acct-btn{height:38px;padding:0 14px;border-radius:19px;border:1px solid rgba(30,60,45,.18);background:#fff;color:#1d3327;font-family:inherit;font-size:12.5px;font-weight:800;cursor:pointer;}
+  .acct-btn.kakao{background:#fee500;border-color:#e6cf00;color:#3b1d1d;}
+  .acct-btn.google{background:#fff;border-color:#d9d9d9;}
+  .acct-btn.out{color:#a2402f;border-color:rgba(162,64,47,.3);}
+  .acct-input{flex:1;min-width:140px;height:38px;border-radius:19px;border:1px solid rgba(30,60,45,.2);padding:0 12px;font-family:inherit;font-size:13px;outline:none;-webkit-user-select:text;user-select:text;}
+  .acct-who{font-size:14px;font-weight:800;color:#1d3327;margin:4px 2px 4px;}
+  .acct-stat{display:flex;flex-wrap:wrap;gap:6px;margin:2px;}
+  .acct-stat span{padding:4px 10px;border-radius:12px;background:rgba(30,110,90,.08);font-size:11.5px;font-weight:700;color:#2a4a3c;}
+
+  #shareCard{position:fixed;inset:0;z-index:16;display:none;align-items:center;justify-content:center;background:rgba(12,20,16,.42);}
+  #shareCard.open{display:flex;}
+  #shareCard .sc-box{width:min(86vw,320px);border-radius:22px;background:linear-gradient(165deg,#fffdf4,#eef7e2);padding:18px 18px 14px;box-shadow:0 14px 40px rgba(0,0,0,.3);text-align:center;border:1px solid rgba(255,255,255,.8);}
+  #shareCard .sc-kicker{font-size:11px;font-weight:800;color:var(--emerald);letter-spacing:.02em;}
+  #shareCard .sc-title{font-size:19px;font-weight:800;color:#1d3327;margin:8px 0 4px;letter-spacing:-.02em;}
+  #shareCard .sc-sub{font-size:12px;color:#5a6559;line-height:1.5;}
+  #shareCard .sc-close{margin-top:14px;height:38px;padding:0 20px;border-radius:19px;border:0;background:var(--emerald);color:#fff;font-family:inherit;font-size:13px;font-weight:800;cursor:pointer;}
+
+  /* 운영자 전용 UI — 일반 유저에게는 DOM/CSS 자체를 완전히 숨김 (body.admin 일 때만) */
+  body:not(.admin) #btn-operator, body:not(.admin) #op-bar{display:none !important;}
+  #btn-operator[hidden]{display:none !important;}
+
+  @media (max-width:520px){
+    #banner{top:calc(46px + env(safe-area-inset-top));font-size:11px;padding:4px 5px 4px 10px;flex-wrap:wrap;row-gap:4px;}
+    #banner .b-tx{white-space:normal;line-height:1.3;text-align:center;}
+    #banner .b-chip{height:24px;font-size:11px;padding:0 8px;}
+    #chat{width:min(56vw,210px);bottom:calc(150px + env(safe-area-inset-bottom));}
+    #hud{gap:4px;left:8px;max-width:calc(100vw - 16px);}
+    .hud-pill{height:26px;padding:0 8px;font-size:11px;gap:4px;}
+  }
 </style>
 </head>
 <body>
@@ -156,8 +226,16 @@
 <div id="credit">Rigged with Marrow</div>
 <div id="hud" aria-live="polite">
   <span class="hud-pill" id="hud-coin" aria-label="코인"><i class="coin-ico"></i><b>0</b></span>
+  <span class="hud-pill" id="hud-lv" aria-label="레벨">Lv.<b>1</b></span>
   <span class="hud-pill" id="hud-exp" aria-label="경험치">경험치 <b>0</b></span>
+  <span class="hud-pill" id="hud-att" aria-label="출석 누적">출석 <b>0</b>일</span>
+  <button class="hud-pill" id="hud-me" type="button" aria-label="내 계정 · 로그인">로그인</button>
 </div>
+<div id="banner" role="complementary" aria-label="산책 안내">
+  <span class="b-tx">아이들을 산책시켜서 희귀 보상을 획득해 보세요</span>
+  <button class="b-chip" id="banner-chip" type="button">산책 기다리는 아이</button>
+</div>
+<div id="peers" aria-hidden="true"></div>
 <div id="toast" role="status"></div>
 <div id="bubbles" aria-hidden="true"></div>
 
@@ -175,10 +253,12 @@
     <button class="btn" id="btn-stroll" type="button" aria-pressed="false">함께 산책</button>
     <span class="sep" aria-hidden="true"></span>
     <button class="btn" id="btn-wardrobe" type="button" aria-pressed="false">옷장</button>
+    <button class="btn" id="btn-shop" type="button">상점</button>
     <button class="btn on" id="btn-rotlock" type="button" aria-pressed="true" aria-label="카메라 회전 잠금">회전 잠금</button>
     <button class="btn on" id="btn-bgm" type="button" aria-pressed="true">BGM 켬</button>
+    <button class="btn" id="btn-nap" type="button">낮잠</button>
     <span class="sep" aria-hidden="true"></span>
-    <button class="btn" id="btn-operator" type="button" aria-pressed="false">운영자</button>
+    <button class="btn" id="btn-operator" type="button" aria-pressed="false" hidden style="display:none">운영자</button>
     <button class="btn" id="btn-reset" type="button">시점 초기화</button>
   </div>
 </div>
@@ -189,6 +269,31 @@
   <div class="w-grid" id="w-human"></div>
   <div class="w-sec">강아지 (백구)</div>
   <div class="w-grid" id="w-pet"></div>
+</div>
+
+<div id="chat" aria-label="실시간 채팅">
+  <div class="c-head"><span>함께 채팅</span><button class="c-toggle" id="chat-toggle" type="button">접기</button></div>
+  <div class="c-list" id="chat-list"></div>
+  <div class="c-form"><input id="chat-input" type="text" maxlength="120" placeholder="한마디..." autocomplete="off"><button id="chat-send" type="button">보내기</button></div>
+</div>
+
+<div id="shop" aria-hidden="true">
+  <div class="w-head"><span class="w-title">상점 · 아이템 68종</span><button class="w-close" id="shop-close" type="button">닫기</button></div>
+  <div id="shop-grid"></div>
+</div>
+
+<div id="acct" aria-hidden="true">
+  <div class="w-head"><span class="w-title">내 계정</span><button class="w-close" id="acct-close" type="button">닫기</button></div>
+  <div id="acct-body"></div>
+</div>
+
+<div id="shareCard" role="dialog" aria-modal="true" aria-label="산책 마일스톤 공유 카드">
+  <div class="sc-box">
+    <div class="sc-kicker">내사바 3D · 산책 마일스톤</div>
+    <div class="sc-title" id="scTitle">함께 산책 50회 달성!</div>
+    <div class="sc-sub" id="scSub">내사랑바둑이 1보호소 — 50번째 산책</div>
+    <button class="sc-close" id="sc-close" type="button">닫기</button>
+  </div>
 </div>
 
 <div id="loading">
@@ -1833,9 +1938,11 @@
     buildPanelRoom(g, officeR, [{ side: 'e', pos: officeR.v, w: 0.34, h: DOOR_WC, style: 'glassFrameless' }]);
     // 화장실 칸: u +36.3..+49.7 — 서벽 칸막이 개구부(문짝은 사무실 쪽) · 동벽 보라색 문(d4) · 바깥 박공 개방 메인 문
     var wcR = { u: dv(43.0), v: 0, w: dv(13.4), d: dv(36.8) };
+    // v3.3 (2026-12-24 사용자 스샷 왼쪽 파란 체크): 화장실 칸 동쪽(문 4번) 갈색 문짝 제거 → 문짝 없이 '열린 오픈 통로'로 비워 둔다.
+    //   · 벽 개구부(holeOnly 0.50)는 그대로 뚫려 있고, 충돌 경계(gwRect wc 의 gaps e 0.50)도 그대로 → 문 충돌 없음 유지
     buildPanelRoom(g, wcR, [
       { side: 'w', pos: wcR.v, w: 0.34, h: DOOR_WC, holeOnly: true },
-      { side: 'e', pos: wcR.v, w: 0.50, h: DOOR_WC }
+      { side: 'e', pos: wcR.v, w: 0.50, h: DOOR_WC, holeOnly: true }
     ]);
     // 화장실 1 칸 (사무실 남서쪽 모서리) · 화장실 2 칸 (화장실 칸 남서쪽 모서리)
     buildWcStall(g, 0.5275, 0.80, 0.64, 0.8925, WC_STALL_H);
@@ -1986,7 +2093,10 @@
     // v3.2: 북면(-Z) 벽에 보라 연창 개구부 (x 0.06..0.88 · y 0.05+0.21 .. +0.32) — 회색 문(x −0.75..−0.27)은 그대로
     (function(){
       var zN = -(d / 2 - 0.025), x0w = -(w / 2 - 0.02), x1w = (w / 2 - 0.02);
-      var wx0 = 0.06, wx1 = 0.88, wy0 = 0.21, wy1 = 0.53;   // 벽 바닥(0.05) 기준
+      // v3.3 (2026-12-24 사용자 스샷 오른쪽 파란 체크): 4짝 창문을 '왼쪽 벽 끝 ~ 오른쪽 회색 문 왼쪽 가장자리' 사이 정중앙으로.
+      //   · 바깥(북면)에서 바라본 기준: 왼쪽 벽 끝 = local x +0.88(w/2-0.02) · 회색 문 왼쪽 가장자리 = dx(−0.51)+dw/2(0.24) = −0.27
+      //   · 중심 = (0.88 + (−0.27)) / 2 = +0.305 · 창 너비 0.82 → 개구부 x −0.105 .. +0.715 (좌우 여백 0.165 씩 대칭)
+      var wx0 = -0.105, wx1 = 0.715, wy0 = 0.21, wy1 = 0.53;   // 벽 바닥(0.05) 기준
       put(g, rboxGeo(wx0 - x0w, H, 0.045, 0.012), cm, (x0w + wx0) / 2, 0.05, zN);
       put(g, rboxGeo(x1w - wx1, H, 0.045, 0.012), cm, (wx1 + x1w) / 2, 0.05, zN);
       put(g, rboxGeo(wx1 - wx0, wy0, 0.045, 0.012), cm, (wx0 + wx1) / 2, 0.05, zN);
@@ -2420,7 +2530,7 @@
       var sg = groupAt(S.scene, wx(sc.center[0]), wz(sc.center[1]), -deg(sc.axisU_deg));
       var dShed = wl(sc.d);               // 1.0375
       var unit = makeWindowUnit(0.82, 0.32, 4);
-      unit.position.set(0.47, 0.05 + 0.21, -(dShed / 2 - 0.025));
+      unit.position.set(0.305, 0.05 + 0.21, -(dShed / 2 - 0.025));   // v3.3: 왼쪽 벽 끝(+0.88) ~ 회색 문 왼쪽 가장자리(−0.27) 정중앙
       unit.userData.winTag = 'purple';
       sg.add(unit);
       S.objects.windows.push(unit);
@@ -2981,7 +3091,7 @@
   var P2 = {
     ready: false, glb: {}, itemTpl: {}, partTpl: {},
     beds: [], slots: [], poops: [], fx: [], timers: [],
-    coin: 0, exp: 0, can: null, water: null, drops: null,
+    coin: 0, exp: 0, level: 1, can: null, water: null, drops: null,
     bubbles: [], pick: [], hitMat: null,
     dogSeq: 0, petLines: 0,
     bgm: { on: true, audio: null, vol: 0.35 }
@@ -3516,8 +3626,10 @@
   function updateHud(){
     var c = document.getElementById('hud-coin'); if (c) c.querySelector('b').textContent = String(P2.coin);
     var e = document.getElementById('hud-exp'); if (e) e.querySelector('b').textContent = String(P2.exp);
+    var lv = document.getElementById('hud-lv'); if (lv) lv.querySelector('b').textContent = String(P2.level || 1);          // v3.3
+    var at = document.getElementById('hud-att'); if (at) at.querySelector('b').textContent = String((typeof NET !== 'undefined' && NET.attDays) || 0);   // v3.3
   }
-  function saveGame(){ try { localStorage.setItem('naesaba_v3_p2', JSON.stringify({ coin: P2.coin, exp: P2.exp })); } catch (e) {} }
+  function saveGame(){ if (typeof NET !== 'undefined' && NET.loggedIn) return; try { localStorage.setItem('naesaba_v3_p2', JSON.stringify({ coin: P2.coin, exp: P2.exp })); } catch (e) {} }   // v3.3: 로그인 중에는 서버(profiles)가 정본
   function loadGame(){
     try {
       var s = JSON.parse(localStorage.getItem('naesaba_v3_p2') || 'null');
@@ -3525,13 +3637,19 @@
     } catch (e) {}
     updateHud();
   }
-  function addReward(coin, exp){ P2.coin += coin || 0; P2.exp += exp || 0; updateHud(); saveGame(); }
+  // v3.3: 보상은 netAward(로컬 반영 + 로그인 시 서버 저장 RPC) 로 통합
+  function addReward(coin, exp){ if (typeof netAward === 'function') return netAward(coin, exp); P2.coin += coin || 0; P2.exp += exp || 0; updateHud(); saveGame(); }
 
   // ------------------------------------------------------------
   // 말풍선 (3D→2D 스크린 투영 · 항상 머리 위 · 꼬리는 CSS 로 항상 화면 아래쪽)
   // ------------------------------------------------------------
   var _bubV = new THREE.Vector3(), _bubP = new THREE.Vector3();
   function bubbleAnchor(key){
+    if (key && key.indexOf('p:') === 0){     // v3.3: 다른 접속자 말풍선 — 머리 위
+      var pr = (typeof NET !== 'undefined' && NET.peers) ? NET.peers[key.slice(2)] : null;
+      if (pr && pr.ch && pr.ch.root) return _bubV.set(pr.x, 0.03 + HUMAN_H * 1.10 + 0.04, pr.z);
+      return null;
+    }
     if (key === 'human' && S.human){
       var h = S.human;
       return _bubV.set(h.root.position.x, h.root.position.y + h.height * 1.10 + 0.04, h.root.position.z);
@@ -3723,6 +3841,11 @@
     if (slot.mesh){ if (slot.mesh.parent) slot.mesh.parent.remove(slot.mesh); slot.mesh = null; }
     slot.stage = stage;
     slot.seq++;
+    // v3.3: 밭 48칸 상태 저장 (localStorage 캐시 + 로그인 시 world3d_state 동기화)
+    if (typeof ST !== 'undefined' && ST.data && !ST.applying){
+      if (stage) ST.data.slots[slot.id] = stage; else delete ST.data.slots[slot.id];
+      stSave();
+    }
     if (stage === 0) return;
     var kind = stage === 1 ? 'crop_sprout' : stage === 2 ? 'crop_mid' : 'crop_ripe';
     var tpl = P2.glb[kind]; if (!tpl) return;
@@ -3837,6 +3960,11 @@
   function cleanPoop(po){
     if (!po || !po.alive) return;
     po.alive = false; po.dieT = 0;
+    // v3.3: 똥 상태 저장 (오늘 치운 자리는 오늘 동안 다시 안 나온다)
+    if (typeof ST !== 'undefined' && ST.data && !ST.applying){
+      var pi0 = P2.poops.indexOf(po);
+      if (pi0 >= 0){ ST.data.poops[pi0] = dayKey(); stSave(); }
+    }
     addReward(3, 4);
     toast('똥을 치웠어요! +3 코인');
     showBubble('human', '깨끗!', 1300);
@@ -3941,12 +4069,14 @@
     }
   }
   function toggleHumanPart(hp){
+    if (typeof wardrobeLocked === 'function' && wardrobeLocked(hp.id)){ toast('상점에서 먼저 준비해요 — ' + hp.title); toggleShop(true); return; }   // v3.3: 보유 아이템 착용
     var st = WARD.human;
     if (hp.slot === 'hair') st.hair = !st.hair;
     else if (hp.slot === 'hat') st.hat = (st.hat === hp.id) ? null : hp.id;
     else if (hp.slot === 'vest') st.vest = !st.vest;
     else if (hp.slot === 'scarf') st.scarf = !st.scarf;
     refreshHumanWorn(); syncWardrobeUI();
+    if (typeof stSetWard === 'function') stSetWard();   // v3.3: 옷장 상태 저장
   }
   function refreshHumanWorn(){
     var want = {};
@@ -3979,8 +4109,10 @@
     delete WARD.wornH[hp.id];
   }
   function togglePetItem(it){
+    if (typeof wardrobeLocked === 'function' && wardrobeLocked(it.id)){ toast('상점에서 먼저 준비해요 — ' + it.title); toggleShop(true); return; }   // v3.3: 보유 아이템 착용
     WARD.pet[it.slot] = (WARD.pet[it.slot] === it.id) ? null : it.id;
     refreshPetWorn(); syncWardrobeUI();
+    if (typeof stSetWard === 'function') stSetWard();   // v3.3: 옷장 상태 저장
   }
   function refreshPetWorn(){
     var want = {};
@@ -4278,6 +4410,7 @@
     }, true);
   }
   function setOperator(on, silent){
+    if (on && typeof adminAllowed === 'function' && !adminAllowed()){ OP.on = false; return false; }   // v3.3: 관리자만
     OP.on = !!on;
     var b = document.getElementById('btn-operator');
     if (b){ b.classList.toggle('on', OP.on); b.setAttribute('aria-pressed', OP.on ? 'true' : 'false'); }
@@ -4553,6 +4686,865 @@
   }
 
   // ============================================================
+  // v3.3 (2026-12-24 · 3단계) — Supabase 온라인 연동
+  //   · 기존 2D 내사바(work/naesaba-shelter/index.html) 와 '같은 프로젝트·같은 세션 키'를 그대로 쓴다.
+  //     (같은 출처 → 홈페이지에 로그인돼 있으면 3D 월드도 자동 로그인 · 로그인/로그아웃이 함께 움직인다)
+  //   · 로그인/세션 유지 · 게스트 오프라인 체험 유지 · 코인·경험치·레벨 · 밭 48칸 · 똥 · 옷장 · 출석 누적
+  //   · 실시간 접속(presence) 다른 접속자 아바타·펫 · 실시간 채팅(chat_messages) + 머리 위 말풍선
+  //   · 상점 68종(app_config.shop_catalog) · 보유 아이템 착용 · 구매 시 코인 차감(naesaba_buy_item RPC)
+  //   · 새 테이블 world3d_state 는 SQL 초안(supabase_phase3_migration.sql)을 실행했을 때만 쓰고,
+  //     없으면(404/PGRST205) 조용히 localStorage 폴백 — 콘솔 오류 0
+  //   · 운영자 메뉴는 관리자(profiles.role==='admin' 또는 기존 2D 운영자 이메일)에게만 표시
+  // ============================================================
+  var SB_URL = 'https://wslmbqyyxinanrtcnioe.supabase.co';
+  var SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndzbG1icXl5eGluYW5ydGNuaW9lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc2ODY3NDcsImV4cCI6MjExMzI2Mjc0N30.O37kRnL8xxstNhjbt7F4r-ETJWjC7LXnTfpLBQp9V0w';
+  var AUTH_SESS_KEY = 'naesaba_auth_session', AUTH_SESS_BAK_KEY = 'naesaba_auth_session_bak', PKCE_KEY = 'naesaba_pkce';
+  var ADMIN_EMAILS = ['eehnoweel@gmail.com', 'luvdogtv@gmail.com'];
+  var ST_KEY = 'naesaba_v3_state';
+  var NET = {
+    authReady: false, loggedIn: false, user: null, session: null, profile: null, isAdmin: false, needOnboard: false,
+    catalog: [], owned: [], attDays: 0, peers: {}, msgs: [], seen: {}, lastSend: 0,
+    presBusy: false, presBusy2: false, chatBusy: false, rtStarted: false,
+    table3d: true, pendingApply: false, legend: 0, chatCollapsed: false, sim: false
+  };
+
+  // ── 경험치 곡선 (LAUNCH_ROADMAP 2026-12-24): Lv.1~10 은 30 EXP 씩, Lv.10 이후 요구량은 ×1.22 로 완화(1.20~1.25 범위)
+  //    ※ Lv.1~50 표·전설 칭호 등은 뮤즈 위임 항목 — 표가 오면 이 표만 교체하면 된다 (중복 제작 금지).
+  var EXP_STEP = 30, EXP_GROW_LV = 10, EXP_GROW_K = 1.22, EXP_MAX_LV = 50;
+  var EXP_TABLE = (function(){
+    var t = [0, 0], need = EXP_STEP, acc = 0;
+    for (var lv = 1; lv < 90; lv++){
+      acc += Math.round(need); t[lv + 1] = acc;
+      if (lv >= EXP_GROW_LV) need *= EXP_GROW_K;
+    }
+    return t;
+  })();
+  function levelFromExp(exp){
+    exp = Math.max(0, Number(exp) || 0);
+    var lv = 1;
+    while (lv < EXP_TABLE.length - 1 && EXP_TABLE[lv + 1] <= exp) lv++;
+    if (lv > EXP_MAX_LV) lv = EXP_MAX_LV;
+    return lv;
+  }
+  function expForLevel(lv){ return EXP_TABLE[lv] || 0; }
+
+  // ------------------------------------------------------------
+  // REST (직접 연결 · anon key + 로그인 토큰)
+  // ------------------------------------------------------------
+  function sbToken(){ return (NET.session && NET.session.access_token) || ''; }
+  function mkSbErr(status, data){ var e = new Error('sb ' + status); e.status = status; e.data = data; return e; }
+  function sbReq(method, path, query, body, prefer, retried){
+    var url = SB_URL + '/rest/v1/' + path + (query ? ('?' + query) : '');
+    var headers = { apikey: SB_KEY, Authorization: 'Bearer ' + (sbToken() || SB_KEY) };
+    if (prefer) headers['Prefer'] = prefer;
+    var opt = { method: method, headers: headers };
+    if (body !== undefined && body !== null){ headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
+    return fetch(url, opt).then(function(r){
+      return r.text().then(function(txt){
+        var data = null;
+        if (txt){ try { data = JSON.parse(txt); } catch (e) { data = txt; } }
+        if (!r.ok){
+          if (r.status === 401 && !retried && NET.session && NET.session.refresh_token){
+            return netRefresh().then(function(s){ if (s) return sbReq(method, path, query, body, prefer, true); throw mkSbErr(r.status, data); });
+          }
+          throw mkSbErr(r.status, data);
+        }
+        return data;
+      });
+    });
+  }
+  function sbRpc(name, args){ return sbReq('POST', 'rpc/' + name, '', args || {}, null); }
+  function sbGet(path, query){ return sbReq('GET', path, query, null, null); }
+  function sbPost(path, query, body, prefer){ return sbReq('POST', path, query, body, prefer || 'return=minimal'); }
+  function sbPatch(path, query, body){ return sbReq('PATCH', path, query, body, 'return=minimal'); }
+
+  // ------------------------------------------------------------
+  // 로그인 / 세션 (2D 와 같은 저장 키: naesaba_auth_session · _bak)
+  // ------------------------------------------------------------
+  function netParseSession(raw){ try { var s = JSON.parse(raw || 'null'); return (s && s.access_token) ? s : null; } catch (e) { return null; } }
+  function netLoadSession(){
+    var s = null;
+    try { s = netParseSession(localStorage.getItem(AUTH_SESS_KEY)); } catch (e) {}
+    if (!s){ try { s = netParseSession(localStorage.getItem(AUTH_SESS_BAK_KEY)); if (s) localStorage.setItem(AUTH_SESS_KEY, JSON.stringify(s)); } catch (e) {} }
+    return s;
+  }
+  function netSaveSession(s){
+    NET.session = s || null;
+    try {
+      if (s){ localStorage.setItem(AUTH_SESS_KEY, JSON.stringify(s)); localStorage.setItem(AUTH_SESS_BAK_KEY, JSON.stringify(s)); }
+      else { localStorage.removeItem(AUTH_SESS_KEY); localStorage.removeItem(AUTH_SESS_BAK_KEY); }
+    } catch (e) {}
+  }
+  function netSessionExp(s){
+    if (!s) return 0;
+    if (s.expires_at) return Number(s.expires_at) || 0;
+    try { var p = JSON.parse(atob(String(s.access_token).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); return Number(p.exp) || 0; } catch (e) { return 0; }
+  }
+  function netRefresh(){
+    var cur = NET.session || netLoadSession();
+    if (!cur || !cur.refresh_token) return Promise.resolve(null);
+    return fetch(SB_URL + '/auth/v1/token?grant_type=refresh_token', {
+      method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: cur.refresh_token })
+    }).then(function(r){ if (!r.ok) throw mkSbErr(r.status, null); return r.json(); }).then(function(j){
+      var s2 = {}, k;
+      for (k in cur) s2[k] = cur[k];
+      for (k in j) s2[k] = j[k];
+      if (!s2.expires_at && j.expires_in) s2.expires_at = Math.floor(Date.now() / 1000) + (Number(j.expires_in) || 3600);
+      if (!s2.user && cur.user) s2.user = cur.user;
+      netSaveSession(s2); NET.user = s2.user || NET.user;
+      return s2;
+    }, function(){ return null; });   // 일시적 오류 — 저장된 세션은 그대로 둔다
+  }
+  function base64url(bytes){
+    var b = new Uint8Array(bytes), s = '';
+    for (var i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
+    return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function netLogin(provider){
+    if (!(window.crypto && crypto.subtle && crypto.getRandomValues)){ toast('이 브라우저에서는 로그인 창을 열 수 없어요'); return; }
+    var rnd = new Uint8Array(48); crypto.getRandomValues(rnd);
+    var verifier = base64url(rnd);
+    crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)).then(function(dig){
+      var ch = base64url(dig);
+      try { localStorage.setItem(PKCE_KEY, verifier); } catch (e) {}
+      var redirect = location.origin + location.pathname.replace(/index\.html$/, '');
+      location.href = SB_URL + '/auth/v1/authorize?provider=' + encodeURIComponent(provider) + '&code_challenge=' + ch + '&code_challenge_method=s256&redirect_to=' + encodeURIComponent(redirect);
+    }, function(){ toast('로그인을 시작하지 못했어요'); });
+  }
+  function netHandleRedirect(){
+    var q, hq;
+    try { q = new URLSearchParams(location.search); } catch (e) { q = new URLSearchParams(); }
+    try { hq = new URLSearchParams(String(location.hash || '').replace(/^#/, '')); } catch (e) { hq = new URLSearchParams(); }
+    var err = q.get('error_description') || q.get('error') || hq.get('error_description') || hq.get('error');
+    if (err){ try { history.replaceState(history.state, '', location.pathname); } catch (e) {} return Promise.resolve(false); }
+    var at = hq.get('access_token'), rt = hq.get('refresh_token');
+    if (at && rt){
+      var expIn = Number(hq.get('expires_in')) || 3600;
+      var s = { access_token: at, refresh_token: rt, token_type: hq.get('token_type') || 'bearer', expires_in: expIn, expires_at: Math.floor(Date.now() / 1000) + expIn };
+      try { var p = JSON.parse(atob(at.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); if (p && p.sub) s.user = { id: p.sub, email: p.email || '' }; } catch (e) {}
+      netSaveSession(s); NET.user = s.user || null;
+      try { history.replaceState(history.state, '', location.pathname); } catch (e) {}
+      return Promise.resolve(true);
+    }
+    var code = q.get('code');
+    if (!code) return Promise.resolve(false);
+    var verifier = ''; try { verifier = localStorage.getItem(PKCE_KEY) || ''; } catch (e) {}
+    return fetch(SB_URL + '/auth/v1/token?grant_type=pkce', {
+      method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ auth_code: code, code_verifier: verifier })
+    }).then(function(r){ return r.json().then(function(j){ if (!r.ok) throw new Error(j.error_description || j.msg || ('token ' + r.status)); return j; }); })
+      .then(function(j){
+        if (!j.expires_at && j.expires_in) j.expires_at = Math.floor(Date.now() / 1000) + Number(j.expires_in);
+        netSaveSession(j); NET.user = j.user || null;
+        try { localStorage.removeItem(PKCE_KEY); } catch (e) {}
+        try { history.replaceState(history.state, '', location.pathname); } catch (e) {}
+        return true;
+      }, function(){ try { history.replaceState(history.state, '', location.pathname); } catch (e) {} return false; });
+  }
+  function sbGetUser(token){
+    return fetch(SB_URL + '/auth/v1/user', { headers: { apikey: SB_KEY, Authorization: 'Bearer ' + token } })
+      .then(function(r){ if (!r.ok) throw mkSbErr(r.status, null); return r.json(); });
+  }
+  function netLogout(){
+    var s = NET.session;
+    if (s && s.access_token){
+      try { fetch(SB_URL + '/auth/v1/logout', { method: 'POST', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + s.access_token } }).catch(function(){}); } catch (e) {}
+    }
+    netSaveSession(null);
+    NET.sim = false;
+    NET.loggedIn = false; NET.user = null; NET.profile = null; NET.isAdmin = false; NET.owned = [];
+    Object.keys(NET.peers).forEach(function(id){ peerRemove(id); });
+    NET.msgs = []; NET.seen = {}; renderChat();
+    closeSheet('acct');
+    netApplyProfile();
+    toast('로그아웃했어요 · 게스트로 이어서 즐겨요');
+  }
+  function isAdminProfile(){
+    try {
+      var p = NET.profile || {};
+      if (p.role === 'admin') return true;
+      var em = String((NET.user && NET.user.email) || p.email || '').toLowerCase();
+      return ADMIN_EMAILS.indexOf(em) >= 0;
+    } catch (e) { return false; }
+  }
+  function adminAllowed(){
+    if (NET.isAdmin) return true;
+    // 오프라인 로컬 개발 조건에서만 ?admin=1 허용 (게스트 + localhost). 실제 일반 로그인 유저에겐 절대 허용하지 않는다.
+    var lh = (location.hostname === 'localhost' || location.hostname === '127.0.0.1');
+    return Q.get('admin') === '1' && lh && !NET.loggedIn;
+  }
+  function applyAdminUI(){
+    var ok = adminAllowed();
+    document.body.classList.toggle('admin', ok);
+    var b = document.getElementById('btn-operator');
+    if (b){ b.hidden = !ok; b.style.display = ok ? '' : 'none'; b.setAttribute('aria-hidden', ok ? 'false' : 'true'); }
+    var bar = document.getElementById('op-bar');
+    if (!ok && bar) bar.hidden = true;
+    if (!ok && OP.on) setOperator(false, true);
+  }
+  function netApplyProfile(){
+    NET.isAdmin = isAdminProfile();
+    if (NET.loggedIn && NET.profile){
+      NET.owned = Array.isArray(NET.profile.owned_items) ? NET.profile.owned_items.slice() : [];
+      P2.coin = Number(NET.profile.coins) || 0;
+      P2.exp = Number(NET.profile.exp) || 0;
+      P2.level = levelFromExp(P2.exp);
+    } else if (!NET.loggedIn){
+      try { var g = JSON.parse(localStorage.getItem('naesaba_v3_p2') || 'null'); if (g){ P2.coin = g.coin | 0; P2.exp = g.exp | 0; } } catch (e) {}
+      P2.level = levelFromExp(P2.exp);
+    }
+    updateHud(); syncWardrobeUI(); shopRender(); renderMe(); renderAcct(); renderChat(); applyAdminUI();
+  }
+  // world3d_state 테이블 사용 가능 여부 — app_config('world3d_phase3') 표시줄을 먼저 확인한다.
+  //   (이 표시줄은 supabase_phase3_migration.sql 이 넣는다. 200 OK 로 항상 열리므로 없는 테이블에 404 요청을 보내 콘솔 오류를 내지 않는다)
+  function sbProbe3d(){
+    return sbGet('app_config', 'select=value&key=eq.world3d_phase3&limit=1').then(function(rows){ return !!(Array.isArray(rows) && rows[0]); }, function(){ return false; });
+  }
+  function netLoadProfile(){
+    return sbGet('profiles', 'select=*&id=eq.' + encodeURIComponent(NET.user.id) + '&limit=1').then(function(rows){
+      NET.profile = (Array.isArray(rows) && rows[0]) ? rows[0] : null;
+      NET.needOnboard = !(NET.profile && NET.profile.nickname);
+      if (NET.profile && NET.user && !NET.user.email && NET.profile.email) NET.user.email = NET.profile.email;
+    }, function(e){
+      if (e && (e.status === 401 || e.status === 403)){ netSaveSession(null); NET.loggedIn = false; NET.user = null; }   // 만료된 세션 — 게스트로 내려놓는다
+      NET.profile = null; NET.needOnboard = false;
+    });
+  }
+  function netCreateProfile(nick){
+    nick = String(nick || '').trim().slice(0, 20);
+    if (!nick){ toast('닉네임을 입력해 주세요'); return; }
+    if (!NET.user) return;
+    var now = new Date().toISOString();
+    var row = { id: NET.user.id, nickname: nick, email: NET.user.email || '', provider: 'oauth', nickname_changed_at: now, updated_at: now, exp: 0, level: 1, avatar_base: 'girl' };
+    sbPost('profiles', 'on_conflict=id', row, 'resolution=merge-duplicates,return=representation').then(function(res){
+      NET.profile = (Array.isArray(res) && res[0]) ? res[0] : row;
+      NET.loggedIn = true; NET.needOnboard = false;
+      netApplyProfile(); closeSheet('acct');
+      toast(nick + ' 님, 환영해요!');
+      attMark(); stPull().then(function(){ stApplyAll(); }); startRealtime();
+    }, function(){ toast('프로필을 저장하지 못했어요 — 잠시 후 다시 시도해 주세요'); });
+  }
+  function netInit(){
+    return netHandleRedirect().then(function(){
+      var s = netLoadSession();
+      if (s && (netSessionExp(s) - Date.now() / 1000) <= 300) return netRefresh().then(function(s2){ return s2 || s; });
+      return s;
+    }).then(function(s){
+      if (s){
+        NET.session = s; NET.user = s.user || null;
+        if (!NET.user) return sbGetUser(s.access_token).then(function(u){ NET.user = u; }, function(){});
+      }
+    }).then(function(){
+      if (NET.session && NET.user){ NET.loggedIn = true; return netLoadProfile(); }
+    }).catch(function(){}).then(function(){
+      NET.authReady = true;
+      netApplyProfile();
+      shopLoad(); attMark();
+      renderChat(); renderAcct();
+      if (NET.loggedIn){
+        sbProbe3d().then(function(ok){
+          NET.table3d = !!ok;
+          if (ok) stPull().then(function(){ stApplyAll(); });
+          else if (P2.ready) stApplyAll();
+        });
+        startRealtime(); presSend(); chatPoll();
+      }
+      if (NET.needOnboard) openAcct();
+    });
+  }
+
+  // ------------------------------------------------------------
+  // 저장 상태 (밭 48칸 · 똥 · 옷장 · 출석 · 돌보기) — localStorage 캐시 + world3d_state 동기화
+  // ------------------------------------------------------------
+  var ST = { data: null, timer: null, applying: false };
+  function stDefault(){
+    return { v: 1, slots: {}, poops: {},
+      ward: { human: { hair: false, hat: null, vest: false, scarf: false }, pet: { neck: null, head: null, back: null } },
+      att: { days: [] },
+      care: { walkUsed: 0, walkLast: 0, napUsed: 0, napLast: 0, walks: 0, shared: [] },
+      legend: 0 };
+  }
+  function stLoadLocal(){
+    var d = null; try { d = JSON.parse(localStorage.getItem(ST_KEY) || 'null'); } catch (e) {}
+    var df = stDefault();
+    if (!d || d.v !== 1) d = df;
+    if (!d.slots) d.slots = df.slots;
+    if (!d.poops) d.poops = df.poops;
+    if (!d.ward || !d.ward.human || !d.ward.pet) d.ward = df.ward;
+    if (!d.att || !Array.isArray(d.att.days)) d.att = df.att;
+    if (!d.care) d.care = df.care;
+    if (!d.care.shared) d.care.shared = [];
+    ST.data = d;
+    return d;
+  }
+  function stSave(){
+    if (!ST.data) return;
+    try { localStorage.setItem(ST_KEY, JSON.stringify(ST.data)); } catch (e) {}
+    if (NET.loggedIn && NET.table3d){
+      if (ST.timer) clearTimeout(ST.timer);
+      ST.timer = setTimeout(function(){ stPush(); }, 900);
+    }
+  }
+  function stPush(){
+    if (!NET.loggedIn || !NET.table3d || NET.sim || !ST.data || !NET.user) return;
+    sbPost('world3d_state', 'on_conflict=user_id', { user_id: NET.user.id, data: ST.data, updated_at: new Date().toISOString() }, 'resolution=merge-duplicates,return=minimal')
+      .then(function(){}, function(e){
+        if (e && (e.status === 404 || e.status === 400 || (e.data && e.data.code === 'PGRST205'))) NET.table3d = false;
+      });
+  }
+  function stPull(){
+    if (!NET.loggedIn || !NET.user) return Promise.resolve();
+    return sbGet('world3d_state', 'select=data,updated_at&user_id=eq.' + encodeURIComponent(NET.user.id) + '&limit=1').then(function(rows){
+      if (Array.isArray(rows) && rows[0] && rows[0].data && rows[0].data.v === 1){
+        var d = rows[0].data, df = stDefault();
+        if (!d.slots) d.slots = {}; if (!d.poops) d.poops = {}; if (!d.ward || !d.ward.human || !d.ward.pet) d.ward = df.ward;
+        if (!d.att || !Array.isArray(d.att.days)) d.att = df.att; if (!d.care) d.care = df.care; if (!d.care.shared) d.care.shared = [];
+        ST.data = d;
+        try { localStorage.setItem(ST_KEY, JSON.stringify(d)); } catch (e) {}
+      } else stPush();
+    }, function(e){
+      if (e && (e.status === 404 || e.status === 400 || (e.data && e.data.code === 'PGRST205'))) NET.table3d = false;
+    });
+  }
+  function dayKey(){ return new Date(Date.now() + 9 * 3600000 - 4 * 3600000).toISOString().slice(0, 10); }
+  function stApplyAll(){
+    if (!ST.data || !P2.ready) return;
+    ST.applying = true;
+    try {
+      P2.slots.forEach(function(sl){
+        var stg = Math.max(0, Math.min(3, ST.data.slots[sl.id] | 0));
+        if (stg !== sl.stage) setSlotStage(sl, stg);
+      });
+      var w = ST.data.ward;
+      if (w && w.human){
+        WARD.human.hair = !!w.human.hair; WARD.human.hat = w.human.hat || null; WARD.human.vest = !!w.human.vest; WARD.human.scarf = !!w.human.scarf;
+        WARD.pet.neck = w.pet.neck || null; WARD.pet.head = w.pet.head || null; WARD.pet.back = w.pet.back || null;
+        refreshHumanWorn(); refreshPetWorn(); syncWardrobeUI();
+      }
+      var today = dayKey();
+      P2.poops.forEach(function(po, i){
+        if (ST.data.poops[i] === today && po.alive){
+          po.alive = false; po.dieT = -1;
+          if (po.group && po.group.parent) po.group.parent.remove(po.group);
+          for (var k = P2.pick.length - 1; k >= 0; k--) if (P2.pick[k].userData.pick && P2.pick[k].userData.pick.ref === po) P2.pick.splice(k, 1);
+        }
+      });
+    } finally { ST.applying = false; }
+    updateHud();
+  }
+  function stSetWard(){
+    if (!ST.data || ST.applying) return;
+    ST.data.ward = {
+      human: { hair: !!WARD.human.hair, hat: WARD.human.hat || null, vest: !!WARD.human.vest, scarf: !!WARD.human.scarf },
+      pet: { neck: WARD.pet.neck || null, head: WARD.pet.head || null, back: WARD.pet.back || null }
+    };
+    stSave();
+  }
+  function netAfterSetup(){
+    if (NET.pendingApply){ NET.pendingApply = false; stApplyAll(); }
+    updateHud(); renderMe(); renderAcct(); shopRender();
+  }
+
+  // ------------------------------------------------------------
+  // 출석 누적 (2D 와 같은 attendance 테이블 · 없으면 로컬 누적만)
+  // ------------------------------------------------------------
+  function attMark(){
+    if (!ST.data) stLoadLocal();
+    var dk = dayKey(), a = ST.data.att;
+    if (a.days.indexOf(dk) < 0){ a.days.push(dk); stSave(); }
+    NET.attDays = a.days.length;
+    updateHud();
+    if (NET.sim) return;
+    if (NET.loggedIn && NET.user){
+      sbPost('attendance', 'on_conflict=user_id,day_key', { user_id: NET.user.id, day_key: dk }, 'resolution=ignore-duplicates,return=minimal')
+        .then(function(){}, function(){});
+      sbGet('attendance', 'select=day_key&user_id=eq.' + encodeURIComponent(NET.user.id) + '&limit=400').then(function(rows){
+        if (!Array.isArray(rows) || !rows.length) return;
+        var changed = false;
+        rows.forEach(function(r){ var d = String(r.day_key || '').slice(0, 10); if (d && a.days.indexOf(d) < 0){ a.days.push(d); changed = true; } });
+        if (changed) stSave();
+        NET.attDays = Math.max(a.days.length, rows.length);
+        updateHud();
+      }, function(){});
+    }
+  }
+
+  // ------------------------------------------------------------
+  // 보상 지급 — 코인은 naesaba_lottery_grant(서버 트리거 통과) · 경험치는 profiles PATCH
+  // ------------------------------------------------------------
+  var _awardQ = Promise.resolve();
+  function netPushReward(coin, exp){
+    if (!NET.loggedIn || NET.sim || !NET.user) return Promise.resolve();
+    return (function(){
+      var p = Promise.resolve();
+      if (coin > 0){
+        p = p.then(function(){
+          return sbRpc('naesaba_lottery_grant', { p_kind: 'coins', p_amount: coin }).then(function(r){
+            if (r && r.ok && typeof r.coins === 'number'){ P2.coin = r.coins; if (NET.profile) NET.profile.coins = r.coins; updateHud(); }
+          }, function(){});
+        });
+      }
+      if (exp > 0){
+        p = p.then(function(){
+          return sbPatch('profiles', 'id=eq.' + encodeURIComponent(NET.user.id), { exp: P2.exp, level: P2.level, updated_at: new Date().toISOString() }).then(function(){
+            if (NET.profile){ NET.profile.exp = P2.exp; NET.profile.level = P2.level; }
+          }, function(){});
+        });
+      }
+      return p;
+    })();
+  }
+  function netAward(coin, exp){
+    coin = coin || 0; exp = exp || 0;
+    if (!coin && !exp) return;
+    P2.coin += coin; P2.exp += exp;
+    var nl = levelFromExp(P2.exp);
+    var up = nl > (P2.level || 1);
+    if (nl > (P2.level || 1)) P2.level = nl;
+    updateHud(); saveGame();
+    if (up){ setTimeout(function(){ toast('레벨 업! Lv.' + P2.level); showBubble('human', 'Lv.' + P2.level + '!', 2000, 'happy'); }, 60); }
+    if (NET.loggedIn){ _awardQ = _awardQ.then(function(){ return netPushReward(coin, exp); }); }
+  }
+
+  // ------------------------------------------------------------
+  // 돌보기 — 산책(1시간 쿨타임) · 낮잠(3시간 쿨타임) · 가입 첫날 1회씩 체험(첫 쿨타임만 0)
+  //   · 산책 공유 카드는 누적 50 · 100 · 200 · 300회 마일스톤에서만
+  // ------------------------------------------------------------
+  var CARE = { walkCd: 3600 * 1000, napCd: 3 * 3600 * 1000, milestones: [50, 100, 200, 300] };
+  function fmtLeft(ms){ var m = Math.ceil(ms / 60000), h = Math.floor(m / 60); m = m % 60; return (h ? h + '시간 ' : '') + m + '분'; }
+  function careLeft(kind){
+    var c = ST.data.care;
+    var last = kind === 'walk' ? c.walkLast : c.napLast;
+    var used = kind === 'walk' ? c.walkUsed : c.napUsed;
+    var cd = kind === 'walk' ? CARE.walkCd : CARE.napCd;
+    if (!used) return 0;                      // 가입 첫날 1회 체험 — 첫 쿨타임만 0
+    return Math.max(0, cd - (Date.now() - last));
+  }
+  function doWalk(){
+    if (!ST.data) stLoadLocal();
+    var left = careLeft('walk');
+    if (left > 0){ toast('산책은 1시간마다 — 다음 산책까지 ' + fmtLeft(left)); return false; }
+    var c = ST.data.care;
+    c.walkUsed = (c.walkUsed || 0) + 1; c.walkLast = Date.now(); c.walks = (c.walks || 0) + 1;
+    stSave();
+    if (S.human && !S.strolling) startStroll();
+    showBubble('human', '산책 가자!', 1800, 'happy');
+    netAward(1, 2);
+    toast('함께 산책! 동전 +1 · 경험치 +2');
+    var n = c.walks;
+    if (CARE.milestones.indexOf(n) >= 0 && (c.shared || []).indexOf(n) < 0){ c.shared = (c.shared || []).concat([n]); stSave(); openShareCard(n); }
+    return true;
+  }
+  function doNap(){
+    if (!ST.data) stLoadLocal();
+    var left = careLeft('nap');
+    if (left > 0){ toast('낮잠은 3시간마다 — 다음 낮잠까지 ' + fmtLeft(left)); return false; }
+    var c = ST.data.care;
+    c.napUsed = (c.napUsed || 0) + 1; c.napLast = Date.now(); stSave();
+    if (S.dog){ if (playDogTrick(S.dog, 'Sleep')) showBubble(S.dog.key, '쿨쿨~', 2600, 'happy'); }
+    netAward(1, 1);
+    toast('백구가 낮잠을 자요 · 동전 +1 · 경험치 +1');
+    return true;
+  }
+  function openShareCard(n){
+    var el = document.getElementById('shareCard'); if (!el) return;
+    var t = document.getElementById('scTitle'), s = document.getElementById('scSub');
+    if (t) t.textContent = '함께 산책 ' + n + '회 달성!';
+    if (s) s.textContent = '내사랑바둑이 1보호소 — ' + n + '번째 산책 마일스톤';
+    el.classList.add('open');
+  }
+
+  // ------------------------------------------------------------
+  // 전설 — 확정 천장 없음 · 순수 확률만 (전설 씨앗 0.05% · 전설 변이 0.02%)
+  //    · 전설 보상은 동전 폭탄 없이 칭호·도감 + 소소한 동전 +1
+  // ------------------------------------------------------------
+  var LEGEND_SEED_P = 0.0005, LEGEND_MUT_P = 0.0002;
+  function rollHarvestRare(slot){
+    if (Math.random() < LEGEND_SEED_P){
+      netAward(1, 0);
+      ST.data.legend = (ST.data.legend || 0) + 1; stSave();
+      showBubble('human', '전설이다!!', 2400, 'happy');
+      toast('전설의 씨앗! 칭호 「심마니」 · 동전 +1');
+      if (NET.loggedIn){
+        sbRpc('naesaba_lottery_grant', { p_kind: 'item', p_item: 'lucky_gold_paw_pin' }).then(function(r){
+          if (r && r.ok && Array.isArray(r.owned_items)){ NET.owned = r.owned_items.slice(); if (NET.profile) NET.profile.owned_items = r.owned_items.slice(); shopRender(); }
+        }, function(){});
+      }
+      return true;
+    }
+    if (Math.random() < LEGEND_MUT_P){
+      toast('전설 변이! 황금빛 작물이 피어났어요');
+      if (slot && slot.mesh){
+        slot.mesh.scale.setScalar(0.78);
+        slot.mesh.traverse(function(o){ if (o.isMesh && o.material && o.material.color){ o.material = o.material.clone(); o.material.color.set('#ffd34d'); } });
+      }
+      return true;
+    }
+    return false;
+  }
+
+  // ------------------------------------------------------------
+  // 상점 — 기존 카탈로그 68종(app_config.shop_catalog) · 구매 RPC · 보유 아이템 착용
+  // ------------------------------------------------------------
+  var WEAR_MAP = {
+    hat_paw_cap: 'hat_ballcap',
+    hat_fur_winter: 'hat_fur_winter',
+    pet_winter_coat: 'scarf_wool_peach',
+    pet_flower_collar: 'hat_flower_crown'
+  };
+  function ownedBaseSet(){ var o = {}; (NET.owned || []).forEach(function(x){ o[String(x).split('::')[0]] = 1; }); return o; }
+  function shopKindLabel(k){
+    return k === 'tool' ? '도구' : k === 'dog' ? '강아지 친구' : k === 'cat' ? '고양이 친구' : k === 'petitem' ? '펫 악세서리 · 옷' : k === 'motion' ? '동작' : '사람 옷 · 모자';
+  }
+  function shopLoad(){
+    sbGet('app_config', 'select=value&key=eq.shop_catalog&limit=1').then(function(rows){
+      if (Array.isArray(rows) && rows[0] && Array.isArray(rows[0].value)){ NET.catalog = rows[0].value; shopRender(); }
+    }, function(){});
+  }
+  function escAttr(s){ return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function shopRender(){
+    var box = document.getElementById('shop-grid'); if (!box) return;
+    var cat = NET.catalog || [];
+    if (!cat.length){ box.innerHTML = '<div class="w-sec">상점 목록을 불러오는 중이에요</div>'; return; }
+    var own = ownedBaseSet(), groups = {}, order = [];
+    cat.forEach(function(it){ var k = shopKindLabel(it.kind); if (!groups[k]){ groups[k] = []; order.push(k); } groups[k].push(it); });
+    var h = '';
+    order.forEach(function(k){
+      h += '<div class="w-sec">' + k + ' · ' + groups[k].length + '</div><div class="w-grid">';
+      groups[k].forEach(function(it){
+        var isOwn = !!own[it.id];
+        var wearable = WEAR_MAP[it.id];
+        var canBuy = !it.rare && !it.legend && Number(it.price) > 0;
+        h += '<button type="button" class="w-item s-item' + (isOwn ? ' own' : '') + '" data-shop="' + escAttr(it.id) + '">' + escAttr(it.name || it.id) +
+          (isOwn ? ' · 보유' + (wearable ? ' / 착용' : '') : (canBuy ? ' · ' + it.price + ' 코인' : ' · 보상 전용')) + '</button>';
+      });
+      h += '</div>';
+    });
+    box.innerHTML = h;
+  }
+  function shopClick(id){
+    var it = null; (NET.catalog || []).forEach(function(c){ if (c.id === id) it = c; }); if (!it) return;
+    var own = ownedBaseSet();
+    if (own[id]){
+      var w = WEAR_MAP[id];
+      if (!w){ toast(it.name + ' — 3D 착용 모델은 다음 단계에 준비돼요'); return; }
+      var hp = null, pi = null;
+      HUMAN_PARTS.forEach(function(x){ if (x.id === w) hp = x; });
+      PET_ITEMS.forEach(function(x){ if (x.id === w) pi = x; });
+      if (hp) toggleHumanPart(hp); else if (pi) togglePetItem(pi);
+      return;
+    }
+    if (it.rare || it.legend || !(Number(it.price) > 0)){ toast(it.name + ' — 산책·낮잠·복권 보상으로만 얻을 수 있어요'); return; }
+    if (!NET.loggedIn){ toast('로그인하면 상점에서 살 수 있어요'); openAcct(); return; }
+    if (P2.coin < Number(it.price)){ toast('코인이 부족해요 — ' + it.price + ' 코인 필요'); return; }
+    sbRpc('naesaba_buy_item', { p_item: it.id, p_price: Number(it.price) }).then(function(r){
+      if (r && r.ok){
+        P2.coin = Number(r.coins) || P2.coin;
+        if (Array.isArray(r.owned_items)) NET.owned = r.owned_items.slice();
+        if (NET.profile){ NET.profile.coins = P2.coin; NET.profile.owned_items = NET.owned.slice(); }
+        updateHud(); shopRender(); toast(it.name + ' 구매 완료!');
+      } else if (r && r.reason === 'coins') toast('코인이 부족해요');
+      else if (r && r.reason === 'item') toast('이미 가진 아이템이에요');
+      else if (r && r.reason === 'not_sale') toast('이 아이템은 상점에서 팔지 않아요');
+      else toast('지금은 구매할 수 없어요');
+    }, function(){ toast('구매를 저장하지 못했어요 — 잠시 후 다시 시도해 주세요'); });
+  }
+  function wardrobeLocked(id){
+    if (!NET.loggedIn) return false;            // 게스트 체험은 자유
+    var need = null;
+    for (var k in WEAR_MAP) if (WEAR_MAP[k] === id) need = k;
+    if (!need) return false;
+    return !ownedBaseSet()[need];
+  }
+
+  // ------------------------------------------------------------
+  // 실시간 접속(presence) — 다른 접속자 아바타 · 펫 위치 · 이름표
+  // ------------------------------------------------------------
+  var DOG3D = { pet_baekgu: 'baekgu_rigged_v5.glb', pet_hwanggu: 'hwanggu_rigged_v5.glb', pet_heukgu: 'heukgu_rigged_v5_allblack.glb' };
+  function presSend(){
+    if (!NET.loggedIn || NET.presBusy || !S.human || !NET.user) return;
+    NET.presBusy = true;
+    var px = 292 + S.human.root.position.x * 20, py = 224 + S.human.root.position.z * 20;
+    var stt = S.strolling ? 'stroll' : (S.tapActive ? 'walk' : 'idle');
+    var body = { user_id: NET.user.id, nickname: (NET.profile && NET.profile.nickname) || '', level: P2.level || 1,
+      x: Math.round(px * 10) / 10, y: Math.round(py * 10) / 10, state: stt };
+    sbPost('presence', 'on_conflict=user_id', body, 'resolution=merge-duplicates,return=minimal')
+      .then(function(){ NET.presBusy = false; }, function(){ NET.presBusy = false; });
+  }
+  function presPoll(){
+    if (!NET.loggedIn || NET.presBusy2) return;
+    NET.presBusy2 = true;
+    var since = new Date(Date.now() - 38000).toISOString();
+    sbGet('presence', 'select=user_id,nickname,level,avatar_equip,pet_id,pet_equip,x,y,state,updated_at&updated_at=gte.' + encodeURIComponent(since) + '&order=updated_at.desc&limit=16')
+      .then(function(rows){ NET.presBusy2 = false; peerApply(Array.isArray(rows) ? rows : []); }, function(){ NET.presBusy2 = false; });
+  }
+  function peerApply(rows){
+    var now = Date.now(), myId = NET.user && NET.user.id, alive = {};
+    rows.forEach(function(r){
+      var id = String(r.user_id || ''); if (!id || id === myId) return;
+      var ts = Date.parse(r.updated_at) || 0; if (now - ts > 45000) return;
+      var wx2 = (Number(r.x) - 292) / 20, wz2 = (Number(r.y) - 224) / 20;
+      if (!isFinite(wx2) || !isFinite(wz2)) return;
+      alive[id] = 1;
+      var p = NET.peers[id];
+      if (!p){
+        p = NET.peers[id] = { uid: id, nickname: String(r.nickname || '봉사자'), level: r.level || 1, x: wx2, z: wz2, tx: wx2, tz: wz2, yaw: 0,
+          root: null, ch: null, loading: true, lastSeen: ts, state: r.state || 'idle', pet: null, petId: r.pet_id || '', petEquip: r.pet_equip || null, tag: null };
+        peerLoad(id);
+      }
+      p.nickname = String(r.nickname || '봉사자'); p.level = r.level || 1; p.lastSeen = ts; p.state = r.state || 'idle';
+      p.tx = wx2; p.tz = wz2;
+      if (r.pet_id !== undefined && r.pet_id !== p.petId){ p.petId = r.pet_id || ''; p.petEquip = r.pet_equip || null; }
+      if (p.tag) p.tag.textContent = 'Lv.' + p.level + ' ' + p.nickname;
+    });
+    Object.keys(NET.peers).forEach(function(id){ if (!alive[id] && now - NET.peers[id].lastSeen > 45000) peerRemove(id); });
+  }
+  function peerLoad(id){
+    var p = NET.peers[id]; if (!p) return;
+    var done = function(gltf){
+      if (!NET.peers[id]) return;
+      var ch = setupChar(gltf, { x: p.x, z: p.z, rotY: 0 }, HUMAN_H, false);
+      p.ch = ch; p.root = ch.root; p.loading = false;
+      crossFadeTo(ch, 'Idle', 0.01, true);
+      var tag = document.createElement('div'); tag.className = 'peer-tag'; tag.textContent = 'Lv.' + p.level + ' ' + p.nickname;
+      var layer = document.getElementById('peers'); if (layer) layer.appendChild(tag);
+      p.tag = tag;
+      peerLoadPet(id);
+    };
+    if (window.__peerGltf) done(window.__peerGltf);
+    else loadGLB('assets/human_boy_rigged.glb').then(done, function(){ p.loading = false; });
+  }
+  function petNameOf(pid){ var n = ''; (NET.catalog || []).forEach(function(c){ if (c.id === pid) n = c.name; }); return n; }
+  function makePetBillboard(name){
+    // 3D 모델이 아직 없는 동물(치즈냥·비숑·포메·고등어냥·푸들·골든리트리버 등) — 임시 2D 투명 빌보드 (오류 0)
+    var c = document.createElement('canvas'); c.width = 128; c.height = 128;
+    var g = c.getContext('2d');
+    g.clearRect(0, 0, 128, 128);
+    g.fillStyle = 'rgba(255,244,214,0.95)'; g.strokeStyle = 'rgba(120,96,60,0.55)'; g.lineWidth = 3;
+    g.beginPath(); g.ellipse(64, 86, 33, 26, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.beginPath(); g.arc(64, 52, 23, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(45, 38); g.lineTo(48, 18); g.lineTo(60, 33); g.closePath(); g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(83, 38); g.lineTo(80, 18); g.lineTo(68, 33); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#3a2c1c'; g.beginPath(); g.arc(56, 50, 3, 0, Math.PI * 2); g.arc(72, 50, 3, 0, Math.PI * 2); g.fill();
+    var tex = new THREE.CanvasTexture(c); tex.encoding = THREE.sRGBEncoding;
+    var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.96 }));
+    sp.scale.set(0.24, 0.24, 1);
+    sp.userData.petName = name || '';
+    return sp;
+  }
+  function peerLoadPet(id){
+    var p = NET.peers[id]; if (!p || !p.petId || p.pet) return;
+    var pid = p.petId, nm = (p.petEquip && p.petEquip._names && p.petEquip._names[pid]) || petNameOf(pid) || '친구';
+    if (DOG3D[pid]){
+      loadGLB('assets/' + DOG3D[pid]).then(function(gltf){
+        if (!NET.peers[id] || !p.ch) return;
+        var pc = setupChar(gltf, { x: p.x, z: p.z, rotY: 0 }, DOG_H, false);
+        crossFadeTo(pc, 'Idle', 0.01, true);
+        p.pet = { kind: '3d', ch: pc };
+      }, function(){});
+    } else {
+      var sp = makePetBillboard(nm);
+      sp.position.set(p.x - 0.22, 0.40, p.z + 0.16);
+      S.scene.add(sp);
+      p.pet = { kind: 'bill', sp: sp, name: nm };
+    }
+  }
+  function peerRemove(id){
+    var p = NET.peers[id]; if (!p) return;
+    try {
+      if (p.ch && p.ch.root && p.ch.root.parent) p.ch.root.parent.remove(p.ch.root);
+      if (p.pet && p.pet.kind === '3d' && p.pet.ch && p.pet.ch.root.parent) p.pet.ch.root.parent.remove(p.pet.ch.root);
+      if (p.pet && p.pet.kind === 'bill' && p.pet.sp && p.pet.sp.parent) p.pet.sp.parent.remove(p.pet.sp);
+      if (p.tag && p.tag.parentNode) p.tag.parentNode.removeChild(p.tag);
+    } catch (e) {}
+    delete NET.peers[id];
+  }
+  var _netV = new THREE.Vector3();
+  function updateNet(dt){
+    var ids = Object.keys(NET.peers); if (!ids.length) return;
+    for (var i = 0; i < ids.length; i++){
+      var p = NET.peers[ids[i]]; if (!p.ch) continue;
+      var dx = p.tx - p.x, dz = p.tz - p.z, d = Math.hypot(dx, dz), moving = false;
+      if (d > 0.03){
+        var step = Math.min(d, Math.max(0.35, d * 2.2) * dt * 1.25);
+        p.x += dx / d * step; p.z += dz / d * step; moving = true;
+        p.yaw = Math.atan2(dx, dz);
+      }
+      p.ch.root.position.set(p.x, 0.03, p.z);
+      var diff = p.yaw - p.ch.root.rotation.y; diff = ((diff + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      p.ch.root.rotation.y += diff * Math.min(1, 8 * dt);
+      var want = (moving || p.state === 'walk' || p.state === 'stroll') ? 'Walk' : 'Idle';
+      crossFadeTo(p.ch, want, 0.22, false);
+      if (p.ch.mixer) p.ch.mixer.update(dt);
+      if (p.pet){
+        if (p.pet.kind === '3d' && p.pet.ch){
+          var ch = p.pet.ch;
+          var tx = p.x - Math.sin(p.yaw) * 0.34 + Math.cos(p.yaw) * 0.16, tz = p.z - Math.cos(p.yaw) * 0.34 - Math.sin(p.yaw) * 0.16;
+          ch.root.position.x += (tx - ch.root.position.x) * Math.min(1, 4 * dt);
+          ch.root.position.z += (tz - ch.root.position.z) * Math.min(1, 4 * dt);
+          ch.root.position.y = 0.03;
+          ch.root.rotation.y = p.ch.root.rotation.y;
+          crossFadeTo(ch, (moving || p.state === 'walk' || p.state === 'stroll') ? 'Walk' : 'Idle', 0.22, false);
+          if (ch.mixer) ch.mixer.update(dt);
+        } else if (p.pet.kind === 'bill' && p.pet.sp){
+          p.pet.sp.position.set(p.x - 0.22, 0.40 + Math.sin(performance.now() / 600 + i) * 0.015, p.z + 0.16);
+        }
+      }
+    }
+    for (var j = 0; j < ids.length; j++){
+      var q = NET.peers[ids[j]]; if (!q.tag || !q.ch) continue;
+      _netV.set(q.x, 0.03 + HUMAN_H * 1.12, q.z).project(S.camera);
+      var sx = (_netV.x * 0.5 + 0.5) * window.innerWidth, sy = (-_netV.y * 0.5 + 0.5) * window.innerHeight;
+      if (_netV.z > 1 || _netV.z < -1 || sx < -60 || sx > window.innerWidth + 60 || sy < -40 || sy > window.innerHeight + 40){ q.tag.style.display = 'none'; continue; }
+      q.tag.style.display = '';
+      q.tag.style.transform = 'translate(' + sx.toFixed(1) + 'px,' + (sy - 6).toFixed(1) + 'px) translate(-50%,-100%)';
+    }
+  }
+  function startRealtime(){
+    if (NET.rtStarted || !NET.loggedIn) return;
+    NET.rtStarted = true;
+    setInterval(function(){ if (!document.hidden){ chatPoll(); presPoll(); } }, 2600);
+    setInterval(function(){ if (!document.hidden) presSend(); }, 5500);
+    setInterval(function(){ var s = NET.session; if (s && (netSessionExp(s) - Date.now() / 1000) <= 300) netRefresh(); }, 60000);   // 세션 만료 5분 전 자동 갱신
+    document.addEventListener('visibilitychange', function(){ if (!document.hidden){ presSend(); presPoll(); chatPoll(); var s = NET.session; if (s && (netSessionExp(s) - Date.now() / 1000) <= 300) netRefresh(); } });
+    window.addEventListener('focus', function(){ var s = NET.session; if (s && (netSessionExp(s) - Date.now() / 1000) <= 300) netRefresh(); });
+    window.addEventListener('online', function(){ if (!document.hidden){ presSend(); presPoll(); chatPoll(); } });
+  }
+
+  // ------------------------------------------------------------
+  // 실시간 채팅 (chat_messages — 2D 와 같은 테이블) + 머리 위 말풍선
+  // ------------------------------------------------------------
+  function chatPoll(){
+    if (NET.chatBusy) return; NET.chatBusy = true;
+    sbGet('chat_messages', 'select=id,user_id,nickname,content,created_at&order=created_at.desc&limit=20').then(function(rows){
+      NET.chatBusy = false;
+      if (!Array.isArray(rows)) return;
+      var arr = rows.slice().reverse();
+      NET.msgs = arr; renderChat();
+      var now = Date.now(), myId = NET.user && NET.user.id;
+      arr.forEach(function(m){
+        var id = String(m.id); if (NET.seen[id]) return; NET.seen[id] = 1;
+        var ts = Date.parse(m.created_at) || now; if (now - ts > 9000) return;
+        var key = String(m.user_id) === myId ? 'human' : ('p:' + String(m.user_id));
+        showBubble(key, String(m.content || '').slice(0, 40), 8000);
+      });
+    }, function(){ NET.chatBusy = false; });
+  }
+  function renderChat(){
+    var list = document.getElementById('chat-list'); if (!list) return;
+    var arr = (NET.msgs || []).slice(-6);
+    if (!arr.length){ list.innerHTML = '<div class="c-empty">' + (NET.loggedIn ? '첫 인사를 건네 보세요' : '로그인하면 채팅할 수 있어요') + '</div>'; return; }
+    list.innerHTML = arr.map(function(m){
+      return '<div class="c-line"><b>' + escAttr(m.nickname || '봉사자') + '</b> ' + escAttr(m.content || '') + '</div>';
+    }).join('');
+    list.scrollTop = list.scrollHeight;
+  }
+  function chatSend(){
+    var inp = document.getElementById('chat-input'); if (!inp) return;
+    if (!NET.loggedIn || !NET.user){ toast('로그인하고 채팅할 수 있어요'); openAcct(); return; }
+    var txt = String(inp.value || '').trim().slice(0, 200); if (!txt) return;
+    var now = Date.now(); if (now - NET.lastSend < 1400){ toast('잠깐! 조금 천천히 보내요'); return; }
+    NET.lastSend = now; inp.value = '';
+    sbPost('chat_messages', '', { user_id: NET.user.id, content: txt }, 'return=minimal').then(function(){
+      showBubble('human', txt.slice(0, 40), 8000); chatPoll();
+    }, function(){ toast('메시지를 보내지 못했어요'); });
+  }
+
+  // ------------------------------------------------------------
+  // UI — 내 정보 · 계정/로그인 시트 · 상점 시트
+  // ------------------------------------------------------------
+  function openSheet(id){
+    ['shop', 'acct'].forEach(function(k){ if (k !== id) closeSheet(k); });
+    if (WARD.open) toggleWardrobe(false);
+    var el = document.getElementById(id); if (!el) return;
+    el.classList.add('open'); el.setAttribute('aria-hidden', 'false');
+    if (id === 'acct') renderAcct();
+    if (id === 'shop') shopRender();
+  }
+  function closeSheet(id){
+    var el = document.getElementById(id); if (!el) return;
+    el.classList.remove('open'); el.setAttribute('aria-hidden', 'true');
+  }
+  function openAcct(){ openSheet('acct'); }
+  function toggleShop(on){
+    var el = document.getElementById('shop'); if (!el) return;
+    if (on == null) on = !el.classList.contains('open');
+    if (on) openSheet('shop'); else closeSheet('shop');
+  }
+  function renderMe(){
+    var b = document.getElementById('hud-me'); if (!b) return;
+    if (NET.loggedIn && NET.profile){ b.textContent = (NET.profile.nickname || '나') + ' · Lv.' + (P2.level || 1); b.classList.add('on'); }
+    else { b.textContent = '로그인'; b.classList.remove('on'); }
+  }
+  function renderAcct(){
+    var box = document.getElementById('acct-body'); if (!box) return;
+    var h = '';
+    if (!NET.loggedIn){
+      h += '<div class="w-sec">로그인하고 내 기록을 이어서 해요</div>';
+      h += '<div class="acct-row"><button type="button" class="acct-btn kakao" data-login="kakao">카카오로 1초 로그인</button><button type="button" class="acct-btn google" data-login="google">구글로 1초 로그인</button></div>';
+      h += '<div class="s-note">· 홈페이지(내사바)에 로그인돼 있으면 3D 월드도 자동으로 로그인돼요 — 같은 계정·같은 세션<br>· 로그인 없이도 게스트로 자유롭게 놀 수 있어요. 게스트 기록은 이 기기에만 저장돼요</div>';
+    } else if (NET.profile){
+      var p = NET.profile;
+      h += '<div class="acct-who"><b>' + escAttr(p.nickname || '') + '</b> · Lv.' + (P2.level || 1) + '</div>';
+      h += '<div class="acct-stat"><span>코인 <b>' + (P2.coin || 0) + '</b></span><span>경험치 <b>' + (P2.exp || 0) + '</b></span><span>출석 <b>' + (NET.attDays || 0) + '일</b></span><span>보유 아이템 <b>' + ((NET.owned || []).length) + '</b></span></div>';
+      h += '<div class="acct-row"><button type="button" class="acct-btn" data-act="shop">상점 열기</button><button type="button" class="acct-btn out" data-act="logout">로그아웃</button></div>';
+      h += '<div class="s-note">· 출석은 누적으로 쌓여요 — 하루 안 들어와도 끊기지 않아요<br>· 로그아웃하면 홈페이지 로그인도 함께 풀려요</div>';
+    } else {
+      h += '<div class="w-sec">프로필 만들기 — 처음 한 번만 닉네임을 정해요</div>';
+      h += '<div class="acct-row"><input id="acct-nick" class="acct-input" maxlength="20" placeholder="닉네임 (예: 유튜브 닉네임)" autocomplete="off"><button type="button" class="acct-btn" data-act="create">시작하기</button></div>';
+      h += '<div class="s-note">닉네임은 채팅·친구 이름표에 표시돼요. 전화번호 같은 개인정보는 받지 않아요.</div>';
+    }
+    box.innerHTML = h;
+  }
+  function initNetUI(){
+    var hm = document.getElementById('hud-me'); if (hm) hm.addEventListener('click', function(){ openAcct(); });
+    var bs = document.getElementById('btn-shop'); if (bs) bs.addEventListener('click', function(){ toggleShop(); });
+    var bn = document.getElementById('btn-nap'); if (bn) bn.addEventListener('click', function(){ doNap(); });
+    var bch = document.getElementById('banner-chip'); if (bch) bch.addEventListener('click', function(){ doWalk(); });
+    var sc = document.getElementById('shop-close'); if (sc) sc.addEventListener('click', function(){ closeSheet('shop'); });
+    var ac = document.getElementById('acct-close'); if (ac) ac.addEventListener('click', function(){ closeSheet('acct'); });
+    var scc = document.getElementById('sc-close'); if (scc) scc.addEventListener('click', function(){ var el = document.getElementById('shareCard'); if (el) el.classList.remove('open'); });
+    var sg = document.getElementById('shop-grid');
+    if (sg) sg.addEventListener('click', function(e){
+      var b = e.target && e.target.closest ? e.target.closest('[data-shop]') : null;
+      if (b) shopClick(b.getAttribute('data-shop'));
+    });
+    var ab = document.getElementById('acct-body');
+    if (ab) ab.addEventListener('click', function(e){
+      var t = e.target; if (!t || !t.closest) return;
+      var lb = t.closest('[data-login]'); if (lb){ netLogin(lb.getAttribute('data-login')); return; }
+      var ac2 = t.closest('[data-act]');
+      if (ac2){
+        var act = ac2.getAttribute('data-act');
+        if (act === 'logout') netLogout();
+        else if (act === 'shop') openSheet('shop');
+        else if (act === 'create'){ var ni = document.getElementById('acct-nick'); netCreateProfile(ni ? ni.value : ''); }
+      }
+    });
+    var ct = document.getElementById('chat-toggle');
+    if (ct) ct.addEventListener('click', function(){
+      NET.chatCollapsed = !NET.chatCollapsed;
+      var c = document.getElementById('chat'); if (c) c.classList.toggle('collapsed', NET.chatCollapsed);
+      ct.textContent = NET.chatCollapsed ? '펼치기' : '접기';
+    });
+    var cs = document.getElementById('chat-send'); if (cs) cs.addEventListener('click', chatSend);
+    var ci = document.getElementById('chat-input');
+    if (ci) ci.addEventListener('keydown', function(e){ if (e.key === 'Enter'){ e.preventDefault(); chatSend(); } });
+  }
+  function netSimulate(o){
+    // 검수·테스트용 — 실제 서버 로그인 없이 온라인 화면(로그인 상태 UI)을 확인할 때만 (네트워크 쓰기 없음)
+    o = o || {};
+    NET.sim = true;
+    NET.loggedIn = true; NET.needOnboard = false;
+    NET.user = { id: o.id || 'test-user-0001', email: o.email || 'tester@example.com' };
+    NET.profile = { id: NET.user.id, nickname: o.nickname || '테스터', level: 1, exp: o.exp || 0, coins: o.coins || 0, owned_items: o.owned || [], role: o.role || 'user', email: NET.user.email };
+    NET.attDays = o.attDays || 3;
+    netApplyProfile();
+    updateHud(); renderMe(); renderAcct();
+  }
+  stLoadLocal();
+  P2.level = levelFromExp(P2.exp);
+
+  // ============================================================
   // main loop
   // ============================================================
   function animate(){
@@ -4585,6 +5577,7 @@
     }
     S.controls.update();
     updateBubbles(now);
+    if (typeof updateNet === 'function') updateNet(dt);   // v3.3: 다른 접속자 아바타·펫·이름표
     S.renderer.render(S.scene, S.camera);
   }
 
@@ -4639,6 +5632,8 @@
       initBgm();
       initWardrobe();
       loadGame();
+      if (typeof initNetUI === 'function') initNetUI();   // v3.3: 온라인 UI · 로그인 시트 · 상점 · 채팅
+      if (typeof netInit === 'function') netInit();       // v3.3: 세션 복원 · 프로필 · 출석 (비동기 — 로딩 막지 않음)
       setStep('친구들을 불러오는 중...');
 
       return Promise.all([
@@ -4659,6 +5654,7 @@
         return loadPhase2Assets();
       }).then(function(){
         setupPhase2();
+        if (typeof netAfterSetup === 'function') netAfterSetup();   // v3.3: 저장 상태(밭·똥·옷장) 반영
         S.mode = 'Idle';
         applyMode(); updateUI();
 
@@ -4750,6 +5746,20 @@
           navFree: function(x, z){ return navFree(x, z); },
           navReachable: function(x, z){ return navReachable(x, z); },
           dogCatchUp: dogCatchUp,
+          // ---- v3.3 (2026-12-24 · 3단계) 온라인 API (검수·테스트용) ----
+          net: {
+            state: NET, st: ST,
+            info: function(){
+              return { authReady: NET.authReady, loggedIn: NET.loggedIn, user: NET.user, profile: NET.profile, isAdmin: NET.isAdmin, adminAllowed: adminAllowed(), attDays: NET.attDays,
+                owned: NET.owned, catalog: NET.catalog.length, peers: Object.keys(NET.peers).length, msgs: NET.msgs.length, table3d: NET.table3d,
+                level: P2.level, exp: P2.exp, coin: P2.coin };
+            },
+            login: netLogin, logout: netLogout, simulate: netSimulate,
+            shopClick: shopClick, shopRender: shopRender, chatSend: chatSend, chatPoll: chatPoll,
+            doWalk: doWalk, doNap: doNap, openAcct: openAcct, toggleShop: toggleShop, openShareCard: openShareCard,
+            presSend: presSend, presPoll: presPoll, attMark: attMark,
+            renderChat: renderChat, peerApply: peerApply, dayKey: dayKey, stApplyAll: stApplyAll, renderAcct: renderAcct, renderMe: renderMe
+          },
           phase2: P2, ward: WARD, coll: COLL,
           get info(){
             return {
