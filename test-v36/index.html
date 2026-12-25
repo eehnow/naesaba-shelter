@@ -5414,8 +5414,8 @@ async function authLoadPublic(){
 async function authLoadMe(){
   const uid=auth.user&&auth.user.id;
   if(!uid){auth.profile=null;await authLoadPublic();return;}
-  let rows=null;
-  try{rows=await sbCall('GET','profiles','select=*&id=eq.'+encodeURIComponent(uid)+'&limit=1');}catch(e){}
+  let rows=null; auth.meErr=false;   // v3.8 (#87): 조회 실패(세션 만료·네트워크)와 '신규 가입(행 0)'을 구분
+  try{rows=await sbCall('GET','profiles','select=*&id=eq.'+encodeURIComponent(uid)+'&limit=1');}catch(e){auth.meErr=true;}
   auth.profile=(Array.isArray(rows)&&rows[0])?rows[0]:null;
   if(auth.profile){
     auth.profile.exp=auth.profile.exp||0;auth.profile.level=auth.profile.level||levelFromExp(auth.profile.exp);
@@ -5442,7 +5442,7 @@ async function authInit(){
   authStartAutoRefresh();
   renderAuthChip();
   authEmit(justIn?'SIGNED_IN':'INITIAL_SESSION',auth.session,justIn?'oauth':'restore');
-  if(auth.session&&!auth.profile)openUserSheet('onboard');
+  if(auth.session&&!auth.profile)openUserSheet(auth.meErr?'login':'onboard');   // v3.8 (#87): 신규 가입(행 0)일 때만 닉네임 팝업 · 만료/실패는 카카오·구글 로그인 창
   if(auth.profile){const today=todayYmd();if(auth.profile.last_login_date!==today)authAward('daily');}
 }
 function authSignOutLocal(reason){auth.session=null;auth.user=null;auth.profile=null;LS.del(AUTH_SESS_KEY);LS.del(AUTH_SESS_BAK_KEY);authEmit('SIGNED_OUT',null,reason||'signout');}
@@ -5460,7 +5460,7 @@ function renderAuthChip(){
 }
 function authReadyForWrite(){
   if(auth.user&&auth.profile&&auth.profile.nickname)return true;
-  if(auth.user)openUserSheet('onboard');else openUserSheet('login');
+  if(auth.user)openUserSheet(auth.meErr?'login':'onboard');else openUserSheet('login');   // v3.8 (#87)
   return false;
 }
 function authRenderAll(){
@@ -5590,7 +5590,7 @@ function authAwardLike(dogId){
   arr.push(id);try{LS.set(likeExpStoreKey(),JSON.stringify(arr));}catch(e){}
   likeAwardQueue.push(id);processLikeAwards();
 }
-async function authSaveProfile(nickname){
+async function authSaveProfile(nickname,gender){
   if(!auth.user)return false;
   const uid=auth.user.id;
   if(await nicknameTaken(nickname,uid))return 'taken';
@@ -5598,7 +5598,7 @@ async function authSaveProfile(nickname){
   const now=new Date().toISOString();
   const row={id:uid,nickname:nickname,email:auth.user.email||'',provider:prov,nickname_changed_at:now,updated_at:now};
   if(auth.profile){row.exp=auth.profile.exp||0;row.level=auth.profile.level||1;}
-  else {row.exp=0;row.level=1;row.avatar_base='girl';}
+  else {row.exp=0;row.level=1;row.avatar_base=(gender==='m'?'boy':'girl');}   // v3.8 (#88): 신규 가입 성별 칩
   let res;
   try{res=await sbCall('POST','profiles','on_conflict=id',row,'resolution=merge-duplicates,return=representation');}
   catch(e){if(e&&(e.status===409||/duplicate|unique/i.test(String(e.message||'')+(e.data?JSON.stringify(e.data):''))))return 'taken';throw e;}
@@ -5671,11 +5671,21 @@ function userSheetHtml(mode){
     h+='</div>';
     return h;
   }
-  if(mode==='onboard'){
+  if(mode==='onboard'){   // v3.8 (#88): 실제 보호소 아이 이름 추천(회색 placeholder) + 🎲 주사위 + 성별 [여]/[남] 칩 + [시작하기]
+    const sug=(typeof window.v37SuggestNick==='function')?window.v37SuggestNick():'포근한루비';
+    const gd=(Math.random()<0.5)?'f':'m';
+    window.__v37onb={sug:sug,gender:gd};
     let h='<div class="sheet-head"><div><div class="sheet-title" id="userSheetTitle">프로필 만들기</div><div class="sheet-sub">처음 한 번만 입력하면 돼요</div></div><button type="button" class="closebtn" data-uact="close">닫기</button></div>';
     h+='<div class="sheet-body usheet-body">';
-    h+='<div class="field" style="margin-top:0"><label class="flabel" for="usNick">유튜브 닉네임 <b class="req">필수</b></label><input class="input" id="usNick" type="text" autocomplete="off" maxlength="20" placeholder="유튜브에서 쓰는 닉네임"><div class="bw-err" id="usErr">닉네임을 입력해 주세요.</div></div>';
-    h+='<div class="usheet-note">닉네임은 글·댓글에 표시돼요. 처음 한 번은 바로 바꿀 수 있고, 한 번 바꾸면 <b>30일 동안</b> 다시 바꿀 수 없어요. 전화번호 같은 개인정보는 받지 않아요.</div>';
+    h+='<div class="field" style="margin-top:0"><label class="flabel" for="usNick">유튜브 닉네임 <b class="req">필수</b></label>';
+    h+='<div style="position:relative;display:flex;align-items:center"><input class="input" id="usNick" type="text" autocomplete="off" maxlength="20" placeholder="'+esc(sug)+'" style="padding-right:48px;font-weight:700">';
+    h+='<button type="button" data-uact="dice" aria-label="추천 닉네임 바꾸기" title="추천 닉네임·성별 바꾸기" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);width:36px;height:36px;border-radius:10px;border:1px solid #DCE8E3;background:#F4FAF7;font-size:18px;line-height:1;cursor:pointer">🎲</button></div>';
+    h+='<div class="bw-err" id="usErr">닉네임을 입력해 주세요.</div></div>';
+    h+='<div class="field"><label class="flabel">성별</label><div id="usGender" style="display:flex;gap:8px">';
+    h+='<button type="button" class="btn'+(gd==='f'?' key':'')+'" data-gender="f" style="flex:1;height:44px">여</button>';
+    h+='<button type="button" class="btn'+(gd==='m'?' key':'')+'" data-gender="m" style="flex:1;height:44px">남</button>';
+    h+='</div></div>';
+    h+='<div class="usheet-note">회색 글씨는 실제 보호소 아이 이름으로 만든 추천 닉네임이에요. 그대로 <b>시작하기</b>를 누르면 이 닉네임으로 시작하고, 직접 입력해도 돼요. 🎲 를 누르면 추천 닉네임과 성별이 함께 바뀌어요.</div>';
     h+='<button type="button" class="btn key block" data-uact="saveprofile">시작하기</button>';
     h+='</div>';
     return h;
@@ -5742,7 +5752,7 @@ async function saveNickEdit(){
     toast('닉네임을 바꿨어요');
   }catch(e){toast('닉네임을 바꾸지 못했어요');}
 }
-if($('authChip'))$('authChip').addEventListener('click',()=>{if(auth.user&&auth.profile)openUserSheet('profile');else if(auth.user)openUserSheet('onboard');else openUserSheet('login');});
+if($('authChip'))$('authChip').addEventListener('click',()=>{if(auth.user&&auth.profile)openUserSheet('profile');else if(auth.user)openUserSheet(auth.meErr?'login':'onboard');else openUserSheet('login');});   // v3.8 (#87)
 function shareUrlOf(){try{if(!IN_FRAME&&location.protocol==='https:'&&location.hostname!=='localhost'&&location.hostname!=='127.0.0.1')return location.origin+location.pathname.replace(/index\.html$/,'');}catch(e){}return SITE_URL;}
 async function doShareApp(){
   const url=shareUrlOf();
@@ -5753,20 +5763,51 @@ async function doShareApp(){
   if(!ok){try{const ta=document.createElement('textarea');ta.value=url;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();ok=document.execCommand('copy');document.body.removeChild(ta);}catch(e){}}
   if(ok)toast('초대 링크가 복사되었어요!');else toast('주소를 복사해 친구에게 보내 주세요: '+url);
 }
+/* v3.8 (#88): 신규 가입 추천 닉네임 = 형용사 30 × 실제 보호소 아이 이름 (공백·숫자 없음) */
+window.v37SuggestNick=function(){
+  var ADJ=['포근한','다정한','햇살같은','씩씩한','따뜻한','귀여운','용감한','순한','명랑한','차분한','행복한','고마운','반가운','사랑스런','포실포실','복슬복슬','졸린','신나는','든든한','달콤한','상냥한','활발한','얌전한','용맹한','재잘재잘','방긋방긋','보들보들','몽글몽글','해맑은','건강한'];
+  var names=[];
+  try{ (state.dogs||[]).forEach(function(d){ if(d&&d.name&&/^[가-힣]{2,4}$/.test(d.name)) names.push(d.name); }); }catch(e){}
+  if(!names.length){ try{ (SEED||[]).forEach(function(d){ if(d.name&&/^[가-힣]{2,4}$/.test(d.name)) names.push(d.name); }); }catch(e2){} }
+  if(!names.length) names=['루비','몽실','세모','럭키','해피','보리','구름','콩이','참깨','단추'];
+  var a=ADJ[Math.floor(Math.random()*ADJ.length)], n=names[Math.floor(Math.random()*names.length)];
+  return a+n;
+};
 if($('shareBtn'))$('shareBtn').addEventListener('click',doShareApp);
 if(userSheetEl){
   userSheetEl.addEventListener('click',async e=>{
     const oa=e.target.closest('[data-oauth]');if(oa){authStartOAuth(oa.dataset.oauth);return;}
+    // v3.8 (#88): 🎲 주사위 = 회색 추천 닉네임 + 성별 함께 변경
+    const dce=e.target.closest('[data-uact="dice"]');
+    if(dce){
+      const sug2=(typeof window.v37SuggestNick==='function')?window.v37SuggestNick():'포근한하루';
+      const g2=(Math.random()<0.5)?'f':'m';
+      window.__v37onb={sug:sug2,gender:g2};
+      const inp=$('usNick'); if(inp){inp.value='';inp.placeholder=sug2;}
+      userSheetEl.querySelectorAll('[data-gender]').forEach(function(x){x.classList.toggle('key',x.getAttribute('data-gender')===g2);});
+      return;
+    }
+    const gb=e.target.closest('[data-gender]');
+    if(gb){
+      const g3=gb.getAttribute('data-gender');
+      if(window.__v37onb)window.__v37onb.gender=g3;
+      userSheetEl.querySelectorAll('[data-gender]').forEach(function(x){x.classList.toggle('key',x.getAttribute('data-gender')===g3);});
+      return;
+    }
     const a=e.target.closest('[data-uact]');if(!a)return;const act=a.dataset.uact;
     if(act==='close')closeUserSheet();
     else if(act==='saveprofile'){
       const nEl=$('usNick'),err=$('usErr');
-      const nick=nEl?nEl.value.trim():'';
+      const onb=window.__v37onb||{};
+      let nick=nEl?nEl.value.trim():'';
+      if(!nick)nick=(typeof onb.sug==='string'?onb.sug:'');   // v3.8 (#88): 비워 두면 회색 추천 닉네임 그대로 시작
+      const gender=(onb.gender==='m')?'m':'f';
       if(!nick){if(err){err.textContent='닉네임을 입력해 주세요.';err.classList.add('on');}if(nEl)nEl.focus();return;}
       if(err)err.classList.remove('on');
       a.disabled=true;
       try{
-        const ok=await authSaveProfile(nick);
+        let ok=await authSaveProfile(nick,gender);
+        if(ok==='taken'){ for(let k=2;k<=9&&ok==='taken';k++){ const r2=await authSaveProfile(nick+String(k),gender); if(r2===true){ok=true;nick=nick+String(k);break;} ok=r2; } }   // 실제 중복일 때만 숫자 자동 부여
         if(ok==='taken'){a.disabled=false;if(err){err.textContent='이미 사용 중인 닉네임이에요';err.classList.add('on');}if(nEl)nEl.focus();return;}
         if(!ok)throw new Error('save');
         closeUserSheet();toast('환영해요, '+nick+' 님!');
@@ -34959,7 +35000,7 @@ window.addEventListener('keydown', function(e){
 }, true);
 
 /* ---------- 3) OST 알약: 탭 = 음소거 ON/OFF · 세로 드래그 = 볼륨 ---------- */
-var VKEY = 'naesaba_bgm_vol', DEF_PCT = 20;   /* v3.4 (2026-12-25 05:59): 기본 35%→20% — 은은한 배경음 */
+var VKEY = 'naesaba_bgm_vol', DEF_PCT = 10;   /* v3.8 (#97): 기본 10% — 일반·가로·세로 전체화면·3D 설정 모두 동일 */
 function clampPct(n){ n = Math.round(Number(n)); if(!isFinite(n)) n = DEF_PCT; return Math.max(0, Math.min(100, n)); }
 function readPct(){
   if(typeof V.volPct === 'number') return V.volPct;
@@ -38305,7 +38346,7 @@ body.w3d-on .v21-hint .v2516-chip.v2516-chip-soft{ color:#2C7A5E !important; bor
   function t2(msg){ try{ if (typeof toast === 'function') toast(msg); }catch(e){} }
   /* v3.4 (#16): OST 알약 볼륨 % → 3D 게임 내 <audio>.volume (기기 볼륨 아님) */
   W3D.setVol = function(pct){ var v = Math.max(0, Math.min(1, (Number(pct) || 0) / 100)); W3D.vol = Math.round(v * 100); post({ t: 'w3d:vol', v: v }); };
-  function storedVol(){ try { var sv = localStorage.getItem('naesaba_bgm_vol'); var n = (sv === null || sv === '') ? 20 : parseInt(sv, 10); if (!isFinite(n)) n = 20; return Math.max(0, Math.min(100, n)); } catch(e){ return 20; } }
+  function storedVol(){ try { var sv = localStorage.getItem('naesaba_bgm_vol'); var n = (sv === null || sv === '') ? 10 : parseInt(sv, 10); if (!isFinite(n)) n = 10; return Math.max(0, Math.min(100, n)); } catch(e){ return 10; } }
 
   /* ---------- 1) 2D BGM 완전 정지 (한 곳에서만 재생 — 3D BGM 으로 일원화) ---------- */
   try {
@@ -38408,10 +38449,10 @@ body.w3d-on .v21-hint .v2516-chip.v2516-chip-soft{ color:#2C7A5E !important; bor
     // +/− 줌 → 3D 카메라
     if (t.closest('#v241ZoomIn')){ e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); if (W3D.mini2d && W3D.zoom2d) W3D.zoom2d(1.22); else post({ t:'w3d:zoom', dir: 1 }); return; }
     if (t.closest('#v241ZoomOut')){ e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); if (W3D.mini2d && W3D.zoom2d) W3D.zoom2d(0.82); else post({ t:'w3d:zoom', dir: -1 }); return; }
-    // BGM (미니 플레이어 스피커 · 하단 메뉴 스피커 · 전체화면 HUD)
+    // BGM (미니 플레이어 스피커 · 하단 메뉴 스피커 · 전체화면 HUD) — v3.8 (#97): 3모드 모두 동일한 볼륨 패널
     if (t.closest('#v20BgmPlay,#v18BgmBtn,#v20HudBgm,#v234Bgm,#v234LandBgm')){
       e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
-      try { window.v18BgmSet(!W3D.bgm); } catch(err){}
+      try { if (window.v37OpenBgmPanel) window.v37OpenBgmPanel(); else window.v18BgmSet(!W3D.bgm); } catch(err){}
       return;
     }
     // 산책시키기 (하단 메뉴 · 전체화면 HUD · 세로/가로 HUD)
@@ -38711,6 +38752,66 @@ body.w3d-on .v21-hint .v2516-chip.v2516-chip-soft{ color:#2C7A5E !important; bor
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ mkHint(); mkZoomTx(); });
   else { mkHint(); mkZoomTx(); }
+})();
+</script>
+
+<script id="v37bgmjs">
+/* v3.8 (#97): 음악 볼륨 통일 UI — 일반 · 가로 전체화면 · 세로 전체화면 · 바깥 메인 OST 플레이어 모두 같은 긴 1% 슬라이더 + 음소거
+   · 3D iframe(BGM) 및 로우파이 울음소리가 같은 볼륨(% · naesaba_bgm_vol)에 연동 */
+(function(){
+  var css=''
+    +'#v37BgmPanel{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translate(-50%,10px);z-index:9999;display:none;flex-direction:column;gap:10px;width:min(340px,calc(100vw - 24px));padding:14px 16px 13px;border-radius:20px;background:rgba(255,252,245,.96);border:1px solid rgba(255,255,255,.95);box-shadow:0 10px 30px rgba(20,28,22,.26);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:#2f2c26;font-family:inherit}'
+    +'#v37BgmPanel.on{display:flex}'
+    +'body.fs-rot #v37BgmPanel,body.w3d-fs #v37BgmPanel{bottom:calc(76px + env(safe-area-inset-bottom))}'
+    +'#v37BgmPanel .bp-head{display:flex;align-items:center;justify-content:space-between;font-size:13.5px;font-weight:800;color:#1e6e5a}'
+    +'#v37BgmPanel .bp-x{height:26px;padding:0 10px;border-radius:13px;border:1px solid rgba(30,110,90,.25);background:rgba(255,255,255,.7);color:#1e6e5a;font-family:inherit;font-size:11.5px;font-weight:800;cursor:pointer}'
+    +'#v37BgmPanel .bp-row{display:flex;align-items:center;gap:8px}'
+    +'#v37BgmPanel .bp-btn{flex:0 0 auto;min-width:44px;height:34px;padding:0 10px;border-radius:17px;border:1px solid rgba(30,110,90,.28);background:rgba(255,255,255,.7);color:#1d2c24;font-family:inherit;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap}'
+    +'#v37BgmPanel .bp-btn.on{background:#1e6e5a;color:#fff}'
+    +'#v37BgmPanel .bp-slider{flex:1 1 auto;min-width:150px;height:30px;accent-color:#1e6e5a}'
+    +'#v37BgmPanel .bp-val{flex:0 0 42px;text-align:right;font-weight:800;font-variant-numeric:tabular-nums;font-size:12.5px}'
+    +'#v37BgmPanel .bp-sub{font-size:11px;font-weight:700;opacity:.68}';
+  if(!document.getElementById('v37BgmCss')){ var st=document.createElement('style'); st.id='v37BgmCss'; st.textContent=css; document.head.appendChild(st); }
+  function pctNow(){ try{ if(window.V2514&&typeof V2514.bgmVol==='function'){ var b=V2514.bgmVol(); if(b&&typeof b.pct==='number'&&isFinite(b.pct)) return Math.max(0,Math.min(100,Math.round(b.pct))); } }catch(e){} try{ var s=localStorage.getItem('naesaba_bgm_vol'); if(s!==null&&s!==''){ var n=parseInt(s,10); if(isFinite(n)) return Math.max(0,Math.min(100,n)); } }catch(e2){} return 10; }
+  function isOn(){ try{ if(window.W3D) return !!W3D.bgm; }catch(e){} try{ if(typeof BGMM!=='undefined') return !!BGMM.on; }catch(e2){} return true; }
+  function apply(pct, save){
+    pct=Math.max(0,Math.min(100,Math.round(Number(pct)||0)));
+    try{ if(window.V2514&&typeof V2514.setVol==='function'){ V2514.setVol(pct, save!==false); } else { localStorage.setItem('naesaba_bgm_vol', String(pct)); if(window.W3D&&W3D.setVol) W3D.setVol(pct); } }catch(e){}
+    sync(pct);
+    return pct;
+  }
+  function sync(pct){
+    var el=document.getElementById('v37BgmPanel'); if(!el) return;
+    if(pct==null) pct=pctNow();
+    var sl=el.querySelector('.bp-slider'); if(sl && String(sl.value)!==String(pct)) sl.value=String(pct);
+    var tv=el.querySelector('.bp-val'); if(tv) tv.textContent=pct+'%';
+    var mb=el.querySelector('[data-bp="mute"]'); if(mb){ mb.textContent=isOn()?'소리 켬':'음소거'; mb.classList.toggle('on', isOn()); }
+  }
+  window.v37OpenBgmPanel=function(){
+    var el=document.getElementById('v37BgmPanel');
+    if(!el){
+      el=document.createElement('div'); el.id='v37BgmPanel'; el.setAttribute('role','dialog'); el.setAttribute('aria-label','음악 볼륨');
+      el.innerHTML='<div class="bp-head"><span>배경음 · 울음소리 볼륨</span><button type="button" class="bp-x" data-bp="close">닫기</button></div>'
+        +'<div class="bp-row"><button type="button" class="bp-btn" data-bp="down">−</button><input class="bp-slider" type="range" min="0" max="100" step="1" value="10" aria-label="볼륨 1% 단위"><b class="bp-val">10%</b><button type="button" class="bp-btn" data-bp="up">＋</button></div>'
+        +'<div class="bp-row"><button type="button" class="bp-btn" data-bp="mute">소리 켬</button><span class="bp-sub">1% 단위로 세밀하게 조절 · 기본 10% · 3D 배경음과 로우파이 울음소리에 함께 적용</span></div>';
+      document.body.appendChild(el);
+      el.addEventListener('click', function(e){
+        var b=e.target.closest?e.target.closest('[data-bp]'):null; if(!b) return;
+        e.stopPropagation();
+        var a=b.getAttribute('data-bp');
+        if(a==='close'){ el.classList.remove('on'); return; }
+        if(a==='down'){ apply(pctNow()-1, true); return; }
+        if(a==='up'){ apply(pctNow()+1, true); return; }
+        if(a==='mute'){ try{ window.v18BgmSet(!isOn()); }catch(err){} sync(); return; }
+      });
+      el.addEventListener('input', function(e){ if(e.target && e.target.classList.contains('bp-slider')) apply(e.target.value, false); });
+      el.addEventListener('change', function(e){ if(e.target && e.target.classList.contains('bp-slider')) apply(e.target.value, true); });
+      document.addEventListener('pointerdown', function(e){ if(el.classList.contains('on') && !el.contains(e.target)) el.classList.remove('on'); }, true);
+    }
+    el.classList.add('on'); sync();
+    return true;
+  };
+  window.v37BgmState=function(){ return { open: document.getElementById('v37BgmPanel')?document.getElementById('v37BgmPanel').classList.contains('on'):false, pct: pctNow(), on: isOn() }; };
 })();
 </script>
 </body></html>
