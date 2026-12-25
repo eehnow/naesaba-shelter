@@ -7470,7 +7470,7 @@
   // ------------------------------------------------------------
   // 자연물 19종 — 그림자/충돌 OFF · 지연 로딩 (나비 4 · 참새 2 · 개구리 2 · 들쥐 1 · 밤 반딧불이 7 · 구름 2)
   // ------------------------------------------------------------
-  var NATURE = { ready: false, clouds: [], butterflies: [], fireflies: [], t: 0 };
+  var NATURE = { ready: false, clouds: [], butterflies: [], fireflies: [], critters: [], t: 0 };
   function v35SetupNature(){
     if (NATURE.ready || !S.ready) return;
     NATURE.ready = true;
@@ -7529,7 +7529,60 @@
       var wk = /^(weed_|wildflower_)/.test(e[0]);
       v35LoadFile('assets/nature/' + e[0] + '.glb', function(g){ putNature(g, e[1], e[2], e[3], e[4], 0.03, false, wk); });
     });
+    // v3.6: 새 자연물 12 + 초록풀 8 (assets/nature3 · 파인 흰 패치 초록 보정) — 가장자리/울타리 밖 배치 (우리·흙길·밭 침범 0)
+    var n3 = [
+      ['nat_broadleaf_tree', -11.2, -4.8, 1.9, 20], ['nat_broadleaf_tree', 9.8, -5.0, 1.8, 140],
+      ['nat_pine_tree', -14.2, -1.6, 1.7, 0], ['nat_pine_tree', 13.4, 0.8, 1.7, 90],
+      ['nat_willow_tree', 12.8, 6.4, 1.8, 40], ['nat_hydrangea_bush', -8.8, 5.9, 0.85, 30],
+      ['nat_lavender_wild', -10.4, 3.6, 0.5, 0], ['nat_reed_bush', 14.8, 4.2, 0.95, 0],
+      ['nat_clover_daisy', -4.4, -5.2, 0.55, 0], ['nat_fallen_log', 6.6, 6.0, 0.7, 70],
+      ['nat_moss_rock', 10.8, -2.8, 0.55, 20], ['nat_tree_stump', -6.5, 6.9, 0.55, 0],
+      ['nat_river_pebbles', 13.6, 2.4, 0.55, 0], ['nat_wild_mushrooms', 8.4, 4.4, 0.35, 0],
+      ['nat_clover_patch', -9.8, -2.6, 0.5, 0], ['nat_foxtail_grass', 11.8, -1.4, 0.6, 0],
+      ['nat_green_shrub', -12.4, 4.2, 0.6, 0], ['nat_pampas_low', 12.4, 5.6, 0.7, 0],
+      ['nat_short_grass_tuft', -8.2, 3.4, 0.3, 0], ['nat_small_weed', 9.2, 3.0, 0.34, 0],
+      ['nat_tall_weed', -10.8, 5.2, 0.5, 0], ['nat_wall_ivy', 6.2, -5.4, 0.7, 0]
+    ];
+    n3.forEach(function(e){
+      var wk = /^nat_(clover_patch|foxtail_grass|green_shrub|pampas_low|short_grass_tuft|small_weed|tall_weed)/.test(e[0]);
+      v35LoadFile('assets/nature3/' + e[0] + '.glb', function(g){ putNature(g, e[1], e[2], e[3], e[4], 0.03, false, wk); });
+    });
+    // v3.6: 작은 생물 5 — 참새(폴짝)·개구리(폴짝)·들쥐(쪼르르)·오리 2종(둥실) 코드 모션
+    var crit = [['nat_sparrow', -3.8, 4.9, 0.16, 'hop'], ['nat_sparrow', 5.4, -4.4, 0.16, 'hop'], ['nat_tree_frog', -10.6, 5.0, 0.13, 'frog'],
+      ['nat_field_mouse', 7.6, -3.4, 0.11, 'scurry'], ['nat_mallard_duck', 12.2, 3.2, 0.30, 'drift'], ['nat_spot_billed_duck', 7.2, 6.0, 0.30, 'drift']];
+    crit.forEach(function(c, i){
+      v35LoadFile('assets/nature3/' + c[0] + '.glb', function(g){
+        var o = putNature(g, c[1], c[2], c[3], 0, 0.03);
+        NATURE.critters.push({ obj: o.wrap, kind: c[4], home: { x: c[1], z: c[2] }, ph: i * 1.37, r: c[4] === 'drift' ? 0.45 : 0.30, s: o.wrap.scale.x });
+      });
+    });
     setTimeout(v36WindScan, 1500);
+  }
+  function v36UpdateCritters(t){
+    if (!NATURE.critters.length) return;
+    NATURE.critters.forEach(function(c){
+      var tt = t + c.ph, o = c.obj, s = c.s || 1;
+      if (c.kind === 'hop'){
+        var k = Math.abs(Math.sin(tt * 2.6)); o.position.y = 0.03 + k * 0.075;
+        o.position.x = c.home.x + Math.sin(tt * 0.45) * c.r;
+        o.rotation.y = Math.cos(tt * 0.45) > 0 ? 0.6 : 2.5; o.rotation.z = Math.sin(tt * 2.6) * 0.10;
+        o.scale.set(s, s * (1 - 0.10 * (1 - k)), s);
+      } else if (c.kind === 'frog'){
+        var f = Math.sin(tt * 2.0); var hop = f > 0 ? Math.pow(f, 0.6) : 0;
+        o.position.y = 0.03 + hop * 0.10; o.position.x = c.home.x + Math.sin(tt * 0.5) * c.r;
+        o.rotation.y = Math.cos(tt * 0.5) > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+        o.scale.set(s, s * (1 + 0.06 * hop), s);
+      } else if (c.kind === 'scurry'){
+        o.position.x = c.home.x + Math.sin(tt * 2.2) * c.r * 0.8;
+        o.position.z = c.home.z + Math.cos(tt * 1.7) * c.r * 0.5;
+        o.rotation.y = Math.atan2(Math.cos(tt * 2.2) * 2.2 * c.r * 0.8, -Math.sin(tt * 1.7) * 1.7 * c.r * 0.5);
+        o.position.y = 0.03 + Math.abs(Math.sin(tt * 9)) * 0.012;
+      } else {
+        o.position.x = c.home.x + Math.cos(tt * 0.35) * c.r; o.position.z = c.home.z + Math.sin(tt * 0.35) * c.r * 0.6;
+        o.rotation.y = Math.atan2(-Math.sin(tt * 0.35) * c.r, Math.cos(tt * 0.35) * c.r * 0.6);
+        o.position.y = 0.03 + Math.sin(tt * 1.8) * 0.012; o.rotation.z = Math.sin(tt * 1.6) * 0.05;
+      }
+    });
   }
   function v35NatureTone(mode){
     var tint = mode === 'night' ? new THREE.Color(0x6677aa) : mode === 'dusk' ? new THREE.Color(0xffc39a) : new THREE.Color(0xffffff);
@@ -7541,6 +7594,7 @@
     if (!NATURE.ready) return;
     NATURE.t += dt;
     var t = NATURE.t;
+    try { v36UpdateCritters(t); } catch (eCr) {}
     NATURE.clouds.forEach(function(c){ c.obj.position.x += c.sp * dt; if (c.obj.position.x > 14) c.obj.position.x = -14; });
     NATURE.butterflies.forEach(function(b){
       var ang = t * b.sp + b.ph;
