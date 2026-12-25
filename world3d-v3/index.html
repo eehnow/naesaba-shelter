@@ -232,6 +232,25 @@
   .s-item{ display: inline-flex; align-items: center; line-height: 1.25; }
   .coin-ico{ display: inline-block; vertical-align: middle; }
 </style>
+<style id="v35css">
+  /* v3.5 (2026-12-25): 견사 이름표 알약(평소 0 · 가까이/탭 시 딱 1개) + 하단 미니 카드 · 날씨 칩 */
+  #kTags{position:fixed;inset:0;z-index:7;pointer-events:none;overflow:hidden}
+  .ktag{position:absolute;left:0;top:0;display:inline-flex;align-items:center;justify-content:center;line-height:1;padding:5px 11px;border-radius:13px;background:rgba(31,42,36,.84);color:#fff;font-size:11.5px;font-weight:800;letter-spacing:-.01em;white-space:nowrap;will-change:transform;box-shadow:0 3px 9px rgba(10,16,12,.28)}
+  .ktag::after{content:'';position:absolute;left:50%;bottom:-5px;width:9px;height:9px;margin-left:-4.5px;background:rgba(31,42,36,.84);transform:rotate(45deg);border-radius:2px}
+  body.night .ktag{background:rgba(24,34,58,.9)} body.night .ktag::after{background:rgba(24,34,58,.9)}
+  #kCard{position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(14px);z-index:11;min-width:190px;max-width:calc(100vw - 24px);padding:9px 12px 10px;border-radius:16px;background:rgba(255,253,245,.97);border:1px solid rgba(255,255,255,.85);box-shadow:0 8px 24px rgba(15,25,20,.28);opacity:0;pointer-events:none;transition:opacity .2s ease,transform .2s ease;text-align:center}
+  #kCard.on{opacity:1;transform:translateX(-50%) translateY(0);pointer-events:auto}
+  #kCard .kc-h{font-size:12.5px;font-weight:800;color:#1d3327;letter-spacing:-.02em}
+  #kCard .kc-names{font-size:11.5px;color:#4a5a50;margin-top:3px;line-height:1.45;word-break:keep-all}
+  #kCard .kc-row{display:flex;gap:6px;margin-top:8px;justify-content:center}
+  #kCard .kc-btn{display:inline-flex;align-items:center;justify-content:center;line-height:1;height:30px;padding:0 12px;border-radius:15px;border:1px solid rgba(30,110,90,.28);background:#fff;color:#1e6e5a;font-family:inherit;font-size:11.5px;font-weight:800;cursor:pointer;white-space:nowrap}
+  #kCard .kc-btn.primary{background:#1e6e5a;color:#fff;border-color:transparent}
+  body.night #kCard{background:rgba(30,40,64,.95);border-color:rgba(190,208,255,.3)}
+  body.night #kCard .kc-h{color:#eef2ff} body.night #kCard .kc-names{color:#c3d0ee}
+  body.embed #kCard, body.embed #kTags{display:none}
+  #hud-wx{pointer-events:none}
+  #btn-time.on{font-weight:800}
+</style>
 <style id="embedcss">
   /* 2026-12-25: ?embed=1 — 원래 홈페이지(index.html)의 둥근 맵 창 안에 들어갈 때의 모드.
      남기는 것: 3D 캔버스(#stage)·#vignette·머리 위 말풍선(#bubbles)·친구 이름표(#peers)·로딩(#loading)
@@ -264,6 +283,7 @@
   <span class="hud-pill" id="hud-lv" aria-label="레벨">Lv.<b>1</b></span>
   <span class="hud-pill" id="hud-exp" aria-label="경험치">경험치 <b>0</b></span>
   <span class="hud-pill" id="hud-att" aria-label="출석 누적">출석 <b>0</b>일</span>
+  <span class="hud-pill" id="hud-wx" aria-label="김포 누산리 날씨">김포 · —</span>
   <button class="hud-pill" id="hud-me" type="button" aria-label="내 계정 · 로그인">로그인</button>
 </div>
 <div id="banner" role="complementary" aria-label="산책 안내">
@@ -273,6 +293,12 @@
 <div id="peers" aria-hidden="true"></div>
 <div id="toast" role="status"></div>
 <div id="bubbles" aria-hidden="true"></div>
+<div id="kTags" aria-hidden="true"></div>
+<div id="kCard" aria-hidden="true">
+  <div class="kc-h"></div>
+  <div class="kc-names"></div>
+  <div class="kc-row"><button class="kc-btn primary" type="button" data-kc="walk">이 아이랑 산책</button><button class="kc-btn" type="button" data-kc="close">닫기</button></div>
+</div>
 
 <div id="controls">
   <div class="op-bar" id="op-bar" hidden>
@@ -304,6 +330,8 @@
   <div class="w-grid" id="w-human"></div>
   <div class="w-sec">강아지 (백구)</div>
   <div class="w-grid" id="w-pet"></div>
+  <div class="w-sec">새 옷 · 헤어 · 모자 (2.8등신)</div>
+  <div class="w-grid" id="w-v2"></div>
 </div>
 
 <div id="chat" aria-label="실시간 채팅">
@@ -357,9 +385,10 @@
   });
 })();
 </script>
-<script src="vendor/three.min.js?v=3.3.1"></script>
-<script src="vendor/GLTFLoader.js?v=3.3.1"></script>
-<script src="vendor/OrbitControls.js?v=3.3.1"></script>
+<script src="vendor/three.min.js?v=3.5"></script>
+<script src="vendor/GLTFLoader.js?v=3.5"></script>
+<script src="vendor/meshopt_decoder.js?v=3.5"></script>
+<script src="vendor/OrbitControls.js?v=3.5"></script>
 <script>
 (function () {
   'use strict';
@@ -868,6 +897,18 @@
       pool: { streetlamp: 0.30, arch: 0.34, win: 0.14 },
       emis: { streetlamp: 2.8, arch: 2.8, win: 2.2, room: 0.34, roomWall: 0.15 },   // v3.0(item8): 밤 — 모든 실내(방·견사·창고·싱크대·대형방) 은은한 형광등 글로우
       point: { streetlamp: 0.90, arch: 0.90, win: 0.22, room: 0.32 }
+    },
+    // v3.5: 김포 누산리 실제 일출·일몰 기준 '노을' 자동 적용 (수동 칩은 낮/밤 고정)
+    dusk: {
+      skyTop: '#f0a06a', skyMid: '#ffd29a', skyBottom: '#ffeccd',
+      hemiSky: '#ffe9cf', hemiGround: '#d9b48e', hemi: 0.42,
+      sunColor: '#ffd3a1', sun: 0.46, sunPos: [-9, 8, 12],
+      fillColor: '#ffc9a0', fill: 0.20, fillPos: [2.5, 6, 15],
+      rimColor: '#ffd9c2', rim: 0.10, rimPos: [7, 9, -12],
+      exposure: 1.0,
+      pool: { streetlamp: 0.10, arch: 0.12, win: 0.06 },
+      emis: { streetlamp: 0.80, arch: 0.80, win: 0.60, room: 0.12, roomWall: 0.06 },
+      point: { streetlamp: 0.28, arch: 0.28, win: 0.10, room: 0.10 }
     }
   };
 
@@ -1232,11 +1273,34 @@
       var x = wx(gp[0]), z = wz(gp[1]);
       addPost(x, z, 1.30, 2.0);                 // 대문 기둥 1.30 wu (펜스의 1.5배 + 둥근 캡)
     });
-    // 열린 초록 문짝 2개 (map_3d_v23 실측: gateA→(443,251) / gateB→(411,303))
-    var leafH = 0.95;                           // 문짝 (펜스 0.85 의 1.1배)
-    // v2.8 (item5): 양짝 문짝 각각 — 높은 초록 기둥(1.30) 꼭대기 → 문짝 바깥쪽 상단 끝 텐션 로드, 오른짝(gateA 문) 흰 안내판
-    addFenceLeaf(grp, wx(F.gateA[0]), wz(F.gateA[1]), wx(443.0), wz(251.0), leafH, gridMat, postMat, capMat, railMat, { rodTop: 1.30, sign: true });
-    addFenceLeaf(grp, wx(F.gateB[0]), wz(F.gateB[1]), wx(411.0), wz(303.0), leafH, gridMat, postMat, capMat, railMat, { rodTop: 1.30 });
+    // v3.5: 정문 초록색 큰 메쉬 철문 2짝 — 동숲식 자동문 (닫힘 상태로 시작 → 사람·동행 강아지 접근 시 양옆으로 활짝)
+    var leafH = 0.95;
+    var gaX = wx(F.gateA[0]), gaZ = wz(F.gateA[1]), gbX = wx(F.gateB[0]), gbZ = wz(F.gateB[1]);
+    var gmx = (gaX + gbX) / 2, gmz = (gaZ + gbZ) / 2;
+    function addGateLeaf(hx, hz, tx, tz, dirSign, isSign){
+      var len = Math.hypot(tx - hx, tz - hz);
+      var ry = Math.atan2(-(tz - hz), tx - hx);
+      var g = new THREE.Group(); g.position.set(hx, 0, hz); g.rotation.y = ry; grp.add(g);
+      var leaf = new THREE.Group(); g.add(leaf);
+      put(leaf, rboxGeo(len - 0.02, 0.032, 0.032, 0.01), railMat, len / 2 + 0.01, leafH * 0.84, 0, 0, false, false);
+      put(leaf, rboxGeo(len - 0.02, 0.032, 0.032, 0.01), railMat, len / 2 + 0.01, leafH * 0.20, 0, 0, false, false);
+      put(leaf, rboxGeo(0.032, leafH * 0.64, 0.032, 0.01), railMat, len - 0.025, leafH * 0.20, 0, 0, false, false);
+      put(leaf, rboxGeo(0.032, leafH * 0.64, 0.032, 0.01), railMat, len * 0.5, leafH * 0.20, 0, 0, false, false);
+      addMeshPanel(leaf, len / 2 + 0.01, leafH * 0.20, 0, len - 0.07, leafH * 0.64, 0, gridMat, 0.105);
+      if (isSign){
+        put(leaf, rboxGeo(0.03, 0.205, 0.155, 0.008), M('#fbfaf3', { roughness: 0.9 }), len * 0.62, leafH * 0.60, 0.022, 0, false, false);
+        put(leaf, rboxGeo(0.034, 0.018, 0.125, 0.005), M('#5aa66e', { roughness: 0.8 }), len * 0.62, leafH * 0.60 + 0.085, 0.022, 0, false, false);
+        put(leaf, rboxGeo(0.034, 0.010, 0.125, 0.004), M('#c9c4b4', { roughness: 0.85 }), len * 0.62, leafH * 0.60 - 0.005, 0.022, 0, false, false);
+        put(leaf, rboxGeo(0.034, 0.010, 0.095, 0.004), M('#c9c4b4', { roughness: 0.85 }), len * 0.62, leafH * 0.60 - 0.040, 0.022, 0, false, false);
+      }
+      // 자동문 등록 — r 1.75 wu 접근 시 열림 · 손 뗀 느낌으로 천천히 닫힘 (파란 지붕 창고·뭉크 집은 잠금 유지)
+      var dd = registerAutoDoor(g, leaf, { r: 1.75, closePad: 0.7, openDeg: 94, autoDir: false, dir: dirSign, openRate: 4.2, closeRate: 1.9, gate: true });
+      return leaf;
+    }
+    // 닫힘 위치: gateA → 가운데 / gateB → 가운데. dirSign 은 바깥(마당 바깥쪽)으로 스윙하도록 부호를 준다
+    addGateLeaf(gaX, gaZ, gmx, gmz, 1, true);
+    addGateLeaf(gbX, gbZ, gmx, gmz, -1, false);
+    GATE.segs = [{ ax: gaX, az: gaZ, bx: gmx, bz: gmz }, { ax: gbX, az: gbZ, bx: gmx, bz: gmz }];
     S.scene.add(grp);
   }
 
@@ -1419,13 +1483,16 @@
   //   · 사람 또는 동행 강아지가 r(0.74 wu) 안에 오면 반대쪽(안쪽)으로 85° 스르륵, 멀어지면 천천히 닫힘
   // ============================================================
   var DOORS = [];
+  // v3.5: 정문 초록 메쉬 철문 2짝 자동문 — 닫힘 상태로 시작, 사람·동행 강아지가 다가오면 양옆으로 부드럽게 열림
+  var GATE = { segs: [], open: 0, closedBlock: true };
   // v3.4 (#19): 문 개폐 히스테리시스 — 열림 r 0.62 · 닫힘 r+0.34 (문 앞에서 서성일 때 열림/닫힘 깜빡임 0)
   var DOOR_AUTO = { r: 0.62, closePad: 0.34, openRate: 8.5, closeRate: 2.4, openDeg: 80 };
   function registerAutoDoor(root, leaf, opts){
     opts = opts || {};
     if (opts.manual) return null;
     var d = { root: root, leaf: leaf, hx: 0, hz: 0, ready: false, cur: 0, target: 0, dir: 1, autoDir: opts.autoDir !== false,
-      r: opts.r || DOOR_AUTO.r, ang: deg(opts.ang || DOOR_AUTO.openDeg), base: leaf.rotation.y };
+      r: opts.r || DOOR_AUTO.r, ang: deg(opts.ang || DOOR_AUTO.openDeg), base: leaf.rotation.y,
+      openRate: opts.openRate || DOOR_AUTO.openRate, closeRate: opts.closeRate || DOOR_AUTO.closeRate, gate: !!opts.gate };
     if (opts.dir) d.dir = opts.dir;
     DOORS.push(d);
     return d;
@@ -1434,8 +1501,10 @@
   function updateDoors(dt){
     if (!DOORS.length || !S.human) return;
     var H = S.human.root.position, D = S.dog ? S.dog.root.position : null;
+    var _gOpen = 0;
     for (var i = 0; i < DOORS.length; i++){
       var d = DOORS[i];
+      if (d.gate && d.cur > _gOpen) _gOpen = d.cur;
       if (!d.ready){
         d.root.updateWorldMatrix(true, false);
         _doorV.setFromMatrixPosition(d.root.matrixWorld);
@@ -1457,11 +1526,12 @@
         d.target = 0;
       }
       if (d.cur !== d.target){
-        d.cur += (d.target - d.cur) * Math.min(1, dt * (d.target ? DOOR_AUTO.openRate : DOOR_AUTO.closeRate));
+        d.cur += (d.target - d.cur) * Math.min(1, dt * (d.target ? (d.openRate || DOOR_AUTO.openRate) : (d.closeRate || DOOR_AUTO.closeRate)));
         if (Math.abs(d.target - d.cur) < 0.004) d.cur = d.target;
         d.leaf.rotation.y = d.base + d.dir * d.cur * d.ang;
       }
     }
+    if (DOORS.length) GATE.open = _gOpen;
   }
 
   function addMeshDoor(parent, x, y0, z, ry, w, h, opts){
@@ -1818,13 +1888,8 @@
     var roof = new THREE.Mesh(roofGeo, vinylRoofMat(GH_ROOF_OPACITY));
     roof.renderOrder = 3; roof.castShadow = false; roof.receiveShadow = false;
     parent.add(roof);
-    if (WINTER){
-      var snowGeo = snowRidgeGeo(HV + 0.036, K, b + 0.022, P, uMin - 0.04, uMax + 0.04, 0.34);
-      snowGeo.translate(0, gl, 0);
-      var snowM = new THREE.Mesh(snowGeo, snowRoofMat());
-      snowM.renderOrder = 4; snowM.castShadow = false; snowM.receiveShadow = false;
-      parent.add(snowM);
-    }
+    // v3.5 (2026-12-25 지시): 비닐하우스(좌/우 견사동·사무실동) 지붕 위 겨울 눈 전면 제거 —
+    //   투명 비닐 너머로 보여야 하는 지붕이라 불투명한 곳(사무실·창고·바닥·나무)에만 눈을 남긴다.
     // 아치 프레임 — 다리 + 아치 파이프(반지름 0.024)
     var archCurve = makeArchCurve(HV + 0.022, K, b, P);
     var archGeo = new THREE.TubeGeometry(archCurve, 120, 0.024, 6, false);
@@ -2974,8 +3039,10 @@
     });
 
     document.body.classList.toggle('night', night);
+    document.body.classList.toggle('dusk', mode === 'dusk');
     var bt = document.getElementById('btn-time');
-    if (bt) { bt.classList.toggle('on', night); bt.setAttribute('aria-pressed', night ? 'true' : 'false'); }
+    if (bt) { bt.classList.toggle('on', night || mode === 'dusk'); bt.setAttribute('aria-pressed', (night || mode === 'dusk') ? 'true' : 'false'); }
+    if (typeof v35OnTime === 'function') v35OnTime(mode);   // v3.5: 구름 색조·반딧불이·시간 칩 문구
   }
 
   // ============================================================
@@ -3114,7 +3181,7 @@
   //   · 좌우만 드래그로 살짝(±28°) 돌리고 손 떼면 정면(theta −8°)으로 고무줄 복귀
   //   · 핀치 줌 + 홈페이지 +/− 버튼 줌 고정 · 최대 줌아웃 = 울타리·밭까지 보호소 전체가 한 화면
   var CAM_VIEW_PHI = 50;          // 고정 틸트(도)
-  var CAM_ROT_LIM = 0.50;         // 고무줄 모드 살짝 회전 한계(rad ≈ 28°)
+  var CAM_ROT_LIM = 1.22;         // v3.5: 고무줄 회전 한계 ±70° (rad 1.22, 기존 ±28° 0.50 → 확대 · 손 떼면 정면 복귀)
   var CAM_ROT_K = 0.0032;         // px → rad
   function camHomeTheta(){ return getCamAngles('home').theta; }
   function fullFitDist(){
@@ -3207,11 +3274,14 @@
   // ============================================================
   // characters (binary GLB, replaceable asset files)
   // ============================================================
-  var ASSET_V = '3.3.1';   // 2026-12-24 메인 페이지 배포: 3D 자산 캐시 버스팅 버전 (GLB·layout 바꿀 때 올린다)
+  var ASSET_V = '3.5.0';   // v3.5 (2026-12-25): Meshopt 압축 GLB · 통합 에셋 (GLB·layout 바꿀 때 올린다)
   function loadGLB(url){
     var u = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'v=' + ASSET_V;
     return new Promise(function(resolve, reject){
-      new THREE.GLTFLoader().load(u, resolve, undefined, reject);
+      var loader = new THREE.GLTFLoader();
+      // v3.5: Meshopt(EXT_meshopt_compression) + KHR_mesh_quantization 압축 GLB 디코더
+      if (typeof window.MeshoptDecoder !== 'undefined' && loader.setMeshoptDecoder) loader.setMeshoptDecoder(window.MeshoptDecoder);
+      loader.load(u, resolve, undefined, reject);
     });
   }
   function prepModel(gltf){
@@ -3339,6 +3409,11 @@
     if (S.strolling) stopStroll(); else startStroll();
   }
   function startStroll(){
+    // v3.5: 순간이동 금지 — 견사 문 앞까지 직접 걸어가 데리고 나온 뒤 함께 산책 (동행 모션)
+    if (typeof v35EscortStart === 'function' && ESCORT.phase === 'idle' && !S.strolling){ if (v35EscortStart(null)) return; }
+    startStrollPlain();
+  }
+  function startStrollPlain(){
     if (S.strolling || !S.human) return;
     S.tapTarget = null; S.tapActive = false; S.tapHumanSpd = 0; S.tapDogSpd = 0;   // v3.0(item7): 산책 시작 시 탭 이동 취소
     if (!S.strollEver) { S.strollEver = true; S.strollDist = STRAIGHT * 0.5; }
@@ -3348,9 +3423,15 @@
     applyMode();
     updateUI();
   }
-  function stopStroll(){
+  function stopStroll(skipReturn){
+    // v3.5: 동행 강아지가 있으면 견사 문 앞까지 직접 데려다 준다 (순간이동 0)
+    if (!skipReturn && typeof ESCORT !== 'undefined' && ESCORT.phase === 'stroll' && ESCORT.guest){ v35EscortReturn(); return; }
+    stopStrollPlain();
+  }
+  function stopStrollPlain(){
     if (!S.strolling) return;
     S.strolling = false; S.mode = 'Idle';
+    if (typeof S !== 'undefined'){ S.edgeDog = null; }
     applyMode();
     updateUI();
   }
@@ -3419,7 +3500,11 @@
     var k = S.strollBlend, e = k * k * (3 - 2 * k);
     var lane = PATH.lane || 0.24;
     placeOnPath(S.human, S.strollDist, lane, 0.0, e);
-    placeOnPath(S.dog, S.strollDist, -lane, 0.28, e);
+    // v3.5: 동행 강아지(견사에서 데려온 아이) 또는 백구가 함께 트랙을 돈다 · 백구는 뒤에서 따라온다
+    var gd = (typeof ESCORT !== 'undefined' && ESCORT.phase === 'stroll' && ESCORT.guest) ? ESCORT.guest : null;
+    if (gd && gd.root){ gd.blendFrom = gd.blendFrom || { x: gd.root.position.x, z: gd.root.position.z, yaw: gd.root.rotation.y }; placeOnPath(gd, S.strollDist, -lane, 0.22, e); }
+    placeOnPath(S.dog, S.strollDist, lane, gd ? -0.42 : 0.28, e);
+    S.edgeDog = gd || null;
   }
 
   // ============================================================
@@ -3466,9 +3551,14 @@
     ['water_bowl', 'assets/props/water_bowl.glb', 357, 275, 0, 1.25],
     ['rope_toy', 'assets/props/rope_toy.glb', 374, 246, 40, 1.15],
     ['snowman', 'assets/props/snowman.glb', 317, 205, 11.5, 1.1],   // 2026-12-25: 눈사람만 견사 벽에서 마당 쪽 11 px(0.55 wu≈1칸) 이동 — 사람+강아지가 사이로 지나갈 간격 · 우체통 그대로
-    ['watering_can_static', 'assets/props_core/watering_can.glb', 64, 141, 100, 0.62]
+    ['watering_can_static', 'assets/props_core/watering_can.glb', 64, 141, 100, 0.62],
+    // v3.5: 보호소 청소 도구 4종 (시그니처 주황 #E86A24 쓰레받기 · 파란 자루 빗자루 · 호미 · 삽) — 밭 가장자리
+    ['tool_dustpan_orange', 'assets/tools/tool_dustpan_orange.glb', 245, 159.5, 15, 0.52],
+    ['tool_broom', 'assets/tools/tool_broom.glb', 256, 158.6, -12, 0.52],
+    ['tool_homi', 'assets/tools/tool_homi.glb', 235, 160.0, 25, 0.50],
+    ['tool_shovel', 'assets/tools/tool_shovel.glb', 266, 158.4, -6, 0.52]
   ];
-  var OP_PROPS = ['snowman', 'food_bowl', 'water_bowl', 'rope_toy'];   // 운영자 모드에서 이동·회전 가능한 마당 소품
+  var OP_PROPS = ['snowman', 'food_bowl', 'water_bowl', 'rope_toy', 'tool_dustpan_orange', 'tool_broom', 'tool_homi', 'tool_shovel'];   // 운영자 모드에서 이동·회전 가능한 마당 소품 (+ v3.5 도구 4종)
   var PET_ITEMS = [
     { id: 'collar_red_bell', title: '빨간 목걸이·방울', slot: 'neck', bone: 'Neck', mode: 'skinned', off: [0.01428, -0.16257, -0.2149] },
     { id: 'collar_ribbon_mint', title: '민트 리본', slot: 'neck', bone: 'Neck', mode: 'skinned', off: [0.01428, -0.16257, -0.2149] },
@@ -3536,10 +3626,16 @@
     COLL.segs.length = 0;
     var F = L.fence, gi = F.gateIndex;
     for (var i = 0; i < F.polygon.length - 1; i++){
-      if (i === gi) continue;   // 대문 열린 통로 — 자유 통과
+      if (i === gi) continue;   // 대문 통로 — 정문 자동문(GATE.segs)이 닫혔을 때만 막는다
       var a = F.polygon[i], b = F.polygon[i + 1];
       addColSeg(wx(a[0]), wz(a[1]), wx(b[0]), wz(b[1]), 'fence');
     }
+    // v3.5: 정문 자동문 2짝 — 닫혔을 때(GATE.open < 0.45)만 충돌 · navBuild 는 자동문을 항상 통과로 본다
+    (GATE.segs || []).forEach(function(gs){
+      var n0 = COLL.segs.length;
+      addColSeg(gs.ax, gs.az, gs.bx, gs.bz, 'gate');
+      for (var q = n0; q < COLL.segs.length; q++) COLL.segs[q].gate = true;
+    });
     var byId = {};
     (L.cells || []).forEach(function(c){ byId[c.id] = c; });
     (L.cells || []).forEach(function(c){
@@ -3623,6 +3719,7 @@
     for (var it = 0; it < 3; it++){
       for (var i = 0; i < COLL.segs.length; i++){
         var s = COLL.segs[i];
+        if (s.gate && GATE.open >= 0.45) continue;   // v3.5: 정문 자동문이 열려 있으면 통과
         var dx = s.bx - s.ax, dz = s.bz - s.az;
         var L2 = dx * dx + dz * dz;
         if (L2 < 1e-9) continue;
@@ -3744,6 +3841,7 @@
     var c = NAV.clear, c2 = c * c;
     for (var s = 0; s < COLL.segs.length; s++){
       var sg = COLL.segs[s];
+      if (sg.gate) continue;   // v3.5: 정문 자동문은 다가가면 열리므로 길찾기에서는 통과로 본다
       var minx = Math.min(sg.ax, sg.bx) - c, maxx = Math.max(sg.ax, sg.bx) + c;
       var minz = Math.min(sg.az, sg.bz) - c, maxz = Math.max(sg.az, sg.bz) + c;
       var i0 = Math.max(0, Math.floor((minx - NAV.x0) / cell)), i1 = Math.min(nx - 1, Math.floor((maxx - NAV.x0) / cell));
@@ -4083,6 +4181,10 @@
       var h = S.human;
       return _bubV.set(h.root.position.x, h.root.position.y + h.height * 1.10 + 0.04, h.root.position.z);
     }
+    if (key === 'guest' && typeof ESCORT !== 'undefined' && ESCORT.guest){
+      var g = ESCORT.guest;
+      return _bubV.set(g.root.position.x, g.root.position.y + g.height * 1.25 + 0.05, g.root.position.z);
+    }
     if (S.dogs){
       for (var i = 0; i < S.dogs.length; i++){
         var d = S.dogs[i];
@@ -4155,6 +4257,7 @@
       jobs.push(loadGLB(pd[1]).then(function(g){ P2.glb[pd[0]] = g; }));
     });
     PET_ITEMS.forEach(function(it){
+      if (it.file || it.mode === 'rigid' && it.s) return;   // v3.5: V2 겨울 펫 아이템은 장착할 때 지연 로딩
       jobs.push(loadGLB('assets/pet_items/' + it.id + '.glb').then(function(g){ P2.itemTpl[it.id] = g; }));
     });
     HUMAN_PARTS.forEach(function(hp){
@@ -4230,6 +4333,7 @@
     }
     P2.ready = true;
     opInit();   // v3.2: 운영자 소품 편집(저장 좌표 복원 + 히트판)
+    try { v35SetupRoster(); } catch (e) { console.warn('v35 roster', e); }   // v3.5: 실제 보호소 로스터 · 견사 아이들 · 이름표
   }
   // v3.4 (#25·#26) 똥 — 22초 무한 리젠 폐지 · 15~20분 간격 · 동시 최대 5개 · 치운 id 원장(되살아남·중복 보상 0) · 주인 이름 표시
   var POOP3 = { KEY: 'naesaba_v3_poop_v1', MAX: 5, MIN_MS: 15 * 60000, MAX_MS: 20 * 60000, ST: null };
@@ -4326,6 +4430,9 @@
       stSave();
     }
     if (stage === 0) return;
+    // v3.5: 식물 31종 — 공통 성장(새싹→잎→꽃봉오리/묘목) → 종별 작물·꽃·나무 모델 (지연 로딩 · Meshopt 경량)
+    slot.species = null;
+    if (typeof v35SetSlotPlant === 'function'){ v35SetSlotPlant(slot, stage); return; }
     var kind = stage === 1 ? 'crop_sprout' : stage === 2 ? 'crop_mid' : 'crop_ripe';
     var tpl = P2.glb[kind]; if (!tpl) return;
     var m = tpl.scene.clone(true);
@@ -4380,11 +4487,15 @@
       setSlotStage(slot, 3);
       toast('작물이 다 자랐어요! 다시 탭해 수확해요');
     } else if (slot.stage === 3){
-      setSlotStage(slot, 0);
-      addReward(10, 5);
-      toast('수확 완료! +10 코인 · +5 경험치');
-      showBubble('human', '수확 완료!', 1800, 'happy');
-      sparkleAt(slot.x, 0.28, slot.z);
+      var legendHit = false;
+      try { legendHit = (typeof v35Harvest === 'function') ? v35Harvest(slot) : false; } catch (e) {}
+      if (!legendHit){
+        setSlotStage(slot, 0);
+        addReward(10, 5);
+        toast('수확 완료! +10 코인 · +5 경험치' + (slot.species ? ' · ' + v35PlantLabel(slot.species) : ''));
+        showBubble('human', '수확 완료!', 1800, 'happy');
+        sparkleAt(slot.x, 0.28, slot.z);
+      }
     }
   }
   function waterFx(slot){
@@ -4524,6 +4635,7 @@
     var wc = document.getElementById('w-close');
     if (wc) wc.addEventListener('click', function(){ toggleWardrobe(false); });
     syncWardrobeUI();
+    try { v35InitWardrobeUI(); } catch (e) {}   // v3.5: 새 2.8등신 옷·헤어·모자 + 백구 의상 3종 + 겨울 악세서리
   }
   function toggleWardrobe(force){
     WARD.open = (force == null) ? !WARD.open : !!force;
@@ -4603,7 +4715,8 @@
   function refreshPetWorn(){
     var want = {};
     ['neck', 'head', 'back'].forEach(function(s){ if (WARD.pet[s]) want[WARD.pet[s]] = true; });
-    PET_ITEMS.forEach(function(it){
+    var all = PET_ITEMS.concat(typeof V2_PET_ITEMS !== 'undefined' ? V2_PET_ITEMS : []);
+    all.forEach(function(it){
       var has = !!WARD.wornP[it.id];
       if (want[it.id] && !has) addPetItem(it);
       else if (!want[it.id] && has) delPetItem(it);
@@ -4611,7 +4724,25 @@
   }
   function addPetItem(it){
     var tpl = P2.itemTpl[it.id];
-    if (!tpl || !S.dog || !S.dog.model) return;
+    if (!tpl){
+      // v3.5: V2_PET_ITEMS (상점 겨울 10종 중 펫 왕관·방울 목걸이·모자 4종) — 장착할 때 지연 로딩 + TRELLIS 정규화 스케일
+      var v2 = null; (typeof V2_PET_ITEMS !== 'undefined' ? V2_PET_ITEMS : []).forEach(function(x){ if (x.id === it.id) v2 = x; });
+      if (v2){
+        v35LoadFile(v2.file, function(gltf){
+          if (!S.dog || !S.dog.model) return;
+          if (WARD.pet[it.slot] !== it.id) return;
+          if (WARD.wornP[it.id]) return;
+          var bone = S.dog.model.getObjectByName(v2.bone); if (!bone) return;
+          var obj2 = gltf.scene.clone(true);
+          obj2.traverse(function(o){ if (o.isMesh){ o.castShadow = true; o.frustumCulled = false; } });
+          obj2.position.fromArray(v2.off);
+          obj2.scale.setScalar(v2.s || 0.34);
+          bone.add(obj2);
+          WARD.wornP[it.id] = obj2;
+        });
+      }
+      return;
+    }
     var obj = null;
     if (it.mode === 'skinned'){
       var src = tpl.scene.getObjectByProperty('isSkinnedMesh', true);
@@ -4656,6 +4787,8 @@
     }
     if (pk.type === 'poop'){ cleanPoop(pk.ref); return true; }
     if (pk.type === 'dog'){ petDog(pk.ref); return true; }
+    if (pk.type === 'kennel'){ return v35PickKennel(pk.ref); }   // v3.5: 견사 톡 → 이름표 알약 1개 + 하단 미니 카드
+    if (pk.type === 'legend'){ return v35PickLegend(pk.ref); }   // v3.5: 전설 식물 → 전설 문구
     return false;
   }
 
@@ -4844,7 +4977,12 @@
     var hits = _ray.intersectObjects(list, false);
     return hits.length ? (hits[0].object.userData.opKey || null) : null;
   }
-  function opLabel(k){ return k === 'snowman' ? '눈사람' : k === 'food_bowl' ? '밥그릇' : k === 'water_bowl' ? '물그릇' : k === 'rope_toy' ? '로프토이' : k; }
+  function opLabel(k){
+    if (k === 'snowman') return '눈사람'; if (k === 'food_bowl') return '밥그릇'; if (k === 'water_bowl') return '물그릇'; if (k === 'rope_toy') return '로프토이';
+    if (k === 'tool_dustpan_orange') return '주황 쓰레받기'; if (k === 'tool_broom') return '빗자루'; if (k === 'tool_homi') return '호미'; if (k === 'tool_shovel') return '삽';
+    if (k.indexOf('lg_') === 0 && OP.props[k] && OP.props[k].legend) return '전설 식물';
+    return k;
+  }
   function initOperator(){
     var el = S.renderer.domElement;
     try { el.style.touchAction = 'none'; el.style.webkitUserSelect = 'none'; el.style.userSelect = 'none'; el.style.webkitTouchCallout = 'none'; } catch (e0) {}
@@ -4865,7 +5003,7 @@
         if (S.controls) S.controls.enabled = false;   // 끄는 동안 카메라 회전·이동 정지
         pr.mesh.position.y = 0.035;
         toast('운영자 — 끌어서 옮기는 중...');
-      }, 360);
+      }, 500);   // v3.5: 0.5초 롱프레스
     }, true);
     el.addEventListener('pointermove', function(e){
       if (OP.on && OP.pressKey && e.pointerId === OP.pressId && !OP.drag){
@@ -4896,7 +5034,7 @@
         var k = OP.pressKey; OP.pressKey = null;
         var now = performance.now();
         setTimeout(function(){ OP.blockTapId = null; }, 60);
-        if (!OP.pressMoved && now - OP.pressT < 360){
+        if (!OP.pressMoved && now - OP.pressT < 500){
           if (OP.lastTapKey === k && now - OP.lastTapT < 380){
             var pr2 = OP.props[k];
             if (pr2){ pr2.rotDeg = ((pr2.rotDeg + 45) % 360 + 360) % 360; opApply(k); opSave(); toast(opLabel(k) + ' 45° 회전 — ' + Math.round(pr2.rotDeg) + '°'); }
@@ -4919,7 +5057,7 @@
     OP.on = !!on;
     var b = document.getElementById('btn-operator');
     if (b){ b.classList.toggle('on', OP.on); b.setAttribute('aria-pressed', OP.on ? 'true' : 'false'); }
-    var bar = document.getElementById('op-bar'); if (bar) bar.hidden = !OP.on;
+    var bar = document.getElementById('op-bar'); if (bar) bar.hidden = true;   // v3.5: 상단 운영자 바 없이 롱프레스 상시 ON
     if (!OP.on && OP.drag){ OP.drag = null; if (S.controls) S.controls.enabled = true; }
     if (!silent) toast(OP.on ? '운영자 모드 ON — 소품을 길게 눌러 옮기고, 두 번 탭하면 45° 회전' : '운영자 모드 OFF — 소품 잠금');
     return OP.on;
@@ -4950,7 +5088,11 @@
       var pr = OP.props[pd[0]]; if (!pr) return;
       pr.x = wx(pd[2]); pr.z = wz(pd[3]); pr.rotDeg = pd[4];
       pr.mesh.position.set(pr.x, 0, pr.z); pr.mesh.rotation.y = deg(pr.rotDeg);
+      // v3.5 버그 수정: 히트판 위치 동기화 + 충돌 원 갱신 (되돌리기 후 드래그 먹통 원인)
+      if (pr.hit) pr.hit.position.set(pr.x, (pr.hitH || 0.3) / 2, pr.z);
     });
+    rebuildPropColliders();   // v3.5: 되돌린 자리로 소품 원형 충돌 재계산
+    if (NAV.ready) navBuild();
     toast('소품을 기본 위치로 되돌렸어요');
     return opCoords();
   }
@@ -4981,7 +5123,7 @@
   }
   function startTapWalk(x, z, noMode){
     if (!S.human || !S.dog || !CO) return null;
-    if (S.strolling) stopStroll();
+    if (S.strolling) stopStroll(true);   // v3.5: 탭 이동은 산책 복귀 연출 없이 바로 전환
     var hw = CO.W / 2 - 0.6, hd = CO.D / 2 - 0.6;
     x = Math.max(-hw, Math.min(hw, x)); z = Math.max(-hd, Math.min(hd, z));
     var pts = P2.ready ? planRoute(S.human.root.position.x, S.human.root.position.z, x, z) : [{ x: x, z: z }];
@@ -5090,7 +5232,7 @@
       if (dist <= arrive){
         S.tapRi = (S.tapRi || 0) + 1;
         if (S.tapRoute && S.tapRi < S.tapRoute.length){ S.tapTarget = S.tapRoute[S.tapRi]; S.tapHumanSpd *= 0.6; }
-        else { S.tapTarget = null; S.tapHumanSpd = 0; S.bypass = false; }
+        else { S.tapTarget = null; S.tapHumanSpd = 0; S.bypass = false; try { v35OnHumanArrive(); } catch (e) {} }
         S.stuck = null;
       } else {
         var want = (lastLeg && dist > 2.2) ? T.jog : Math.min(T.jog, Math.max(0.16, dist * 3.0));
@@ -5452,10 +5594,13 @@
     var ok = adminAllowed();
     document.body.classList.toggle('admin', ok);
     var b = document.getElementById('btn-operator');
-    if (b){ b.hidden = !ok; b.style.display = ok ? '' : 'none'; b.setAttribute('aria-hidden', ok ? 'false' : 'true'); }
+    // v3.5: admin 도 '운영자' 버튼/바를 숨긴다 — 0.5초 롱프레스 이동은 항상 ON (화면 가림 0%, 일반 유저 완전 비활성)
+    if (b){ b.hidden = true; b.style.display = 'none'; b.setAttribute('aria-hidden', 'true'); }
     var bar = document.getElementById('op-bar');
-    if (!ok && bar) bar.hidden = true;
-    if (!ok && OP.on) setOperator(false, true);
+    if (bar) bar.hidden = true;
+    // v3.5: admin 계정이면 '운영자' 버튼/바 없이 0.5초 롱프레스 소품 이동이 항상 켜져 있다 (일반 유저는 완전 비활성)
+    if (ok){ OP.on = true; }
+    else if (OP.on){ OP.on = false; if (OP.drag){ OP.drag = null; if (S.controls) S.controls.enabled = true; } }
   }
   function netApplyProfile(){
     NET.isAdmin = isAdminProfile();
@@ -5539,7 +5684,7 @@
       ward: { human: { hair: false, hat: null, vest: false, scarf: false }, pet: { neck: null, head: null, back: null } },
       att: { days: [] },
       care: { walkUsed: 0, walkLast: 0, napUsed: 0, napLast: 0, walks: 0, shared: [] },
-      legend: 0 };
+      legend: 0, legends: [] };
   }
   function stLoadLocal(){
     var d = null; try { d = JSON.parse(localStorage.getItem(ST_KEY) || 'null'); } catch (e) {}
@@ -5551,6 +5696,7 @@
     if (!d.att || !Array.isArray(d.att.days)) d.att = df.att;
     if (!d.care) d.care = df.care;
     if (!d.care.shared) d.care.shared = [];
+    if (!Array.isArray(d.legends)) d.legends = [];
     ST.data = d;
     return d;
   }
@@ -5576,6 +5722,7 @@
         var d = rows[0].data, df = stDefault();
         if (!d.slots) d.slots = {}; if (!d.poops) d.poops = {}; if (!d.ward || !d.ward.human || !d.ward.pet) d.ward = df.ward;
         if (!d.att || !Array.isArray(d.att.days)) d.att = df.att; if (!d.care) d.care = df.care; if (!d.care.shared) d.care.shared = [];
+        if (!Array.isArray(d.legends)) d.legends = [];
         ST.data = d;
         try { localStorage.setItem(ST_KEY, JSON.stringify(d)); } catch (e) {}
       } else stPush();
@@ -5758,10 +5905,17 @@
   // 상점 — 기존 카탈로그 68종(app_config.shop_catalog) · 구매 RPC · 보유 아이템 착용
   // ------------------------------------------------------------
   var WEAR_MAP = {
-    hat_paw_cap: 'hat_ballcap',
+    hat_paw_cap: 'hat_ballcap_v2',
     hat_fur_winter: 'hat_fur_winter',
+    hat_sun_straw: 'hat_sun_straw',
+    cloth_jp_sweater: 'base_fleece_zipup_v2',
+    cloth_pink_cardigan: 'base_short_padding_v2',
+    cloth_treat_apron: 'base_vest_quilted',
     pet_winter_coat: 'scarf_wool_peach',
-    pet_flower_collar: 'hat_flower_crown'
+    pet_flower_collar: 'hat_flower_crown',
+    pet_gold_bell_collar: 'pet_gold_bell_collar',
+    legend_paw_crown: 'legend_paw_crown',
+    legend_gold_cape: 'legend_gold_cape'
   };
   function ownedBaseSet(){ var o = {}; (NET.owned || []).forEach(function(x){ o[String(x).split('::')[0]] = 1; }); return o; }
   function shopKindLabel(k){
@@ -5786,8 +5940,10 @@
         var isOwn = !!own[it.id];
         var wearable = WEAR_MAP[it.id];
         var canBuy = !it.rare && !it.legend && Number(it.price) > 0;
-        h += '<button type="button" class="w-item s-item' + (isOwn ? ' own' : '') + '" data-shop="' + escAttr(it.id) + '">' + escAttr(it.name || it.id) +
-          (isOwn ? ' · 보유' + (wearable ? ' / 착용' : '') : (canBuy ? ' · ' + it.price + ' 코인' : ' · 보상 전용')) + '</button>';
+        h += '<button type="button" class="w-item s-item' + (isOwn ? ' own' : '') + '" data-shop="' + escAttr(it.id) + '"' +
+          (it.legend || it.rare ? ' title="' + escAttr(LEGEND_UNKNOWN_DESC) + '"' : '') + '>' + escAttr(it.name || it.id) +
+          (isOwn ? ' · 보유' + (wearable ? ' / 착용' : '') : (canBuy ? ' · ' + it.price + ' 코인' : ' · ? 보상 전용')) + '</button>';
+        if ((it.legend || it.rare) && !isOwn) h += '<div class="s-note">? ' + LEGEND_UNKNOWN_DESC + '</div>';
       });
       h += '</div>';
     });
@@ -5799,13 +5955,14 @@
     if (own[id]){
       var w = WEAR_MAP[id];
       if (!w){ toast(it.name + ' — 3D 착용 모델은 다음 단계에 준비돼요'); return; }
-      var hp = null, pi = null;
+      var hp = null, pi = null, v2 = false;
       HUMAN_PARTS.forEach(function(x){ if (x.id === w) hp = x; });
       PET_ITEMS.forEach(function(x){ if (x.id === w) pi = x; });
-      if (hp) toggleHumanPart(hp); else if (pi) togglePetItem(pi);
+      if (typeof V2_PARTS !== 'undefined') V2_PARTS.forEach(function(x){ if (x.id === w) v2 = true; });
+      if (hp) toggleHumanPart(hp); else if (pi) togglePetItem(pi); else if (v2) v35ToggleV2(w); else toast('옷장에서 착용할 수 있어요');
       return;
     }
-    if (it.rare || it.legend || !(Number(it.price) > 0)){ toast(it.name + ' — 산책·낮잠·복권 보상으로만 얻을 수 있어요'); return; }
+    if (it.rare || it.legend || !(Number(it.price) > 0)){ toast(it.name + ' — 산책·낮잠·복권 보상 전용 · ? ' + LEGEND_UNKNOWN_DESC); return; }
     if (!NET.loggedIn){ toast('로그인하면 상점에서 살 수 있어요'); openAcct(); return; }
     if (P2.coin < Number(it.price)){ toast('코인이 부족해요 — ' + it.price + ' 코인 필요'); return; }
     sbRpc('naesaba_buy_item', { p_item: it.id, p_price: Number(it.price) }).then(function(r){
@@ -6045,6 +6202,7 @@
     var gi = NAV.ready ? navNearestFree(tx, tz, 28, true) : -1;
     if (gi >= 0){ var gc = navCellXZ(gi); tx = gc.x; tz = gc.z; }
     startTapWalk(tx, tz);
+    if (info.cell && typeof v35PickKennel === 'function' && ROSTER.kennels[info.cell]) v35PickKennel(ROSTER.kennels[info.cell]);   // v3.5: 이름표 1개 + 미니 카드
     toast(name ? (name + ' 기다리는 견사 쪽으로 이동할게요') : '기다리는 아이 견사 쪽으로 이동할게요');
     return true;
   }
@@ -6203,6 +6361,1116 @@
   P2.level = levelFromExp(P2.exp);
 
   // ============================================================
+  // v3.5 (2026-12-25) 최종 통합 — 실제 로스터 · 견사 이름표 · 산책 목줄/동행 · 식물 · 자연물 · 새 옷 · 실시간 날씨
+  //   · 전부 0크레딧 코드/로컬 에셋 · 추가 결제 0 · Supabase SQL 실행 없음
+  //   · 보호소 실제 명단(2D v25.20)과 1:1 — 테스트용 백구·황구·흑구 야외 고정 배치 제거
+  // ============================================================
+  var KENNEL_ROSTER = {"L-T1":["벅스","바니","엘머","프레드"],"L-T2":["오스카","몽룡이"],"L-T3":["포돌"],"L-T4":["백설"],"L-T5":["진이","하트"],"L-T6":["순정"],"L-T7":["봉이"],"L-T8":["태산"],"L-T9":["시월","애교"],"L-T10":["수","꼬미"],"L-T11":["사탕","여우"],"L-T12":["꽃님"],"L-T13":["구름"],"L-B1":["장군"],"L-B2":["하늘이"],"L-B3":["라떼/수","풍선/암","금란/암"],"L-B4":["반달","푸른"],"L-B5":["따봉","다롱"],"L-B6":["로마","황비"],"L-B7":["오둥"],"L-B8":["태백"],"L-B9":["순돌","솔"],"L-B10":["순이","홍실"],"L-B11":["지섭"],"L-B12":["참깨","콩이"],"L-B13":["샤샤","바바"],"L-B14":["보라","짱이","조이"],"R-T1":["보배"],"R-T2":["진순","아롱","한모","두모","네모"],"R-T3":["사월","까망","깜순"],"R-T4":["왕국","제로"],"R-T5":["꽃순","영준"],"R-T6":["설탕","뽀또"],"R-T7":["갑순","보물"],"R-T8":["파","레"],"R-T9":["은순","동순","감자"],"R-T10":["동","서","남","북"],"R-T11":["쥬니","쥬시"],"R-T12":["왕관","복덩이","폴","행운이"],"R-W":["화이트","덕배"],"R-B1":["당근","가지"],"R-B2":["순돌2"],"R-B3":["은경","왕두"],"R-B4":["로키","초롱","쿠쿠","팡팡","달콤"],"R-B5":["갑돌","진돌","꼬맹"],"R-B6":["콩이","달마"],"R-B7":["순희","만세"],"R-B8":["석탄","호피","새봄","마송","은하"],"R-B9":["현경이"],"R-B10":["캔디","깜순2"],"R-B11":["봄이","연이","햇살","기쁨","쥬쥬","탱고"],"R-B12":[]};
+  // 2026-12-25 원희 님 지적 — 마당 야외 아이들 (2D v25.20 NPCS 그대로 + 브리프의 '네오')
+  var OUTDOOR_NPCS = [
+    { key: 'lucky', name: '럭키', kind: 'dog', type: 'rigged', model: 'baekgu', mx: 374, my: 232, scale: 1.00, tint: null },
+    { key: 'semo', name: '세모', kind: 'dog', type: 'pets16', model: 'golden_retriever', mx: 332, my: 262, scale: 0.96, tint: null },
+    { key: 'leo', name: '레오', kind: 'cat', type: 'rigged', model: 'assets/pets/cat_cheese_rigged_v4.glb', mx: 349, my: 290, scale: 0.80, tint: null },
+    { key: 'jhope', name: '제이홉', kind: 'cat', type: 'rigged', model: 'assets/pets/cat_cheese_rigged_v4.glb', mx: 298, my: 222, scale: 0.78, tint: '#7d8896' },
+    { key: 'neo', name: '네오', kind: 'dog', type: 'pets16', model: 'mix_med_semiprick', mx: 360, my: 246, scale: 0.88, tint: null }
+  ];
+  var PET16_TYPES = ['mix_small','mix_small_prick','mix_med_floppy','mix_med_semiprick','mix_med_prick','mix_large_floppy','maltese','poodle','pome_spitz','papillon','welsh_corgi','dachshund','golden_retriever','husky_malamute','pyrenees_chow'];
+  var ROSTER = { dogs: [], npcs: [], kennels: {}, types: {}, loading: {}, files: {}, guest: null, lodT: 0, tagCount: 0, tagKey: null, cardKey: null, pinKey: null, pinUntil: 0, muteUntil: 0, animCount: 0 };
+  var V35_BAEKGU = null;
+  var V35_FACE = -Math.PI / 2;   // TRELLIS.2 동물은 +X 를 바라봄 → 월드 +Z 로 -90°
+  function v35Hash(s){ var h = 2166136261; for (var i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function v35PetTypeFor(name, kkey){
+    if (name.indexOf('세모') >= 0) return 'golden_retriever';
+    if (name.indexOf('비숑') >= 0) return 'bichon';
+    if (name.indexOf('푸들') >= 0) return 'poodle';
+    if (name.indexOf('포메') >= 0) return 'pome_spitz';
+    if (name.indexOf('코기') >= 0) return 'welsh_corgi';
+    if (name.indexOf('말티') >= 0) return 'maltese';
+    if (name.indexOf('닥스') >= 0) return 'dachshund';
+    if (name.indexOf('허스키') >= 0) return 'husky_malamute';
+    return PET16_TYPES[v35Hash(name + '|' + kkey) % PET16_TYPES.length];
+  }
+  function v35EnsureType(type, cb){
+    if (ROSTER.types[type]){ cb(ROSTER.types[type]); return; }
+    if (ROSTER.loading[type]){ ROSTER.loading[type].push(cb); return; }
+    ROSTER.loading[type] = [cb];
+    loadGLB('assets/pets16/' + type + '.glb').then(function(g){
+      ROSTER.types[type] = g;
+      (ROSTER.loading[type] || []).forEach(function(f){ try { f(g); } catch (e) {} });
+      delete ROSTER.loading[type];
+    }, function(){ delete ROSTER.loading[type]; });
+  }
+  function v35LoadFile(url, cb){
+    if (ROSTER.files[url]){ cb(ROSTER.files[url]); return; }
+    if (ROSTER.loading[url]){ ROSTER.loading[url].push(cb); return; }
+    ROSTER.loading[url] = [cb];
+    loadGLB(url).then(function(g){
+      ROSTER.files[url] = g;
+      (ROSTER.loading[url] || []).forEach(function(f){ try { f(g); } catch (e) {} });
+      delete ROSTER.loading[url];
+    }, function(){ delete ROSTER.loading[url]; });
+  }
+  function v35FitStaticModel(gltf, targetH, faceFix){
+    var m = gltf.scene.clone(true);
+    m.traverse(function(o){ if (o.isMesh){ o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false; if (o.material) o.material.side = THREE.FrontSide; } });
+    var box = new THREE.Box3().setFromObject(m); var sz = box.getSize(new THREE.Vector3());
+    var wrap = new THREE.Group(); wrap.add(m);
+    m.position.set(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
+    // 길이가 X 축이면 +Z 정면으로 회전
+    if (sz.x > sz.z * 1.12) m.rotation.y = (faceFix != null ? faceFix : V35_FACE);
+    else m.rotation.y = 0;
+    var s = targetH / Math.max(0.001, sz.y);
+    wrap.scale.setScalar(s);
+    return wrap;
+  }
+  function v35SetupRoster(){
+    if (ROSTER.dogs.length) return;
+    // ① 마당 야외 아이들
+    OUTDOOR_NPCS.forEach(function(n){
+      var item = { key: n.key, name: n.name, kind: n.kind, npc: true, root: new THREE.Group(), home: { x: wx(n.mx), z: wz(n.my) }, tgt: null, waitU: 1500 + Math.random() * 2500, model: null, mixer: null, actions: null, cur: null, static: false, height: DOG_H * (n.scale || 1), scaleK: n.scale || 1, type: n.type, modelKey: n.model, tint: n.tint, bob: Math.random() * 10 };
+      item.root.position.set(item.home.x, 0.03, item.home.z);
+      S.scene.add(item.root);
+      ROSTER.npcs.push(item); ROSTER.dogs.push(item);
+      var apply = function(gltf){
+        if (item.model) return;
+        if (n.type === 'pets16'){
+          var wrap = v35FitStaticModel(gltf, item.height, V35_FACE);
+          item.root.add(wrap); item.model = wrap; item.static = true;
+          if (n.tint) wrap.traverse(function(o){ if (o.isMesh && o.material){ o.material = o.material.clone(); if (o.material.color) o.material.color.multiply(new THREE.Color(n.tint)); } });
+          item.root.traverse(function(o){ if (o.isMesh) o.castShadow = true; });
+        } else {
+          var m = prepModel(gltf);
+          var box = new THREE.Box3().setFromObject(m); var sz = box.getSize(new THREE.Vector3());
+          var wrap2 = new THREE.Group(); wrap2.add(m);
+          m.position.y -= box.min.y;
+          m.position.x -= (box.min.x + box.max.x) / 2; m.position.z -= (box.min.z + box.max.z) / 2;
+          wrap2.scale.setScalar(item.height / Math.max(0.001, sz.y));
+          item.root.add(wrap2); item.model = wrap2;
+          if (n.tint) wrap2.traverse(function(o){ if (o.isMesh && o.material){ o.material = o.material.clone(); if (o.material.color) o.material.color.multiply(new THREE.Color(n.tint)); } });
+          var mixer = new THREE.AnimationMixer(m); var actions = {};
+          (gltf.animations || []).forEach(function(c){ actions[c.name] = mixer.clipAction(c); });
+          item.mixer = mixer; item.actions = actions; item.static = false;
+          if (actions['Idle']){ actions['Idle'].play(); item.cur = actions['Idle']; }
+        }
+      };
+      if (n.model === 'baekgu'){
+        if (V35_BAEKGU) apply(V35_BAEKGU); else loadGLB('assets/baekgu_rigged_v5.glb').then(function(g){ V35_BAEKGU = g; apply(g); }, function(){});
+      } else if (n.type === 'pets16') v35EnsureType(n.model, apply);
+      else v35LoadFile(n.model, apply);
+    });
+    // ② 견사 아이들 — 2D v25.20 명단 규칙(1마리→1 / 2+→2 / 큰 방→3) · 실내 72% 스케일 · 모델 미할당은 백구 폴백
+    var cells = (L.cells || []).filter(function(c){ return c.kind === 'kennel'; });
+    cells.forEach(function(c){
+      if (c.id === 'R-B12' && KENNEL_ROSTER['R-B11'] && KENNEL_ROSTER['R-B11'].length) return;   // 큰 방 = R-B11 하나로 합쳐 3마리
+      var all = KENNEL_ROSTER[c.id] || [];
+      var names;
+      if (c.id === 'R-B11') names = all.slice(0, 3);
+      else if (all.length >= 2) names = all.slice(0, 2);
+      else names = all.slice(0, 1);
+      if (!names.length) names = ['백구'];
+      var k = { id: c.id, full: c.full || (c.label + ' 견사') || c.id, names: names, allNames: all, cell: c, cx: wx(c.center[0]), cz: wz(c.center[1]), items: [], guestOut: false };
+      var a = deg(c.axisU_deg || 0), top = (c.id || '').indexOf('-T') >= 0;
+      var dHalf = wl(c.d) / 2, side = top ? 1 : -1;
+      k.doorX = k.cx + (-Math.sin(a)) * dHalf * side; k.doorZ = k.cz + (Math.cos(a)) * dHalf * side;
+      k.outX = k.cx + (-Math.sin(a)) * (dHalf + 0.46) * side; k.outZ = k.cz + (Math.cos(a)) * (dHalf + 0.46) * side;
+      k.inX = k.cx - (-Math.sin(a)) * (dHalf - 0.34) * side; k.inZ = k.cz - (Math.cos(a)) * (dHalf - 0.34) * side;
+      var offs = names.length === 1 ? [[0, -0.02]] : names.length === 2 ? [[-0.16, -0.06], [0.16, 0.14]] : [[-0.2, -0.08], [0.2, -0.06], [0, 0.2]];
+      names.forEach(function(nm, i){
+        var o = offs[i] || [0, 0];
+        var ca = Math.cos(a), sa = Math.sin(a), Vx = -sa, Vz = ca;
+        var p = { x: k.cx + ca * o[0] + Vx * o[1], z: k.cz + sa * o[0] + Vz * o[1] };
+        var item = { key: 'k:' + c.id + ':' + i, name: nm, kennel: k, root: new THREE.Group(), kind: 'dog', inside: true, home: p, model: null, mixer: null, actions: null, cur: null, static: true, height: DOG_H * 0.72, scaleK: 0.72, bob: Math.random() * 10, yaw: Math.random() * Math.PI * 2, idx: i, lod: false };
+        item.root.position.set(p.x, 0.03, p.z); item.root.rotation.y = item.yaw;
+        S.scene.add(item.root);
+        k.items.push(item); ROSTER.dogs.push(item);
+        v35CreateKennelDog(item);
+      });
+      ROSTER.kennels[c.id] = k;
+    });
+    // ③ 견사 탭 판정용 보이지 않는 박스 (P2.pick)
+    Object.keys(ROSTER.kennels).forEach(function(id){
+      var k = ROSTER.kennels[id], c = k.cell;
+      var box = new THREE.Mesh(new THREE.BoxGeometry(wl(c.w) * 0.9, 0.42, wl(c.d) * 0.9), P2.hitMat);
+      box.position.set(k.cx, 0.30, k.cz); box.rotation.y = -deg(c.axisU_deg || 0);
+      box.userData.pick = { type: 'kennel', ref: k };
+      S.scene.add(box); P2.pick.push(box);
+    });
+    v35BuildKennelTags();
+  }
+  function v35CreateKennelDog(item){
+    var type = v35PetTypeFor(item.name, item.kennel.id);
+    item.type = type;
+    if (type === 'bichon'){
+      v35LoadFile('assets/pets/bichon_rigged_v4.glb', function(gltf){
+        if (item.model) return;
+        var m = prepModel(gltf);
+        var box = new THREE.Box3().setFromObject(m); var sz = box.getSize(new THREE.Vector3());
+        var wrap = new THREE.Group(); wrap.add(m);
+        m.position.set(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
+        wrap.scale.setScalar(item.height / Math.max(0.001, sz.y));
+        item.root.add(wrap); item.model = wrap; item.static = false;
+        var mixer = new THREE.AnimationMixer(m); var actions = {};
+        (gltf.animations || []).forEach(function(c){ actions[c.name] = mixer.clipAction(c); });
+        item.mixer = mixer; item.actions = actions;
+        if (actions['Idle']){ actions['Idle'].play(); item.cur = actions['Idle']; }
+      });
+      return;
+    }
+    if (type === 'baekgu'){
+      loadGLB('assets/baekgu_rigged_v5.glb').then(function(gltf){
+        if (item.model) return;
+        var m = prepModel(gltf);
+        var box = new THREE.Box3().setFromObject(m); var sz = box.getSize(new THREE.Vector3());
+        var wrap = new THREE.Group(); wrap.add(m);
+        m.position.set(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
+        wrap.scale.setScalar(item.height / Math.max(0.001, sz.y));
+        item.root.add(wrap); item.model = wrap; item.static = false;
+        var mixer = new THREE.AnimationMixer(m); var actions = {};
+        (gltf.animations || []).forEach(function(c){ actions[c.name] = mixer.clipAction(c); });
+        item.mixer = mixer; item.actions = actions;
+        if (actions['Idle']){ actions['Idle'].play(); item.cur = actions['Idle']; }
+      }, function(){});
+      return;
+    }
+    v35EnsureType(type, function(gltf){
+      if (item.model) return;
+      var wrap = v35FitStaticModel(gltf, item.height, V35_FACE);
+      item.root.add(wrap); item.model = wrap; item.static = true;
+    });
+  }
+
+  // ------------------------------------------------------------
+  // 견사 이름표 알약 — 평소 0개 · 가까이 가거나 톡 눌렀을 때만 딱 1개 + 하단 미니 카드
+  // ------------------------------------------------------------
+  function v35BuildKennelTags(){
+    var tags = document.getElementById('kTags');
+    if (tags && !document.getElementById('kTag1')){
+      var p = document.createElement('div'); p.id = 'kTag1'; p.className = 'ktag'; p.style.display = 'none'; tags.appendChild(p);
+    }
+    var card = document.getElementById('kCard');
+    if (card && !card.__v35){
+      card.__v35 = true;
+      card.addEventListener('click', function(e){
+        var b = e.target.closest ? e.target.closest('[data-kc]') : null; if (!b) return;
+        var a = b.getAttribute('data-kc');
+        if (a === 'close'){ ROSTER.pinKey = null; ROSTER.pinUntil = 0; ROSTER.muteUntil = performance.now() + 3000; card.classList.remove('on'); card.setAttribute('aria-hidden', 'true'); return; }
+        if (a === 'walk'){ var kid = b.getAttribute('data-k'); ROSTER.pinKey = null; ROSTER.pinUntil = 0; v35EscortStart(kid); return; }
+      });
+    }
+  }
+  function v35KennelLabel(k){ return k.names.length > 1 ? (k.names[0] + ' 외 ' + (k.names.length - 1)) : k.names[0]; }
+  function v35ActiveKennel(now){
+    if (now < ROSTER.muteUntil) return null;
+    if (ROSTER.pinKey && now < ROSTER.pinUntil) return ROSTER.kennels[ROSTER.pinKey] || null;
+    var H = S.human && S.human.root.position; if (!H) return null;
+    var best = null, bd = 0.80;
+    Object.keys(ROSTER.kennels).forEach(function(id){
+      var k = ROSTER.kennels[id]; if (k.guestOut) return;
+      var d = Math.hypot(H.x - k.doorX, H.z - k.doorZ);
+      if (d < bd){ bd = d; best = k; }
+    });
+    return best;
+  }
+  function v35UpdateKennelTags(now){
+    var pill = document.getElementById('kTag1'), card = document.getElementById('kCard');
+    if (!pill || !card) return;
+    var k = v35ActiveKennel(now);
+    if (!k){ pill.style.display = 'none'; card.classList.remove('on'); card.setAttribute('aria-hidden', 'true'); ROSTER.tagCount = 0; ROSTER.tagKey = null; return; }
+    ROSTER.tagCount = 1; ROSTER.tagKey = k.id;
+    pill.style.display = '';
+    pill.textContent = v35KennelLabel(k);
+    _netV.set(k.cx, 1.18, k.cz).project(S.camera);
+    var sx = (_netV.x * 0.5 + 0.5) * window.innerWidth, sy = (-_netV.y * 0.5 + 0.5) * window.innerHeight;
+    if (_netV.z > 1 || _netV.z < -1 || sx < -40 || sx > window.innerWidth + 40 || sy < -40 || sy > window.innerHeight + 40) pill.style.display = 'none';
+    else pill.style.transform = 'translate(' + sx.toFixed(1) + 'px,' + sy.toFixed(1) + 'px) translate(-50%,-100%)';
+    if (ROSTER.cardKey !== k.id){
+      ROSTER.cardKey = k.id;
+      var hEl = card.querySelector('.kc-h'), nEl = card.querySelector('.kc-names'), btn = card.querySelector('[data-kc="walk"]');
+      if (hEl) hEl.textContent = k.full;
+      if (nEl) nEl.textContent = k.allNames.length ? k.allNames.join(', ') : k.names.join(', ');
+      if (btn) btn.setAttribute('data-k', k.id);
+    }
+    card.classList.add('on'); card.setAttribute('aria-hidden', 'false');
+  }
+  function v35PickKennel(k){
+    if (!k) return false;
+    ROSTER.pinKey = k.id; ROSTER.pinUntil = performance.now() + 9000; ROSTER.muteUntil = 0;
+    return true;
+  }
+
+  // ------------------------------------------------------------
+  // 실시간 처진 곡선 목줄 (사람 오른손 소켓 ↔ 강아지 목 소켓 · 0크레딧 코드 튜브)
+  // ------------------------------------------------------------
+  var LEASH = { mesh: null, TS: 16, RS: 5, visible: false, visibleFrames: 0 };
+  var _lA = new THREE.Vector3(), _lB = new THREE.Vector3(), _lP = new THREE.Vector3(), _lT = new THREE.Vector3(), _lN = new THREE.Vector3(), _lBn = new THREE.Vector3();
+  function v35BuildLeash(){
+    if (LEASH.mesh) return;
+    var TS = LEASH.TS, RS = LEASH.RS, N = (TS + 1) * (RS + 1);
+    var pos = new Float32Array(N * 3), idx = [];
+    for (var i = 0; i < TS; i++) for (var j = 0; j < RS; j++){
+      var a = i * (RS + 1) + j, b = a + 1, c = a + (RS + 1), d = c + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+    var g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx);
+    var m = new THREE.MeshStandardMaterial({ color: '#d24b34', roughness: 0.62, metalness: 0.04 });
+    var mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = false; mesh.visible = false; mesh.renderOrder = 5; mesh.name = 'leash';
+    S.scene.add(mesh); LEASH.mesh = mesh;
+  }
+  function v35LeashEnds(){
+    var H = S.human, D = S.edgeDog || S.dog; if (!H || !D) return false;
+    var hand = H.handBone || (H.handBone = H.model.getObjectByName('RightHand'));
+    if (hand){ hand.getWorldPosition(_lA); _lA.y -= 0.015; }
+    else _lA.set(H.root.position.x + Math.sin(H.root.rotation.y) * 0.2 + Math.cos(H.root.rotation.y) * 0.16, 0.40, H.root.position.z + Math.cos(H.root.rotation.y) * 0.2 - Math.sin(H.root.rotation.y) * 0.16);
+    var neck = D.neckBone || (D.neckBone = D.model.getObjectByName('Neck') || D.model.getObjectByName('Head'));
+    if (neck){ neck.getWorldPosition(_lB); _lB.y += 0.035; }
+    else _lB.set(D.root.position.x, D.root.position.y + 0.34, D.root.position.z);
+    return true;
+  }
+  function v35UpdateLeash(dt){
+    if (!LEASH.mesh) v35BuildLeash();
+    if (!LEASH.mesh) return;
+    var D = S.edgeDog || S.dog;
+    var show = !!(S.human && D && (S.mode === 'Walk' || S.tapActive || S.strolling) && !D.trick);
+    if (show){ if (!v35LeashEnds()) show = false; }
+    if (show){
+      var dd = Math.hypot(_lA.x - _lB.x, _lA.z - _lB.z);
+      if (dd > 1.6 || _lA.distanceTo(_lB) > 1.9) show = false;
+    }
+    LEASH.visible = !!show;
+    LEASH.mesh.visible = !!show;
+    if (!show) return;
+    LEASH.visibleFrames++;
+    var TS = LEASH.TS, RS = LEASH.RS;
+    var arr = LEASH.mesh.geometry.attributes.position.array;
+    var dist = _lA.distanceTo(_lB);
+    var sag = Math.min(0.18, 0.045 + dist * 0.10);
+    _lP.copy(_lA).add(_lB).multiplyScalar(0.5); _lP.y -= sag;
+    var vi = 0;
+    for (var i = 0; i <= TS; i++){
+      var t = i / TS, u = 1 - t;
+      var px = u * u * _lA.x + 2 * u * t * _lP.x + t * t * _lB.x;
+      var py = u * u * _lA.y + 2 * u * t * _lP.y + t * t * _lB.y;
+      var pz = u * u * _lA.z + 2 * u * t * _lP.z + t * t * _lB.z;
+      var tx = 2 * u * (_lP.x - _lA.x) + 2 * t * (_lB.x - _lP.x);
+      var ty = 2 * u * (_lP.y - _lA.y) + 2 * t * (_lB.y - _lP.y);
+      var tz = 2 * u * (_lP.z - _lA.z) + 2 * t * (_lB.z - _lP.z);
+      _lT.set(tx, ty, tz); if (_lT.lengthSq() < 1e-8) _lT.set(0, -1, 0); _lT.normalize();
+      _lN.set(0, 1, 0).cross(_lT); if (_lN.lengthSq() < 1e-6) _lN.set(1, 0, 0); _lN.normalize();
+      _lBn.copy(_lT).cross(_lN).normalize();
+      var r = 0.0105;
+      for (var j = 0; j <= RS; j++){
+        var ang = j / RS * Math.PI * 2, ca = Math.cos(ang) * r, sa = Math.sin(ang) * r;
+        arr[vi++] = px + _lN.x * ca + _lBn.x * sa;
+        arr[vi++] = py + _lN.y * ca + _lBn.y * sa;
+        arr[vi++] = pz + _lN.z * ca + _lBn.z * sa;
+      }
+    }
+    LEASH.mesh.geometry.attributes.position.needsUpdate = true;
+    LEASH.mesh.geometry.computeVertexNormals();
+  }
+
+  // ------------------------------------------------------------
+  // 산책 동행 모션 — 순간이동 금지: 견사 문 앞까지 걸어가 데리고 나오고 / 다시 데려다 준다
+  // ------------------------------------------------------------
+  var ESCORT = { phase: 'idle', k: null, guest: null, path: null, t: 0, from: null };
+  function v35MakeGuest(k){
+    var first = k.items[0]; if (!first) return null;
+    var guest = { key: 'guest', name: first.name, kind: 'dog', root: new THREE.Group(), height: DOG_H, static: first.static, model: null, mixer: null, actions: null, cur: null, bob: 0 };
+    guest.root.position.set(k.cx, 0.03, k.cz);
+    S.scene.add(guest.root);
+    var addClone = function(wrap){
+      var c = wrap.clone(true);
+      c.traverse(function(o){ if (o.isMesh){ o.castShadow = true; o.frustumCulled = false; } });
+      guest.root.add(c); guest.model = c;
+    };
+    if (first.model) addClone(first.model);
+    else if (first.static !== false){ v35EnsureType(first.type, function(gltf){ if (!guest.model) addClone(v35FitStaticModel(gltf, DOG_H, V35_FACE)); }); }
+    else {
+      var url = first.type === 'bichon' ? 'assets/pets/bichon_rigged_v4.glb' : 'assets/baekgu_rigged_v5.glb';
+      v35LoadFile(url, function(gltf){
+        if (guest.model) return;
+        var m = prepModel(gltf);
+        var box = new THREE.Box3().setFromObject(m); var sz = box.getSize(new THREE.Vector3());
+        var wrap = new THREE.Group(); wrap.add(m);
+        m.position.set(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
+        wrap.scale.setScalar(DOG_H / Math.max(0.001, sz.y));
+        guest.root.add(wrap); guest.model = wrap; guest.static = false;
+        var mixer = new THREE.AnimationMixer(m); var actions = {};
+        (gltf.animations || []).forEach(function(c){ actions[c.name] = mixer.clipAction(c); });
+        guest.mixer = mixer; guest.actions = actions;
+        if (actions['Walk']){ actions['Walk'].play(); guest.cur = actions['Walk']; }
+      });
+    }
+    return guest;
+  }
+  function v35EscortStart(kId){
+    if (ESCORT.phase !== 'idle' || S.strolling) return false;
+    var k = null;
+    if (kId && ROSTER.kennels[kId]) k = ROSTER.kennels[kId];
+    else {
+      // 가장 가까운 견사 (비어 있지 않은 곳)
+      var H = S.human && S.human.root.position; var bd = 1e9;
+      Object.keys(ROSTER.kennels).forEach(function(id){ var kk = ROSTER.kennels[id]; if (kk.guestOut || !kk.items.length) return; var d = H ? Math.hypot(H.x - kk.doorX, H.z - kk.doorZ) : 0; if (d < bd){ bd = d; k = kk; } });
+    }
+    if (!k){ if (!S.strolling) startStrollPlain(); return false; }
+    if (S.tapActive) { S.tapTarget = null; S.tapActive = false; }
+    ESCORT.phase = 'go'; ESCORT.k = k; ESCORT.t = 0;
+    ROSTER.pinKey = null; ROSTER.pinUntil = 0; ROSTER.muteUntil = 0;
+    S.mode = 'Walk'; updateUI();
+    startTapWalk(k.outX, k.outZ, true);
+    toast(k.names[0] + ' 견사 앞으로 걸어가는 중...');
+    return true;
+  }
+  function v35EscortBringOut(){
+    var k = ESCORT.k; if (!k) { ESCORT.phase = 'idle'; return; }
+    var guest = v35MakeGuest(k); if (!guest){ ESCORT.phase = 'idle'; startStrollPlain(); return; }
+    k.guestOut = true;
+    k.items.forEach(function(it){ it.root.visible = false; });
+    ESCORT.guest = guest;
+    ROSTER.guest = guest;
+    guest.root.position.set(k.cx, 0.03, k.cz);
+    var H = S.human.root;
+    var hx = H.position.x, hz = H.position.z;
+    ESCORT.path = [
+      { x: k.cx, z: k.cz }, { x: k.inX, z: k.inZ }, { x: k.doorX, z: k.doorZ }, { x: k.outX, z: k.outZ },
+      { x: hx + Math.cos(H.rotation.y) * 0.32 - Math.sin(H.rotation.y) * -0.05, z: hz - Math.sin(H.rotation.y) * 0.32 - Math.cos(H.rotation.y) * -0.05 }
+    ];
+    ESCORT.phase = 'out'; ESCORT.t = 0;
+    showBubble('human', '나와~', 1500, 'happy');
+  }
+  function v35EscortReturn(){
+    if (ESCORT.phase === 'idle' || !ESCORT.k) return false;
+    var k = ESCORT.k;
+    if (S.strolling) stopStrollPlain();
+    ESCORT.phase = 'back';
+    S.mode = 'Walk'; updateUI();
+    startTapWalk(k.outX, k.outZ, true);
+    toast(k.names[0] + ' 데려다주는 중...');
+    return true;
+  }
+  function v35EscortAtKennelOut(){
+    var k = ESCORT.k; if (!k) { ESCORT.phase = 'idle'; return; }
+    // 동행 강아지가 문 앞 → 안까지 걸어 들어감
+    ESCORT.path = [{ x: k.outX, z: k.outZ }, { x: k.doorX, z: k.doorZ }, { x: k.inX, z: k.inZ }, { x: k.cx, z: k.cz }];
+    ESCORT.t = 0; ESCORT.phase = 'in';
+    if (ESCORT.guest) ESCORT.guest.root.position.set(k.outX, 0.03, k.outZ);
+  }
+  function v35EscortFinishIn(){
+    var k = ESCORT.k;
+    if (k){
+      k.guestOut = false;
+      k.items.forEach(function(it){ it.root.visible = true; });
+    }
+    if (ESCORT.guest){ if (ESCORT.guest.root.parent) ESCORT.guest.root.parent.remove(ESCORT.guest.root); }
+    ESCORT.guest = null; ROSTER.guest = null; ESCORT.k = null; ESCORT.phase = 'idle'; ESCORT.path = null;
+    S.mode = 'Idle'; applyMode(); updateUI();
+  }
+  function v35OnHumanArrive(){
+    if (ESCORT.phase === 'go'){ v35EscortBringOut(); return; }
+    if (ESCORT.phase === 'back'){ v35EscortAtKennelOut(); return; }
+  }
+  function v35UpdateEscort(dt){
+    if (ESCORT.phase === 'out' || ESCORT.phase === 'in'){
+      var g = ESCORT.guest; if (!g || !ESCORT.path) return;
+      var spd = 0.58 * dt;
+      ESCORT.t += spd;
+      var path = ESCORT.path, total = 0, segs = [];
+      for (var i = 0; i < path.length - 1; i++){ var l = Math.hypot(path[i + 1].x - path[i].x, path[i + 1].z - path[i].z); segs.push(l); total += l; }
+      var d = Math.min(ESCORT.t, total), acc = 0, pos = path[path.length - 1], dirx = 0, dirz = 1;
+      for (var s = 0; s < segs.length; s++){
+        if (d <= acc + segs[s] || s === segs.length - 1){
+          var k2 = segs[s] > 1e-5 ? Math.min(1, (d - acc) / segs[s]) : 1;
+          pos = { x: path[s].x + (path[s + 1].x - path[s].x) * k2, z: path[s].z + (path[s + 1].z - path[s].z) * k2 };
+          dirx = path[s + 1].x - path[s].x; dirz = path[s + 1].z - path[s].z;
+          break;
+        }
+        acc += segs[s];
+      }
+      g.root.position.set(pos.x, 0.03, pos.z);
+      if (Math.hypot(dirx, dirz) > 1e-4) g.root.rotation.y = Math.atan2(dirx, dirz);
+      // 걷는 모습 — rigged 는 Walk 클립, static 은 폴짝폴짝
+      g.bob += dt * 9;
+      if (g.static && g.model) g.model.position.y = Math.abs(Math.sin(g.bob)) * 0.035;
+      if (g.mixer) g.mixer.update(dt * 1.2);
+      if (ESCORT.t >= total){
+        if (ESCORT.phase === 'out'){
+          ESCORT.phase = 'stroll'; ESCORT.t = 0;
+          S.edgeDog = g; S.strollGuest = g;
+          startStrollPlain();
+          toast(g.name + '랑 산책 시작! (목줄을 잡았어요)');
+          showBubble('guest', '신나!', 1600, 'happy');
+        } else {
+          v35EscortFinishIn();
+        }
+      }
+    } else if (ESCORT.phase === 'back' && ESCORT.guest && S.human){
+      // 사람 뒤를 따라 걸어온다
+      var g2 = ESCORT.guest, Hh = S.human.root;
+      var fx = Hh.position.x - Math.sin(Hh.rotation.y) * 0.42 + Math.cos(Hh.rotation.y) * 0.12;
+      var fz = Hh.position.z - Math.cos(Hh.rotation.y) * 0.42 - Math.sin(Hh.rotation.y) * 0.12;
+      var ddx = fx - g2.root.position.x, ddz = fz - g2.root.position.z, dd = Math.hypot(ddx, ddz);
+      if (dd > 0.04){
+        var st = Math.min(dd, Math.max(0.35, dd * 3.2) * dt);
+        g2.root.position.x += ddx / dd * st; g2.root.position.z += ddz / dd * st;
+        g2.root.rotation.y = Math.atan2(ddx, ddz);
+        g2.bob += dt * 9;
+        if (g2.static && g2.model) g2.model.position.y = Math.abs(Math.sin(g2.bob)) * 0.03;
+        if (g2.mixer) g2.mixer.update(dt * 1.1);
+      }
+    }
+  }
+
+  // ------------------------------------------------------------
+  // 식물 31종 — 공통 성장 4 · 일반/희귀 작물·꽃·나무 · 전설 11종(영구 보존)
+  // ------------------------------------------------------------
+  var PLANT_SETS = {
+    normal: ['crop_cabbage','crop_carrot','crop_cherry_tomato','crop_rice','crop_strawberry','crop_sweet_potato','flower_cosmos','flower_lavender','tree_magnolia','tree_maple'],
+    rare: ['flower_freesia','flower_peony','tree_apple','tree_birch','tree_persimmon','tree_tangerine'],
+    ult: ['ult_aurora_crystal_lotus','ult_celestial_cherry','ult_crop_heavenly_peach','ult_golden_matsutake','ult_golden_star_rose','ult_phoenix_peony','ult_rainbow_gold_lotus','ult_tree_1000yr_pine','ult_tree_golden_ginkgo','ult_tree_moonlight_cherry','ult_true_golden_ginseng'],
+    growth: ['stage_1_sprout','stage_2_leaves','stage_3_bud','stage_3_sapling']
+  };
+  var PLANT_LABEL = { crop_cabbage: '양배추', crop_carrot: '당근', crop_cherry_tomato: '방울토마토', crop_rice: '벼', crop_strawberry: '딸기', crop_sweet_potato: '고구마', flower_cosmos: '코스모스', flower_lavender: '라벤더', tree_magnolia: '목련나무', tree_maple: '단풍나무', flower_freesia: '프리지아', flower_peony: '모란', tree_apple: '사과나무', tree_birch: '자작나무', tree_persimmon: '감나무', tree_tangerine: '귤나무', ult_aurora_crystal_lotus: '오로라 수정 수련', ult_celestial_cherry: '천상 벚꽃송이', ult_crop_heavenly_peach: '천상 복숭아', ult_golden_matsutake: '황금 송이버섯', ult_golden_star_rose: '황금 줄기 별빛 장미', ult_phoenix_peony: '황금 불사조 모란', ult_rainbow_gold_lotus: '무지개 황금 연꽃', ult_tree_1000yr_pine: '천년 소나무', ult_tree_golden_ginkgo: '황금 은행나무', ult_tree_moonlight_cherry: '달빛 벚나무', ult_true_golden_ginseng: '진짜 황금 산삼' };
+  var LEGEND_DESC = '시들지 않고 영원히 내사랑바둑이에서 함께한다.';
+  var LEGEND_UNKNOWN_DESC = '피어난 전설은 시들지 않고 영원히 내사랑바둑이에서 함께한다.';
+  var PLANTS = { tpl: {}, loading: {}, legends: [] };
+  function v35PlantLabel(key){ return PLANT_LABEL[key] || key; }
+  function v35LoadPlant(key, cb){
+    if (PLANTS.tpl[key]){ cb(PLANTS.tpl[key]); return; }
+    if (PLANTS.loading[key]){ PLANTS.loading[key].push(cb); return; }
+    PLANTS.loading[key] = [cb];
+    loadGLB('assets/plants/' + key + '.glb').then(function(g){
+      PLANTS.tpl[key] = g;
+      (PLANTS.loading[key] || []).forEach(function(f){ try { f(g); } catch (e) {} });
+      delete PLANTS.loading[key];
+    }, function(){ delete PLANTS.loading[key]; });
+  }
+  function v35PickSpecies(slot){
+    var r = Math.random();
+    if (r < 0.08){ slot.rarity = 'rare'; return PLANT_SETS.rare[(Math.random() * PLANT_SETS.rare.length) | 0]; }
+    slot.rarity = 'normal';
+    return PLANT_SETS.normal[(Math.random() * PLANT_SETS.normal.length) | 0];
+  }
+  function v35PlantScale(key){
+    if (key.indexOf('ult_') === 0) return 0.50;
+    if (key.indexOf('tree_') === 0) return 0.46;
+    if (key === 'crop_rice') return 0.46;
+    return 0.40;
+  }
+  function v35SetSlotPlant(slot, stage){
+    var key = stage === 1 ? 'stage_1_sprout' : stage === 2 ? 'stage_2_leaves' : (slot.species || (slot.species = v35PickSpecies(slot)));
+    if (stage === 3 && !slot.species) slot.species = v35PickSpecies(slot);
+    var seq = slot.seq;
+    var place = function(gltf){
+      if (slot.stage !== stage || slot.seq !== seq) return;
+      var m = gltf.scene.clone(true);
+      prepProp(m);
+      m.traverse(function(o){ if (o.isMesh){ o.castShadow = false; o.receiveShadow = false; } });
+      var box = new THREE.Box3().setFromObject(m); var sz = box.getSize(new THREE.Vector3());
+      var inner = new THREE.Group(); inner.add(m);
+      m.position.set(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
+      var target = v35PlantScale(key);
+      var sc = target / Math.max(sz.x, sz.y, sz.z, 0.001);
+      inner.scale.setScalar(sc);
+      inner.rotation.y = (v35Hash(slot.id) % 360) * Math.PI / 180;
+      inner.scale.multiplyScalar(0.10 / sc);
+      slot.anchor.add(inner);
+      slot.mesh = inner;
+      P2.fx.push({ obj: inner, t: 0, dur: 0.42, from: 0.10, to: sc, kind: 'scale' });
+    };
+    v35LoadPlant(key, place);
+  }
+  function v35Harvest(slot){
+    // 전설 씨앗 0.05% (천장 없음) → 전설 식물은 마당에 영구 보존 + 운영자 길게 눌러 이동
+    if (Math.random() < LEGEND_SEED_P){
+      var key = PLANT_SETS.ult[(Math.random() * PLANT_SETS.ult.length) | 0];
+      var spot = v35FreeLegendSpot(slot);
+      v35AddLegend(key, spot.x, spot.z, (Math.random() * 360) | 0);
+      netAward(1, 0);
+      ST.data.legend = (ST.data.legend || 0) + 1; stSave();
+      showBubble('human', '전설이다!!', 2600, 'happy');
+      toast('전설의 식물 「' + v35PlantLabel(key) + '」! ' + LEGEND_DESC);
+      return true;
+    }
+    if (Math.random() < LEGEND_MUT_P && slot.mesh){
+      toast('전설 변이! 황금빛 작물이 피어났어요');
+      slot.mesh.traverse(function(o){ if (o.isMesh && o.material && o.material.color){ o.material = o.material.clone(); o.material.color.set('#ffd34d'); o.material.emissive = new THREE.Color('#ffb300'); o.material.emissiveIntensity = 0.35; } });
+      return true;
+    }
+    return false;
+  }
+  function v35FreeLegendSpot(slot){
+    // 밭 앞쪽(마당 쪽) 빈 자리 — 슬롯에서 남쪽으로 0.55 wu
+    var a = deg(slot.bed.rot || 0);
+    var Vx = -Math.sin(a), Vz = Math.cos(a);
+    var x = slot.x + Vx * 0.55, z = slot.z + Vz * 0.55;
+    var si = NAV.ready ? navNearestFree(x, z, 24, true) : -1;
+    if (si >= 0){ var c = navCellXZ(si); x = c.x; z = c.z; }
+    return { x: x, z: z };
+  }
+  function v35AddLegend(key, x, z, rotDeg, silent){
+    var idx = PLANTS.legends.length;
+    var g = new THREE.Group(); g.position.set(x, 0.03, z); g.rotation.y = deg(rotDeg || 0);
+    S.scene.add(g);
+    var rec = { idx: idx, key: key, x: x, z: z, rotDeg: rotDeg || 0, group: g, mesh: null, hit: null };
+    PLANTS.legends.push(rec);
+    var place = function(gltf){
+      var m = gltf.scene.clone(true);
+      m.traverse(function(o){ if (o.isMesh){ o.castShadow = true; o.receiveShadow = false; o.frustumCulled = false; if (o.material){ o.material = o.material.clone(); if (o.material.emissive) { o.material.emissive = new THREE.Color('#ffe08a'); o.material.emissiveIntensity = 0.22; } } } });
+      var box = new THREE.Box3().setFromObject(m); var sz = box.getSize(new THREE.Vector3());
+      var wrap = new THREE.Group(); wrap.add(m);
+      m.position.set(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
+      var target = key.indexOf('tree_') === 0 ? 1.15 : 0.72;
+      wrap.scale.setScalar(target / Math.max(sz.x, sz.y, sz.z, 0.001));
+      g.add(wrap); rec.mesh = wrap; rec.h = target;
+      // 반짝임 링
+      var ring = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.012, 6, 20), new THREE.MeshBasicMaterial({ color: '#ffe27a', transparent: true, opacity: 0.75, depthWrite: false }));
+      ring.rotation.x = Math.PI / 2; ring.position.y = 0.03; g.add(ring); rec.ring = ring;
+      // 운영자 길게 눌러 이동 — OP 히트판
+      if (P2.hitMat){
+        var hh = Math.max(0.4, target);
+        var hit = new THREE.Mesh(new THREE.CylinderGeometry(Math.max(0.22, target * 0.32), Math.max(0.22, target * 0.32), hh, 12), P2.hitMat);
+        hit.position.set(rec.x, hh / 2, rec.z); hit.userData.opKey = 'lg_' + idx; hit.userData.pick = { type: 'legend', ref: rec };
+        S.scene.add(hit); rec.hit = hit; rec.hitH = hh;
+        OP.props['lg_' + idx] = { key: 'lg_' + idx, mesh: g, x: rec.x, z: rec.z, rotDeg: rec.rotDeg, hit: hit, hitH: hh, legend: true };
+        if (OP_PROPS.indexOf('lg_' + idx) < 0) OP_PROPS.push('lg_' + idx);
+        P2.pick.push(hit);
+        rebuildPropColliders();
+      }
+    };
+    v35LoadPlant(key, place);
+    ST.data.legends = PLANTS.legends.map(function(r){ return { k: r.key, x: +r.x.toFixed(3), z: +r.z.toFixed(3), rot: Math.round(r.rotDeg) }; });
+    if (!silent) stSave();
+    return rec;
+  }
+  function v35RestoreLegends(){
+    if (!ST.data) return;
+    var arr = ST.data.legends || [];
+    arr.forEach(function(rec, i){
+      if (!rec || !rec.k || PLANTS.legends.length > i && PLANTS.legends[i] && PLANTS.legends[i].key === rec.k) return;
+      v35AddLegend(rec.k, rec.x, rec.z, rec.rot, true);
+    });
+  }
+  function v35LegendUpdate(now){
+    if (!PLANTS.legends.length) return;
+    var t = now / 1000;
+    PLANTS.legends.forEach(function(rec, i){
+      if (rec.ring){ rec.ring.rotation.z = t * 0.6 + i; rec.ring.scale.setScalar(1 + Math.sin(t * 2 + i) * 0.06); }
+    });
+  }
+  function v35PickLegend(rec){
+    if (!rec) return false;
+    toast('전설 「' + v35PlantLabel(rec.key) + '」 — ' + LEGEND_DESC);
+    showBubble('human', '전설이야', 2200, 'happy');
+    return true;
+  }
+
+  // ------------------------------------------------------------
+  // 자연물 19종 — 그림자/충돌 OFF · 지연 로딩 (나비 4 · 참새 2 · 개구리 2 · 들쥐 1 · 밤 반딧불이 7 · 구름 2)
+  // ------------------------------------------------------------
+  var NATURE = { ready: false, clouds: [], butterflies: [], fireflies: [], t: 0 };
+  function v35SetupNature(){
+    if (NATURE.ready || !S.ready) return;
+    NATURE.ready = true;
+    var putNature = function(gltf, x, z, scale, rot, y, noShadow){
+      var m = gltf.scene.clone(true);
+      m.traverse(function(o){ if (o.isMesh){ o.castShadow = false; o.receiveShadow = false; o.frustumCulled = true; if (noShadow){ o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.8; o.material.depthWrite = false; } } });
+      var box = new THREE.Box3().setFromObject(m); var sz = box.getSize(new THREE.Vector3());
+      var wrap = new THREE.Group(); wrap.add(m);
+      m.position.set(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
+      wrap.scale.setScalar(scale / Math.max(sz.x, sz.y, sz.z, 0.001));
+      wrap.position.set(x, y || 0.03, z); wrap.rotation.y = deg(rot || 0);
+      S.scene.add(wrap);
+      return { wrap: wrap, gltf: gltf };
+    };
+    // 구름 (은은한 반투명 · 천천히 흐름 · 시간대 색조 연동)
+    [['cloud_pastel_a', -5.2, 5.4, -5.6, 4.6], ['cloud_pastel_b', 4.4, 6.0, -3.0, 3.8], ['cloud_pastel_a', 1.2, 6.6, 3.6, 3.2]].forEach(function(c){
+      v35LoadFile('assets/nature/' + c[0] + '.glb', function(g){
+        var o = putNature(g, c[1], c[3], c[4], 0, c[2], true);
+        o.wrap.traverse(function(n){ if (n.isMesh && n.material){ n.material.color = new THREE.Color('#ffffff'); n.material.emissive = new THREE.Color('#ffffff'); n.material.emissiveIntensity = 0.08; } });
+        NATURE.clouds.push({ obj: o.wrap, x0: c[1], sp: 0.035 + NATURE.clouds.length * 0.012 });
+      });
+    });
+    // 나비 4 (파랑·흰·노랑)
+    [['butterfly_blue', 2.4, -2.2], ['butterfly_white', 4.8, 0.4], ['butterfly_yellow', 0.6, 1.4], ['butterfly_blue', -1.6, -1.0]].forEach(function(b, i){
+      v35LoadFile('assets/nature/' + b[0] + '.glb', function(g){
+        var o = putNature(g, b[1], b[2], 0.22, 0, 0.5);
+        var mixer = new THREE.AnimationMixer(o.wrap);
+        (g.animations || []).forEach(function(c){ mixer.clipAction(c).play(); });
+        NATURE.butterflies.push({ obj: o.wrap, home: { x: b[1], z: b[2] }, ph: i * 1.7, mixer: mixer, sp: 0.55 + i * 0.08 });
+      });
+    });
+    // 참새 2 · 개구리 2 · 들쥐 1 (가장자리 · 울타리 밖)
+    [['sparrow', 3.4, -4.4, 0.18, 20], ['sparrow', -2.2, 4.9, 0.18, 200]].forEach(function(s){
+      v35LoadFile('assets/nature/' + s[0] + '.glb', function(g){ putNature(g, s[1], s[2], s[3], s[4], 0.03); });
+    });
+    [['frog_green', -12.4, 5.6, 0.16, 30], ['frog_green', -11.6, 4.3, 0.15, 140]].forEach(function(s){
+      v35LoadFile('assets/nature/' + s[0] + '.glb', function(g){ putNature(g, s[1], s[2], s[3], s[4], 0.03); });
+    });
+    v35LoadFile('assets/nature/field_mouse.glb', function(g){ putNature(g, 8.2, -3.6, 0.12, 60, 0.03); });
+    // 밤 반딧불이 7
+    [[-6.0, 0.55, -2.2], [-5.2, 0.62, -1.1], [5.6, 0.55, -2.6], [6.5, 0.64, -3.2], [0.6, 0.58, -3.7], [-3.6, 0.54, 3.4], [2.9, 0.62, 4.2]].forEach(function(p, i){
+      v35LoadFile('assets/nature/firefly_orb.glb', function(g){
+        var o = putNature(g, p[0], p[2], 0.11, 0, p[1]);
+        o.wrap.traverse(function(n){ if (n.isMesh && n.material){ n.material.emissive = new THREE.Color('#ffe76a'); n.material.emissiveIntensity = 2.4; n.material.color = new THREE.Color('#fff3a8'); } });
+        o.wrap.visible = false;
+        NATURE.fireflies.push({ obj: o.wrap, base: { x: p[0], y: p[1], z: p[2] }, ph: i * 1.3 });
+      });
+    });
+    // 가장자리 풀·들꽃·조약돌·바위·그루터기 (우리·흙길·밭 침범 0 — 울타리 바깥/모서리)
+    var edge = [
+      ['weed_low_patch', -12.2, -0.6, 0.5, 10], ['weed_low_patch', 10.6, 1.6, 0.55, 80], ['weed_low_patch', -9.6, 6.6, 0.5, 150], ['weed_low_patch', 9.2, 5.2, 0.52, 50], ['weed_low_patch', -3.2, -5.4, 0.48, 200], ['weed_low_patch', 4.2, -5.2, 0.5, 120],
+      ['weed_mid_wild', -13.2, 2.2, 0.6, 40], ['weed_mid_wild', 11.4, -0.6, 0.62, 130], ['weed_mid_wild', 1.0, -6.0, 0.58, 90],
+      ['weed_tall_pampas', -14.2, 4.6, 0.9, 0], ['weed_tall_pampas', 12.8, 3.6, 0.9, 60],
+      ['wildflower_clover', -10.5, 0.1, 0.22, 0], ['wildflower_clover', 8.7, 4.6, 0.22, 90],
+      ['wildflower_dandelion', -4.8, -5.2, 0.22, 0], ['wildflower_dandelion', 5.4, -4.9, 0.22, 60],
+      ['wildflower_violet', -8.9, 6.2, 0.2, 30], ['wildflower_violet', 10.2, 3.2, 0.2, 200],
+      ['pebbles_small', -11.8, 1.2, 0.3, 20], ['pebbles_small', 10.2, 0.2, 0.3, 70], ['pebbles_small', -1.2, -5.1, 0.28, 0], ['pebbles_small', 7.4, 5.8, 0.3, 40], ['pebbles_small', -14.8, 1.5, 0.32, 110],
+      ['rock_edge', -13.6, -2.2, 0.42, 15], ['rock_edge', 11.8, 4.8, 0.4, 80], ['stone_cluster', 12.2, -2.4, 0.5, 30], ['wood_stump', -6.6, 6.6, 0.42, 0]
+    ];
+    edge.forEach(function(e){
+      v35LoadFile('assets/nature/' + e[0] + '.glb', function(g){ putNature(g, e[1], e[2], e[3], e[4], 0.03); });
+    });
+  }
+  function v35NatureTone(mode){
+    var tint = mode === 'night' ? new THREE.Color(0x6677aa) : mode === 'dusk' ? new THREE.Color(0xffc39a) : new THREE.Color(0xffffff);
+    NATURE.clouds.forEach(function(c){ c.obj.traverse(function(n){ if (n.isMesh && n.material){ n.material.color.copy(tint); n.material.emissive.copy(tint); } }); });
+    var flyOn = (mode === 'night' || mode === 'dusk');
+    NATURE.fireflies.forEach(function(f){ f.obj.visible = mode === 'night'; });
+  }
+  function v35UpdateNature(dt, now){
+    if (!NATURE.ready) return;
+    NATURE.t += dt;
+    var t = NATURE.t;
+    NATURE.clouds.forEach(function(c){ c.obj.position.x += c.sp * dt; if (c.obj.position.x > 14) c.obj.position.x = -14; });
+    NATURE.butterflies.forEach(function(b){
+      var ang = t * b.sp + b.ph;
+      b.obj.position.x = b.home.x + Math.cos(ang) * 0.7 + Math.sin(ang * 2.3) * 0.18;
+      b.obj.position.z = b.home.z + Math.sin(ang * 1.4) * 0.55;
+      b.obj.position.y = 0.42 + Math.sin(ang * 3.1) * 0.12;
+      b.obj.rotation.y = -ang * 0.8;
+      if (b.mixer) b.mixer.update(dt);
+    });
+    NATURE.fireflies.forEach(function(f, i){
+      if (!f.obj.visible) return;
+      f.obj.position.x = f.base.x + Math.sin(t * 0.5 + f.ph) * 0.22;
+      f.obj.position.y = f.base.y + Math.sin(t * 0.9 + f.ph * 2) * 0.10;
+      f.obj.position.z = f.base.z + Math.cos(t * 0.4 + f.ph) * 0.22;
+    });
+  }
+
+  // ------------------------------------------------------------
+  // 새 2.8등신 옷·헤어·모자 · 상점 겨울 10종 · 백구 의상 3종(우비/패딩/조끼)
+  // ------------------------------------------------------------
+  var V2_PARTS = [
+    { id: 'base_tshirt', title: '반팔 티셔츠', cat: 'outfit', mode: 'body', file: 'assets/human_v2/base_tshirt.glb' },
+    { id: 'base_vest_quilted', title: '누빔 V넥 조끼', cat: 'outfit', mode: 'body', file: 'assets/human_v2/base_vest_quilted.glb' },
+    { id: 'base_dress_puff', title: '퍼프 원피스', cat: 'outfit', mode: 'body', file: 'assets/human_v2/base_dress_puff.glb' },
+    { id: 'base_shirt_collar', title: '긴팔 카라 셔츠', cat: 'outfit', mode: 'body', file: 'assets/human_v2/base_shirt_collar.glb' },
+    { id: 'coverall_hood_down_v2', title: '다크 방진복', cat: 'outfit', mode: 'body', file: 'assets/human_v2/coverall_hood_down_v2.glb' },
+    { id: 'base_fleece_zipup_v2', title: '크림 플리스 집업', cat: 'outfit', mode: 'body', file: 'assets/shop_winter/base_fleece_zipup_v2.glb' },
+    { id: 'base_short_padding_v2', title: '숏 패딩', cat: 'outfit', mode: 'body', file: 'assets/shop_winter/base_short_padding_v2.glb' },
+    { id: 'hair_f_bob_v2', title: '여 단발(보브)', cat: 'hair', mode: 'head', file: 'assets/human_v2/hair_f_bob_v2.glb' },
+    { id: 'hair_f_long_v2', title: '여 일자 롱컷', cat: 'hair', mode: 'head', file: 'assets/human_v2/hair_f_long_v2.glb' },
+    { id: 'hair_f_lowbun_v2', title: '여 로우번', cat: 'hair', mode: 'head', file: 'assets/human_v2/hair_f_lowbun_v2.glb' },
+    { id: 'hair_f_octopus_v2', title: '여 옥토퍼스컷', cat: 'hair', mode: 'head', file: 'assets/human_v2/hair_f_octopus_v2.glb' },
+    { id: 'hair_m_crop_v2', title: '남 크롭컷', cat: 'hair', mode: 'head', file: 'assets/human_v2/hair_m_crop_v2.glb' },
+    { id: 'hair_m_dandy_v2', title: '남 댄디컷', cat: 'hair', mode: 'head', file: 'assets/human_v2/hair_m_dandy_v2.glb' },
+    { id: 'hair_m_as_v2', title: '남 애즈컷', cat: 'hair', mode: 'head', file: 'assets/human_v2/hair_m_as_v2.glb' },
+    { id: 'hair_m_ivyleague_v2', title: '남 아이비리그컷', cat: 'hair', mode: 'head', file: 'assets/human_v2/hair_m_ivyleague_v2.glb' },
+    { id: 'hat_ballcap_v2', title: '볼캡', cat: 'hat', mode: 'head', file: 'assets/human_v2/hat_ballcap_v2.glb' },
+    { id: 'hat_buckethat_v2', title: '버킷햇', cat: 'hat', mode: 'head', file: 'assets/human_v2/hat_buckethat_v2.glb' },
+    { id: 'hat_suncap_v2', title: '썬캡', cat: 'hat', mode: 'head', file: 'assets/human_v2/hat_suncap_v2.glb' },
+    { id: 'hat_beanie_v2', title: '골지 비니', cat: 'hat', mode: 'head', file: 'assets/human_v2/hat_beanie_v2.glb' },
+    { id: 'legend_paw_crown', title: '황금 발자국 화관', cat: 'cape', mode: 'head', file: 'assets/shop_winter/legend_paw_crown.glb' },
+    { id: 'legend_gold_cape', title: '황금빛 실크 케이프', cat: 'cape', mode: 'body', file: 'assets/shop_winter/legend_gold_cape.glb' }
+  ];
+  var V2_PET_ITEMS = [
+    { id: 'hat_beret', title: '베레모', slot: 'head', bone: 'Head', mode: 'rigid', file: 'assets/shop_winter/hat_beret.glb', off: [0.02, -0.42, -0.30], s: 0.34 },
+    { id: 'hat_cat', title: '고양이 모자', slot: 'head', bone: 'Head', mode: 'rigid', file: 'assets/shop_winter/hat_cat.glb', off: [0.02, -0.42, -0.30], s: 0.36 },
+    { id: 'hat_dog', title: '강아지 모자', slot: 'head', bone: 'Head', mode: 'rigid', file: 'assets/shop_winter/hat_dog.glb', off: [0.02, -0.42, -0.30], s: 0.36 },
+    { id: 'hat_sun_straw', title: '밀짚 챙모자', slot: 'head', bone: 'Head', mode: 'rigid', file: 'assets/shop_winter/hat_sun_straw.glb', off: [0.02, -0.42, -0.30], s: 0.36 },
+    { id: 'pet_crown', title: '황금 왕관', slot: 'head', bone: 'Head', mode: 'rigid', file: 'assets/shop_winter/pet_crown.glb', off: [0.02, -0.44, -0.30], s: 0.26 },
+    { id: 'pet_gold_bell_collar', title: '황금 방울 목걸이', slot: 'neck', bone: 'Neck', mode: 'rigid', file: 'assets/shop_winter/pet_gold_bell_collar.glb', off: [0.014, -0.22, -0.20], s: 0.24 }
+  ];
+  var V2W = { outfit: null, hair: null, hat: null, cape: null, worn: {} };
+  var DOGOUT = { cur: 'base', manual: false, auto: false, building: false };
+  var DOG_OUTFIT_URL = { vest: 'assets/pets/baekgu_vest.glb', puffer: 'assets/pets/baekgu_puffer.glb', raincoat: 'assets/pets/baekgu_raincoat.glb' };
+  function v35InitWardrobeUI(){
+    var box = document.getElementById('w-v2');
+    if (box && !box.__v35){
+      box.__v35 = true;
+      V2_PARTS.forEach(function(p){
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'w-item'; b.textContent = p.title;
+        b.setAttribute('data-v2', p.id); b.addEventListener('click', function(){ v35ToggleV2(p.id); });
+        box.appendChild(b);
+      });
+    }
+    var wp = document.getElementById('w-pet');
+    if (wp && !wp.__v35d){
+      wp.__v35d = true;
+      [['vest', '백구 조끼'], ['puffer', '백구 패딩'], ['raincoat', '노란 우비']].forEach(function(d){
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'w-item'; b.textContent = d[1];
+        b.setAttribute('data-dogout', d[0]);
+        b.addEventListener('click', function(){ DOGOUT.manual = true; setCompanionOutfit(DOGOUT.cur === d[0] ? 'base' : d[0]); });
+        wp.appendChild(b);
+      });
+      // 새 펫 악세서리 6종
+      V2_PET_ITEMS.forEach(function(it){
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'w-item'; b.textContent = it.title;
+        b.setAttribute('data-v2pet', it.id);
+        b.addEventListener('click', function(){ v35ToggleV2Pet(it.id); });
+        wp.appendChild(b);
+      });
+    }
+    v35SyncWardrobeUI();
+  }
+  function v35SyncWardrobeUI(){
+    var all = document.querySelectorAll('[data-v2]');
+    for (var i = 0; i < all.length; i++){
+      var id = all[i].getAttribute('data-v2'), on = false;
+      V2_PARTS.forEach(function(p){ if (p.id === id && V2W[p.cat] === id) on = true; });
+      all[i].classList.toggle('on', on); all[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+    var dg = document.querySelectorAll('[data-dogout]');
+    for (var j = 0; j < dg.length; j++){ var k = dg[j].getAttribute('data-dogout'); dg[j].classList.toggle('on', DOGOUT.cur === k); dg[j].setAttribute('aria-pressed', DOGOUT.cur === k ? 'true' : 'false'); }
+    var vp = document.querySelectorAll('[data-v2pet]');
+    for (var m = 0; m < vp.length; m++){
+      var pid = vp[m].getAttribute('data-v2pet'), it = null; V2_PET_ITEMS.forEach(function(x){ if (x.id === pid) it = x; });
+      var onP = !!(it && WARD.pet[it.slot] === pid);
+      vp[m].classList.toggle('on', onP); vp[m].setAttribute('aria-pressed', onP ? 'true' : 'false');
+    }
+  }
+  function v35ToggleV2(id){
+    var item = null; V2_PARTS.forEach(function(p){ if (p.id === id) item = p; }); if (!item) return;
+    V2W[item.cat] = (V2W[item.cat] === id) ? null : id;
+    v35RefreshV2(); v35SyncWardrobeUI();
+  }
+  function v35RefreshV2(){
+    ['outfit', 'hair', 'hat', 'cape'].forEach(function(cat){
+      var want = V2W[cat], cur = V2W.worn[cat];
+      if (cur && cur.id === want) return;
+      if (cur && cur.obj && cur.obj.parent) cur.obj.parent.remove(cur.obj);
+      V2W.worn[cat] = null;
+      if (!want) return;
+      var item = null; V2_PARTS.forEach(function(p){ if (p.id === want) item = p; });
+      v35LoadFile(item.file, function(gltf){
+        if (V2W[cat] !== want) return;
+        var m = gltf.scene.clone(true);
+        m.traverse(function(o){ if (o.isMesh){ o.castShadow = true; o.receiveShadow = false; o.frustumCulled = false; } });
+        // v3.5: TRELLIS.2 부위별 정규화 기준이 달라(몸통=키 1.0 · 옷/헤어=가로 1.0) bbox 로 실측 배율을 잡는다
+        var bb = new THREE.Box3().setFromObject(m); var bs = bb.getSize(new THREE.Vector3());
+        var hx = Math.max(bs.x, bs.z) || 1;
+        var fit = { tall: bs.y / hx > 1.35, hx: hx };   // v3.5: 키가 가로의 1.35배를 넘으면 통짜 전신옷(방진복), 아니면 몸통 폭 기준 옷/머리장식
+        // v3.5: 부위마다 메시 원점이 아래끝/가운데로 달라서 — bbox 중심을 holder 원점으로 맞춘다 (장착 위치 계산을 단순하게)
+        var c0 = bb.getCenter(new THREE.Vector3());
+        m.position.x -= c0.x; m.position.y -= c0.y; m.position.z -= c0.z;
+        var holder = new THREE.Group(); holder.add(m); holder.visible = false; S.scene.add(holder);
+        V2W.worn[cat] = { id: want, obj: holder, inner: m, item: item, fit: fit };
+        v35PlaceV2();
+      });
+    });
+  }
+  function v35PlaceV2(){
+    if (!S.human) return;
+    var root = S.human.root, H = S.human.height, yaw = root.rotation.y;
+    var headBone = S.human.headBone || (S.human.headBone = S.human.model.getObjectByName('Head'));
+    var hw = new THREE.Vector3();
+    if (headBone) headBone.getWorldPosition(hw); else hw.set(root.position.x, root.position.y + H * 0.66, root.position.z);
+    ['outfit', 'hair', 'hat', 'cape'].forEach(function(cat){
+      var w = V2W.worn[cat]; if (!w || !w.fit) return;
+      var it = w.item, o = w.obj, f = w.fit;
+      o.visible = true;
+      o.rotation.y = yaw;
+      if (it.mode === 'body'){
+        var sc;
+        if (f.tall){
+          if (!w._hs){ var b2 = new THREE.Box3().setFromObject(w.inner); w._hs = b2.getSize(new THREE.Vector3()).y || 1; }
+          sc = (H * 0.95) / w._hs;
+          o.position.set(root.position.x, root.position.y + H * 0.49, root.position.z);
+          o.scale.set(sc, sc, sc * 1.35);
+        } else {
+          sc = (H * 0.52) / f.hx;
+          // v3.5 실측: 리깅 사람의 실제 렌더 키가 H 보다 조금 커서(머리·상체가 위쪽) 상의 중심은 0.72H
+          o.position.set(root.position.x, root.position.y + H * (cat === 'cape' ? 0.62 : 0.64), root.position.z);
+          // TRELLIS.2 옷 모델은 몸통보다 앞뒤로 얇게 나와서(깊이≈0.44×폭) — Z 를 1.75배 늘려 몸을 감싸게
+          o.scale.set(sc, sc, sc * 1.9);
+        }
+      } else {
+        // 머리 조각: 머리 폭 0.42H 에 맞춤 · 머리 중심(목뼈 위 0.17H)
+        o.scale.setScalar((H * (cat === 'cape' ? 0.50 : 0.44)) / f.hx);
+        // v3.5: Head 뼈는 정수리 바로 위(실측 y≈1.00 · 정수리 0.93) → 머리 중심은 뼈 아래 0.20H · 모자는 0.12H 아래
+        o.position.set(hw.x, hw.y + H * (cat === 'hat' ? -0.09 : (cat === 'cape' ? -0.11 : -0.165)), hw.z);
+      }
+    });
+  }
+  function v35ToggleV2Pet(id){
+    var it = null; V2_PET_ITEMS.forEach(function(x){ if (x.id === id) it = x; }); if (!it) return;
+    WARD.pet[it.slot] = (WARD.pet[it.slot] === id) ? null : id;
+    refreshPetWorn(); v35SyncWardrobeUI();
+    if (typeof stSetWard === 'function') stSetWard();
+  }
+  // addPetItem 확장: V2_PET_ITEMS 는 지연 로딩 + TRELLIS 정규화 스케일
+  function v35AddPetItem(it){
+    var tpl = P2.itemTpl[it.id];
+    if (!tpl){ return false; }
+    return false;
+  }
+  function setCompanionOutfit(kind){
+    if (!DOG_OUTFIT_URL.hasOwnProperty(kind) && kind !== 'base') kind = 'base';
+    if (DOGOUT.building) return;
+    if (kind === DOGOUT.cur && S.dog && S.dog.model) return;
+    DOGOUT.building = true;
+    var finish = function(gltf){
+      DOGOUT.building = false;
+      var old = S.dog; if (!old) return;
+      var px = old.root.position.x, pz = old.root.position.z, py = old.root.rotation.y;
+      if (old.root.parent) old.root.parent.remove(old.root);
+      var cfg = { x: px, z: pz, rotY: py, dogGrade: kind === 'base' };
+      var ch = setupChar(gltf, cfg, DOG_H, false);
+      ch.key = 'baekgu';
+      // 옛 히트판 정리
+      for (var i = P2.pick.length - 1; i >= 0; i--){ var pk = P2.pick[i].userData.pick; if (pk && pk.type === 'dog' && pk.ref === old) P2.pick.splice(i, 1); }
+      ch.ownMesh = null; ch.model.traverse(function(o){ if (!ch.ownMesh && o.isSkinnedMesh) ch.ownMesh = o; });
+      var hit = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 8), P2.hitMat); hit.position.set(0, 0.43, 0); ch.root.add(hit);
+      hit.userData.pick = { type: 'dog', ref: ch }; P2.pick.push(hit);
+      ch.trick = null; ch.nextAct = performance.now() + 7000;
+      S.dog = ch; S.dogs[0] = ch;
+      if (ESCORT.phase === 'stroll' || S.strolling) ch.root.position.set(px, 0.03, pz);
+      WARD.wornP = {};
+      refreshPetWorn();
+      // 현재 모드 클립 재생
+      if (S.mode === 'Walk'){ crossFadeTo(ch, 'Walk', 0.01, true); } else crossFadeTo(ch, 'Idle', 0.01, true);
+      DOGOUT.cur = kind;
+      if (kind === 'raincoat') DOGOUT.auto = true; else if (kind === 'base') DOGOUT.auto = false;
+      v35SyncWardrobeUI();
+      toast(kind === 'raincoat' ? '백구가 노란 우비를 입었어요' : kind === 'puffer' ? '백구가 겨울 패딩을 입었어요' : kind === 'vest' ? '백구가 조끼를 입었어요' : '백구가 원래 모습으로 돌아왔어요');
+    };
+    var url = kind === 'base' ? 'assets/baekgu_rigged_v5.glb' : DOG_OUTFIT_URL[kind];
+    loadGLB(url).then(finish, function(){ DOGOUT.building = false; });
+  }
+
+  // ------------------------------------------------------------
+  // 김포 누산리 실시간 시간 · 날씨 (Open-Meteo — 무료·키 없음)
+  // ------------------------------------------------------------
+  var WX = { lat: 37.6394, lon: 126.6219, kind: 'clear', code: 0, temp: null, isDay: true, sunrise: null, sunset: null, loaded: false, lastFetch: 0, realtime: true, override: null, sound: true, audio: null, rainGain: null };
+  var WX_LABEL = { clear: '맑음', cloudy: '흐림', fog: '안개', rain: '비', snow: '눈', thunder: '천둥번개' };
+  var WX_KEY = 'naesaba_v35_weather_v1';
+  var _rainPts = null, _rainData = null;
+  function wxKindOf(code){
+    code = Number(code) || 0;
+    if (code === 0 || code === 1) return 'clear';
+    if (code === 2 || code === 3) return 'cloudy';
+    if (code === 45 || code === 48) return 'fog';
+    if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return 'rain';
+    if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'snow';
+    if (code >= 95) return 'thunder';
+    return 'clear';
+  }
+  function wxRealMode(now){
+    if (!WX.sunrise || !WX.sunset) return WX.isDay ? 'day' : 'night';
+    var t = now || Date.now(), rise = Date.parse(WX.sunrise), set = Date.parse(WX.sunset);
+    if (!isFinite(rise) || !isFinite(set)) return WX.isDay ? 'day' : 'night';
+    if (t < rise - 25 * 60000 || t > set + 25 * 60000) return 'night';
+    if (t < rise + 35 * 60000 || t > set - 35 * 60000) return 'dusk';
+    return 'day';
+  }
+  function syncTimeBtn(){
+    var bt = document.getElementById('btn-time'); if (!bt) return;
+    var m = S.time;
+    var lb = WX.realtime ? ({ day: '실시간 낮', dusk: '실시간 노을', night: '실시간 밤' }[m] || '실시간') : (m === 'night' ? '밤 고정' : m === 'dusk' ? '노을 고정' : '낮 고정');
+    bt.textContent = lb;
+    bt.classList.toggle('on', m === 'night' || m === 'dusk');
+    bt.setAttribute('aria-pressed', (m === 'night' || m === 'dusk') ? 'true' : 'false');
+  }
+  function applyTimeRealtime(){
+    if (!WX.realtime) return;
+    var m = wxRealMode();
+    if (S.time !== m) applyTime(m);
+    syncTimeBtn();
+  }
+  function cycleTime(){
+    if (WX.realtime){ WX.realtime = false; WX.override = 'day'; applyTime('day'); }
+    else if (WX.override === 'day'){ WX.override = 'night'; applyTime('night'); }
+    else { WX.realtime = true; WX.override = null; applyTime(wxRealMode()); }
+    syncTimeBtn();
+    toast(WX.realtime ? '실시간 시간대로 돌아왔어요' : (WX.override === 'night' ? '밤 고정 — 한 번 더 누르면 실제 시간대로 돌아가요' : '낮 고정 — 한 번 더 누르면 밤, 또 누르면 실제 시간대로 돌아가요'));
+  }
+  function buildRain(){
+    if (_rainPts) return;
+    var N = 420, pos = new Float32Array(N * 3), sp = new Float32Array(N), rr = rng(7711);
+    for (var i = 0; i < N; i++){ pos[i * 3] = -17 + rr() * 34; pos[i * 3 + 1] = rr() * 8.5; pos[i * 3 + 2] = -13 + rr() * 26; sp[i] = 0.75 + rr() * 0.65; }
+    var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    var m = new THREE.PointsMaterial({ color: 0xb9d6f2, size: 0.05, sizeAttenuation: true, transparent: true, opacity: 0.78, depthWrite: false });
+    var pts = new THREE.Points(g, m); pts.frustumCulled = false; pts.renderOrder = 6; pts.visible = false; S.scene.add(pts);
+    _rainPts = pts; _rainData = { sp: sp, N: N, t: 0 };
+  }
+  function updateRain(dt){
+    if (!_rainPts || !_rainPts.visible || !_rainData) return;
+    _rainData.t += dt;
+    var arr = _rainPts.geometry.attributes.position.array, sp = _rainData.sp, N = _rainData.N, t = _rainData.t;
+    for (var i = 0; i < N; i++){
+      var k = i * 3;
+      arr[k + 1] -= (5.2 + sp[i] * 2.2) * dt; arr[k] -= 0.9 * dt;
+      if (arr[k + 1] < 0.02){ arr[k + 1] = 7.2 + sp[i] * 1.4; arr[k] = -17 + ((sp[i] * 61.7 + t * 0.13) % 1) * 34; }
+    }
+    _rainPts.geometry.attributes.position.needsUpdate = true;
+  }
+  function wxSoundOn(on){
+    try {
+      if (on){
+        if (!WX.audio){
+          var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+          WX.audio = new AC();
+          var len = WX.audio.sampleRate * 2, buf = WX.audio.createBuffer(1, len, WX.audio.sampleRate), d = buf.getChannelData(0);
+          for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+          var src = WX.audio.createBufferSource(); src.buffer = buf; src.loop = true;
+          var f = WX.audio.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1400; f.Q.value = 0.55;
+          var g = WX.audio.createGain(); g.gain.value = 0;
+          src.connect(f); f.connect(g); g.connect(WX.audio.destination); src.start();
+          WX.rainSrc = src; WX.rainGain = g;
+        }
+        if (WX.audio.state === 'suspended') WX.audio.resume();
+        if (WX.rainGain) WX.rainGain.gain.setTargetAtTime(0.09, WX.audio.currentTime, 0.4);
+      } else if (WX.rainGain && WX.audio){
+        WX.rainGain.gain.setTargetAtTime(0.0, WX.audio.currentTime, 0.25);
+      }
+    } catch (e) {}
+  }
+  function applyWeather(kind, silent){
+    WX.kind = kind || 'clear';
+    var isRain = (WX.kind === 'rain' || WX.kind === 'thunder');
+    var isSnow = (WX.kind === 'snow');
+    if (_rainPts) _rainPts.visible = isRain;
+    if (_snowFlakes) _snowFlakes.visible = isSnow;
+    if (S.objects.winterSnow) S.objects.winterSnow.visible = true;
+    if (isRain && DOGOUT.cur !== 'raincoat' && DOGOUT.manual !== true){ setCompanionOutfit('raincoat'); }
+    else if (!isRain && DOGOUT.auto && DOGOUT.manual !== true){ DOGOUT.auto = false; setCompanionOutfit('base'); }
+    wxSoundOn(isRain && WX.sound);
+    var el = document.getElementById('hud-wx');
+    if (el) el.textContent = '김포 ' + (WX_LABEL[WX.kind] || '맑음') + (WX.temp != null ? ' · ' + Math.round(WX.temp) + '°' : '');
+    if (!silent) toast('날씨 — ' + (WX_LABEL[WX.kind] || '맑음') + (isRain ? ' · 노란 우비 · 빗소리' : isSnow ? ' · 함박눈' : ''));
+  }
+  function wxApplyStored(){
+    var st = null; try { st = JSON.parse(localStorage.getItem(WX_KEY) || 'null'); } catch (e) {}
+    if (st && isFinite(st.code)){ WX.code = st.code; WX.temp = st.temp; WX.isDay = !!st.isDay; WX.sunrise = st.sunrise || null; WX.sunset = st.sunset || null; WX.lastFetch = st.at || 0; WX.loaded = true; }
+  }
+  function wxFetch(){
+    var url = 'https://api.open-meteo.com/v1/forecast?latitude=' + WX.lat + '&longitude=' + WX.lon + '&current=temperature_2m,weather_code,is_day&daily=sunrise,sunset&timezone=Asia%2FSeoul&forecast_days=1';
+    return fetch(url, { cache: 'no-store' }).then(function(r){ if (!r.ok) throw new Error('wx ' + r.status); return r.json(); }).then(function(j){
+      if (!j || !j.current) return null;
+      WX.code = j.current.weather_code; WX.temp = j.current.temperature_2m; WX.isDay = !!j.current.is_day;
+      if (j.daily && j.daily.sunrise && j.daily.sunrise[0]) WX.sunrise = j.daily.sunrise[0] + '+09:00';
+      if (j.daily && j.daily.sunset && j.daily.sunset[0]) WX.sunset = j.daily.sunset[0] + '+09:00';
+      WX.loaded = true; WX.lastFetch = Date.now();
+      try { localStorage.setItem(WX_KEY, JSON.stringify({ code: WX.code, temp: WX.temp, isDay: WX.isDay, sunrise: WX.sunrise, sunset: WX.sunset, at: WX.lastFetch })); } catch (e) {}
+      applyWeather(wxKindOf(WX.code), true);
+      applyTimeRealtime();
+      return WX;
+    }, function(){ return null; });
+  }
+  function v35InitWeather(){
+    buildRain();
+    wxApplyStored();
+    if (WX.loaded){ applyWeather(wxKindOf(WX.code), true); }
+    if (WX.realtime){ applyTime(wxRealMode()); syncTimeBtn(); }
+    wxFetch();
+    setInterval(function(){ if (!document.hidden){ wxFetch(); applyTimeRealtime(); } }, 15 * 60 * 1000);
+    setInterval(function(){ if (!document.hidden) applyTimeRealtime(); }, 60 * 1000);
+  }
+
+  // ------------------------------------------------------------
+  // LOD · NPC 산책 · 통합 업데이트
+  // ------------------------------------------------------------
+  function v35Lod(){
+    var tgt = S.controls ? S.controls.target : null; if (!tgt) return;
+    var camDist = S.camera ? S.camera.position.distanceTo(tgt) : 8;
+    // v3.5 성능: 견사 아이 88마리는 '가까이 보이는 곳'만 그린다 (전체 줌아웃 시 2.8 wu · 플레이 시 6.2 wu) + 가까운 8마리만 애니메이션
+    var limit = camDist > 12 ? 1.8 : 3.2;
+    var list = [];
+    ROSTER.dogs.forEach(function(it){
+      if (it.npc) return;
+      var d = Math.hypot(it.root.position.x - tgt.x, it.root.position.z - tgt.z);
+      it._d = d;
+      list.push(it);
+    });
+    list.sort(function(a, b){ return a._d - b._d; });
+    var animN = 0;
+    list.forEach(function(it, i){
+      var vis = it._d <= limit && !(it.kennel && it.kennel.guestOut);
+      it.root.visible = vis;
+      it.lod = vis && animN < 6;
+      if (it.lod) animN++;
+      it.root.traverse(function(o){ if (o.isMesh && o.castShadow) o.castShadow = false; });   // 견사 아이들 그림자 OFF (성능)
+    });
+    ROSTER.animCount = animN;
+  }
+  function v35Update(dt, now){
+    v35UpdateNature(dt, now);
+    // NPC (마당 야외 아이들) — 자기 자리 주변을 천천히 어슬렁
+    ROSTER.npcs.forEach(function(n){
+      if (!n.model) return;
+      if (n.static) n.bob += dt;
+      if (n.mixer) n.mixer.update(dt * 0.9);
+      if (n.waitU > 0){ n.waitU -= dt * 1000; if (n.static) n.model.position.y = 0; return; }
+      if (!n.tgt){
+        var a = Math.random() * Math.PI * 2, r = 0.25 + Math.random() * 0.5;
+        n.tgt = { x: n.home.x + Math.cos(a) * r, z: n.home.z + Math.sin(a) * r };
+        if (NAV.ready && !navReachable(n.tgt.x, n.tgt.z)) n.tgt = null;
+        n.waitU = 500;
+        return;
+      }
+      var dx = n.tgt.x - n.root.position.x, dz = n.tgt.z - n.root.position.z, dd = Math.hypot(dx, dz);
+      if (dd < 0.04){ n.tgt = null; n.waitU = 1600 + Math.random() * 3200; if (n.actions && n.actions['Idle'] && n.cur !== n.actions['Idle']){ n.cur.fadeOut(0.2); n.cur = n.actions['Idle']; n.cur.reset().fadeIn(0.2).play(); } return; }
+      var st = Math.min(dd, 0.16 * dt);
+      n.root.position.x += dx / dd * st; n.root.position.z += dz / dd * st;
+      var yaw = Math.atan2(dx, dz); var diff = ((yaw - n.root.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      n.root.rotation.y += diff * Math.min(1, 6 * dt);
+      if (n.static && n.model) n.model.position.y = Math.abs(Math.sin(n.bob * 7)) * 0.02;
+      if (n.actions){ var want = n.actions['Walk'] || n.actions['Idle']; if (want && n.cur !== want){ if (n.cur) n.cur.fadeOut(0.2); n.cur = want; n.cur.reset().fadeIn(0.2).play(); } }
+    });
+    if (now >= ROSTER.lodT){ ROSTER.lodT = now + 500; v35Lod(); }
+    // 가까운 견사 아이들만 애니메이션 (6~10마리 LOD)
+    ROSTER.dogs.forEach(function(it){
+      if (it.npc || !it.lod) return;
+      if (it.mixer && it.actions){
+        var want = it.actions['Idle'];
+        if (want && it.cur !== want){ if (it.cur) it.cur.fadeOut(0.25); it.cur = want; it.cur.reset().fadeIn(0.25).play(); }
+        if (it.mixer) it.mixer.update(dt);
+      } else if (it.static && it.model){
+        it.bob += dt;
+        it.root.position.y = 0.03 + Math.max(0, Math.sin(it.bob * 2.4)) * 0.008;
+        it.root.rotation.y = it.yaw + Math.sin(it.bob * 0.9) * 0.06;
+      }
+    });
+    // guest 도 mixer
+    if (ESCORT.phase === 'stroll' && ESCORT.guest && ESCORT.guest.mixer && ESCORT.guest.actions){
+      var g = ESCORT.guest, w2 = g.actions['Walk'];
+      if (w2 && g.cur !== w2){ if (g.cur) g.cur.fadeOut(0.2); g.cur = w2; g.cur.reset().fadeIn(0.2).play(); }
+      g.mixer.update(dt);
+    }
+    v35UpdateEscort(dt);
+    v35UpdateLeash(dt);
+    v35UpdateKennelTags(now);
+    v35LegendUpdate(now);
+    v35PlaceV2();
+  }
+  function v35AfterSetup(){
+    if (V35_BAEKGU) { /* 백구 원본 (setupRoster 가 필요 시 사용) */ }
+    v35SetupRoster();
+    v35BuildLeash();
+    v35InitWardrobeUI();
+    v35RestoreLegends();
+    v35InitWeather();
+    v35NatureTone(S.time);
+    setTimeout(function(){ try { v35SetupNature(); } catch (e) {} }, 900);
+  }
+  function v35OnTime(mode){
+    try { v35NatureTone(mode); } catch (e) {}
+    try { syncTimeBtn(); } catch (e) {}
+  }
+
+  // ============================================================
   // main loop
   // ============================================================
   function animate(){
@@ -6224,6 +7492,8 @@
     updateDoors(dt);   // 2026-12-25: 동숲식 자동문 (문짝 rotation.y 보간)
     updateFx(dt);
     updateSnow(dt);   // v3.4 (#9) 겨울 눈 입자
+    updateRain(dt);   // v3.5: 비 입자
+    if (typeof v35Update === 'function') v35Update(dt, now);   // v3.5: 로스터 LOD · 목줄 · 동행 · 자연물 · 이름표 · 새 옷
     updateTimers(now);
     updateCamRubber(dt);   // v3.4 (#10): 좌우 회전 고무줄 복귀
     var tw = S.cameraTween;
@@ -6306,28 +7576,28 @@
 
       return Promise.all([
         loadGLB('assets/human_boy_rigged.glb'),
-        loadGLB('assets/baekgu_rigged_v5.glb'),
-        loadGLB('assets/hwanggu_rigged_v5.glb'),
-        loadGLB('assets/heukgu_rigged_v5_allblack.glb')
+        loadGLB('assets/baekgu_rigged_v5.glb')
       ]).then(function(res){
-        // 단일 실측 스케일(1 wu = 2 m): 사람 1.80 m = 0.90 wu · 진돗개 3종(v5) 높이 0.78 m = 0.39 wu
+        // v3.5: 테스트용 야외 고정 백구·황구·흑구 제거 — 사람 + 동행 백구 1마리만 로드, 나머지 실제 보호소 아이들은 로스터(v35SetupRoster)
         var hc = { x: wx(350), z: wz(262), rotY: deg(22), brighten: true };
         var dc = { x: wx(366), z: wz(250), rotY: deg(-24), dogGrade: true };
         S.human = setupChar(res[0], hc, HUMAN_H, false);
         S.dog = setupChar(res[1], dc, DOG_H, false); S.dog.key = 'baekgu';   // 백구 = 사용자 아바타 따라오기
-        var d2 = setupChar(res[2], { x: wx(330), z: wz(240), rotY: deg(40), dogGrade: true }, DOG_H, false); d2.key = 'hwanggu';
-        var d3 = setupChar(res[3], { x: wx(374), z: wz(236), rotY: deg(-60), dogGrade: 'soft' }, DOG_H, false); d3.key = 'heukgu';
-        S.dogs = [S.dog, d2, d3];
+        if (typeof V35_BAEKGU !== 'undefined') V35_BAEKGU = res[1];
+        S.dogs = [S.dog];
         setStep('소품·옷장 불러오는 중...');
         return loadPhase2Assets();
       }).then(function(){
         setupPhase2();
+        if (typeof v35AfterSetup === 'function') v35AfterSetup();   // v3.5: 로스터·목줄·자연물·옷·실시간 날씨
         if (typeof netAfterSetup === 'function') netAfterSetup();   // v3.3: 저장 상태(밭·똥·옷장) 반영
         S.mode = 'Idle';
         applyMode(); updateUI();
 
-        var startMode = (Q.get('mode') === 'night') ? 'night' : 'day';
+        var startMode = (Q.get('mode') === 'night') ? 'night' : (Q.get('mode') === 'dusk' ? 'dusk' : 'day');
+        if (Q.get('mode')){ WX.realtime = false; WX.override = startMode; }
         applyTime(startMode);
+        syncTimeBtn();
         var startView = CAMS[Q.get('cam')] ? Q.get('cam') : 'home';
         setCamera(startView, true);
         updateCameraLimits(S.fitRef);
@@ -6419,6 +7689,33 @@
           copyCoords: copyCoords,
           opReset: opResetDefaults,
           rotLock: function(on){ if (on === undefined) return ROTLOCK.on; setRotLock(on, true); return ROTLOCK.on; },
+          // ---- v3.5 API: 실시간 시간/날씨 · 로스터 · 이름표 · 산책 목줄/동행 · 식물/전설 · 새 옷 ----
+          weather: function(){ return { kind: WX.kind, code: WX.code, temp: WX.temp, sunrise: WX.sunrise, sunset: WX.sunset, realtime: WX.realtime, override: WX.override, time: S.time, raincoat: DOGOUT.cur, rainSound: !!(WX.audio && WX.rainGain && WX.rainGain.gain.value > 0.001), rainVisible: !!(_rainPts && _rainPts.visible), snowVisible: !!(_snowFlakes && _snowFlakes.visible), chips: (document.getElementById('hud-wx') || {}).textContent || '' }; },
+          setWeather: function(kind, silent){ applyWeather(kind, silent !== false); return WX.kind; },
+          setRealtime: function(on){ WX.realtime = !!on; if (on){ applyTime(wxRealMode()); } syncTimeBtn(); return WX.realtime; },
+          cycleTime: cycleTime,
+          rosterInfo: function(){ return { kennels: Object.keys(ROSTER.kennels).length, kennelDogs: ROSTER.dogs.filter(function(d){ return !d.npc; }).length, npcs: ROSTER.npcs.map(function(n){ return n.name; }), tagCount: ROSTER.tagCount, tagKey: ROSTER.tagKey, cardOn: !!(document.getElementById('kCard') && document.getElementById('kCard').classList.contains('on')), animCount: ROSTER.animCount, guests: ROSTER.guest ? ROSTER.guest.name : null }; },
+          kennelNames: function(id){ var k = ROSTER.kennels[id]; return k ? k.names.slice() : null; },
+          kennelDoor: function(id){ var k = ROSTER.kennels[id]; return k ? { door: [k.doorX, k.doorZ], out: [k.outX, k.outZ], cx: k.cx, cz: k.cz } : null; },
+          tapKennel: function(id){ var k = ROSTER.kennels[id]; if (!k) return false; v35PickKennel(k); return true; },
+          closeKennelCard: function(){ ROSTER.pinKey = null; ROSTER.pinUntil = 0; ROSTER.muteUntil = performance.now() + 3000; },
+          startEscortWalk: function(id){ return v35EscortStart(id || null); },
+          stopEscortWalk: function(){ return v35EscortReturn(); },
+          escortState: function(){ return { phase: ESCORT.phase, kennel: ESCORT.k ? ESCORT.k.id : null, guest: ESCORT.guest ? ESCORT.guest.name : null, strolling: !!S.strolling }; },
+          leashState: function(){ return { visible: !!LEASH.visible, meshVisible: !!(LEASH.mesh && LEASH.mesh.visible), frames: LEASH.visibleFrames, points: LEASH.mesh ? LEASH.mesh.geometry.attributes.position.count : 0 }; },
+          legendList: function(){ return PLANTS.legends.map(function(r){ return { key: r.key, x: r.x, z: r.z, rot: r.rotDeg, label: v35PlantLabel(r.key) }; }); },
+          addLegend: function(key, x, z){ return v35AddLegend(key || 'ult_phoenix_peony', x || 1.2, z || 1.2, 0, true); },
+          legendDesc: LEGEND_DESC,
+          setCompanionOutfit: setCompanionOutfit,
+          toggleV2: v35ToggleV2,
+          v2State: function(){ return { outfit: V2W.outfit, hair: V2W.hair, hat: V2W.hat, cape: V2W.cape, dogout: DOGOUT.cur, pet: JSON.parse(JSON.stringify(WARD.pet)) }; },
+          v2Debug: function(){ var o = {}; ['outfit', 'hair', 'hat', 'cape'].forEach(function(c){ var w = V2W.worn[c]; if (!w) return; var b = new THREE.Box3().setFromObject(w.obj); var mats = []; w.inner.traverse(function(n){ if (n.isMesh && n.material) mats.push({ vis: n.visible, side: n.material.side, tr: n.material.transparent, op: n.material.opacity, dt: n.material.depthTest, dw: n.material.depthWrite, col: n.material.color ? n.material.color.getHexString() : null, map: !!n.material.map, ro: n.renderOrder, fc: n.frustumCulled }); }); o[c] = { id: w.id, min: [b.min.x, b.min.y, b.min.z].map(function(v){ return +v.toFixed(3); }), max: [b.max.x, b.max.y, b.max.z].map(function(v){ return +v.toFixed(3); }), scale: +w.obj.scale.x.toFixed(3), vis: w.obj.visible, pos: [w.obj.position.x, w.obj.position.y, w.obj.position.z].map(function(v){ return +v.toFixed(3); }), mats: mats }; }); return o; },
+          snowInfoRoofs: function(){ var out = { vinylRoofSnow: 0 }; return out; },
+          roofSnowCount: function(){
+            var n = 0; S.scene.traverse(function(o){ if (o.isMesh && o.geometry && o.geometry.type === 'BufferGeometry' && o.material && o.material.color && o.material.color.getHexString() === 'f4f9ff') n++; });
+            return n;
+          },
+          resetPropsAndCheck: function(){ opResetDefaults(); return window.__world.opDebug(); },
           zoomBy: zoomBy,   // 2026-12-25: +/− 버튼
           camState: function(){
             var c = S.camera, t = S.controls.target, off = c.position.clone().sub(t);
@@ -6500,7 +7797,8 @@
     window.addEventListener('orientationchange', function(){ setTimeout(onResize, 80); });
 
     document.getElementById('btn-time').addEventListener('click', function(){
-      if (window.__world && window.__world.toggleTime) window.__world.toggleTime();
+      if (typeof cycleTime === 'function') cycleTime();   // v3.5: 실시간 → 낮 고정 → 밤 고정 → 실시간
+      else if (window.__world && window.__world.toggleTime) window.__world.toggleTime();
     });
     document.getElementById('btn-walk').addEventListener('click', function(){ setMode('Walk'); });
     document.getElementById('btn-idle').addEventListener('click', function(){ setMode('Idle'); });
