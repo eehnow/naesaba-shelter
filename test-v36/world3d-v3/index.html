@@ -282,6 +282,11 @@
   body.night .ntag{background:rgba(24,34,58,.78)} body.night .ntag.npc{background:rgba(255,253,246,.88);color:#26402f}
   .kpill{position:absolute;left:0;top:0;display:inline-flex;align-items:center;justify-content:center;line-height:1;padding:2px 8px;border-radius:9px;font-size:10px;font-weight:800;letter-spacing:-.01em;white-space:nowrap;will-change:transform;color:#22352b;background:rgba(255,253,246,.9);border:1px solid rgba(30,110,90,.28);box-shadow:0 2px 6px rgba(10,16,12,.18)}
   body.night .kpill{background:rgba(30,40,64,.9);color:#e6ecff;border-color:rgba(190,208,255,.35)}
+  /* v3.7 (#43): 야외 이름표 — 배경 박스 제거 · 동글동글 12px 흰 글자 + 얇은 웜 브라운 외곽(#4A3525) */
+  .ntag,.ntag.me,.ntag.npc,.kpill{background:none!important;border:0!important;box-shadow:none!important;padding:0 1px!important;border-radius:0!important;color:#fff!important;font-size:12px!important;font-weight:800!important;letter-spacing:.01em!important;text-shadow:-1px -1px 0 #4A3525,1px -1px 0 #4A3525,-1px 1px 0 #4A3525,1px 1px 0 #4A3525,0 0 2px #4A3525}
+  body.night .ntag,body.night .ntag.me,body.night .ntag.npc,body.night .kpill{background:none!important;color:#fff!important}
+  /* v3.7 (#40 ③ 맑고 뽀샤시): 캔버스 톤 한 단계 밝고 맑게 — 미리보기 ③(+28% 밝기·+18% 채도) 근사 */
+  #stage canvas{filter:brightness(1.16) saturate(1.20) contrast(1.02)}
   /* v3.6 (14:27~14:29 지시): 산책 시작 안내 — 큰 카드/팝업 대신 화면 하단 중앙 은은한 반투명 1줄 바 (12~13px) */
   #walkBar{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translate(-50%,6px);z-index:13;display:none;align-items:center;justify-content:center;gap:6px;height:32px;max-width:calc(100vw - 20px);padding:0 5px 0 14px;border-radius:999px;background:rgba(255,253,246,.80);border:1px solid rgba(255,255,255,.85);box-shadow:0 3px 12px rgba(20,28,22,.16);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:#22352b;font-size:12.5px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;pointer-events:none}
   #walkBar.on{display:inline-flex;pointer-events:auto}
@@ -2995,7 +3000,7 @@
     }
     if (!ctx) throw new Error('WebGL 비활성');
     S.renderer = new THREE.WebGLRenderer({ canvas: cv, context: ctx, antialias: true, alpha: false });
-    S.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    S.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));   // v3.7 (#46): pixelRatio 상한 1.5 — 맥북 M4 Pro 발열 방지
     S.renderer.setSize(window.innerWidth, window.innerHeight, false);
     S.renderer.outputEncoding = THREE.sRGBEncoding;
     S.renderer.toneMapping = THREE.NoToneMapping;
@@ -3303,7 +3308,7 @@
   function onResize(){
     if (!S.renderer) return;
     var w = window.innerWidth, h = window.innerHeight;
-    S.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    S.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));   // v3.7 (#46): pixelRatio 상한 1.5
     S.renderer.setSize(w, h, false);
     S.camera.aspect = w / h;
     S.camera.updateProjectionMatrix();
@@ -7760,6 +7765,27 @@
     } catch (e) {}
     v36SyncAvatarUI();
   }
+  // ============================================================
+  // v3.7 (2026-12-25 원희 님 승인 · 0크레딧) — 통짜 4종 중 02·07·06 Reduce본(14,000 tris) 정적 비율 비교
+  //   · 리깅 없음(정지 자세) · 이름표/UI 없음 · human_boy_rigged 와 같은 HUMAN_H(0.80 wu) 높이
+  //   · 플레이어(마당 중앙 2.9,1.9) 옆 x ±0.9 wu 나란히 · 카메라 정면(rotY 22°)
+  //   · base href(../../world3d-v3/) 와 무관하게 test-v36 폴더에서만 로드되도록 상대 경로 '../test-v36/...' 사용
+  // ============================================================
+  var V37_PROTO4 = [
+    { id: 'm02_dandy_raincoat', file: '../test-v36/world3d-v3/assets/proto4/m02_dandy_raincoat_reduced.glb', dx: -0.9 },
+    { id: 'f07_long_cape', file: '../test-v36/world3d-v3/assets/proto4/f07_long_cape_reduced.glb', dx: 0.9 },
+    { id: 'f06_bob_skirt', file: '../test-v36/world3d-v3/assets/proto4/f06_bob_skirt_reduced.glb', dx: 1.8 }
+  ];
+  function v37PlaceProto4(){
+    var hx = (S.human && S.human.root) ? S.human.root.position.x : 2.9;
+    var hz = (S.human && S.human.root) ? S.human.root.position.z : 1.9;
+    V37_PROTO4.forEach(function(p){
+      loadGLB(p.file).then(function(gltf){
+        // setupChar: bbox 높이 기준 HUMAN_H(0.80 wu)로 자동 정규화 → 플레이어 아바타와 같은 키 · 정지 자세
+        setupChar(gltf, { x: hx + p.dx, z: hz, rotY: deg(22), brighten: true }, HUMAN_H, false);
+      }, function(){});
+    });
+  }
   var V36_TEST_BAR = true;   // v3.6 테스트 경로(test-v36) 전용 테스트 바 ON
   // ============================================================
   // v3.6 테스트 바 (test-v36 전용 · flag V36_TEST_BAR) — 동작 · 의상 10 · 헤어 8 · 모자 · 동물 1탭 검수
@@ -8366,7 +8392,7 @@
     var ex = function(id){ var a = L.extras || []; for (var i = 0; i < a.length; i++) if (a[i].id === id) return [wx(a[i].center[0]), wz(a[i].center[1])]; return null; };
     var defs = [
       ['사무실', cen('room', 'office'), 1.30], ['고양이방', cen('room', 'cat'), 1.30], ['쪼꼬미방', cen('room', 'jjokomi'), 1.30], ['꼬물이방', cen('room', 'kkomul'), 1.30],
-      ['좌 견사', kAvg('L'), 2.15], ['우 견사', kAvg('R'), 2.15], ['창고', ex('v236-wh-r1'), 1.25]
+      ['좌 견사', kAvg('L'), 2.15], ['우 견사', kAvg('R'), 2.15]   // v3.7 (#41): 맨 오른쪽 '창고' 라벨 삭제
     ];
     defs.forEach(function(d){
       if (!d[1]) return;
@@ -8542,6 +8568,7 @@
         S.dog = setupChar(res[1], dc, DOG_H, false); S.dog.key = 'baekgu';   // 백구 = 사용자 아바타 따라오기
         if (typeof V35_BAEKGU !== 'undefined') V35_BAEKGU = res[1];
         S.dogs = [S.dog];
+        try { v37PlaceProto4(); } catch (eP4) {}   // v3.7: 통짜 3종(02·07·06) Reduce본 정적 비율 비교 — 플레이어 옆
         setStep('소품·옷장 불러오는 중...');
         return loadPhase2Assets();
       }).then(function(){
