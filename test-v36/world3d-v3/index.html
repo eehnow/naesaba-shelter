@@ -6825,25 +6825,30 @@
     return { v: ['dog_cream_hwanggu', 'dog_spotted'][h % 2], dir: 'dog' };
   }
   function v35ApplyVariant(root, variant, done){
-    if (!variant) return;
+    if (!variant) return false;
+    // v3.6 fix: 이로치 v3 텍스처 17종은 baekgu_rigged_v5 / cat_cheese_rigged_v4 / bichon_rigged_v4 원본 UV 아틀라스 전용 — pets16 16체형(pets16_*_material)에는 절대 덮지 않는다 (자기 원본 텍스처 유지)
+    var uvMat = variant.dir === 'bichon' ? 'bichon_v4_material' : (variant.dir === 'cat' ? 'cat_cheese_v4_material' : 'baekgu_v3_material');
+    var uvOk = false; root.traverse(function(o){ if (o.isMesh && o.material && o.material.name === uvMat) uvOk = true; });
+    if (!uvOk) return false;
     var url = 'assets/pet_textures_irochi_v3/' + variant.dir + '/' + variant.v + '.webp';
     var apply = function(tex){
       if (!tex) return;
       root.traverse(function(o){
-        if (o.isMesh && o.material && o.material.map !== undefined){
+        if (o.isMesh && o.material && o.material.name === uvMat){
           o.material = o.material.clone();
           o.material.map = tex; o.material.needsUpdate = true;
         }
       });
-      if (variant.iro) root.traverse(function(o){ if (o.isMesh && o.material && o.material.emissive){ o.material.emissive = new THREE.Color('#fff1c9'); o.material.emissiveMap = tex; o.material.emissiveIntensity = 0.16; } });
+      if (variant.iro) root.traverse(function(o){ if (o.isMesh && o.material && o.material.name === uvMat && o.material.emissive){ o.material.emissive = new THREE.Color('#fff1c9'); o.material.emissiveMap = tex; o.material.emissiveIntensity = 0.16; } });
       if (done) done();
     };
-    if (ROSTER.texCache[variant.v]){ apply(ROSTER.texCache[variant.v]); return; }
+    if (ROSTER.texCache[variant.v]){ apply(ROSTER.texCache[variant.v]); return true; }
     var tl = new THREE.TextureLoader();
     tl.load(url + '?v=' + ASSET_V, function(tex){
       tex.flipY = false; tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4; tex.needsUpdate = true;
       ROSTER.texCache[variant.v] = tex; apply(tex);
     }, undefined, function(){});
+    return true;
   }
   function v35FitStaticModel(gltf, targetH, faceFix){
     var m = gltf.scene.clone(true);
@@ -6888,8 +6893,7 @@
           if (actions['Idle']){ actions['Idle'].play(); item.cur = actions['Idle']; }
           var tp = (n.type === 'pets16') ? n.model : (n.kind === 'cat' ? 'cat_chubby' : 'golden_retriever');
           var vv = v35VariantFor(n.name, tp, 'npc');
-          if (vv && vv.iro) ROSTER.irochi++;
-          v35ApplyVariant(src, vv);
+          if (v35ApplyVariant(src, vv) && vv && vv.iro) ROSTER.irochi++;   // v3.6 fix: UV 일치 모델(baekgu·cat_cheese·bichon)에 적용된 경우만 집계
         } else {
           var m = prepModel(gltf);
           var box = new THREE.Box3().setFromObject(m); var sz = box.getSize(new THREE.Vector3());
@@ -7001,8 +7005,7 @@
     (tpl.animations || []).forEach(function(c){ actions[c.name] = mixer.clipAction(c); });
     if (actions['Idle']){ actions['Idle'].play(); it.cur = actions['Idle']; }
     it.sharp = holder; it.mixer = mixer; it.actions = actions; it.static = false;
-    if (it.variant && it.variant.iro) ROSTER.irochi++;
-    v35ApplyVariant(src, it.variant);
+    if (v35ApplyVariant(src, it.variant) && it.variant && it.variant.iro) ROSTER.irochi++;   // v3.6 fix: UV 일치 모델(bichon)만 적용·집계
     ROSTER.sharpReady++;
     return true;
   }
@@ -7768,7 +7771,9 @@
     if (!S.human) return;
     window.__v36barPose = name;
     if (typeof stopStroll === 'function' && S.strolling) stopStroll(true);
-    S.tapActive = false; S.tapTarget = null; S.tapRoute = null;
+    // v3.6 fix: 테스트 바 대기·손 들기·걷기 = 즉시 제자리 정지 — 남은 탭 이동 목표·경로·속도·끼임 탈출 상태를 모두 0으로 (몸이 앞으로 미끄러지지 않게)
+    S.tapActive = false; S.tapTarget = null; S.tapRoute = null; S.tapGoal = null; S.tapRi = 0;
+    S.tapHumanSpd = 0; S.tapDogSpd = 0; S.stuck = null; S.unstuck = null; S.blockT = 0; S.bypass = false; S.tapWait = 0;
     try { crossFadeTo(S.human, name, 0.12, true); } catch (e) {}
     if (name === 'Wave') { try { S.human.actions['Wave'].setLoop(THREE.LoopOnce, 1); S.human.actions['Wave'].clampWhenFinished = true; } catch (e2) {} }
   }
