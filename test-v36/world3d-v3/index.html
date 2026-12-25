@@ -908,27 +908,29 @@
       point: { streetlamp: 0.0, arch: 0.0, win: 0.0, room: 0.0 }
     },
     night: {
-      skyTop: '#14203c', skyMid: '#27395e', skyBottom: '#4a5e86',
-      hemiSky: '#9db3e4', hemiGround: '#414c6c', hemi: 0.26,
-      sunColor: '#bdd0ff', sun: 0.30, sunPos: [-8, 15, 7],
-      fillColor: '#ffd9a8', fill: 0.04, fillPos: [2.5, 6, 15],
-      rimColor: '#9fb6e8', rim: 0.06, rimPos: [7, 9, -12],
-      exposure: 1.0,
+      // v3.6 (16:52): 탁한 어두움 대신 깨끗한 파스텔 네이비 블루 — 가독성 확보 (가로등·견사 등불은 17:05부터)
+      skyTop: '#33477a', skyMid: '#465c93', skyBottom: '#7e91bd',
+      hemiSky: '#c2d0f2', hemiGround: '#5c6889', hemi: 0.36,
+      sunColor: '#cfdcff', sun: 0.36, sunPos: [-8, 15, 7],
+      fillColor: '#ffe2bc', fill: 0.08, fillPos: [2.5, 6, 15],
+      rimColor: '#b4c6ef', rim: 0.08, rimPos: [7, 9, -12],
+      exposure: 1.06,
       pool: { streetlamp: 0.30, arch: 0.34, win: 0.14 },
       emis: { streetlamp: 2.8, arch: 2.8, win: 2.2, room: 0.34, roomWall: 0.15 },   // v3.0(item8): 밤 — 모든 실내(방·견사·창고·싱크대·대형방) 은은한 형광등 글로우
       point: { streetlamp: 0.90, arch: 0.90, win: 0.22, room: 0.32 }
     },
     // v3.5: 김포 누산리 실제 일출·일몰 기준 '노을' 자동 적용 (수동 칩은 낮/밤 고정)
     dusk: {
-      skyTop: '#f0a06a', skyMid: '#ffd29a', skyBottom: '#ffeccd',
-      hemiSky: '#ffe9cf', hemiGround: '#d9b48e', hemi: 0.42,
-      sunColor: '#ffd3a1', sun: 0.46, sunPos: [-9, 8, 12],
-      fillColor: '#ffc9a0', fill: 0.20, fillPos: [2.5, 6, 15],
-      rimColor: '#ffd9c2', rim: 0.10, rimPos: [7, 9, -12],
+      // v3.6 (16:52): 탁한 누런빛 대신 맑고 은은한 살구/피치빛 20~30%만 살짝 + 17:05부터 가로등·등불 점등
+      skyTop: '#a9cbe6', skyMid: '#e8d7c8', skyBottom: '#fbf0e0',
+      hemiSky: '#fff5ea', hemiGround: '#e4d3ba', hemi: 0.46,
+      sunColor: '#ffe6c8', sun: 0.49, sunPos: [-9, 10, 12],
+      fillColor: '#ffdcc2', fill: 0.22, fillPos: [2.5, 6, 15],
+      rimColor: '#ffe6d6', rim: 0.09, rimPos: [7, 9, -12],
       exposure: 1.0,
-      pool: { streetlamp: 0.10, arch: 0.12, win: 0.06 },
-      emis: { streetlamp: 0.80, arch: 0.80, win: 0.60, room: 0.12, roomWall: 0.06 },
-      point: { streetlamp: 0.28, arch: 0.28, win: 0.10, room: 0.10 }
+      pool: { streetlamp: 0.22, arch: 0.26, win: 0.12 },
+      emis: { streetlamp: 1.9, arch: 1.9, win: 1.4, room: 0.22, roomWall: 0.10 },
+      point: { streetlamp: 0.60, arch: 0.60, win: 0.16, room: 0.20 }
     }
   };
 
@@ -3085,7 +3087,7 @@
     // v2.1: 기본 시작 시점 — 캐릭터·백구가 시원하게 보이도록 살짝 당긴 시점 (전체 도감 뷰는 day 캡처용으로 따로 사용)
     // v3.2 (2026-12-24): 동숲 3/4 쿼터뷰 — 너무 위에서 정수리만 보지 않게 phi 40→56°, 사람·백구 얼굴이 잘 보이는 각도 (회전 잠금 기본)
     // v3.4 (2026-12-25 · #12): home target = 첫 진입 캐릭터 발밑(wx(350)=2.9, wz(262)=1.9) 중앙 → 화면 정중앙에 캐릭터!
-    home: { target: [2.9, 0.26, 1.9], theta: -8, phi: 50, pad: 0.205 },
+    home: { target: [2.9, 0.26, 1.9], theta: -8, phi: 50, pad: 0.240 },   // v3.6 (17:25): 초기 줌 15~20% 아웃 — 첫 화면에서 좌·우 견사·쪼꼬미방 1탭 이동 시야 확보
     wide: { target: [0.0, 0.20, 0.30], theta: 0, phi: 24, pad: 0.895 },
     top45: { target: [0.0, 0.15, 0.25], theta: 0, phi: 12, pad: 1.012 },
     detail: { target: [0.6, 0.30, 0.9], theta: 12, phi: 42, pad: 0.46 }
@@ -3805,6 +3807,7 @@
     COLL.circs.length = 0;
     OP_PROPS.forEach(function(k){
       var pr = OP.props[k]; if (!pr || !pr.mesh) return;
+      if (V36_SMALL_PROPS[k]) return;   // v3.6 (16:49): 아주 작은 바닥 소품(뼈다귀·밥그릇·물그릇·장난감)은 발에 안 걸리게 충돌 OFF
       var box = new THREE.Box3().setFromObject(pr.mesh); var sz = box.getSize(new THREE.Vector3());
       var r = Math.max(0.12, Math.min(0.44, Math.max(sz.x, sz.z) * 0.46));
       COLL.circs.push({ x: pr.mesh.position.x, z: pr.mesh.position.z, r: +r.toFixed(3), key: k });
@@ -4974,7 +4977,14 @@
       return true;
     }
     if (pk.type === 'dog'){ petDog(pk.ref); return true; }
-    if (pk.type === 'kennel'){ v35PickKennel(pk.ref); try { if (pk.ref && pk.ref.outX != null) startTapWalk(pk.ref.outX, pk.ref.outZ, true); } catch (eK) {} return true; }   // v3.6 (#18): 견사·복도 톡 → 카드 + 그 견사 문 앞까지 클릭 이동
+    if (pk.type === 'kennel'){   // v3.6 (16:52): 중앙 복도 = 아바타 자유 이동 / 위·아래 끝단(방) = 강아지 카드
+      try {
+        var kk = pk.ref, cc = kk.cell;
+        var ddx = kk.doorX - kk.cx, ddz = kk.doorZ - kk.cz, ddl = Math.hypot(ddx, ddz) || 1; ddx /= ddl; ddz /= ddl;
+        var along = Math.abs((hit.point.x - kk.cx) * ddx + (hit.point.z - kk.cz) * ddz) / Math.max(0.25, wl(cc.d) / 2);
+        if (along < 0.42) return false;   // 복도 중앙 → 아래 tap-walk 로 넘김 (걸어가기)
+      } catch (eK0) {}
+      v35PickKennel(pk.ref); try { if (pk.ref && pk.ref.outX != null) startTapWalk(pk.ref.outX, pk.ref.outZ, true); } catch (eK) {} return true; }
     if (pk.type === 'legend'){ return v35PickLegend(pk.ref); }   // v3.5: 전설 식물 → 전설 문구
     return false;
   }
@@ -5171,6 +5181,111 @@
     if (k.indexOf('lg_') === 0 && OP.props[k] && OP.props[k].legend) return '전설 식물';
     return k;
   }
+  // ============================================================
+  // v3.6 (16:48~16:50) — 소품 옮기기 전 유저 개방 · 못 놓는 자리 규칙 · 실시간 공유
+  //   · 큰 소품: 충돌 ON + 원형 슬라이딩(collideMove) · 작은 바닥 소품: 충돌 OFF
+  //   · 드롭 금지: 견사 문 앞 · 정문 통로 · 다른 소품과 최소 틈(아바타 폭) 미만
+  //   · 공유: world3d_state.data.props[key] = {x,z,rot,t} — 최신 t 승 (새 SQL 0회)
+  // ============================================================
+  var V36_SMALL_PROPS = { food_bowl: 1, water_bowl: 1, rope_toy: 1, prop_toy_basket: 1 };
+  var lastDragInfo = null;
+  var V36_DISC = null;
+  function v36DropMark(pr, bad){
+    if (!V36_DISC){
+      V36_DISC = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.22, 24), new THREE.MeshBasicMaterial({ color: '#ff3b30', transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }));
+      V36_DISC.rotation.x = -Math.PI / 2; V36_DISC.renderOrder = 9; V36_DISC.visible = false; S.scene.add(V36_DISC);
+    }
+    if (!bad || !pr){ V36_DISC.visible = false; return; }
+    V36_DISC.visible = true; V36_DISC.position.set(pr.x, 0.06, pr.z);
+    var k = pr.key || ''; V36_DISC.scale.setScalar(V36_SMALL_PROPS[k] ? 0.55 : 1.0);
+  }
+  function v36DropBad(key, x, z){
+    var hw = CO.W / 2 - 0.55, hd = CO.D / 2 - 0.55;
+    if (Math.abs(x) > hw || Math.abs(z) > hd) return '울타리 밖';
+    try {
+      if (ROSTER && ROSTER.kennels){
+        for (var id in ROSTER.kennels){
+          var k = ROSTER.kennels[id];
+          if (Math.hypot(x - k.outX, z - k.outZ) < 0.30) return '견사 문 앞';
+          if (Math.hypot(x - k.inX, z - k.inZ) < 0.24) return '견사 안쪽 문 앞';
+        }
+      }
+      if (typeof GATE !== 'undefined' && GATE.segs && GATE.segs.length){
+        for (var gi = 0; gi < GATE.segs.length; gi++){ var gs = GATE.segs[gi]; if (segPtDist(x, z, gs.ax, gs.az, gs.bx, gs.bz) < 0.34) return '정문 통로'; }
+      }
+      var self = OP.props[key]; var sr = 0;
+      if (self && self.mesh){ var sb = new THREE.Box3().setFromObject(self.mesh); var ss = sb.getSize(new THREE.Vector3()); sr = Math.max(0.10, Math.min(0.44, Math.max(ss.x, ss.z) * 0.46)); }
+      for (var i = 0; i < OP_PROPS.length; i++){
+        var k2 = OP_PROPS[i]; if (k2 === key) continue;
+        var pr = OP.props[k2]; if (!pr || !pr.mesh || pr.legend) continue;
+        var b2 = new THREE.Box3().setFromObject(pr.mesh); var s2 = b2.getSize(new THREE.Vector3());
+        var r2 = Math.max(0.10, Math.min(0.44, Math.max(s2.x, s2.z) * 0.46));
+        var need = sr + r2 + 0.30;   // 아바타 폭(≈0.3 wu) 이상 틈 — 포위·밀실 생성 불가
+        if (Math.hypot(x - pr.x, z - pr.z) < need) return '다른 소품과 너무 가까움';
+      }
+    } catch (e0) {}
+    return null;
+  }
+  var V36PS = { appliedT: {}, pollBusy: false, timer: null };
+  function v36PropsSync(key){
+    try {
+      if (typeof ST === 'undefined' || !ST.data) return;
+      var pr = OP.props[key]; if (!pr) return;
+      ST.data.props = ST.data.props || {};
+      var t = Date.now();
+      ST.data.props[key] = { x: +pr.x.toFixed(3), z: +pr.z.toFixed(3), rot: Math.round(pr.rotDeg * 10) / 10, t: t };
+      V36PS.appliedT[key] = t;
+      stSave();
+    } catch (e) {}
+  }
+  function v36PresEquip(){
+    // presence.avatar_equip(jsonb · 전체 읽기 허용)에 내 아바타 + 최근 소품 좌표를 함께 실어 모든 유저와 공유 (새 SQL 0회)
+    var o = { v3: 1, outfit: V3A.outfit, head: V3A.head };
+    try { if (typeof ST !== 'undefined' && ST.data && ST.data.props) o.props = ST.data.props; } catch (e) {}
+    return o;
+  }
+  function v36PropsPull(){
+    if (!NET.loggedIn || !NET.user || NET.sim) return;
+    if (V36PS.pollBusy) return; V36PS.pollBusy = true;
+    var since = new Date(Date.now() - 45000).toISOString();
+    sbGet('presence', 'select=user_id,avatar_equip,updated_at&updated_at=gte.' + encodeURIComponent(since) + '&limit=24').then(function(rows){
+      V36PS.pollBusy = false;
+      if (!Array.isArray(rows) || !rows.length) return;
+      var best = {};
+      rows.forEach(function(r){
+        var d = r && r.avatar_equip; if (!d || typeof d !== 'object' || !d.props) return;
+        for (var k in d.props){ var e = d.props[k]; if (!e || !isFinite(e.x) || !isFinite(e.z)) continue; if (!best[k] || (e.t || 0) > (best[k].t || 0)) best[k] = e; }
+        if (!OP.props['__eq'] && d.outfit){ /* (아바타 코디 공유는 추후) */ }
+      });
+      for (var k in best){
+        if (!OP.props[k]) continue;
+        var e = best[k]; if ((e.t || 0) <= (V36PS.appliedT[k] || 0)) continue;
+        V36PS.appliedT[k] = e.t || 0;
+        opApply(k, e.x, e.z, isFinite(e.rot) ? e.rot : null);
+        if (typeof ST !== 'undefined' && ST.data){ ST.data.props = ST.data.props || {}; ST.data.props[k] = e; }
+        if (NAV.ready) navBuild();
+      }
+    }, function(){ V36PS.pollBusy = false; });
+  }
+  function v36PropsStart(){
+    if (V36PS.timer) return;
+    V36PS.timer = setInterval(function(){ if (!document.hidden) v36PropsPull(); }, 4200);
+    setTimeout(v36PropsPull, 1500);
+  }
+  function v36OpRegister(key, mesh, rotDeg){
+    if (OP_PROPS.indexOf(key) < 0) OP_PROPS.push(key);
+    OP.props[key] = { key: key, mesh: mesh, x: mesh.position.x, z: mesh.position.z, rotDeg: rotDeg || 0, hit: null };
+    if (P2.hitMat){
+      var box = new THREE.Box3().setFromObject(mesh); var sz = box.getSize(new THREE.Vector3());
+      var r = Math.max(0.15, Math.min(0.30, Math.max(sz.x, sz.z) * 0.5 + 0.05));
+      var h = Math.max(0.26, sz.y);
+      var hit = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 12), P2.hitMat);
+      hit.position.set(mesh.position.x, h / 2, mesh.position.z); hit.userData.opKey = key;
+      S.scene.add(hit); OP.props[key].hit = hit; OP.props[key].hitH = h;
+    }
+    rebuildPropColliders();
+    try { if (typeof ST !== 'undefined' && ST.data && ST.data.props && ST.data.props[key]){ var e = ST.data.props[key]; if (isFinite(e.x) && isFinite(e.z)){ V36PS.appliedT[key] = e.t || 0; opApply(key, e.x, e.z, isFinite(e.rot) ? e.rot : null); } } } catch (e0) {}
+  }
   function initOperator(){
     var el = S.renderer.domElement;
     try { el.style.touchAction = 'none'; el.style.webkitUserSelect = 'none'; el.style.userSelect = 'none'; el.style.webkitTouchCallout = 'none'; } catch (e0) {}
@@ -5180,17 +5295,19 @@
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       var k = opHit(e.clientX, e.clientY);
       if (!k) return;
-      OP.blockTapId = e.pointerId;          // 운영자 조작 중에는 바닥 탭 이동 금지
+      var _pr0 = OP.props[k];
+      if (_pr0 && _pr0.legend && typeof adminAllowed === 'function' && !adminAllowed()){ toast('전설 식물은 운영자만 옮길 수 있어요'); return; }   // v3.6 (16:48): 전설 식물 자유 이동은 admin 전용 유지
+      OP.blockTapId = e.pointerId;          // 소품 조작 중에는 바닥 탭 이동 금지
       if (e.pointerType !== 'mouse'){ try { e.preventDefault(); } catch (_e) {} }   // v3.4: 모바일 스크롤·제스처 취소로 롱프레스가 끊기지 않게
       OP.pressKey = k; OP.pressId = e.pointerId; OP.pressX = e.clientX; OP.pressY = e.clientY; OP.pressT = performance.now(); OP.pressMoved = false;
       clearTimeout(OP.timer);
       OP.timer = setTimeout(function(){
         var pr = OP.props[k]; if (!pr || !OP.pressKey) return;
-        OP.drag = { key: k, id: e.pointerId };
+        OP.drag = { key: k, id: e.pointerId, sx: pr.x, sz: pr.z, srot: pr.rotDeg, valid: true }; lastDragInfo = OP.drag;
         OP.pressMoved = true;
         if (S.controls) S.controls.enabled = false;   // 끄는 동안 카메라 회전·이동 정지
         pr.mesh.position.y = 0.035;
-        toast('운영자 — 끌어서 옮기는 중...');
+        toast(opLabel(k) + ' 끌어서 옮기는 중...');
       }, 500);   // v3.5: 0.5초 롱프레스
     }, true);
     el.addEventListener('pointermove', function(e){
@@ -5205,6 +5322,9 @@
           pr.x = Math.max(-hw, Math.min(hw, gp.x)); pr.z = Math.max(-hd, Math.min(hd, gp.z));
           pr.mesh.position.set(pr.x, 0.035, pr.z);
           if (pr.hit) pr.hit.position.set(pr.x, pr.hitH / 2 + 0.035, pr.z);   // v3.4: 끄는 동안 히트판도 따라온다
+          var bad = v36DropBad(OP.drag.key, pr.x, pr.z);
+          if (OP.drag) { OP.drag.valid = !bad; OP.drag.bad = bad; lastDragInfo = OP.drag; }
+          v36DropMark(pr, bad);   // v3.6: 못 놓는 자리 → 빨간 표시
         }
       }
     }, true);
@@ -5214,7 +5334,17 @@
         OP.drag = null; OP.pressKey = null; clearTimeout(OP.timer);
         if (S.controls) S.controls.enabled = true;
         setTimeout(function(){ OP.blockTapId = null; }, 60);
-        if (pr){ pr.mesh.position.y = 0; if (pr.hit) pr.hit.position.set(pr.x, pr.hitH / 2, pr.z); rebuildPropColliders(); opSave(); toast(opLabel(pr.key) + ' 위치 저장 (' + pr.x.toFixed(2) + ', ' + pr.z.toFixed(2) + ')'); }
+        if (pr){
+          pr.mesh.position.y = 0; v36DropMark(pr, null);
+          var bad2 = v36DropBad(pr.key, pr.x, pr.z);
+          if (bad2 && !pr.legend){   // v3.6 (16:49): 문 앞·정문 통로·다른 소품과 너무 가까움 → 원래 자리 복귀 + 빨간 표시
+            var dd = lastDragInfo; pr.x = dd.sx; pr.z = dd.sz; pr.rotDeg = dd.srot;
+            pr.mesh.position.set(pr.x, 0, pr.z); pr.mesh.rotation.y = deg(pr.rotDeg);
+            toast('여기엔 놓을 수 없어요 (' + bad2 + ') — 원래 자리로 돌아갔어요');
+          } else { v36PropsSync(pr.key); toast(opLabel(pr.key) + ' 위치 저장 (' + pr.x.toFixed(2) + ', ' + pr.z.toFixed(2) + ')'); }
+          if (pr.hit) pr.hit.position.set(pr.x, pr.hitH / 2, pr.z);
+          rebuildPropColliders(); opSave(); if (NAV.ready) navBuild();
+        }
         return;
       }
       if (OP.on && OP.pressKey && e.pointerId === OP.pressId){
@@ -5547,7 +5677,9 @@
       if (D.lostT > 2.0) dogCatchUp();
     }
     var hMoved = Math.hypot(H.root.position.x - hx0, H.root.position.z - hz0) > 1e-4;
-    if (!window.__v36barPose) crossFadeTo(H, hMoved ? ((jogging && H.actions['Jog']) ? 'Jog' : 'Walk') : 'Idle', 0.2, false);   // v3.6: 새 아바타엔 Jog 클립 없음 → Walk (테스트 바 포즈 고정 시 생략)
+    if (!window.__v36barPose) crossFadeTo(H, hMoved ? ((jogging && H.actions['Jog']) ? 'Jog' : 'Walk') : 'Idle', 0.2, false);   // v3.6: 새 아바타엔 Jog 클립 없음 → Walk
+    // v3.6 (18:00): 새 아바타는 Jog 클립이 없으니 — 걷기 배속을 실제 이동 속도에 1:1 로 맞춘다 (발 미끄러짐 0)
+    if (H.actions['Walk'] && !H.actions['Jog'] && !S.strolling){ var _ts = Math.max(0.85, Math.min(2.4, (S.tapHumanSpd || 0.64) / 0.50)); H.actions['Walk'].setEffectiveTimeScale(_ts); }
     if (H.actions['Jog']) H.actions['Jog'].setEffectiveTimeScale(1.0);
     if (!D.trick && !D.catchUp){
       crossFadeTo(D, dogMoving ? (dogRun ? 'Trot' : 'Walk') : 'Idle', 0.22, false);
@@ -5796,9 +5928,9 @@
     if (b){ b.hidden = true; b.style.display = 'none'; b.setAttribute('aria-hidden', 'true'); }
     var bar = document.getElementById('op-bar');
     if (bar) bar.hidden = true;
-    // v3.5: admin 계정이면 '운영자' 버튼/바 없이 0.5초 롱프레스 소품 이동이 항상 켜져 있다 (일반 유저는 완전 비활성)
-    if (ok){ OP.on = true; }
-    else if (OP.on){ OP.on = false; if (OP.drag){ OP.drag = null; if (S.controls) S.controls.enabled = true; } }
+    // v3.6 (16:48 지시): 모든 유저(로그인 member 포함 · 게스트 포함)가 마당 소품/오브제를 0.5초 롱프레스로 옮길 수 있다
+    //   (전설 식물만 admin 전용 — initOperator 의 pointerdown 에서 막는다)
+    OP.on = true;
   }
   function netApplyProfile(){
     NET.isAdmin = isAdminProfile();
@@ -6198,6 +6330,7 @@
     var stt = S.strolling ? 'stroll' : (S.tapActive ? 'walk' : 'idle');
     var body = { user_id: NET.user.id, nickname: (NET.profile && NET.profile.nickname) || '', level: P2.level || 1,
       x: Math.round(px * 10) / 10, y: Math.round(py * 10) / 10, state: stt };
+    try { body.avatar_equip = v36PresEquip(); } catch (ePos) {}   // v3.6: 아바타 코디 + 소품 좌표 공유(모두 읽기 허용 컬럼)
     sbPost('presence', 'on_conflict=user_id', body, 'resolution=merge-duplicates,return=minimal')
       .then(function(){ NET.presBusy = false; }, function(){ NET.presBusy = false; });
   }
@@ -6333,6 +6466,7 @@
   function startRealtime(){
     if (NET.rtStarted || !NET.loggedIn) return;
     NET.rtStarted = true;
+    try { v36PropsStart(); } catch (ePS) {}
     setInterval(function(){ if (!document.hidden){ chatPoll(); presPoll(); } }, 2600);
     setInterval(function(){ if (!document.hidden) presSend(); }, 5500);
     setInterval(function(){ var s = NET.session; if (s && (netSessionExp(s) - Date.now() / 1000) <= 300) netRefresh(); }, 60000);   // 세션 만료 5분 전 자동 갱신
@@ -7813,11 +7947,10 @@
     return 'clear';
   }
   function wxRealMode(now){
-    if (!WX.sunrise || !WX.sunset) return WX.isDay ? 'day' : 'night';
-    var t = now || Date.now(), rise = Date.parse(WX.sunrise), set = Date.parse(WX.sunset);
-    if (!isFinite(rise) || !isFinite(set)) return WX.isDay ? 'day' : 'night';
-    if (t < rise - 25 * 60000 || t > set + 25 * 60000) return 'night';
-    if (t < rise + 35 * 60000 || t > set - 35 * 60000) return 'dusk';
+    // v3.6 (16:52 지시): 시계 기준 — ~17:05 맑은 낮 · 17:05~17:35 은은한 살구빛 노을 · 17:35~ 깨끗한 파스텔 네이비 밤 (가로등·등불은 17:05부터)
+    var t = now || Date.now(); var d = new Date(t); var m = d.getHours() * 60 + d.getMinutes();
+    if (m >= 17 * 60 + 5 && m < 17 * 60 + 35) return 'dusk';
+    if (m >= 17 * 60 + 35 || m < 6 * 60) return 'night';
     return 'day';
   }
   function syncTimeBtn(){
@@ -8143,6 +8276,7 @@
           wrap.scale.setScalar(pd[4] / Math.max(0.001, sz.y));
           wrap.position.set(wx(pd[1]), 0.02, wz(pd[2])); wrap.rotation.y = deg(pd[3]);
           S.scene.add(wrap);
+          try { v36OpRegister(pd[0], wrap, pd[3]); } catch (eR) {}   // v3.6 (16:48): 오브제 8종도 전 유저 롱프레스 이동 대상
         } catch (eP) {}
         setTimeout(next, 60);
       }, function(){ next(); });
@@ -8222,6 +8356,7 @@
     try { v36InitAvatar(); } catch (eAv) {}
     setTimeout(function(){ try { v36InitAvatar(); } catch (eAv) {} }, 2600);
     try { v36TestBarInit(); } catch (eBar) {}
+    try { v36PropsStart(); } catch (ePS) {}
     setTimeout(function(){ try { v35SetupNature(); } catch (e) {} }, 900);
     setTimeout(function(){ try { v36SetupProps(); } catch (e) {} }, 1600);
     setTimeout(function(){ try { v36WindScan(); } catch (e) {} }, 2600);
