@@ -344,6 +344,7 @@
     <button class="btn on" id="btn-bgm" type="button" aria-pressed="true">BGM 켬</button>
     <button class="btn" id="btn-nap" type="button">낮잠</button>
     <span class="sep" aria-hidden="true" hidden style="display:none"></span>
+    <button class="btn on" id="btn-freecam" type="button" aria-pressed="true">자유 카메라</button>
     <button class="btn" id="btn-operator" type="button" aria-pressed="false" hidden style="display:none">운영자</button>
     <button class="btn" id="btn-reset" type="button" hidden style="display:none">시점 초기화</button>
   </div>
@@ -3223,6 +3224,27 @@
   var CAM_VIEW_PHI = 50;          // 고정 틸트(도)
   var CAM_ROT_LIM = 1.45;         // v3.6 (#6): 좌우 회전 한계 ±83° (모바일에서 더 넓게) · 손 떼면 정면 복귀
   var CAM_TILT_LIM = 0.40;        // v3.6 (#5): 위아래 틸트 잠금 해제 ±23° · 손 떼면 기준 50° 로 마그네틱 복귀
+  // v3.7 (#59): test-v36 전용 '자유 카메라' — 기본 ON · 좌우 360° + 위아래 5°~88° 완전 자유 · 고무줄 복귀 0 · 초근접/전체 조망 줌
+  var FREE = { on: true };
+  var FREE_PITCH_MIN = 4, FREE_PITCH_MAX = 88, FREE_MIN_DIST = 0.35;
+  function applyFreeCam(on, silent){
+    FREE.on = !!on;
+    try {
+      if (S.controls){
+        S.controls.minPolarAngle = deg(FREE.on ? FREE_PITCH_MIN : CAM_VIEW_PHI - 26);
+        S.controls.maxPolarAngle = deg(FREE.on ? FREE_PITCH_MAX : CAM_VIEW_PHI + 26);
+      }
+      updateCameraLimits(S.fitRef || fitDist(S.viewKey));
+      if (!FREE.on && (CAMROT.delta || CAMROT.dphi)){ CAMROT.delta = 0; CAMROT.dphi = 0; applyCamRot(0, 0); }
+    } catch (e) {}
+    var b = document.getElementById('btn-freecam');
+    if (b){ b.classList.toggle('on', FREE.on); b.setAttribute('aria-pressed', FREE.on ? 'true' : 'false'); }
+    var b2 = document.getElementById('freeCamBarBtn');
+    if (b2){ b2.style.background = FREE.on ? 'rgba(120,220,170,.95)' : 'rgba(255,255,255,.16)'; b2.style.color = FREE.on ? '#0f2d20' : '#fff'; b2.textContent = FREE.on ? '자유 카메라 ON' : '자유 카메라 OFF'; }
+    if (!silent) toast(FREE.on ? '자유 카메라 ON — 360° 자유 회전 · 초근접 확대 · 손 떼도 그대로' : '자유 카메라 OFF — 동숲 카메라');
+    return FREE.on;
+  }
+  function toggleFreeCam(){ return applyFreeCam(!FREE.on); }
   var CAM_ROT_K = 0.0032;         // px → rad
   var CAM_TILT_K = 0.0026;        // px → rad (세로)
   function camHomeTheta(){ return getCamAngles('home').theta; }
@@ -3262,11 +3284,21 @@
       if (OP && (OP.drag || (OP.on && OP.pressKey))) return;
       var dx = e.clientX - CAMROT.x0, dy = e.clientY - CAMROT.y0;
       if (!CAMROT.dragging){
-        if (Math.abs(dx) > 9 && Math.abs(dx) > Math.abs(dy) * 1.15){ CAMROT.dragging = true; CAMROT.axis = 'x'; S.camDragging = true; S.cameraTween = null; }
+        if (FREE.on){
+          if (Math.hypot(dx, dy) > 5){ CAMROT.dragging = true; CAMROT.axis = 'free'; S.camDragging = true; S.cameraTween = null; }
+          else return;
+        } else if (Math.abs(dx) > 9 && Math.abs(dx) > Math.abs(dy) * 1.15){ CAMROT.dragging = true; CAMROT.axis = 'x'; S.camDragging = true; S.cameraTween = null; }
         else if (Math.abs(dy) > 9 && Math.abs(dy) > Math.abs(dx) * 1.15){ CAMROT.dragging = true; CAMROT.axis = 'y'; S.camDragging = true; S.cameraTween = null; }   // v3.6 (#5): 위아래 스와이프 잠금 해제
         else return;
       }
-      if (CAMROT.axis === 'y'){
+      if (FREE.on){
+        // v3.7 (#59): 모든 방향 동시 자유 — 좌우 yaw ±∞(360°) · 위아래 pitch 4°~88° · 손 떼도 그 각도 그대로
+        var ndF = CAMROT.baseDelta - dx * CAM_ROT_K;
+        var nphAbs = deg(CAM_VIEW_PHI) + (CAMROT.baseDphi - dy * CAM_TILT_K);
+        nphAbs = Math.max(deg(FREE_PITCH_MIN), Math.min(deg(FREE_PITCH_MAX), nphAbs));
+        CAMROT.delta = ndF; CAMROT.dphi = nphAbs - deg(CAM_VIEW_PHI);
+        applyCamRot(CAMROT.delta, CAMROT.dphi);
+      } else if (CAMROT.axis === 'y'){
         var nph = Math.max(-CAM_TILT_LIM, Math.min(CAM_TILT_LIM, CAMROT.baseDphi - dy * CAM_TILT_K));   // v3.6 (14:20 지시): 위로 슬라이드 → 위(하늘/멀리) 보기 · 아래로 → 아래(내려다보기)
         CAMROT.dphi = nph; applyCamRot(CAMROT.delta, nph);
       } else {
@@ -3288,6 +3320,7 @@
   }
   // animate 에서 매 프레임: 손을 뗀 뒤 고무줄처럼 원래 정면 각도로 부드럽게 복귀
   function updateCamRubber(dt){
+    if (FREE.on) return;   // v3.7 (#59): 자유 카메라는 고무줄 자동 복귀 0%
     if (CAMROT.dragging || !ROTLOCK.on) return;
     var nowT = performance.now();
     var rdt = CAMROT.lastT ? Math.min(3, (nowT - CAMROT.lastT) / 1000) : dt;
@@ -3301,8 +3334,13 @@
   }
   function updateCameraLimits(fit){
     var full = fullFitDist();
-    S.controls.minDistance = Math.max(2.6, fit * 0.14);
-    S.controls.maxDistance = Math.max(fit * 1.25, full * 1.02);   // #12 최대 줌아웃 = 보호소 전체 한 화면
+    if (FREE.on){
+      S.controls.minDistance = FREE_MIN_DIST;                 // v3.7 (#59): 초근접 얼굴 클로즈업까지
+      S.controls.maxDistance = Math.max(full * 1.9, 80);       // 월드 전체 조망까지
+    } else {
+      S.controls.minDistance = Math.max(2.6, fit * 0.14);
+      S.controls.maxDistance = Math.max(fit * 1.25, full * 1.02);   // #12 최대 줌아웃 = 보호소 전체 한 화면
+    }
     S.fullFit = full;
   }
   function onResize(){
@@ -7855,7 +7893,9 @@
     mk('머리 ◀', function(){ v36BarHair(-1); }); mk('머리 ▶', function(){ v36BarHair(1); });
     mk('모자 ◀', function(){ v36BarHat(-1); }); mk('모자 ▶', function(){ v36BarHat(1); });
     mk('동물 ◀', function(){ v36BarDog(-1); }); mk('동물 ▶', function(){ v36BarDog(1); });
+    var fb = mk('자유 카메라 ON', function(){ toggleFreeCam(); }, false); fb.id = 'freeCamBarBtn';
     document.body.appendChild(wrap);
+    applyFreeCam(FREE.on, true);
   }
   function v35InitWardrobeUI(){
     var box = document.getElementById('w-v2');
@@ -8585,6 +8625,7 @@
         setCamera(startView, true);
         updateCameraLimits(S.fitRef);
         S.camerasReady = true;
+        try { applyFreeCam(true, true); } catch (eFree) {}   // v3.7 (#59): test-v36 기본 = 자유 카메라 ON
         if (Q.get('stroll') === '1') startStroll();
 
         S.ready = true;
@@ -8618,6 +8659,9 @@
             return d;
           },
           fitDist: fitDist,
+          toggleFreeCam: toggleFreeCam,
+          freeCam: function(on){ return applyFreeCam(on !== false, true); },
+          freeCamState: function(){ return { free: FREE.on, delta: CAMROT.delta, dphi: CAMROT.dphi, min: S.controls ? S.controls.minDistance : null, max: S.controls ? S.controls.maxDistance : null, pos: S.camera ? [S.camera.position.x, S.camera.position.y, S.camera.position.z] : null, target: S.controls ? [S.controls.target.x, S.controls.target.y, S.controls.target.z] : null }; },
           renderNow: function(){ S.controls.update(); S.renderer.render(S.scene, S.camera); },
           // ---- v3.1 (2단계) 체험판 API (검수·테스트용) ----
           followOn: function(on){ S.followOn = on !== false; S.followActive = on !== false; },
@@ -8791,6 +8835,7 @@
     initOperator();   // v3.2: 운영자 길게 누르기·두 번 탭
     document.getElementById('btn-rotlock').addEventListener('click', toggleRotLock);
     document.getElementById('btn-operator').addEventListener('click', function(){ setOperator(!OP.on); });
+    try { document.getElementById('btn-freecam').addEventListener('click', function(){ toggleFreeCam(); }); } catch (eFc) {}
     document.getElementById('btn-copy-coords').addEventListener('click', function(){ copyCoords(); });
     document.getElementById('btn-op-reset').addEventListener('click', function(){ opResetDefaults(); });
 
