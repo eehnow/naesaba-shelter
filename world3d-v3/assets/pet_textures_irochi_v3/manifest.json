@@ -1,0 +1,1794 @@
+{
+ "pack": "naesaba-pet-textures-irochi-v3",
+ "title": "내사바 3D · 동물 품종 털색 + 이로치 + 무지개 오팔 텍스처 17종 — v3 리워크 (아이콘 바둑이 · 창살줄무늬 0 · 0크레딧)",
+ "created": "2026-12-25",
+ "credit_cost": 0,
+ "brief": "원희 님 육안 검수 피드백(2026-12-25 14:40, [#80041]) \"바둑이 점박이 얼굴 점 패턴이 너무 얻어맞은 것처럼 눈탱이 밤탱이 — 우리 아이콘 속 검정+하얀 바둑이 기반으로 깔끔하게; 고양이들 대부분 가로세로 줄무늬가 감옥 창살 같다 — 다 빼고; 비숑 분홍색 전설 이로치도 너무 이상하다 — 전체적으로 퀄리티 올려\" → 17종 전면 v3 리워크. 0크레딧(TRELLIS.2·3D Valley 호출 0회), 원본 GLB·world3d-v3/index.html·sw.js·git push 무수정. 렌더는 v2·v3 모두 world3d-v3 실제 낮 조명(MOOD.day · NoToneMapping · sRGB) 동일 조건 촬영.",
+ "v2_feedback_fixes": {
+  "dog_spotted_icon": "바둑이 점박이 전면 재제작 — v2 의 눈 주변 갈색 얼룩(눈탱이 밤탱이) 완전 삭제. downloads/naesaba_icon_hug_v5.png 아이콘 속 검정+흰색 바둑이 기준: 양쪽 귀 차콜블랙 · ＋x 정수리 캡(한쪽 귀와 이어지는 아이콘식 비대칭, 눈 위로 내려오지 않음) · 눈 주변은 eye_clear(반지름 4.2~6.6cm) 로 원천 차단해 깨끗한 흰색 · 가슴 작은 타원 점 · 등·엉덩이·뒤통수 둥근 점 · 차콜 꼬리. 점 경계는 얇은 smoothstep(spot)으로 깔끔하게.",
+  "cats_no_bars": "고양이들 \"감옥 창살\" 가로·세로 줄무늬 전면 박멸 — v2 의 2D UV 공간 주기 띠(ring_wave·stripe 삼각파·고스트 태비·사인 광택 silk_sheen)를 코드째 폐기. 대신 3D 공간의 둥근 유기적 스팟/소프트 패치(ellipsoid + 작은 fbm 워프) + 자연 毛流 그라데이션(위→아래·머리→꼬리) + 따뜻한 크림 배·가슴·발끝. 고등어냥은 직선 줄 대신 둥근 마블 패치, 하얀냥·이로치는 고스트 태비 0.",
+  "bichon_rosegold": "비숑 로즈골드(분홍 전설 이로치) 전면 리워크 — v2 얼룩·핑크 띠·사인 광택 폐기. 머리(맑은 딸기우유 화이트핑크 #FEF1ED) → 등(샴페인 로즈골드 #F0B4AB/#F8D9C9) → 다리(우유빛 핑크 #FFF6F2) → 꼬리(소프트 로즈)로 자연스럽게 녹아드는 매끈한 파스텔 솜사탕 그라데이션 + 흰색 하이라이트(비주기 등 위 글로우) + 성긴 글린트. 얼룩·띠·줄 0%.",
+  "all_17_no_stripe": "17종 공통 — 직선 가로·세로 창살/격자/반복 줄무늬 0%. 모든 이로치의 광택도 반복 사인 밴드 → 비주기 soft_sheen(등 위 넓은 하이라이트 1개 + 위를 향한 면 글로우)으로 교체. 24K 골드도 반복 띠 대신 넓은 글로우 하나.",
+  "quality_polish": "비숑 애프리콧·크림도 구름 얼룩·디테일을 줄여 매끈하게. 원본 TRELLIS.2 털결(Ctx2.detail)은 그대로 살리고 색·패치만 부드럽게 녹임. 눈·코·입·눈테·볼터치·분홍 속귀 protect 100% 유지(1024 핵심부 평균 절대차 0.006~0.009)."
+ },
+ "rules": {
+  "no_bars": "직선 가로·세로 창살/격자/반복 줄무늬 0% — v3_variants.py / v3_lib.py 는 v2 의 stripe·ring_wave·silk_sheen(주기 사인)을 import 하지 않는다. 모든 무늬는 3D 둥근 패치(ellipsoid) + 단조 그라데이션 + 구름 기복(fbm).",
+  "no_black": "검은색 대신 웜 차콜 — 바둑이 점박이 차콜블랙 #444140/#343130 (원희 님 \"검정+하얀 바둑이\" 요청 반영), 턱시도 #403C45, 삼색냥 차콜 #5B4F49.",
+  "eyes_untouched": "눈은 baseColor 텍스처가 아니라 별도 mesh×material(eye_lens_material / eye_glint_material) — 텍스처 교체와 무관하게 원본 그대로. 바둑이 눈 주변은 추가로 eye_clear 마스크로 점·패치를 원천 차단.",
+  "protect_keep": "코·입·눈테·볼터치·분홍 속귀 등 원본 특징 픽셀(+3px 팽창)은 protect 마스크로 원본 유지. 1024 출력 protect 핵심부(2px 침식) 평균 절대차 0.006~0.009 (0~1 스케일, q92 WebP 노이즈 수준).",
+  "no_source_edit": "원본 GLB 3종과 world3d-v3/index.html·sw.js·git 은 수정하지 않았다. v2 자산 폴더(world3d-v3/assets/pet_textures_irochi_v2/)도 그대로 보존. v3 는 별도 폴더(pet_textures_irochi_v3/)에만 저장. 작업 스크립트는 work/naesaba-3d-irochi/v3_*.py."
+ },
+ "how_it_works": {
+  "uv_fact": "v2 와 같은 2048px UV G-buffer(텍셀→3D rest 좌표 P·법선 N·뼈 그룹 가중치 5종) 위에서 3D 공간 페인팅. UV 섬 경계를 넘어도 패치가 몸에 밀착해 이어진다.",
+  "v3_fields": "spot() = superellipsoid/ellipsoid 필드 + 좁은 smoothstep(±0.06) + 아주 작은 fbm 워프(0.03) → 멍처럼 번지지 않는 깔끔한 둥근 점. patch() = 넓은 smoothstep(±0.20) + fbm 워프(0.11) → 보송보송한 큰 유기적 패치. 모든 패치는 3D 좌표(x,y,z) 기준이라 UV 왜곡과 무관.",
+  "v3_gradient": "body_grad / backness(z) / 위→아래(ny) 단조 그라데이션 + cloud_flow(넓은 fbm 1.4~2.4/m, amount 0.05~0.16) → 자연 毛流 색 기복. 주기 함수 없음.",
+  "v3_sheen": "soft_sheen = exp(-(x/σ)²)·ny 등 위 하이라이트 1개 + top·ny^2 글로우. 반복 사인 밴드 없음(줄무늬 0). pearl_tint(큰 스케일 색흐름) + glint(3D 격자 3cm 셀 ~22-30% 가우시안 점+십자 별, 1.8cm 셀 금박 가루).",
+  "detail_keep": "Ctx2.detail = protect 픽셀을 뺀 정규화 컨볼루션 고주파 털결 + tanh soft-compress(±0.06) + wisp 잔털 노이즈. 원본 TRELLIS.2 털결을 유지하되 원본 태비 줄 잔상은 soft-compress 로 눌러 이로치·하얀냥에 줄이 비치지 않게 했다.",
+  "alpha": "전부 불투명 RGB WebP, 1024×1024, q92. 세로 뒤집힘 없음(GLTF uv 그대로 → Three.js 에서 flipY=false, sRGBEncoding)."
+ },
+ "apply": {
+  "three_js_r147": "// 기존 펫 GLB 로드 후 baseColor(map)만 교체 — 메시·뼈·애니메이션·normal/roughness 유지\nconst t = await new THREE.TextureLoader().loadAsync('downloads/pet_textures_irochi_v3/cat/cat_mackerel.webp');\nt.flipY = false; t.encoding = THREE.sRGBEncoding; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4;\npet.traverse(o => { if (o.isMesh && o.material && o.material.name === 'cat_cheese_v4_material') { o.material.map = t; o.material.needsUpdate = true; } });",
+  "material_names": {
+   "cat": "cat_cheese_v4_material",
+   "dog": "baekgu_v3_material",
+   "bichon": "bichon_v4_material"
+  },
+  "do_not_touch": "eye_lens_material · eye_glint_material · metallicRoughnessTexture · (비숑) normalTexture",
+  "game_asset_note": "world3d-v3 의 펫 GLB 은 같은 메시의 최적화본(EXT_meshopt_compression + KHR_mesh_quantization, baseColor 768px WebP)이며 정점 수·재질 이름·UV 가 원본 v4/v5 와 같다. 위 material.name 에 우리 1024px WebP 를 map 으로 꽂으면 그대로 적용된다. 768px 로 맞추고 싶으면 768 리사이즈 후 WebP q90 재저장(50~110KB).",
+  "note": "v3.6 최종 배포 때 경로 1줄 교체: pet_textures_irochi_v2/ → pet_textures_irochi_v3/ . v2 폴더는 그대로 남겨 둔다."
+ },
+ "apply_note": "v2 와 동일 — baseColor(map)만 교체. 경로만 downloads/pet_textures_irochi_v3/<kind>/<variant_id>.webp 로 바꾸면 된다. 게임 자산 폴더에는 work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/ 로 별도 복사됨(v2 무수정).",
+ "base_models": {
+  "cat": {
+   "base_model": "downloads/cat_cheese_rigged_v4.glb",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/pets/cat_cheese_rigged_v4.glb",
+   "material": "cat_cheese_v4_material",
+   "mesh": "24,437 verts (prim0) + eye lens 2,050 · eye glint 924 · 35 bones · Walk/Trot/Gallop/Idle",
+   "original_texture": "work/naesaba-3d-irochi/src_textures/cat_v4_basecolor.png (2048²)"
+  },
+  "dog": {
+   "base_model": "downloads/baekgu_rigged_v5.glb",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/baekgu_rigged_v5.glb",
+   "material": "baekgu_v3_material",
+   "mesh": "14,077 verts (prim0) + eye lens 722 · eye glint 340 · 35 bones · Walk/Trot/Gallop/Idle/Sit/Sniff/Sleep/Belly/Jump",
+   "original_texture": "work/naesaba-3d-irochi/src_textures/baekgu_v5_basecolor.png (2048²)"
+  },
+  "bichon": {
+   "base_model": "downloads/bichon_rigged_v4.glb",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/pets/bichon_rigged_v4.glb",
+   "material": "bichon_v4_material",
+   "mesh": "18,774 verts (prim0) + eye lens 956 · eye glint 436 · 35 bones · Walk/Trot/Gallop/Idle",
+   "original_texture": "work/naesaba-3d-irochi/src_textures/bichon_v4_basecolor.png (2048²)"
+  }
+ },
+ "render_note": "시트·샷은 모두 게임(world3d-v3) 낮 조명 그대로: HemisphereLight #fffcf4/#e8d9bb 0.50 · DirectionalLight #fff3dd 0.52 (-8,16,11) · #ffe9cc 0.24 (2.5,6,15) · #dcefff 0.08 (7,9,-12) · NoToneMapping · outputEncoding sRGB. (v1 검수 시트는 ACES 뷰어였어 색이 더 옅게 보였음 — 이번 시트는 v1·v2 모두 게임 조명으로 다시 촬영해 1:1 비교.)",
+ "variants": [
+  {
+   "variant_id": "cat_mackerel",
+   "base_model": "downloads/cat_cheese_rigged_v4.glb",
+   "grade": "normal",
+   "grade_ko": "일반 품종색",
+   "tex_path": "downloads/pet_textures_irochi_v3/cat/cat_mackerel.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/cat/cat_mackerel.webp",
+   "name_ko": "고등어냥",
+   "desc_ko": "웜 토프(회갈색) · 둥근 유기적 마블 패치 · 크림 배·가슴·발끝 · 눈가 크림 링 — 직선 고등어 줄 0",
+   "change_from_v2": "v2 직선 고등어 줄(창살) → v3 주기 줄 전면 폐기, 둥근 마블 패치 + 자연 毛流 그라데이션 + 크림 배·발끝",
+   "palette_hex": [
+    "#BDAD9C",
+    "#DDD3C4",
+    "#7C6D5F",
+    "#665B4F",
+    "#F6EFE4"
+   ],
+   "species": "cat",
+   "species_ko": "고양이 (치즈냥 v4 베이스)",
+   "material": "cat_cheese_v4_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/pets/cat_cheese_rigged_v4.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 119592,
+   "sha256": "1be29b65f8ffd3909efa967beff4f4c5d8654237c41264af24c0db89ca157c2e",
+   "verify": {
+    "protect_ratio_pct": 1.32,
+    "protect_mean_abs_diff": 0.0252,
+    "protect_core_mean_abs_diff": 0.0079,
+    "fur_changed_pct": 99.6
+   },
+   "mean_rgb": [
+    0.704,
+    0.656,
+    0.602
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/cat/cat_mackerel.webp",
+    "bytes": 144044,
+    "sha256": "a93bb6c6c828bdc9fce300ef4e88c7b687a4c481d6f8ce7c16375a9a4079ee2c"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/cat/cat_mackerel/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/cat/cat_mackerel/{front,front34,side,back}.png"
+   }
+  },
+  {
+   "variant_id": "cat_calico",
+   "base_model": "downloads/cat_cheese_rigged_v4.glb",
+   "grade": "normal",
+   "grade_ko": "일반 품종색",
+   "tex_path": "downloads/pet_textures_irochi_v3/cat/cat_calico.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/cat/cat_calico.webp",
+   "name_ko": "삼색냥",
+   "desc_ko": "크림 바탕 + ＋x 오렌지 귀·관자 / −x 웜 차콜 귀·정수리 + 등·엉덩이·옆구리 둥근 패치 + 꼬리 점 (내부 줄 0)",
+   "change_from_v2": "v2 세로 띠·패치 내부 줄 → v3 둥근 유기적 패치로 전면 재배치, 내부 줄 0, 꼬리 링 → 둥근 점 2개",
+   "palette_hex": [
+    "#F7EFE3",
+    "#FDF8F1",
+    "#DE9247",
+    "#C07131",
+    "#5B4F49",
+    "#463C37"
+   ],
+   "species": "cat",
+   "species_ko": "고양이 (치즈냥 v4 베이스)",
+   "material": "cat_cheese_v4_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/pets/cat_cheese_rigged_v4.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 150596,
+   "sha256": "b3ed105b28d2b34e3387b01535af7a08fe28a125e2cc3fce01cf8b7a15fb982d",
+   "verify": {
+    "protect_ratio_pct": 1.32,
+    "protect_mean_abs_diff": 0.0345,
+    "protect_core_mean_abs_diff": 0.0091,
+    "fur_changed_pct": 98.4
+   },
+   "mean_rgb": [
+    0.832,
+    0.76,
+    0.682
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/cat/cat_calico.webp",
+    "bytes": 166614,
+    "sha256": "eb0dad8c56f77c563d9d628f5caf9cfe8d42ece0df39a835c84df1be53fa3746"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/cat/cat_calico/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/cat/cat_calico/{front,front34,side,back}.png"
+   }
+  },
+  {
+   "variant_id": "cat_tuxedo",
+   "base_model": "downloads/cat_cheese_rigged_v4.glb",
+   "grade": "normal",
+   "grade_ko": "일반 품종색",
+   "tex_path": "downloads/pet_textures_irochi_v3/cat/cat_tuxedo.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/cat/cat_tuxedo.webp",
+   "name_ko": "턱시도냥",
+   "desc_ko": "웜 차콜 + 흰 얼굴 마스크·블레이즈·가슴 배지·배·네 발 양말 (줄무늬 0)",
+   "change_from_v2": "v2 유지·정리 (줄무늬 0)",
+   "palette_hex": [
+    "#403C45",
+    "#4F4B57",
+    "#FBF8F2"
+   ],
+   "species": "cat",
+   "species_ko": "고양이 (치즈냥 v4 베이스)",
+   "material": "cat_cheese_v4_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/pets/cat_cheese_rigged_v4.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 123140,
+   "sha256": "3f264b500ce151ec08f968e091729b783458d9f1d2c7e593a07685c1f0022157",
+   "verify": {
+    "protect_ratio_pct": 1.32,
+    "protect_mean_abs_diff": 0.0436,
+    "protect_core_mean_abs_diff": 0.0091,
+    "fur_changed_pct": 100.0
+   },
+   "mean_rgb": [
+    0.403,
+    0.388,
+    0.408
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/cat/cat_tuxedo.webp",
+    "bytes": 124532,
+    "sha256": "81a1755748730a9a74c53803d366ba254cf28f337149e32560b4085dffba842f"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/cat/cat_tuxedo/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/cat/cat_tuxedo/{front,front34,side,back}.png"
+   }
+  },
+  {
+   "variant_id": "cat_white",
+   "base_model": "downloads/cat_cheese_rigged_v4.glb",
+   "grade": "normal",
+   "grade_ko": "일반 품종색",
+   "tex_path": "downloads/pet_textures_irochi_v3/cat/cat_white.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/cat/cat_white.webp",
+   "name_ko": "하얀냥",
+   "desc_ko": "따뜻한 화이트 + 은은한 크림 구름 패치 · 뽀얀 배·발 (고스트 태비 줄 0)",
+   "change_from_v2": "v2 고스트 태비 줄 → v3 줄 0, 매끈한 화이트 + 아주 은은한 크림 구름 패치",
+   "palette_hex": [
+    "#FCFAF5",
+    "#F4EEE3",
+    "#EFE6D7",
+    "#FFFEFB"
+   ],
+   "species": "cat",
+   "species_ko": "고양이 (치즈냥 v4 베이스)",
+   "material": "cat_cheese_v4_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/pets/cat_cheese_rigged_v4.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 66326,
+   "sha256": "622fe24268a87fe4979d2094e41fa8ac273351a33d7bbbdb1efb4fb923b0748d",
+   "verify": {
+    "protect_ratio_pct": 1.32,
+    "protect_mean_abs_diff": 0.0284,
+    "protect_core_mean_abs_diff": 0.0081,
+    "fur_changed_pct": 99.9
+   },
+   "mean_rgb": [
+    0.937,
+    0.927,
+    0.907
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/cat/cat_white.webp",
+    "bytes": 77864,
+    "sha256": "2fac8aedff09ccf72402ac2a5ea36f058fa28d8a1385294e4956d5b3bfbc3920"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/cat/cat_white/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/cat/cat_white/{front,front34,side,back}.png"
+   }
+  },
+  {
+   "variant_id": "cat_irochi_rosegold",
+   "base_model": "downloads/cat_cheese_rigged_v4.glb",
+   "grade": "irochi",
+   "grade_ko": "이로치(색 변이)",
+   "tex_path": "downloads/pet_textures_irochi_v3/cat/cat_irochi_rosegold.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/cat/cat_irochi_rosegold.webp",
+   "name_ko": "이로치 로즈골드냥",
+   "desc_ko": "로즈골드 실크 그라데이션 + 비주기 광택 + 성긴 금박 글린트 (줄 0)",
+   "change_from_v2": "v2 고스트 태비 줄·사인 광택 띠 → v3 줄 0, 매끈한 실크 그라데이션 + 비주기 등 위 글로우",
+   "palette_hex": [
+    "#DA886C",
+    "#B5624A",
+    "#F5CAB2",
+    "#FFE8C4",
+    "#FFF4DC"
+   ],
+   "species": "cat",
+   "species_ko": "고양이 (치즈냥 v4 베이스)",
+   "material": "cat_cheese_v4_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/pets/cat_cheese_rigged_v4.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 114782,
+   "sha256": "bbcad4afbb1b1238227c8fd68845929171b2c0c2486958a9e6a6ed601d0db187",
+   "verify": {
+    "protect_ratio_pct": 1.32,
+    "protect_mean_abs_diff": 0.0243,
+    "protect_core_mean_abs_diff": 0.0084,
+    "fur_changed_pct": 91.0
+   },
+   "mean_rgb": [
+    0.855,
+    0.62,
+    0.523
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/cat/cat_irochi_rosegold.webp",
+    "bytes": 115040,
+    "sha256": "39b2334252c4c1e38690469e0502efc2a5bc4888103edbedb2544694dd2dd53e"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/cat/cat_irochi_rosegold/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/cat/cat_irochi_rosegold/{front,front34,side,back}.png"
+   }
+  },
+  {
+   "variant_id": "cat_irochi_lavender",
+   "base_model": "downloads/cat_cheese_rigged_v4.glb",
+   "grade": "irochi",
+   "grade_ko": "이로치(색 변이)",
+   "tex_path": "downloads/pet_textures_irochi_v3/cat/cat_irochi_lavender.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/cat/cat_irochi_lavender.webp",
+   "name_ko": "이로치 파스텔 라벤더냥",
+   "desc_ko": "파스텔 라벤더 실크 그라데이션 + 은은한 진주 색흐름 + 글린트 (줄 0)",
+   "change_from_v2": "v2 고스트 태비 줄·사인 광택 띠 → v3 줄 0",
+   "palette_hex": [
+    "#BD9DEB",
+    "#8E70D0",
+    "#E8DCFA",
+    "#F7F0FF",
+    "#FFFFFF"
+   ],
+   "species": "cat",
+   "species_ko": "고양이 (치즈냥 v4 베이스)",
+   "material": "cat_cheese_v4_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/pets/cat_cheese_rigged_v4.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 113186,
+   "sha256": "73494e49d8fe381ef2b8e5563e6b59565b463ca1df86778b6e58e0d3fb708359",
+   "verify": {
+    "protect_ratio_pct": 1.32,
+    "protect_mean_abs_diff": 0.0335,
+    "protect_core_mean_abs_diff": 0.0088,
+    "fur_changed_pct": 100.0
+   },
+   "mean_rgb": [
+    0.759,
+    0.68,
+    0.901
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/cat/cat_irochi_lavender.webp",
+    "bytes": 113082,
+    "sha256": "41ac9daef077be89f947ed42c933c4ac7b69684dc7f07a1b6264a2441f9f1016"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/cat/cat_irochi_lavender/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/cat/cat_irochi_lavender/{front,front34,side,back}.png"
+   }
+  },
+  {
+   "variant_id": "cat_irochi_rainbow_opal",
+   "base_model": "downloads/cat_cheese_rigged_v4.glb",
+   "grade": "rainbow",
+   "grade_ko": "무지개 오팔",
+   "tex_path": "downloads/pet_textures_irochi_v3/cat/cat_irochi_rainbow_opal.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/cat/cat_irochi_rainbow_opal.webp",
+   "name_ko": "이로치 무지개 오팔냥",
+   "desc_ko": "젖빛 진주 + 크게 흐르는 무지개 오팔 불꽃 + 오팔 화이트 배·가슴·주둥이·발 + 글린트 (줄 0)",
+   "change_from_v2": "v2 고스트 태비 줄·주기 사인 → v3 줄 0, 큰 결의 흐르는 오팔 스윕(fbm 스월)",
+   "palette_hex": [
+    "#FCF7F2",
+    "#F7C4C0",
+    "#BFE6D2",
+    "#C4D9F5",
+    "#FFFFFF"
+   ],
+   "species": "cat",
+   "species_ko": "고양이 (치즈냥 v4 베이스)",
+   "material": "cat_cheese_v4_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/pets/cat_cheese_rigged_v4.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 117014,
+   "sha256": "40f5e5c8b14ea2da49cfa162135fb76d996fecd5eb07f3322a848bb728572adf",
+   "verify": {
+    "protect_ratio_pct": 1.32,
+    "protect_mean_abs_diff": 0.0307,
+    "protect_core_mean_abs_diff": 0.0085,
+    "fur_changed_pct": 99.6
+   },
+   "mean_rgb": [
+    0.869,
+    0.84,
+    0.86
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/cat/cat_irochi_rainbow_opal.webp",
+    "bytes": 117082,
+    "sha256": "a72be680ee9bdff6bedae5676d4206b97df609e6dba8b6428aeaeb275c18fe98"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/cat/cat_irochi_rainbow_opal/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/cat/cat_irochi_rainbow_opal/{front,front34,side,back}.png"
+   }
+  },
+  {
+   "variant_id": "dog_cream_hwanggu",
+   "base_model": "downloads/baekgu_rigged_v5.glb",
+   "grade": "normal",
+   "grade_ko": "일반 품종색",
+   "tex_path": "downloads/pet_textures_irochi_v3/dog/dog_cream_hwanggu.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/dog/dog_cream_hwanggu.webp",
+   "name_ko": "크림 황구",
+   "desc_ko": "따뜻한 황금빛 황구 + 크림 가슴·배·발·눈썹 점 + 살짝 진한 귀 끝",
+   "change_from_v2": "v2 유지 · 매끈한 그라데이션 (구름 색 기복 최소)",
+   "palette_hex": [
+    "#E3A75F",
+    "#CE8C45",
+    "#F8E5C6",
+    "#FCF5E7"
+   ],
+   "species": "dog",
+   "species_ko": "강아지 (백구 v5 베이스)",
+   "material": "baekgu_v3_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/baekgu_rigged_v5.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 126792,
+   "sha256": "9ecb31ccd31c06913bd12fa62ff5c18ae2b92047462022f5abb43d0db2517fac",
+   "verify": {
+    "protect_ratio_pct": 1.45,
+    "protect_mean_abs_diff": 0.0393,
+    "protect_core_mean_abs_diff": 0.009,
+    "fur_changed_pct": 97.9
+   },
+   "mean_rgb": [
+    0.858,
+    0.691,
+    0.485
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/dog/dog_cream_hwanggu.webp",
+    "bytes": 127658,
+    "sha256": "6e6cbd91b0642bd0d5bd48e31838ef62d767bf3ce8c98a423850073088c30a6e"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/dog/dog_cream_hwanggu/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/dog/dog_cream_hwanggu/{front,front34,side,back}.png"
+   }
+  },
+  {
+   "variant_id": "dog_spotted",
+   "base_model": "downloads/baekgu_rigged_v5.glb",
+   "grade": "normal",
+   "grade_ko": "일반 품종색",
+   "tex_path": "downloads/pet_textures_irochi_v3/dog/dog_spotted.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/dog/dog_spotted.webp",
+   "name_ko": "바둑이 점박이",
+   "desc_ko": "내사바 아이콘 흑백 바둑이 — 검은 귀 2 + ＋x 정수리 캡 + 깨끗한 흰 눈 · 가슴 작은 타원 점 · 등·엉덩이·뒤통수 둥근 점 · 차콜 꼬리",
+   "change_from_v2": "v2 갈색 눈 주변 얼룩(눈탱이 밤탱이) → v3 완전 삭제. 아이콘(naesaba_icon_hug_v5.png) 기준 깔끔한 검정+흰색 반점: 눈 주변은 eye_clear 로 원천 차단, 검은 귀·정수리 캡·가슴 타원 점·둥근 점·차콜 꼬리",
+   "palette_hex": [
+    "#FBF7EF",
+    "#FFFCF7",
+    "#444140",
+    "#615D5A",
+    "#343130"
+   ],
+   "species": "dog",
+   "species_ko": "강아지 (백구 v5 베이스)",
+   "material": "baekgu_v3_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/baekgu_rigged_v5.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 118674,
+   "sha256": "e699cafe5740c7a464bb2684f7a3dd4832df03701c2f20a33043c5452ef113d8",
+   "verify": {
+    "protect_ratio_pct": 1.45,
+    "protect_mean_abs_diff": 0.0374,
+    "protect_core_mean_abs_diff": 0.0078,
+    "fur_changed_pct": 99.3
+   },
+   "mean_rgb": [
+    0.828,
+    0.814,
+    0.789
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/dog/dog_spotted.webp",
+    "bytes": 112438,
+    "sha256": "3715f5da4aba00c76fbf9fd2c391c53834d5a7bd770b7a1b0905b8a211d45bca"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/dog/dog_spotted/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/dog/dog_spotted/{front,front34,side,back}.png"
+   }
+  },
+  {
+   "variant_id": "dog_irochi_pearl",
+   "base_model": "downloads/baekgu_rigged_v5.glb",
+   "grade": "irochi",
+   "grade_ko": "이로치(색 변이)",
+   "tex_path": "downloads/pet_textures_irochi_v3/dog/dog_irochi_pearl.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/dog/dog_irochi_pearl.webp",
+   "name_ko": "이로치 진주 화이트",
+   "desc_ko": "진주 화이트 + 핑크·블루 은은한 진주 색흐름 + 비주기 광택 + 글린트",
+   "change_from_v2": "v2 유지 · 비주기 광택으로 정리",
+   "palette_hex": [
+    "#F7F2EC",
+    "#FFFFFF",
+    "#FFD6E2",
+    "#CBDDFF"
+   ],
+   "species": "dog",
+   "species_ko": "강아지 (백구 v5 베이스)",
+   "material": "baekgu_v3_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/baekgu_rigged_v5.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 73572,
+   "sha256": "e29a2ae16ae5d642c110d75f4c7b0906388c7864eae75f94ce973c4403b31d91",
+   "verify": {
+    "protect_ratio_pct": 1.45,
+    "protect_mean_abs_diff": 0.0393,
+    "protect_core_mean_abs_diff": 0.0079,
+    "fur_changed_pct": 98.1
+   },
+   "mean_rgb": [
+    0.928,
+    0.91,
+    0.909
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/dog/dog_irochi_pearl.webp",
+    "bytes": 73428,
+    "sha256": "af2052affe9628dc14f12f7dac0de6b6e35f3edf27f971dcd35f6ac2c19787fe"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/dog/dog_irochi_pearl/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/dog/dog_irochi_pearl/{front,front34,side,back}.png"
+   }
+  },
+  {
+   "variant_id": "dog_irochi_mint",
+   "base_model": "downloads/baekgu_rigged_v5.glb",
+   "grade": "irochi",
+   "grade_ko": "이로치(색 변이)",
+   "tex_path": "downloads/pet_textures_irochi_v3/dog/dog_irochi_mint.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/dog/dog_irochi_mint.webp",
+   "name_ko": "이로치 파스텔 민트",
+   "desc_ko": "파스텔 민트 + 아쿠아↔샴페인 색흐름 + 비주기 광택 + 글린트",
+   "change_from_v2": "v2 유지 · 비주기 광택으로 정리",
+   "palette_hex": [
+    "#8ADCC2",
+    "#5FB99B",
+    "#D4F6EA",
+    "#EFFFF9"
+   ],
+   "species": "dog",
+   "species_ko": "강아지 (백구 v5 베이스)",
+   "material": "baekgu_v3_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/baekgu_rigged_v5.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 105840,
+   "sha256": "74b3b208cfdb96552bfa5502cfc64047c36303f48bffee2eb7383dcf8816cfd6",
+   "verify": {
+    "protect_ratio_pct": 1.45,
+    "protect_mean_abs_diff": 0.0382,
+    "protect_core_mean_abs_diff": 0.0084,
+    "fur_changed_pct": 100.0
+   },
+   "mean_rgb": [
+    0.657,
+    0.868,
+    0.794
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/dog/dog_irochi_mint.webp",
+    "bytes": 101108,
+    "sha256": "c994ef67f3a6e0f2676baef37a633e78bd27b40de5e2ed0686ed09aaf75b40d5"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/dog/dog_irochi_mint/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/dog/dog_irochi_mint/{front,front34,side,back}.png"
+   }
+  },
+  {
+   "variant_id": "dog_irochi_gold24k",
+   "base_model": "downloads/baekgu_rigged_v5.glb",
+   "grade": "irochi",
+   "grade_ko": "이로치(색 변이)",
+   "tex_path": "downloads/pet_textures_irochi_v3/dog/dog_irochi_gold24k.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/dog/dog_irochi_gold24k.webp",
+   "name_ko": "이로치 24K 골드",
+   "desc_ko": "24K 메탈릭 골드 + 등 위 넓은 반사광 글로우 + 금박 가루 글린트",
+   "change_from_v2": "v2 반복 사인 광택 띠 → v3 비주기 등 위 글로우 하나 (줄무늬 0)",
+   "palette_hex": [
+    "#E49B20",
+    "#8A5610",
+    "#FFDA7C",
+    "#FFF2C0",
+    "#FFFBEA"
+   ],
+   "species": "dog",
+   "species_ko": "강아지 (백구 v5 베이스)",
+   "material": "baekgu_v3_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/baekgu_rigged_v5.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 169514,
+   "sha256": "8ea8197b568c1e0d8d6a5bad7a5ccdfdbb449cae70265b1b510c3f59c22d37b0",
+   "verify": {
+    "protect_ratio_pct": 1.45,
+    "protect_mean_abs_diff": 0.042,
+    "protect_core_mean_abs_diff": 0.0093,
+    "fur_changed_pct": 100.0
+   },
+   "mean_rgb": [
+    0.799,
+    0.619,
+    0.268
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/dog/dog_irochi_gold24k.webp",
+    "bytes": 164194,
+    "sha256": "bf6f2a92304603a4dcb172afd689fc3fa0c60ffd95b5eda774871a02b0af1be4"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/dog/dog_irochi_gold24k/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/dog/dog_irochi_gold24k/{front,front34,side,back}.png"
+   }
+  },
+  {
+   "variant_id": "dog_irochi_rainbow_opal",
+   "base_model": "downloads/baekgu_rigged_v5.glb",
+   "grade": "rainbow",
+   "grade_ko": "무지개 오팔",
+   "tex_path": "downloads/pet_textures_irochi_v3/dog/dog_irochi_rainbow_opal.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/dog/dog_irochi_rainbow_opal.webp",
+   "name_ko": "이로치 무지개 오팔",
+   "desc_ko": "젖빛 진주 + 크게 흐르는 무지개 오팔 불꽃 + 오팔 화이트 가슴·배·발 + 글린트",
+   "change_from_v2": "v2 유지 · 줄 0 (큰 결의 흐르는 오팔 스윕)",
+   "palette_hex": [
+    "#FCF7F2",
+    "#F7C4C0",
+    "#BFE6D2",
+    "#C4D9F5",
+    "#FFFFFF"
+   ],
+   "species": "dog",
+   "species_ko": "강아지 (백구 v5 베이스)",
+   "material": "baekgu_v3_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/baekgu_rigged_v5.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 115404,
+   "sha256": "0703cc5c9a0072499a765f51e2ecea46053e691efcf90f0567e5ff55e026f710",
+   "verify": {
+    "protect_ratio_pct": 1.45,
+    "protect_mean_abs_diff": 0.0386,
+    "protect_core_mean_abs_diff": 0.0088,
+    "fur_changed_pct": 99.9
+   },
+   "mean_rgb": [
+    0.854,
+    0.865,
+    0.858
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/dog/dog_irochi_rainbow_opal.webp",
+    "bytes": 116712,
+    "sha256": "6e12e7b2cb2f113f0d927bd9a65a1edf9c2cd367d17c8a151e478347c0af9f49"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/dog/dog_irochi_rainbow_opal/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/dog/dog_irochi_rainbow_opal/{front,front34,side,back}.png"
+   }
+  },
+  {
+   "variant_id": "bichon_apricot",
+   "base_model": "downloads/bichon_rigged_v4.glb",
+   "grade": "normal",
+   "grade_ko": "일반 품종색",
+   "tex_path": "downloads/pet_textures_irochi_v3/bichon/bichon_apricot.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/bichon/bichon_apricot.webp",
+   "name_ko": "애프리콧(살구) 비숑",
+   "desc_ko": "매끈한 살구빛 애프리콧 + 살짝 진한 귀 + 밝은 주둥이·가슴·발",
+   "change_from_v2": "v2 얼룩 → v3 매끈한 그라데이션 (구름 색 기복 최소, 디테일 낮춤)",
+   "palette_hex": [
+    "#F3C590",
+    "#E6A46C",
+    "#FDEBD4"
+   ],
+   "species": "bichon",
+   "species_ko": "비숑 (비숑 v4 베이스)",
+   "material": "bichon_v4_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/pets/bichon_rigged_v4.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 68256,
+   "sha256": "21586134794b73326887f12d1bab3c4310bcab80c53fb7e3c7a2b1de776d7898",
+   "verify": {
+    "protect_ratio_pct": 0.86,
+    "protect_mean_abs_diff": 0.0231,
+    "protect_core_mean_abs_diff": 0.0067,
+    "fur_changed_pct": 82.6
+   },
+   "mean_rgb": [
+    0.91,
+    0.759,
+    0.589
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/bichon/bichon_apricot.webp",
+    "bytes": 72142,
+    "sha256": "6b50e7680d0326d0ff9058bfb6899ba936ab96ffb1db3787dece50f6403b5611"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/bichon/bichon_apricot/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/bichon/bichon_apricot/{front,front34,side,back}.png"
+   }
+  },
+  {
+   "variant_id": "bichon_cream",
+   "base_model": "downloads/bichon_rigged_v4.glb",
+   "grade": "normal",
+   "grade_ko": "일반 품종색",
+   "tex_path": "downloads/pet_textures_irochi_v3/bichon/bichon_cream.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/bichon/bichon_cream.webp",
+   "name_ko": "크림 비숑",
+   "desc_ko": "매끈한 버터 크림 + 밝은 주둥이·가슴·발",
+   "change_from_v2": "v2 → v3 매끈하게",
+   "palette_hex": [
+    "#F9EFDB",
+    "#EFDAB5",
+    "#FEFBF4"
+   ],
+   "species": "bichon",
+   "species_ko": "비숑 (비숑 v4 베이스)",
+   "material": "bichon_v4_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/pets/bichon_rigged_v4.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 57030,
+   "sha256": "3ff56175f35a8345cafc9b74b550d13ec114988cdb485258be099c9dd9783753",
+   "verify": {
+    "protect_ratio_pct": 0.86,
+    "protect_mean_abs_diff": 0.0278,
+    "protect_core_mean_abs_diff": 0.0063,
+    "fur_changed_pct": 98.9
+   },
+   "mean_rgb": [
+    0.927,
+    0.894,
+    0.823
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/bichon/bichon_cream.webp",
+    "bytes": 61976,
+    "sha256": "9eeb89812db3460a7ce82aa1e77d5e926e7e0145bddf7b1548b1abb311da4fac"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/bichon/bichon_cream/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/bichon/bichon_cream/{front,front34,side,back}.png"
+   }
+  },
+  {
+   "variant_id": "bichon_irochi_rosegold",
+   "base_model": "downloads/bichon_rigged_v4.glb",
+   "grade": "irochi",
+   "grade_ko": "이로치(색 변이)",
+   "tex_path": "downloads/pet_textures_irochi_v3/bichon/bichon_irochi_rosegold.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/bichon/bichon_irochi_rosegold.webp",
+   "name_ko": "이로치 로즈골드 비숑(분홍 전설)",
+   "desc_ko": "파스텔 딸기우유 → 샴페인 로즈골드 솜사탕 그라데이션 (머리→등→다리→꼬리) · 흰색 하이라이트 · 아주 은은한 복숭아빛/샴페인 핑크 · 글린트",
+   "change_from_v2": "v2 얼룩·핑크 띠·사인 광택 → v3 전면 리워크: 매끈한 파스텔 그라데이션 (얼룩·띠·줄 0)",
+   "palette_hex": [
+    "#FBD9D5",
+    "#FEF1ED",
+    "#F0B4AB",
+    "#F8D9C9",
+    "#E39B98",
+    "#FFF6F2"
+   ],
+   "species": "bichon",
+   "species_ko": "비숑 (비숑 v4 베이스)",
+   "material": "bichon_v4_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/pets/bichon_rigged_v4.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 53494,
+   "sha256": "f4f3fab6ffa5bf5be6e41b3a6ecd719abccb13e2543eb2e975901781cd8d1dbd",
+   "verify": {
+    "protect_ratio_pct": 0.86,
+    "protect_mean_abs_diff": 0.0273,
+    "protect_core_mean_abs_diff": 0.0066,
+    "fur_changed_pct": 99.6
+   },
+   "mean_rgb": [
+    0.94,
+    0.835,
+    0.813
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/bichon/bichon_irochi_rosegold.webp",
+    "bytes": 74700,
+    "sha256": "8642b63ea48867e7fc928f6888c2ac29b6e3cc56b02957d29f0e0875735793a6"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/bichon/bichon_irochi_rosegold/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/bichon/bichon_irochi_rosegold/{front,front34,side,back}.png"
+   }
+  },
+  {
+   "variant_id": "bichon_irochi_lavender",
+   "base_model": "downloads/bichon_rigged_v4.glb",
+   "grade": "irochi",
+   "grade_ko": "이로치(색 변이)",
+   "tex_path": "downloads/pet_textures_irochi_v3/bichon/bichon_irochi_lavender.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/bichon/bichon_irochi_lavender.webp",
+   "name_ko": "이로치 파스텔 라벤더 비숑",
+   "desc_ko": "매끈한 라벤더 솜사탕 그라데이션 (머리→등→다리→꼬리) + 은은한 색흐름 + 글린트",
+   "change_from_v2": "v2 얼룩 → v3 매끈한 그라데이션",
+   "palette_hex": [
+    "#CDB2F0",
+    "#F1E8FD",
+    "#A88ADD",
+    "#FAF6FF"
+   ],
+   "species": "bichon",
+   "species_ko": "비숑 (비숑 v4 베이스)",
+   "material": "bichon_v4_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/pets/bichon_rigged_v4.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 63280,
+   "sha256": "ea51bad1eac71f92132a3fdf9f05464a70226f4c2838bf57fa51d4beb8937157",
+   "verify": {
+    "protect_ratio_pct": 0.86,
+    "protect_mean_abs_diff": 0.0278,
+    "protect_core_mean_abs_diff": 0.0063,
+    "fur_changed_pct": 100.0
+   },
+   "mean_rgb": [
+    0.821,
+    0.762,
+    0.923
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/bichon/bichon_irochi_lavender.webp",
+    "bytes": 72974,
+    "sha256": "e5b1c71ad8e2af211457044b1b905dd5a9c171a01d579748dac6935dde222f93"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/bichon/bichon_irochi_lavender/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/bichon/bichon_irochi_lavender/{front,front34,side,back}.png"
+   }
+  }
+ ],
+ "items": {
+  "cat_mackerel": {
+   "variant_id": "cat_mackerel",
+   "base_model": "downloads/cat_cheese_rigged_v4.glb",
+   "grade": "normal",
+   "grade_ko": "일반 품종색",
+   "tex_path": "downloads/pet_textures_irochi_v3/cat/cat_mackerel.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/cat/cat_mackerel.webp",
+   "name_ko": "고등어냥",
+   "desc_ko": "웜 토프(회갈색) · 둥근 유기적 마블 패치 · 크림 배·가슴·발끝 · 눈가 크림 링 — 직선 고등어 줄 0",
+   "change_from_v2": "v2 직선 고등어 줄(창살) → v3 주기 줄 전면 폐기, 둥근 마블 패치 + 자연 毛流 그라데이션 + 크림 배·발끝",
+   "palette_hex": [
+    "#BDAD9C",
+    "#DDD3C4",
+    "#7C6D5F",
+    "#665B4F",
+    "#F6EFE4"
+   ],
+   "species": "cat",
+   "species_ko": "고양이 (치즈냥 v4 베이스)",
+   "material": "cat_cheese_v4_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/pets/cat_cheese_rigged_v4.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 119592,
+   "sha256": "1be29b65f8ffd3909efa967beff4f4c5d8654237c41264af24c0db89ca157c2e",
+   "verify": {
+    "protect_ratio_pct": 1.32,
+    "protect_mean_abs_diff": 0.0252,
+    "protect_core_mean_abs_diff": 0.0079,
+    "fur_changed_pct": 99.6
+   },
+   "mean_rgb": [
+    0.704,
+    0.656,
+    0.602
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/cat/cat_mackerel.webp",
+    "bytes": 144044,
+    "sha256": "a93bb6c6c828bdc9fce300ef4e88c7b687a4c481d6f8ce7c16375a9a4079ee2c"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/cat/cat_mackerel/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/cat/cat_mackerel/{front,front34,side,back}.png"
+   }
+  },
+  "cat_calico": {
+   "variant_id": "cat_calico",
+   "base_model": "downloads/cat_cheese_rigged_v4.glb",
+   "grade": "normal",
+   "grade_ko": "일반 품종색",
+   "tex_path": "downloads/pet_textures_irochi_v3/cat/cat_calico.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/cat/cat_calico.webp",
+   "name_ko": "삼색냥",
+   "desc_ko": "크림 바탕 + ＋x 오렌지 귀·관자 / −x 웜 차콜 귀·정수리 + 등·엉덩이·옆구리 둥근 패치 + 꼬리 점 (내부 줄 0)",
+   "change_from_v2": "v2 세로 띠·패치 내부 줄 → v3 둥근 유기적 패치로 전면 재배치, 내부 줄 0, 꼬리 링 → 둥근 점 2개",
+   "palette_hex": [
+    "#F7EFE3",
+    "#FDF8F1",
+    "#DE9247",
+    "#C07131",
+    "#5B4F49",
+    "#463C37"
+   ],
+   "species": "cat",
+   "species_ko": "고양이 (치즈냥 v4 베이스)",
+   "material": "cat_cheese_v4_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/pets/cat_cheese_rigged_v4.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 150596,
+   "sha256": "b3ed105b28d2b34e3387b01535af7a08fe28a125e2cc3fce01cf8b7a15fb982d",
+   "verify": {
+    "protect_ratio_pct": 1.32,
+    "protect_mean_abs_diff": 0.0345,
+    "protect_core_mean_abs_diff": 0.0091,
+    "fur_changed_pct": 98.4
+   },
+   "mean_rgb": [
+    0.832,
+    0.76,
+    0.682
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/cat/cat_calico.webp",
+    "bytes": 166614,
+    "sha256": "eb0dad8c56f77c563d9d628f5caf9cfe8d42ece0df39a835c84df1be53fa3746"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/cat/cat_calico/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/cat/cat_calico/{front,front34,side,back}.png"
+   }
+  },
+  "cat_tuxedo": {
+   "variant_id": "cat_tuxedo",
+   "base_model": "downloads/cat_cheese_rigged_v4.glb",
+   "grade": "normal",
+   "grade_ko": "일반 품종색",
+   "tex_path": "downloads/pet_textures_irochi_v3/cat/cat_tuxedo.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/cat/cat_tuxedo.webp",
+   "name_ko": "턱시도냥",
+   "desc_ko": "웜 차콜 + 흰 얼굴 마스크·블레이즈·가슴 배지·배·네 발 양말 (줄무늬 0)",
+   "change_from_v2": "v2 유지·정리 (줄무늬 0)",
+   "palette_hex": [
+    "#403C45",
+    "#4F4B57",
+    "#FBF8F2"
+   ],
+   "species": "cat",
+   "species_ko": "고양이 (치즈냥 v4 베이스)",
+   "material": "cat_cheese_v4_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/pets/cat_cheese_rigged_v4.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 123140,
+   "sha256": "3f264b500ce151ec08f968e091729b783458d9f1d2c7e593a07685c1f0022157",
+   "verify": {
+    "protect_ratio_pct": 1.32,
+    "protect_mean_abs_diff": 0.0436,
+    "protect_core_mean_abs_diff": 0.0091,
+    "fur_changed_pct": 100.0
+   },
+   "mean_rgb": [
+    0.403,
+    0.388,
+    0.408
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/cat/cat_tuxedo.webp",
+    "bytes": 124532,
+    "sha256": "81a1755748730a9a74c53803d366ba254cf28f337149e32560b4085dffba842f"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/cat/cat_tuxedo/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/cat/cat_tuxedo/{front,front34,side,back}.png"
+   }
+  },
+  "cat_white": {
+   "variant_id": "cat_white",
+   "base_model": "downloads/cat_cheese_rigged_v4.glb",
+   "grade": "normal",
+   "grade_ko": "일반 품종색",
+   "tex_path": "downloads/pet_textures_irochi_v3/cat/cat_white.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/cat/cat_white.webp",
+   "name_ko": "하얀냥",
+   "desc_ko": "따뜻한 화이트 + 은은한 크림 구름 패치 · 뽀얀 배·발 (고스트 태비 줄 0)",
+   "change_from_v2": "v2 고스트 태비 줄 → v3 줄 0, 매끈한 화이트 + 아주 은은한 크림 구름 패치",
+   "palette_hex": [
+    "#FCFAF5",
+    "#F4EEE3",
+    "#EFE6D7",
+    "#FFFEFB"
+   ],
+   "species": "cat",
+   "species_ko": "고양이 (치즈냥 v4 베이스)",
+   "material": "cat_cheese_v4_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/pets/cat_cheese_rigged_v4.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 66326,
+   "sha256": "622fe24268a87fe4979d2094e41fa8ac273351a33d7bbbdb1efb4fb923b0748d",
+   "verify": {
+    "protect_ratio_pct": 1.32,
+    "protect_mean_abs_diff": 0.0284,
+    "protect_core_mean_abs_diff": 0.0081,
+    "fur_changed_pct": 99.9
+   },
+   "mean_rgb": [
+    0.937,
+    0.927,
+    0.907
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/cat/cat_white.webp",
+    "bytes": 77864,
+    "sha256": "2fac8aedff09ccf72402ac2a5ea36f058fa28d8a1385294e4956d5b3bfbc3920"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/cat/cat_white/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/cat/cat_white/{front,front34,side,back}.png"
+   }
+  },
+  "cat_irochi_rosegold": {
+   "variant_id": "cat_irochi_rosegold",
+   "base_model": "downloads/cat_cheese_rigged_v4.glb",
+   "grade": "irochi",
+   "grade_ko": "이로치(색 변이)",
+   "tex_path": "downloads/pet_textures_irochi_v3/cat/cat_irochi_rosegold.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/cat/cat_irochi_rosegold.webp",
+   "name_ko": "이로치 로즈골드냥",
+   "desc_ko": "로즈골드 실크 그라데이션 + 비주기 광택 + 성긴 금박 글린트 (줄 0)",
+   "change_from_v2": "v2 고스트 태비 줄·사인 광택 띠 → v3 줄 0, 매끈한 실크 그라데이션 + 비주기 등 위 글로우",
+   "palette_hex": [
+    "#DA886C",
+    "#B5624A",
+    "#F5CAB2",
+    "#FFE8C4",
+    "#FFF4DC"
+   ],
+   "species": "cat",
+   "species_ko": "고양이 (치즈냥 v4 베이스)",
+   "material": "cat_cheese_v4_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/pets/cat_cheese_rigged_v4.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 114782,
+   "sha256": "bbcad4afbb1b1238227c8fd68845929171b2c0c2486958a9e6a6ed601d0db187",
+   "verify": {
+    "protect_ratio_pct": 1.32,
+    "protect_mean_abs_diff": 0.0243,
+    "protect_core_mean_abs_diff": 0.0084,
+    "fur_changed_pct": 91.0
+   },
+   "mean_rgb": [
+    0.855,
+    0.62,
+    0.523
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/cat/cat_irochi_rosegold.webp",
+    "bytes": 115040,
+    "sha256": "39b2334252c4c1e38690469e0502efc2a5bc4888103edbedb2544694dd2dd53e"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/cat/cat_irochi_rosegold/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/cat/cat_irochi_rosegold/{front,front34,side,back}.png"
+   }
+  },
+  "cat_irochi_lavender": {
+   "variant_id": "cat_irochi_lavender",
+   "base_model": "downloads/cat_cheese_rigged_v4.glb",
+   "grade": "irochi",
+   "grade_ko": "이로치(색 변이)",
+   "tex_path": "downloads/pet_textures_irochi_v3/cat/cat_irochi_lavender.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/cat/cat_irochi_lavender.webp",
+   "name_ko": "이로치 파스텔 라벤더냥",
+   "desc_ko": "파스텔 라벤더 실크 그라데이션 + 은은한 진주 색흐름 + 글린트 (줄 0)",
+   "change_from_v2": "v2 고스트 태비 줄·사인 광택 띠 → v3 줄 0",
+   "palette_hex": [
+    "#BD9DEB",
+    "#8E70D0",
+    "#E8DCFA",
+    "#F7F0FF",
+    "#FFFFFF"
+   ],
+   "species": "cat",
+   "species_ko": "고양이 (치즈냥 v4 베이스)",
+   "material": "cat_cheese_v4_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/pets/cat_cheese_rigged_v4.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 113186,
+   "sha256": "73494e49d8fe381ef2b8e5563e6b59565b463ca1df86778b6e58e0d3fb708359",
+   "verify": {
+    "protect_ratio_pct": 1.32,
+    "protect_mean_abs_diff": 0.0335,
+    "protect_core_mean_abs_diff": 0.0088,
+    "fur_changed_pct": 100.0
+   },
+   "mean_rgb": [
+    0.759,
+    0.68,
+    0.901
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/cat/cat_irochi_lavender.webp",
+    "bytes": 113082,
+    "sha256": "41ac9daef077be89f947ed42c933c4ac7b69684dc7f07a1b6264a2441f9f1016"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/cat/cat_irochi_lavender/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/cat/cat_irochi_lavender/{front,front34,side,back}.png"
+   }
+  },
+  "cat_irochi_rainbow_opal": {
+   "variant_id": "cat_irochi_rainbow_opal",
+   "base_model": "downloads/cat_cheese_rigged_v4.glb",
+   "grade": "rainbow",
+   "grade_ko": "무지개 오팔",
+   "tex_path": "downloads/pet_textures_irochi_v3/cat/cat_irochi_rainbow_opal.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/cat/cat_irochi_rainbow_opal.webp",
+   "name_ko": "이로치 무지개 오팔냥",
+   "desc_ko": "젖빛 진주 + 크게 흐르는 무지개 오팔 불꽃 + 오팔 화이트 배·가슴·주둥이·발 + 글린트 (줄 0)",
+   "change_from_v2": "v2 고스트 태비 줄·주기 사인 → v3 줄 0, 큰 결의 흐르는 오팔 스윕(fbm 스월)",
+   "palette_hex": [
+    "#FCF7F2",
+    "#F7C4C0",
+    "#BFE6D2",
+    "#C4D9F5",
+    "#FFFFFF"
+   ],
+   "species": "cat",
+   "species_ko": "고양이 (치즈냥 v4 베이스)",
+   "material": "cat_cheese_v4_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/pets/cat_cheese_rigged_v4.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 117014,
+   "sha256": "40f5e5c8b14ea2da49cfa162135fb76d996fecd5eb07f3322a848bb728572adf",
+   "verify": {
+    "protect_ratio_pct": 1.32,
+    "protect_mean_abs_diff": 0.0307,
+    "protect_core_mean_abs_diff": 0.0085,
+    "fur_changed_pct": 99.6
+   },
+   "mean_rgb": [
+    0.869,
+    0.84,
+    0.86
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/cat/cat_irochi_rainbow_opal.webp",
+    "bytes": 117082,
+    "sha256": "a72be680ee9bdff6bedae5676d4206b97df609e6dba8b6428aeaeb275c18fe98"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/cat/cat_irochi_rainbow_opal/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/cat/cat_irochi_rainbow_opal/{front,front34,side,back}.png"
+   }
+  },
+  "dog_cream_hwanggu": {
+   "variant_id": "dog_cream_hwanggu",
+   "base_model": "downloads/baekgu_rigged_v5.glb",
+   "grade": "normal",
+   "grade_ko": "일반 품종색",
+   "tex_path": "downloads/pet_textures_irochi_v3/dog/dog_cream_hwanggu.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/dog/dog_cream_hwanggu.webp",
+   "name_ko": "크림 황구",
+   "desc_ko": "따뜻한 황금빛 황구 + 크림 가슴·배·발·눈썹 점 + 살짝 진한 귀 끝",
+   "change_from_v2": "v2 유지 · 매끈한 그라데이션 (구름 색 기복 최소)",
+   "palette_hex": [
+    "#E3A75F",
+    "#CE8C45",
+    "#F8E5C6",
+    "#FCF5E7"
+   ],
+   "species": "dog",
+   "species_ko": "강아지 (백구 v5 베이스)",
+   "material": "baekgu_v3_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/baekgu_rigged_v5.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 126792,
+   "sha256": "9ecb31ccd31c06913bd12fa62ff5c18ae2b92047462022f5abb43d0db2517fac",
+   "verify": {
+    "protect_ratio_pct": 1.45,
+    "protect_mean_abs_diff": 0.0393,
+    "protect_core_mean_abs_diff": 0.009,
+    "fur_changed_pct": 97.9
+   },
+   "mean_rgb": [
+    0.858,
+    0.691,
+    0.485
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/dog/dog_cream_hwanggu.webp",
+    "bytes": 127658,
+    "sha256": "6e6cbd91b0642bd0d5bd48e31838ef62d767bf3ce8c98a423850073088c30a6e"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/dog/dog_cream_hwanggu/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/dog/dog_cream_hwanggu/{front,front34,side,back}.png"
+   }
+  },
+  "dog_spotted": {
+   "variant_id": "dog_spotted",
+   "base_model": "downloads/baekgu_rigged_v5.glb",
+   "grade": "normal",
+   "grade_ko": "일반 품종색",
+   "tex_path": "downloads/pet_textures_irochi_v3/dog/dog_spotted.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/dog/dog_spotted.webp",
+   "name_ko": "바둑이 점박이",
+   "desc_ko": "내사바 아이콘 흑백 바둑이 — 검은 귀 2 + ＋x 정수리 캡 + 깨끗한 흰 눈 · 가슴 작은 타원 점 · 등·엉덩이·뒤통수 둥근 점 · 차콜 꼬리",
+   "change_from_v2": "v2 갈색 눈 주변 얼룩(눈탱이 밤탱이) → v3 완전 삭제. 아이콘(naesaba_icon_hug_v5.png) 기준 깔끔한 검정+흰색 반점: 눈 주변은 eye_clear 로 원천 차단, 검은 귀·정수리 캡·가슴 타원 점·둥근 점·차콜 꼬리",
+   "palette_hex": [
+    "#FBF7EF",
+    "#FFFCF7",
+    "#444140",
+    "#615D5A",
+    "#343130"
+   ],
+   "species": "dog",
+   "species_ko": "강아지 (백구 v5 베이스)",
+   "material": "baekgu_v3_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/baekgu_rigged_v5.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 118674,
+   "sha256": "e699cafe5740c7a464bb2684f7a3dd4832df03701c2f20a33043c5452ef113d8",
+   "verify": {
+    "protect_ratio_pct": 1.45,
+    "protect_mean_abs_diff": 0.0374,
+    "protect_core_mean_abs_diff": 0.0078,
+    "fur_changed_pct": 99.3
+   },
+   "mean_rgb": [
+    0.828,
+    0.814,
+    0.789
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/dog/dog_spotted.webp",
+    "bytes": 112438,
+    "sha256": "3715f5da4aba00c76fbf9fd2c391c53834d5a7bd770b7a1b0905b8a211d45bca"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/dog/dog_spotted/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/dog/dog_spotted/{front,front34,side,back}.png"
+   }
+  },
+  "dog_irochi_pearl": {
+   "variant_id": "dog_irochi_pearl",
+   "base_model": "downloads/baekgu_rigged_v5.glb",
+   "grade": "irochi",
+   "grade_ko": "이로치(색 변이)",
+   "tex_path": "downloads/pet_textures_irochi_v3/dog/dog_irochi_pearl.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/dog/dog_irochi_pearl.webp",
+   "name_ko": "이로치 진주 화이트",
+   "desc_ko": "진주 화이트 + 핑크·블루 은은한 진주 색흐름 + 비주기 광택 + 글린트",
+   "change_from_v2": "v2 유지 · 비주기 광택으로 정리",
+   "palette_hex": [
+    "#F7F2EC",
+    "#FFFFFF",
+    "#FFD6E2",
+    "#CBDDFF"
+   ],
+   "species": "dog",
+   "species_ko": "강아지 (백구 v5 베이스)",
+   "material": "baekgu_v3_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/baekgu_rigged_v5.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 73572,
+   "sha256": "e29a2ae16ae5d642c110d75f4c7b0906388c7864eae75f94ce973c4403b31d91",
+   "verify": {
+    "protect_ratio_pct": 1.45,
+    "protect_mean_abs_diff": 0.0393,
+    "protect_core_mean_abs_diff": 0.0079,
+    "fur_changed_pct": 98.1
+   },
+   "mean_rgb": [
+    0.928,
+    0.91,
+    0.909
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/dog/dog_irochi_pearl.webp",
+    "bytes": 73428,
+    "sha256": "af2052affe9628dc14f12f7dac0de6b6e35f3edf27f971dcd35f6ac2c19787fe"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/dog/dog_irochi_pearl/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/dog/dog_irochi_pearl/{front,front34,side,back}.png"
+   }
+  },
+  "dog_irochi_mint": {
+   "variant_id": "dog_irochi_mint",
+   "base_model": "downloads/baekgu_rigged_v5.glb",
+   "grade": "irochi",
+   "grade_ko": "이로치(색 변이)",
+   "tex_path": "downloads/pet_textures_irochi_v3/dog/dog_irochi_mint.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/dog/dog_irochi_mint.webp",
+   "name_ko": "이로치 파스텔 민트",
+   "desc_ko": "파스텔 민트 + 아쿠아↔샴페인 색흐름 + 비주기 광택 + 글린트",
+   "change_from_v2": "v2 유지 · 비주기 광택으로 정리",
+   "palette_hex": [
+    "#8ADCC2",
+    "#5FB99B",
+    "#D4F6EA",
+    "#EFFFF9"
+   ],
+   "species": "dog",
+   "species_ko": "강아지 (백구 v5 베이스)",
+   "material": "baekgu_v3_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/baekgu_rigged_v5.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 105840,
+   "sha256": "74b3b208cfdb96552bfa5502cfc64047c36303f48bffee2eb7383dcf8816cfd6",
+   "verify": {
+    "protect_ratio_pct": 1.45,
+    "protect_mean_abs_diff": 0.0382,
+    "protect_core_mean_abs_diff": 0.0084,
+    "fur_changed_pct": 100.0
+   },
+   "mean_rgb": [
+    0.657,
+    0.868,
+    0.794
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/dog/dog_irochi_mint.webp",
+    "bytes": 101108,
+    "sha256": "c994ef67f3a6e0f2676baef37a633e78bd27b40de5e2ed0686ed09aaf75b40d5"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/dog/dog_irochi_mint/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/dog/dog_irochi_mint/{front,front34,side,back}.png"
+   }
+  },
+  "dog_irochi_gold24k": {
+   "variant_id": "dog_irochi_gold24k",
+   "base_model": "downloads/baekgu_rigged_v5.glb",
+   "grade": "irochi",
+   "grade_ko": "이로치(색 변이)",
+   "tex_path": "downloads/pet_textures_irochi_v3/dog/dog_irochi_gold24k.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/dog/dog_irochi_gold24k.webp",
+   "name_ko": "이로치 24K 골드",
+   "desc_ko": "24K 메탈릭 골드 + 등 위 넓은 반사광 글로우 + 금박 가루 글린트",
+   "change_from_v2": "v2 반복 사인 광택 띠 → v3 비주기 등 위 글로우 하나 (줄무늬 0)",
+   "palette_hex": [
+    "#E49B20",
+    "#8A5610",
+    "#FFDA7C",
+    "#FFF2C0",
+    "#FFFBEA"
+   ],
+   "species": "dog",
+   "species_ko": "강아지 (백구 v5 베이스)",
+   "material": "baekgu_v3_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/baekgu_rigged_v5.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 169514,
+   "sha256": "8ea8197b568c1e0d8d6a5bad7a5ccdfdbb449cae70265b1b510c3f59c22d37b0",
+   "verify": {
+    "protect_ratio_pct": 1.45,
+    "protect_mean_abs_diff": 0.042,
+    "protect_core_mean_abs_diff": 0.0093,
+    "fur_changed_pct": 100.0
+   },
+   "mean_rgb": [
+    0.799,
+    0.619,
+    0.268
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/dog/dog_irochi_gold24k.webp",
+    "bytes": 164194,
+    "sha256": "bf6f2a92304603a4dcb172afd689fc3fa0c60ffd95b5eda774871a02b0af1be4"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/dog/dog_irochi_gold24k/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/dog/dog_irochi_gold24k/{front,front34,side,back}.png"
+   }
+  },
+  "dog_irochi_rainbow_opal": {
+   "variant_id": "dog_irochi_rainbow_opal",
+   "base_model": "downloads/baekgu_rigged_v5.glb",
+   "grade": "rainbow",
+   "grade_ko": "무지개 오팔",
+   "tex_path": "downloads/pet_textures_irochi_v3/dog/dog_irochi_rainbow_opal.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/dog/dog_irochi_rainbow_opal.webp",
+   "name_ko": "이로치 무지개 오팔",
+   "desc_ko": "젖빛 진주 + 크게 흐르는 무지개 오팔 불꽃 + 오팔 화이트 가슴·배·발 + 글린트",
+   "change_from_v2": "v2 유지 · 줄 0 (큰 결의 흐르는 오팔 스윕)",
+   "palette_hex": [
+    "#FCF7F2",
+    "#F7C4C0",
+    "#BFE6D2",
+    "#C4D9F5",
+    "#FFFFFF"
+   ],
+   "species": "dog",
+   "species_ko": "강아지 (백구 v5 베이스)",
+   "material": "baekgu_v3_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/baekgu_rigged_v5.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 115404,
+   "sha256": "0703cc5c9a0072499a765f51e2ecea46053e691efcf90f0567e5ff55e026f710",
+   "verify": {
+    "protect_ratio_pct": 1.45,
+    "protect_mean_abs_diff": 0.0386,
+    "protect_core_mean_abs_diff": 0.0088,
+    "fur_changed_pct": 99.9
+   },
+   "mean_rgb": [
+    0.854,
+    0.865,
+    0.858
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/dog/dog_irochi_rainbow_opal.webp",
+    "bytes": 116712,
+    "sha256": "6e12e7b2cb2f113f0d927bd9a65a1edf9c2cd367d17c8a151e478347c0af9f49"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/dog/dog_irochi_rainbow_opal/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/dog/dog_irochi_rainbow_opal/{front,front34,side,back}.png"
+   }
+  },
+  "bichon_apricot": {
+   "variant_id": "bichon_apricot",
+   "base_model": "downloads/bichon_rigged_v4.glb",
+   "grade": "normal",
+   "grade_ko": "일반 품종색",
+   "tex_path": "downloads/pet_textures_irochi_v3/bichon/bichon_apricot.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/bichon/bichon_apricot.webp",
+   "name_ko": "애프리콧(살구) 비숑",
+   "desc_ko": "매끈한 살구빛 애프리콧 + 살짝 진한 귀 + 밝은 주둥이·가슴·발",
+   "change_from_v2": "v2 얼룩 → v3 매끈한 그라데이션 (구름 색 기복 최소, 디테일 낮춤)",
+   "palette_hex": [
+    "#F3C590",
+    "#E6A46C",
+    "#FDEBD4"
+   ],
+   "species": "bichon",
+   "species_ko": "비숑 (비숑 v4 베이스)",
+   "material": "bichon_v4_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/pets/bichon_rigged_v4.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 68256,
+   "sha256": "21586134794b73326887f12d1bab3c4310bcab80c53fb7e3c7a2b1de776d7898",
+   "verify": {
+    "protect_ratio_pct": 0.86,
+    "protect_mean_abs_diff": 0.0231,
+    "protect_core_mean_abs_diff": 0.0067,
+    "fur_changed_pct": 82.6
+   },
+   "mean_rgb": [
+    0.91,
+    0.759,
+    0.589
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/bichon/bichon_apricot.webp",
+    "bytes": 72142,
+    "sha256": "6b50e7680d0326d0ff9058bfb6899ba936ab96ffb1db3787dece50f6403b5611"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/bichon/bichon_apricot/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/bichon/bichon_apricot/{front,front34,side,back}.png"
+   }
+  },
+  "bichon_cream": {
+   "variant_id": "bichon_cream",
+   "base_model": "downloads/bichon_rigged_v4.glb",
+   "grade": "normal",
+   "grade_ko": "일반 품종색",
+   "tex_path": "downloads/pet_textures_irochi_v3/bichon/bichon_cream.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/bichon/bichon_cream.webp",
+   "name_ko": "크림 비숑",
+   "desc_ko": "매끈한 버터 크림 + 밝은 주둥이·가슴·발",
+   "change_from_v2": "v2 → v3 매끈하게",
+   "palette_hex": [
+    "#F9EFDB",
+    "#EFDAB5",
+    "#FEFBF4"
+   ],
+   "species": "bichon",
+   "species_ko": "비숑 (비숑 v4 베이스)",
+   "material": "bichon_v4_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/pets/bichon_rigged_v4.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 57030,
+   "sha256": "3ff56175f35a8345cafc9b74b550d13ec114988cdb485258be099c9dd9783753",
+   "verify": {
+    "protect_ratio_pct": 0.86,
+    "protect_mean_abs_diff": 0.0278,
+    "protect_core_mean_abs_diff": 0.0063,
+    "fur_changed_pct": 98.9
+   },
+   "mean_rgb": [
+    0.927,
+    0.894,
+    0.823
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/bichon/bichon_cream.webp",
+    "bytes": 61976,
+    "sha256": "9eeb89812db3460a7ce82aa1e77d5e926e7e0145bddf7b1548b1abb311da4fac"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/bichon/bichon_cream/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/bichon/bichon_cream/{front,front34,side,back}.png"
+   }
+  },
+  "bichon_irochi_rosegold": {
+   "variant_id": "bichon_irochi_rosegold",
+   "base_model": "downloads/bichon_rigged_v4.glb",
+   "grade": "irochi",
+   "grade_ko": "이로치(색 변이)",
+   "tex_path": "downloads/pet_textures_irochi_v3/bichon/bichon_irochi_rosegold.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/bichon/bichon_irochi_rosegold.webp",
+   "name_ko": "이로치 로즈골드 비숑(분홍 전설)",
+   "desc_ko": "파스텔 딸기우유 → 샴페인 로즈골드 솜사탕 그라데이션 (머리→등→다리→꼬리) · 흰색 하이라이트 · 아주 은은한 복숭아빛/샴페인 핑크 · 글린트",
+   "change_from_v2": "v2 얼룩·핑크 띠·사인 광택 → v3 전면 리워크: 매끈한 파스텔 그라데이션 (얼룩·띠·줄 0)",
+   "palette_hex": [
+    "#FBD9D5",
+    "#FEF1ED",
+    "#F0B4AB",
+    "#F8D9C9",
+    "#E39B98",
+    "#FFF6F2"
+   ],
+   "species": "bichon",
+   "species_ko": "비숑 (비숑 v4 베이스)",
+   "material": "bichon_v4_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/pets/bichon_rigged_v4.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 53494,
+   "sha256": "f4f3fab6ffa5bf5be6e41b3a6ecd719abccb13e2543eb2e975901781cd8d1dbd",
+   "verify": {
+    "protect_ratio_pct": 0.86,
+    "protect_mean_abs_diff": 0.0273,
+    "protect_core_mean_abs_diff": 0.0066,
+    "fur_changed_pct": 99.6
+   },
+   "mean_rgb": [
+    0.94,
+    0.835,
+    0.813
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/bichon/bichon_irochi_rosegold.webp",
+    "bytes": 74700,
+    "sha256": "8642b63ea48867e7fc928f6888c2ac29b6e3cc56b02957d29f0e0875735793a6"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/bichon/bichon_irochi_rosegold/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/bichon/bichon_irochi_rosegold/{front,front34,side,back}.png"
+   }
+  },
+  "bichon_irochi_lavender": {
+   "variant_id": "bichon_irochi_lavender",
+   "base_model": "downloads/bichon_rigged_v4.glb",
+   "grade": "irochi",
+   "grade_ko": "이로치(색 변이)",
+   "tex_path": "downloads/pet_textures_irochi_v3/bichon/bichon_irochi_lavender.webp",
+   "game_tex_path": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/bichon/bichon_irochi_lavender.webp",
+   "name_ko": "이로치 파스텔 라벤더 비숑",
+   "desc_ko": "매끈한 라벤더 솜사탕 그라데이션 (머리→등→다리→꼬리) + 은은한 색흐름 + 글린트",
+   "change_from_v2": "v2 얼룩 → v3 매끈한 그라데이션",
+   "palette_hex": [
+    "#CDB2F0",
+    "#F1E8FD",
+    "#A88ADD",
+    "#FAF6FF"
+   ],
+   "species": "bichon",
+   "species_ko": "비숑 (비숑 v4 베이스)",
+   "material": "bichon_v4_material",
+   "game_asset": "work/naesaba-shelter-web/world3d-v3/assets/pets/bichon_rigged_v4.glb",
+   "tex_size": [
+    1024,
+    1024
+   ],
+   "webp_quality": 92,
+   "bytes": 63280,
+   "sha256": "ea51bad1eac71f92132a3fdf9f05464a70226f4c2838bf57fa51d4beb8937157",
+   "verify": {
+    "protect_ratio_pct": 0.86,
+    "protect_mean_abs_diff": 0.0278,
+    "protect_core_mean_abs_diff": 0.0063,
+    "fur_changed_pct": 100.0
+   },
+   "mean_rgb": [
+    0.821,
+    0.762,
+    0.923
+   ],
+   "v2": {
+    "tex_path": "downloads/pet_textures_irochi_v2/bichon/bichon_irochi_lavender.webp",
+    "bytes": 72974,
+    "sha256": "e5b1c71ad8e2af211457044b1b905dd5a9c171a01d579748dac6935dde222f93"
+   },
+   "shots": {
+    "v3": "work/naesaba-3d-irochi/shots_v3g/bichon/bichon_irochi_lavender/{front,front34,side,back}.png",
+    "v2": "work/naesaba-3d-irochi/shots_v2g/bichon/bichon_irochi_lavender/{front,front34,side,back}.png"
+   }
+  }
+ },
+ "verification": {
+  "protect_core_mean_abs_diff": {
+   "cat_mackerel": 0.0079,
+   "cat_calico": 0.0091,
+   "cat_tuxedo": 0.0091,
+   "cat_white": 0.0081,
+   "cat_irochi_rosegold": 0.0084,
+   "cat_irochi_lavender": 0.0088,
+   "cat_irochi_rainbow_opal": 0.0085,
+   "dog_cream_hwanggu": 0.009,
+   "dog_spotted": 0.0078,
+   "dog_irochi_pearl": 0.0079,
+   "dog_irochi_mint": 0.0084,
+   "dog_irochi_gold24k": 0.0093,
+   "dog_irochi_rainbow_opal": 0.0088,
+   "bichon_apricot": 0.0067,
+   "bichon_cream": 0.0063,
+   "bichon_irochi_rosegold": 0.0066,
+   "bichon_irochi_lavender": 0.0063
+  },
+  "protect_mean_abs_diff": {
+   "cat_mackerel": 0.0252,
+   "cat_calico": 0.0345,
+   "cat_tuxedo": 0.0436,
+   "cat_white": 0.0284,
+   "cat_irochi_rosegold": 0.0243,
+   "cat_irochi_lavender": 0.0335,
+   "cat_irochi_rainbow_opal": 0.0307,
+   "dog_cream_hwanggu": 0.0393,
+   "dog_spotted": 0.0374,
+   "dog_irochi_pearl": 0.0393,
+   "dog_irochi_mint": 0.0382,
+   "dog_irochi_gold24k": 0.042,
+   "dog_irochi_rainbow_opal": 0.0386,
+   "bichon_apricot": 0.0231,
+   "bichon_cream": 0.0278,
+   "bichon_irochi_rosegold": 0.0273,
+   "bichon_irochi_lavender": 0.0278
+  },
+  "fur_changed_pct": {
+   "cat_mackerel": 99.6,
+   "cat_calico": 98.4,
+   "cat_tuxedo": 100.0,
+   "cat_white": 99.9,
+   "cat_irochi_rosegold": 91.0,
+   "cat_irochi_lavender": 100.0,
+   "cat_irochi_rainbow_opal": 99.6,
+   "dog_cream_hwanggu": 97.9,
+   "dog_spotted": 99.3,
+   "dog_irochi_pearl": 98.1,
+   "dog_irochi_mint": 100.0,
+   "dog_irochi_gold24k": 100.0,
+   "dog_irochi_rainbow_opal": 99.9,
+   "bichon_apricot": 82.6,
+   "bichon_cream": 98.9,
+   "bichon_irochi_rosegold": 99.6,
+   "bichon_irochi_lavender": 100.0
+  },
+  "no_periodic_stripes": "v3_variants.py·v3_lib.py 는 stripe/ring_wave/silk_sheen 미import(코드 검사). v2 ↔ v3 렌더 비교 시트: downloads/pet_textures_irochi_v3_sheet.png",
+  "renders": "world3d-v3 실제 낮 조명(MOOD.day · NoToneMapping · sRGB) — shots_v3g (v3) / shots_v2g (v2)"
+ },
+ "files": {
+  "textures_dir": "downloads/pet_textures_irochi_v3/",
+  "game_assets_dir": "work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v3/",
+  "sheet_v2_v3": "downloads/pet_textures_irochi_v3_sheet.png",
+  "scripts": [
+   "work/naesaba-3d-irochi/v3_lib.py",
+   "work/naesaba-3d-irochi/v3_variants.py",
+   "work/naesaba-3d-irochi/v3_build.py",
+   "work/naesaba-3d-irochi/v3_sheet.py",
+   "work/naesaba-3d-irochi/v3_manifest.py"
+  ],
+  "shots_v3": "work/naesaba-3d-irochi/shots_v3g/",
+  "shots_v2": "work/naesaba-3d-irochi/shots_v2g/",
+  "icon_reference": "downloads/naesaba_icon_hug_v5.png",
+  "v2_pack_preserved": "downloads/pet_textures_irochi_v2/ · work/naesaba-shelter-web/world3d-v3/assets/pet_textures_irochi_v2/"
+ }
+}
