@@ -3378,7 +3378,7 @@ async function toggleLikeFor(dogId){
 function toggleIGLike(){return toggleLikeFor(sheetDogId);}
 async function sendIGComment(){
   const d=getDog(sheetDogId);if(!d)return;
-  if(!auth.profile||!auth.profile.nickname){openUserSheet('login');return;}
+  if(!auth.profile||!auth.profile.nickname){authNeedProfile();return;}   /* v3.8 (#108): 세션은 있는데 조회만 실패면 로그인 창 대신 안내+재시도 */
   const inp=$('igCInput');if(!inp)return;const t=inp.value.trim();if(!t){inp.focus();return;}
   const author=auth.profile.nickname;const uid=(auth.user&&auth.user.id)||null;
   {const blk=commentSpamBlocked(state.comments[d.id]||[],author,t,uid);if(blk){commentSpamToast('dog',blk);return;}}
@@ -3445,7 +3445,7 @@ async function postPhotoToBoard(d,dataUrl,authorNick){
   }catch(e){return false;}
 }
 async function handlePhotoFiles(fileList){
-  if(!auth.profile||!auth.profile.nickname){toast('로그인하고 사진을 올려 주세요');openUserSheet('login');return;}
+  if(!auth.profile||!auth.profile.nickname){if(!auth.user)toast('로그인하고 사진을 올려 주세요');authNeedProfile();return;}   /* v3.8 (#108) */
   const d=getDog(sheetDogId);if(!d)return;const files=Array.prototype.slice.call(fileList||[]).filter(f=>f&&f.type&&f.type.indexOf('image/')===0);if(!files.length){toast('사진 파일을 골라 주세요');return;}
   const cur=(photosOf(d.id)||[]).slice();let added=0;const addedImgs=[];const who=auth.profile.nickname;
   for(let i=0;i<files.length;i++){let dataUrl='';try{dataUrl=await resizeImage(files[i],520,0.62);}catch(e){continue;}
@@ -5079,7 +5079,7 @@ function commentSpamToast(where,blk){
   else toast('댓글을 너무 빨리 연달아 남겼어요. 잠시 후 다시 시도해 주세요');
 }
 async function boardSubmitComment(){
-  if(!auth.profile||!auth.profile.nickname){openUserSheet('login');return;}
+  if(!auth.profile||!auth.profile.nickname){authNeedProfile();return;}   /* v3.8 (#108) */
   const p=boardPostOf(board.postId);if(!p)return;
   const iEl=$('bdInput');const txt=iEl?iEl.value.trim():'';if(!txt){if(iEl)iEl.focus();return;}
   const who=auth.profile.nickname;
@@ -5185,7 +5185,7 @@ const AUTH_REFRESH_TICK_MS=60000; /* 60초마다 만료 임박 확인 */
 const PKCE_KEY='naesaba_pkce';
 const SITE_URL='https://eehnow.github.io/naesaba-shelter/';
 const IN_FRAME=(function(){try{return window.self!==window.top;}catch(e){return true;}})();
-const auth={session:null,user:null,profile:null,profiles:[],byNick:{},maxLevel:40,ready:false,refreshing:null,expired:false,listeners:[],autoTimer:null,_autoHooked:false,lastRefreshError:0};
+const auth={session:null,user:null,profile:null,profileErr:false,meErr:false,profiles:[],byNick:{},maxLevel:40,ready:false,refreshing:null,expired:false,listeners:[],autoTimer:null,_autoHooked:false,lastRefreshError:0};
 const userSheetEl=$('userSheet');
 let userSheetMode='';
 const EXP_STEP=30,EXP_DAILY=10,EXP_CMT=5,EXP_POST=15,EXP_LIKE=1,EXP_LIKE_DAILY_MAX=20;
@@ -5362,9 +5362,11 @@ async function authStartOAuth(provider){
     const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier));
     const challenge=base64url(digest);
     LS.set(PKCE_KEY,verifier);
-    /* 2026-12-24 메인 3D 배포: 2D는 world2d.html로 옮겨졌지만 OAuth 허용 목록의 사이트 루트(/naesaba-shelter/)로 돌아오게 한다.
-       루트 index.html이 localStorage 표식을 보고 이 코드를 world2d.html로 넘겨 준다. */
-    const redirect=location.origin+location.pathname.replace(/[^/]*$/,'');
+    /* #108 점검: OAuth 복귀 주소 = 현재 페이지의 폴더.
+       운영 루트는 /naesaba-shelter/ · test-v36 은 /naesaba-shelter/test-v36/ 이고, 같은 출처(localStorage)라 PKCE verifier·세션 키를 그대로 쓴다.
+       Supabase 허용 목록 확인됨(verify 로 test-v36 복귀 302 확인) · pathname 에 끝 슬래시가 없을 때만 보정한다. */
+    let redirect=location.origin+location.pathname.replace(/[^/]*$/,'');
+    if(!/\/$/.test(redirect))redirect+='/';
     try{LS.set('naesaba_oauth_next','2d');}catch(e){}
     location.href=SB_URL+'/auth/v1/authorize?provider='+encodeURIComponent(provider)+'&code_challenge='+challenge+'&code_challenge_method=s256&redirect_to='+encodeURIComponent(redirect);
   }catch(e){toast('로그인을 시작하지 못했어요');}
@@ -5411,12 +5413,23 @@ async function authLoadPublic(){
     if(Array.isArray(cfg)&&cfg[0]){const v=cfg[0].value;const n=(typeof v==='number')?v:parseInt(String(v),10);if(n>0)auth.maxLevel=n;}
   }catch(e){}
 }
+/* v3.8 (#108): 로그인 필요 여부 판단 통일 — 세션(auth.user)은 있는데 프로필 '조회'만 실패한 경우에는
+   로그인 창을 다시 띄우지 않고(로그인 무한 루프 방지) 토스트 안내 + 백그라운드 재조회만 한다. */
+function authNeedProfile(){
+  if(!auth.user){openUserSheet('login');return;}
+  if(auth.profileErr||auth.meErr){toast('프로필을 불러오지 못했어요. 잠시 후 다시 눌러 주세요');authLoadMe().then(renderAuthChip).catch(()=>{});return;}
+  openUserSheet('onboard');
+}
 async function authLoadMe(){
   const uid=auth.user&&auth.user.id;
-  if(!uid){auth.profile=null;await authLoadPublic();return;}
-  let rows=null; auth.meErr=false;   // v3.8 (#87): 조회 실패(세션 만료·네트워크)와 '신규 가입(행 0)'을 구분
-  try{rows=await sbCall('GET','profiles','select=*&id=eq.'+encodeURIComponent(uid)+'&limit=1');}catch(e){auth.meErr=true;}
-  auth.profile=(Array.isArray(rows)&&rows[0])?rows[0]:null;
+  if(!uid){auth.profile=null;auth.meErr=false;auth.profileErr=false;await authLoadPublic();return;}
+  let rows=null;   // v3.8 (#108): 일시 지연·오류 대비 profiles 조회 최대 2회 시도 · 실패는 '신규 가입(행 0)'과 구분(#87)
+  for(let i=0;i<2&&!Array.isArray(rows);i++){try{rows=await sbCall('GET','profiles','select=*&id=eq.'+encodeURIComponent(uid)+'&limit=1');}catch(e){}}
+  if(!auth.user||auth.user.id!==uid)return;   /* 조회 중 로그아웃·계정 변경됐으면 반영하지 않는다 */
+  const failed=!Array.isArray(rows);
+  auth.meErr=failed; auth.profileErr=failed;
+  if(failed){if(auth.profile&&auth.profile.id!==uid)auth.profile=null;await authLoadPublic();return;}   /* #108: 조회 실패는 '프로필 없음'이 아님 — 같은 uid의 기존 정상 프로필은 유지 */
+  auth.profile=rows[0]||null;
   if(auth.profile){
     auth.profile.exp=auth.profile.exp||0;auth.profile.level=auth.profile.level||levelFromExp(auth.profile.exp);
   }
@@ -5442,7 +5455,7 @@ async function authInit(){
   authStartAutoRefresh();
   renderAuthChip();
   authEmit(justIn?'SIGNED_IN':'INITIAL_SESSION',auth.session,justIn?'oauth':'restore');
-  if(auth.session&&!auth.profile)openUserSheet(auth.meErr?'login':'onboard');   // v3.8 (#87): 신규 가입(행 0)일 때만 닉네임 팝업 · 만료/실패는 카카오·구글 로그인 창
+  if(auth.session&&!auth.profile&&!auth.profileErr)openUserSheet('onboard');   // v3.8 (#108): 일시 조회 실패(profileErr)로 로그인·온보드 팝업을 강제로 다시 띄우지 않는다 · 신규 가입(행 0)일 때만 닉네임 팝업
   if(auth.profile){const today=todayYmd();if(auth.profile.last_login_date!==today)authAward('daily');}
 }
 function authSignOutLocal(reason){auth.session=null;auth.user=null;auth.profile=null;LS.del(AUTH_SESS_KEY);LS.del(AUTH_SESS_BAK_KEY);authEmit('SIGNED_OUT',null,reason||'signout');}
@@ -5460,7 +5473,7 @@ function renderAuthChip(){
 }
 function authReadyForWrite(){
   if(auth.user&&auth.profile&&auth.profile.nickname)return true;
-  if(auth.user)openUserSheet(auth.meErr?'login':'onboard');else openUserSheet('login');   // v3.8 (#87)
+  authNeedProfile();   // v3.8 (#108): 세션은 있는데 조회만 실패면 로그인 창 대신 안내+재조회
   return false;
 }
 function authRenderAll(){
@@ -5752,7 +5765,7 @@ async function saveNickEdit(){
     toast('닉네임을 바꿨어요');
   }catch(e){toast('닉네임을 바꾸지 못했어요');}
 }
-if($('authChip'))$('authChip').addEventListener('click',()=>{if(auth.user&&auth.profile)openUserSheet('profile');else if(auth.user)openUserSheet(auth.meErr?'login':'onboard');else openUserSheet('login');});   // v3.8 (#87)
+if($('authChip'))$('authChip').addEventListener('click',()=>{if(auth.user&&auth.profile)openUserSheet('profile');else authNeedProfile();});   // v3.8 (#108)
 function shareUrlOf(){try{if(!IN_FRAME&&location.protocol==='https:'&&location.hostname!=='localhost'&&location.hostname!=='127.0.0.1')return location.origin+location.pathname.replace(/index\.html$/,'');}catch(e){}return SITE_URL;}
 async function doShareApp(){
   const url=shareUrlOf();
@@ -7328,7 +7341,7 @@ async function v19CommitPhotoUploads(d,items){
   if(typeof sheetMode!=='undefined'&&sheetMode==='dog'&&sheetDogId===d.id)v19RefreshDogSheetNapBtn();
 }
 async function v19HandlePhotoFiles(fileList){
-  if(!auth.profile||!auth.profile.nickname){toast('로그인하고 사진을 올려 주세요');openUserSheet('login');return;}
+  if(!auth.profile||!auth.profile.nickname){if(!auth.user)toast('로그인하고 사진을 올려 주세요');authNeedProfile();return;}   /* v3.8 (#108) */
   var d=getDog(sheetDogId);if(!d)return;
   var files=Array.prototype.slice.call(fileList||[]).filter(function(f){return f&&f.type&&f.type.indexOf('image/')===0;});
   try{Array.prototype.forEach.call(document.querySelectorAll('input[data-photo-input]'),function(inp){try{inp.value='';}catch(e){}});}catch(e){}
@@ -38262,6 +38275,8 @@ body.game-mode #fsView #w3dFsTimeChip{ display: flex !important; }
 body.game-mode.v234-port-mode #w3dFsTimeChip{ top: calc(var(--v254-top-h, 54px) + var(--v254-tick-h, 30px) + 8px) !important; }
 body.w3d-night #w3dTimeChip, body.w3d-night #w3dFsTimeChip{ background: rgba(24,34,58,.86) !important; color: #EAF2FF !important; border-color: rgba(255,255,255,.35) !important; }
 #w3dHost iframe{ position:absolute; inset:0; width:100%; height:100%; border:0; display:block; background:#d6e7c4; }
+/* v3.8 (#107): 갤럭시·안드로이드 강제 다크모드(자동 어둡게)의 검정 반전 차단 — 3D iframe 은 항상 밝은 색으로 고정 */
+#w3dHost, #w3dHost iframe, #w3dFrame{ color-scheme:only light; forced-color-adjust:none; }
 /* #105 (2026-12-26): ⚙ 설정 버튼을 3D iframe 밖 — 바깥 래퍼(mapWrap / fsView) 구석으로 이동 (아이콘 + '설정' 글자 · 터치 40px+ · 어르신 배려) */
 #w3dGearBtn{ position:absolute; top:8px; right:49px; z-index:9; display:inline-flex; align-items:center; justify-content:center; gap:4px; height:40px; min-width:44px; padding:0 11px 0 9px; box-sizing:border-box; border-radius:999px; border:1px solid rgba(255,255,255,.82); background:rgba(255,252,245,.84); color:#1e6e5a; font-family:inherit; font-size:12.5px; font-weight:800; line-height:1; letter-spacing:-.02em; white-space:nowrap; box-shadow:0 2px 8px rgba(18,48,40,.18); -webkit-backdrop-filter:blur(9px) saturate(1.3); backdrop-filter:blur(9px) saturate(1.3); cursor:pointer; -webkit-tap-highlight-color:transparent; touch-action:manipulation; pointer-events:auto; }
 #w3dGearBtn::before{ content:''; position:absolute; inset:-4px; border-radius:999px; }
