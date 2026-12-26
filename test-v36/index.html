@@ -386,6 +386,13 @@ body.walk-mode .bcard{display:none;}
 .usheet-note b{color:var(--text);font-weight:700;}
 .usheet-warn{font-size:12.5px;line-height:1.5;color:var(--amber);background:var(--red-fill);border-radius:12px;padding:10px 12px;font-weight:600;}
 .usheet-note.oauth-kakao-note{font-size:14.5px;line-height:1.45;color:#8A3A06;background:var(--red-fill);font-weight:700;padding:9px 12px;text-align:center;word-break:keep-all;}
+.ulogin-btn{height:54px;font-size:17px;font-weight:800;}
+.ulogin-switch{background:none;border:0;min-height:44px;padding:4px 8px;font-size:14px;font-weight:700;color:var(--key);text-align:center;width:100%;text-decoration:underline;text-underline-offset:3px;cursor:pointer;}
+.ulogin-forgot{font-size:11.5px;line-height:1.5;color:var(--quiet);text-align:center;}
+.ulogin-inline{background:none;border:0;padding:2px;font:inherit;font-weight:700;color:var(--key);text-decoration:underline;cursor:pointer;}
+.ulogin-legacy{background:none;border:0;min-height:44px;padding:4px 8px;font-size:12px;font-weight:600;color:var(--quiet);text-decoration:underline;text-underline-offset:3px;text-align:center;width:100%;cursor:pointer;}
+.ulogin-social{display:flex;flex-direction:column;gap:8px;}
+.ulogin-social[hidden]{display:none;}
 .req{font-size:10px;color:var(--key);font-weight:800;margin-left:3px;}
 .opt{font-size:10px;color:var(--quiet);font-weight:600;margin-left:3px;}
 .prof-top{display:flex;align-items:center;gap:12px;padding:4px 0 2px;}
@@ -5316,19 +5323,22 @@ async function authRefreshSafe(reason){
 }
 function authHandleExpired(){
   if(auth.expired)return;
-  const had=!!(auth.session||authLoadSession());
-  auth.expired=true;auth.session=null;auth.user=null;auth.profile=null;
-  LS.del(AUTH_SESS_KEY);LS.del(AUTH_SESS_BAK_KEY);
-  authEmit('SIGNED_OUT',null,'expired');
+  /* v3.8 (로그인 최대한 유지): 명시적 로그아웃(authSignOut) 전에는 저장 세션을 절대 지우지 않는다.
+     토큰 갱신이 확정 실패해도 기존 세션·캐시 프로필은 그대로 두고 재로그인만 조용히 안내한다. */
+  auth.expired=true;
+  authEmit('TOKEN_EXPIRED',auth.session,'expired');
   try{authRenderAll();}catch(e){}
-  if(had){toast('로그인이 만료됐어요. 다시 로그인해 주세요.');try{openUserSheet('login');}catch(e){}}
+  toast('로그인이 만료됐어요. 다시 로그인해 주세요.');
+  try{if(!(typeof userSheetEl!=='undefined'&&userSheetEl&&userSheetEl.classList.contains('open')))openUserSheet('login');}catch(e){}
 }
 function authAutoTick(reason){
   try{
     if(auth.refreshing)return;
+    if(auth.expired)return;
     const s=authLoadSession();if(!s)return;
-    if(!authSessionNeedsRefresh(s))return;
-    return authRefreshSafe(reason||'timer');
+    const cur=auth.session||s;
+    if(!authSessionNeedsRefresh(s)&&!authSessionNeedsRefresh(cur))return;
+    return authRefreshSafe(reason||'timer');   /* v3.8: 앱 복귀(resume)·online·timer 때 만료 임박이면 조용히 연장 */
   }catch(e){}
 }
 function authStartAutoRefresh(){
@@ -5337,10 +5347,11 @@ function authStartAutoRefresh(){
   auth.autoTimer=setInterval(function(){authAutoTick('timer');},AUTH_REFRESH_TICK_MS);
   if(!auth._autoHooked){
     auth._autoHooked=true;
-    document.addEventListener('visibilitychange',function(){if(!document.hidden)authAutoTick('visibility');});
-    window.addEventListener('focus',function(){authAutoTick('focus');});
-    window.addEventListener('online',function(){authAutoTick('online');});
-    window.addEventListener('pageshow',function(){authAutoTick('pageshow');});
+    /* v3.8: 앱 복귀·포커스·online 때 저장소의 새 세션을 먼저 채택하고, 만료 임박이면 조용히 자동 연장 */
+    document.addEventListener('visibilitychange',function(){if(!document.hidden){authSyncFromStorage();authAutoTick('resume');}});
+    window.addEventListener('focus',function(){authSyncFromStorage();authAutoTick('resume');});
+    window.addEventListener('online',function(){authSyncFromStorage();authAutoTick('online');});
+    window.addEventListener('pageshow',function(){authSyncFromStorage();authAutoTick('pageshow');});
   }
 }
 /* v23.7: onAuthStateChange 구독 — 상태별 안전 처리. 로그인 창은 authHandleExpired(정말 만료)에서만 연다.
@@ -5424,16 +5435,26 @@ function authNeedProfile(){
 async function authLoadMe(){
   const uid=auth.user&&auth.user.id;
   if(!uid){auth.profile=null;auth.meErr=false;auth.profileErr=false;await authLoadPublic();return;}
+  /* v3.8 (세션 최대한 유지): 같은 uid 프로필 로컬 캐시 — 조회가 늦거나 실패해도 즉시 로그인 상태를 보여 준다 */
+  if(!auth.profile||auth.profile.id!==uid){
+    const cached=authProfileCacheLoad(uid);
+    if(cached){auth.profile=cached;auth.profile.exp=auth.profile.exp||0;auth.profile.level=auth.profile.level||levelFromExp(auth.profile.exp);auth.profileErr=false;auth.meErr=false;try{renderAuthChip();}catch(e){}}
+  }
   let rows=null;   // v3.8 (#108): 일시 지연·오류 대비 profiles 조회 최대 2회 시도 · 실패는 '신규 가입(행 0)'과 구분(#87)
   for(let i=0;i<2&&!Array.isArray(rows);i++){try{rows=await sbCall('GET','profiles','select=*&id=eq.'+encodeURIComponent(uid)+'&limit=1');}catch(e){}}
   if(!auth.user||auth.user.id!==uid)return;   /* 조회 중 로그아웃·계정 변경됐으면 반영하지 않는다 */
   const failed=!Array.isArray(rows);
   auth.meErr=failed; auth.profileErr=failed;
-  if(failed){if(auth.profile&&auth.profile.id!==uid)auth.profile=null;await authLoadPublic();return;}   /* #108: 조회 실패는 '프로필 없음'이 아님 — 같은 uid의 기존 정상 프로필은 유지 */
+  if(failed){
+    /* #108: 조회 실패는 '프로필 없음'이 아님 — 같은 uid의 기존 정상 프로필(메모리·캐시)은 유지 */
+    if(auth.profile&&auth.profile.id!==uid){const cached=authProfileCacheLoad(uid);if(cached){auth.profile=cached;auth.profile.exp=auth.profile.exp||0;auth.profile.level=auth.profile.level||levelFromExp(auth.profile.exp);}else auth.profile=null;}
+    await authLoadPublic();return;
+  }
   auth.profile=rows[0]||null;
   if(auth.profile){
     auth.profile.exp=auth.profile.exp||0;auth.profile.level=auth.profile.level||levelFromExp(auth.profile.exp);
-  }
+    authProfileCacheSave(uid,auth.profile);   /* 정상 조회만 캐시 갱신 */
+  } else if(authProfileCacheLoad(uid)){authProfileCacheClear();}   /* 행 0(신규 가입)인데 같은 uid 옛 캐시가 있으면 정리 */
   await authLoadPublic();
 }
 async function authInit(){
@@ -5446,7 +5467,7 @@ async function authInit(){
       if(authSessionNeedsRefresh(auth.session)){
         const s2=await authRefreshSafe('init');
         if(s2){auth.session=s2;auth.user=s2.user||auth.user;}
-        else if(auth.expired){auth.session=null;auth.user=null;expiredNow=true;} /* 정말 만료됐을 때만 로그아웃 처리 */
+        else if(auth.expired){auth.session=authLoadSession()||auth.session;auth.user=(auth.session&&auth.session.user)||auth.user;expiredNow=true;} /* v3.8: 확정 만료도 저장 세션은 지우지 않고 재로그인만 안내 */
         else{auth.session=authLoadSession()||auth.session;auth.user=(auth.session&&auth.session.user)||auth.user;} /* 일시적 오류: 저장된 세션 유지 */
       }
     }
@@ -5463,8 +5484,180 @@ function authSignOutLocal(reason){auth.session=null;auth.user=null;auth.profile=
 async function authSignOut(){
   try{if(auth.session&&auth.session.access_token)await fetch(SB_URL+'/auth/v1/logout',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+auth.session.access_token}});}catch(e){}
   auth.expired=false;
+  authProfileCacheClear(); /* v3.8: 프로필 캐시는 명시적 로그아웃 때만 삭제 */
   authSignOutLocal('user'); /* 명시적 로그아웃(SIGNED_OUT) */
   closeUserSheet();authRenderAll();toast('로그아웃했어요');
+}
+/* ===== v3.8: 초심플 아이디+비밀번호 로그인/가입 (Supabase Auth 이메일·비밀번호 정식 계정) =====
+   아이디는 <id>@naesaba.app 형식의 내부 이메일로 바꿔 Supabase Auth 에 넣는다.
+   · 영문/숫자 아이디 → id_<소문자>@naesaba.app (관리자 화면에서 알아보기 쉬움)
+   · 한글 등 비ASCII 아이디 → UTF-8 16진수(길면 SHA-256 앞 32자) h_<...>@naesaba.app (절대 튕기지 않게)
+   · @가 들어간 이메일을 그대로 입력하면 그 이메일로 로그인(운영자 계정 대비)
+   · 같은 uid 프로필은 localStorage 에 캐시 — 조회가 늦거나 실패해도 로그인 상태를 유지 (#108 보존) */
+const LOGIN_EMAIL_DOMAIN='naesaba.app';
+const PROFILE_CACHE_KEY='naesaba_auth_profile_cache';
+const SIGNUP_CD_KEY='naesaba_signup_cd';
+const SIGNUP_CD_MS=60000;
+function authProfileCacheSave(uid,profile){
+  try{if(!uid||!profile)return;LS.set(PROFILE_CACHE_KEY,JSON.stringify({uid:String(uid),profile:profile,ts:Date.now()}));}catch(e){}
+}
+function authProfileCacheLoad(uid){
+  try{if(!uid)return null;const c=JSON.parse(LS.get(PROFILE_CACHE_KEY)||'null');if(c&&String(c.uid)===String(uid)&&c.profile&&typeof c.profile==='object')return c.profile;}catch(e){}
+  return null;
+}
+function authProfileCacheClear(){try{LS.del(PROFILE_CACHE_KEY);}catch(e){}}
+function loginIdNorm(id){const s=String(id==null?'':id);try{return (s.normalize?s.normalize('NFC'):s).trim();}catch(e){return s.trim();}}
+function loginIdValid(id){const s=loginIdNorm(id);if(s.length<2||s.length>20)return false;return /^[A-Za-z0-9가-힣._-]+$/.test(s);}
+function loginIdToEmailAscii(id){
+  const s=loginIdNorm(id).toLowerCase();
+  if(s.indexOf('@')>=0&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s))return s;
+  if(/^[a-z0-9._-]+$/.test(s))return 'id_'+s+'@'+LOGIN_EMAIL_DOMAIN;
+  return '';
+}
+async function loginIdToEmail(id){
+  const ascii=loginIdToEmailAscii(id);if(ascii)return ascii;
+  const low=loginIdNorm(id).toLowerCase();if(!low)return '';
+  const bytes=new TextEncoder().encode(low);
+  let hex='';for(let i=0;i<bytes.length;i++)hex+=('0'+bytes[i].toString(16)).slice(-2);
+  if(hex.length<=50)return 'h_'+hex+'@'+LOGIN_EMAIL_DOMAIN;
+  try{
+    const d=await crypto.subtle.digest('SHA-256',bytes);const u=new Uint8Array(d);let h='';
+    for(let j=0;j<16;j++)h+=('0'+u[j].toString(16)).slice(-2);
+    return 'h_'+h+'@'+LOGIN_EMAIL_DOMAIN;
+  }catch(e){return 'h_'+hex.slice(0,50)+'@'+LOGIN_EMAIL_DOMAIN;}
+}
+function authSessionWithExpiry(j){
+  const s=Object.assign({},j||{});
+  if(!s.expires_at&&s.expires_in)s.expires_at=Math.floor(Date.now()/1000)+(Number(s.expires_in)||3600);
+  return s;
+}
+function authApplyLoginSession(j,reason){
+  const s=authSessionWithExpiry(j);
+  if(!s.user&&s.access_token){try{const p=JSON.parse(atob(String(s.access_token).split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));if(p&&p.sub)s.user={id:p.sub,email:p.email||''};}catch(e){}}
+  authSaveSession(s);auth.user=s.user||auth.user||null;auth.expired=false;auth._expireStrikes=0;
+  if(auth.user&&!auth.profile){const c=authProfileCacheLoad(auth.user.id);if(c)auth.profile=c;}   /* 같은 uid 캐시 프로필 즉시 표시 */
+  authEmit('SIGNED_IN',s,reason||'password');
+  return s;
+}
+function authSbAuthErrCode(j,status){
+  const txt=String((j&&(j.error_code||j.error||j.msg||j.error_description||j.message))||'').toLowerCase();
+  if(txt.indexOf('email_not_confirmed')>=0||txt.indexOf('email not confirmed')>=0)return 'confirm_needed';
+  if(txt.indexOf('invalid_credentials')>=0||txt.indexOf('invalid login')>=0||txt.indexOf('invalid_grant')>=0)return 'invalid';
+  if(status===429||txt.indexOf('rate')>=0||txt.indexOf('too many')>=0)return 'rate';
+  return '';
+}
+async function authPasswordSignIn(loginId,password){
+  const email=await loginIdToEmail(loginId);
+  if(!email)return {ok:false,code:'bad_id'};
+  const opt={method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({email:email,password:String(password||'')})};
+  if(typeof AbortSignal!=='undefined'&&AbortSignal.timeout)opt.signal=AbortSignal.timeout(15000);
+  let r=null;
+  try{r=await fetch(SB_URL+'/auth/v1/token?grant_type=password',opt);}catch(e){return {ok:false,code:'network'};}
+  let j=null;try{j=await r.json();}catch(e){}
+  if(!r.ok){
+    const code=authSbAuthErrCode(j,r.status);
+    if(code)return {ok:false,code:code};
+    if(r.status===400||r.status===401||r.status===403)return {ok:false,code:'invalid'};
+    if(r.status>=500)return {ok:false,code:'network'};
+    return {ok:false,code:'unknown',status:r.status};
+  }
+  if(!j||!j.access_token)return {ok:false,code:'unknown'};
+  const s=authApplyLoginSession(j,'password');
+  await authLoadMe();
+  authRenderAll();
+  if(auth.profile){const today=todayYmd();if(auth.profile.last_login_date!==today)authAward('daily');}
+  return {ok:true,session:s};
+}
+async function authPasswordSignUp(loginId,password,nickname){
+  const id=loginIdNorm(loginId);
+  const email=await loginIdToEmail(id);
+  if(!email)return {ok:false,code:'bad_id'};
+  const nick=loginIdNorm(nickname||id).slice(0,20)||id;
+  const opt={method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({email:email,password:String(password||''),data:{login_id:id,nickname:nick}})};
+  if(typeof AbortSignal!=='undefined'&&AbortSignal.timeout)opt.signal=AbortSignal.timeout(15000);
+  let r=null;
+  try{r=await fetch(SB_URL+'/auth/v1/signup',opt);}catch(e){return {ok:false,code:'network'};}
+  let j=null;try{j=await r.json();}catch(e){}
+  if(!r.ok){
+    const txt=String((j&&(j.error_code||j.error||j.msg||j.error_description||j.message))||'').toLowerCase();
+    if(txt.indexOf('already')>=0||txt.indexOf('registered')>=0||txt.indexOf('exists')>=0||r.status===422)return {ok:false,code:'exists'};
+    if(txt.indexOf('password')>=0||txt.indexOf('weak')>=0)return {ok:false,code:'weak'};
+    if(r.status===429||txt.indexOf('rate')>=0||txt.indexOf('too many')>=0)return {ok:false,code:'rate'};
+    if(r.status>=500)return {ok:false,code:'network'};
+    return {ok:false,code:'unknown',status:r.status};
+  }
+  if(j&&j.access_token){
+    authApplyLoginSession(j,'signup');
+    await authLoadMe();
+    let saved=null;
+    try{
+      saved=await authSaveProfile(nick,'f');
+      if(saved==='taken'){for(let k=2;k<=9&&saved==='taken';k++){const r2=await authSaveProfile(nick+String(k),'f');if(r2===true){saved=true;nick=nick+String(k);break;}saved=r2;}}
+    }catch(e){saved=null;}
+    if(saved!==true){try{openUserSheet('onboard');}catch(e){}return {ok:true,profileSaved:false};}
+    authRenderAll();
+    return {ok:true,profileSaved:true};
+  }
+  if(j&&Array.isArray(j.identities)&&j.identities.length===0)return {ok:false,code:'exists'};
+  return {ok:false,code:'confirm_needed'};
+}
+async function doPasswordLogin(){
+  const idEl=$('usLoginId'),pwEl=$('usLoginPw'),btn=userSheetEl?userSheetEl.querySelector('[data-uact="pwdlogin"]'):null;
+  const errEl=$('usLoginErr');function err(m){if(errEl){errEl.textContent=m||'';errEl.classList.toggle('on',!!m);}}
+  err('');
+  const id=idEl?idEl.value:'',pw=pwEl?pwEl.value:'';
+  if(!loginIdNorm(id)){err('아이디를 입력해 주세요.');if(idEl)try{idEl.focus();}catch(e){}return;}
+  if(!pw){err('비밀번호를 입력해 주세요.');if(pwEl)try{pwEl.focus();}catch(e){}return;}
+  if(btn)btn.disabled=true;
+  try{
+    const res=await authPasswordSignIn(id,pw);
+    if(res&&res.ok){
+      if(auth.profile){closeUserSheet();toast('환영해요, '+((auth.profile&&auth.profile.nickname)||loginIdNorm(id))+' 님!');}
+      else {try{openUserSheet('onboard');}catch(e){}}
+      return;
+    }
+    const c=(res&&res.code)||'';
+    if(c==='confirm_needed')err('아직 이메일 확인이 안 됐어요. 관리자가 이메일 확인을 끄면 바로 로그인돼요(Confirm email OFF).');
+    else if(c==='invalid')err('아이디 또는 비밀번호를 다시 확인해 주세요.');
+    else if(c==='rate')err('잠시 후 다시 시도해 주세요.');
+    else if(c==='network')err('연결이 안 돼요. 잠시 후 다시 시도해 주세요.');
+    else err('로그인하지 못했어요. 잠시 후 다시 시도해 주세요.');
+  }catch(e){err('로그인하지 못했어요. 잠시 후 다시 시도해 주세요.');}
+  finally{if(btn)btn.disabled=false;}
+}
+async function doPasswordSignup(){
+  const idEl=$('usSignId'),pwEl=$('usSignPw'),nickEl=$('usNick'),btn=userSheetEl?userSheetEl.querySelector('[data-uact="signupsubmit"]'):null;
+  const errEl=$('usSignErr');function err(m){if(errEl){errEl.textContent=m||'';errEl.classList.toggle('on',!!m);}}
+  err('');
+  const id=loginIdNorm(idEl?idEl.value:'');
+  const pw=pwEl?pwEl.value:'';
+  const nick=nickEl?nickEl.value.trim():'';
+  if(!loginIdValid(id)){err('아이디는 2~20자 한글/영문/숫자로 입력해 주세요.');if(idEl)try{idEl.focus();}catch(e){}return;}
+  if(pw.length<6){err('비밀번호는 6자 이상으로 해 주세요.');if(pwEl)try{pwEl.focus();}catch(e){}return;}
+  if(nick.length>20){err('닉네임은 20자까지 입력할 수 있어요.');if(nickEl)try{nickEl.focus();}catch(e){}return;}
+  const last=Number(LS.get(SIGNUP_CD_KEY)||0)||0;
+  const left=Math.ceil((SIGNUP_CD_MS-(Date.now()-last))/1000);
+  if(last&&left>0){err('잠시 후에 다시 가입해 주세요. ('+left+'초 뒤)');return;}
+  if(btn)btn.disabled=true;
+  try{
+    const res=await authPasswordSignUp(id,pw,nick||id);
+    if(res&&res.ok){
+      if(!res.profileSaved){try{toast('가입했어요. 닉네임을 한 번만 정해 주세요');}catch(e){}return;}
+      LS.set(SIGNUP_CD_KEY,String(Date.now()));
+      closeUserSheet();
+      toast('환영해요, '+((auth.profile&&auth.profile.nickname)||nick||id)+' 님!');
+      return;
+    }
+    const c=(res&&res.code)||'';
+    if(c==='exists')err('이미 가입된 아이디예요. 로그인해 주세요.');
+    else if(c==='confirm_needed'){LS.set(SIGNUP_CD_KEY,String(Date.now()));err('가입은 접수됐어요. 관리자가 이메일 확인을 끄면 바로 가입돼요(Confirm email OFF).');}
+    else if(c==='weak')err('비밀번호는 6자 이상으로 해 주세요.');
+    else if(c==='rate')err('잠시 후 다시 시도해 주세요.');
+    else if(c==='network')err('연결이 안 돼요. 잠시 후 다시 시도해 주세요.');
+    else if(c==='bad_id')err('아이디를 다시 확인해 주세요.');
+    else err('가입하지 못했어요. 잠시 후 다시 시도해 주세요.');
+  }catch(e){err('가입하지 못했어요. 잠시 후 다시 시도해 주세요.');}
+  finally{if(btn)btn.disabled=false;}
 }
 function renderAuthChip(){
   const el=$('authChip');if(!el)return;
@@ -5498,6 +5691,7 @@ function authApplyExpResult(res){
   if(typeof res.coins==='number'){gain=Math.max(0,(Number(res.coins)||0)-(Number(auth.profile.coins)||0));patch.coins=Number(res.coins)||0;}
   else{gain=Math.max(0,Math.floor(newExp/10)-Math.floor(oldExp/10));if(gain)patch.coins=(Number(auth.profile.coins)||0)+gain;}
   auth.profile=Object.assign({},auth.profile,patch);
+  try{if(auth.user)authProfileCacheSave(auth.user.id,auth.profile);}catch(e){}
   if(auth.profile.nickname)auth.byNick[String(auth.profile.nickname).trim()]={level:patch.level,exp:patch.exp,id:(auth.user&&auth.user.id)||auth.profile.id,avatar_base:auth.profile.avatar_base,avatar_equip:auth.profile.avatar_equip,pet_id:auth.profile.pet_id,pet_equip:auth.profile.pet_equip};
   authRenderAll();
   if(userSheetEl&&userSheetEl.classList.contains('open')&&userSheetMode==='profile'){userSheetEl.innerHTML=userSheetHtml('profile');}
@@ -5560,6 +5754,7 @@ async function authAward(kind){
     if(kind==='daily')patch.last_login_date=today;
     if(coinGain)patch.coins=(Number(auth.profile.coins)||0)+coinGain;
     auth.profile=Object.assign({},auth.profile,patch);
+    try{authProfileCacheSave(auth.user.id,auth.profile);}catch(e){}
     if(auth.profile.nickname)auth.byNick[String(auth.profile.nickname).trim()]={level:patch.level,exp:newExp,id:auth.user.id};
     try{await sbCall('PATCH','profiles','id=eq.'+encodeURIComponent(auth.user.id),patch,'return=minimal');}catch(e){}
     if(expanded){auth.maxLevel=maxL;try{await sbCall('PATCH','app_config','key=eq.max_level',{value:maxL,updated_at:new Date().toISOString()},'return=minimal');}catch(e){}}
@@ -5619,6 +5814,7 @@ async function authSaveProfile(nickname,gender){
   const saved=Array.isArray(res)?res[0]:res;
   auth.profile=Object.assign({},auth.profile||{},row,saved||{});
   auth.profile.exp=auth.profile.exp||0;auth.profile.level=auth.profile.level||levelFromExp(auth.profile.exp);
+  try{authProfileCacheSave(uid,auth.profile);}catch(e){}   /* v3.8: 가입 직후 프로필도 캐시에 백업 */
   await authLoadPublic();
   authRenderAll();
   if(auth.profile.last_login_date!==todayYmd())await authAward('daily');
@@ -5672,17 +5868,36 @@ function userSheetHtml(mode){
     return h;
   }
   if(mode==='login'){
-    let h='<div class="sheet-head"><div><div class="sheet-title" id="userSheetTitle">1초 로그인</div><div class="sheet-sub">카카오·구글로 바로 시작해요</div></div><button type="button" class="closebtn" data-uact="close">닫기</button></div>';
+    /* v3.8: 초심플 아이디+비밀번호 로그인 — 구글/카카오는 맨 아래 조용한 링크를 눌렀을 때만 펼쳐진다(기존 소셜 회원 보호) */
+    let h='<div class="sheet-head"><div><div class="sheet-title" id="userSheetTitle">로그인</div><div class="sheet-sub">아이디와 비밀번호만 입력하면 돼요</div></div><button type="button" class="closebtn" data-uact="close">닫기</button></div>';
     h+='<div class="sheet-body usheet-body">';
+    h+='<div class="field" style="margin-top:0"><label class="flabel" for="usLoginId">아이디</label><input class="input" id="usLoginId" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="40" placeholder="아이디 (예: youngnam)" enterkeyhint="next"></div>';
+    h+='<div class="field" style="margin-top:0"><label class="flabel" for="usLoginPw">비밀번호</label><input class="input" id="usLoginPw" type="password" autocomplete="current-password" maxlength="72" placeholder="비밀번호 (6자 이상)" enterkeyhint="go"></div>';
+    h+='<div class="bw-err" id="usLoginErr" role="alert"></div>';
+    h+='<button type="button" class="btn key block ulogin-btn" data-uact="pwdlogin">로그인</button>';
+    h+='<button type="button" class="ulogin-switch" data-uact="tosignup">처음 오셨나요? 1초 가입하기</button>';
+    h+='<div class="ulogin-forgot">비밀번호를 잊으셨으면 관리자에게 말씀해 주세요.</div>';
+    h+='<button type="button" class="ulogin-legacy" data-uact="togglelegacy" aria-expanded="false" aria-controls="usLegacySocial">기존 구글/카카오로 가입하셨나요?</button>';
+    h+='<div class="ulogin-social" id="usLegacySocial" hidden>';
     h+='<button type="button" class="social-btn google" data-oauth="google"><span class="sb-ico">G</span>구글로 1초 로그인</button>';
     h+='<button type="button" class="social-btn kakao" data-oauth="kakao"><span class="sb-ico">K</span>카카오로 1초 로그인</button>';
     h+='<div class="usheet-note oauth-kakao-note">카카오 로그인은 현재 점검 중이에요. 위 구글 로그인을 이용해 주세요!</div>';
-    h+='<div class="usheet-note">처음 로그인할 때 <b>유튜브 닉네임</b> 하나만 입력해요.<br>글·댓글은 내 닉네임으로 올라가고 <b>레벨 EXP</b>도 쌓여요.</div>';
-    if(IN_FRAME||!(location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1')){
-      h+='<div class="usheet-warn">앱 안 화면(미니앱)에서는 카카오·구글 로그인 창이 막힐 수 있어요. 안 열리면 아래 홈페이지에서 로그인해 주세요.</div>';
-      h+='<a class="social-btn home" href="'+SITE_URL+'" target="_blank" rel="noopener noreferrer">🌐 홈페이지에서 로그인하기</a>';
-    }
-    h+='<div class="prof-admin"><button type="button" class="btn block" data-uact="members">👥 회원 목록 보기</button><div id="profMembers"></div></div>';
+    h+='</div>';
+    h+='</div>';
+    return h;
+  }
+  if(mode==='signup'){
+    /* v3.8: 초심플 1초 가입 — 아이디+비밀번호(+선택 닉네임). 내부적으로 <id>@naesaba.app 이메일로 Supabase Auth 가입 */
+    const sug=(typeof window.v37SuggestNick==='function')?window.v37SuggestNick():'';
+    window.__v37sign={sug:sug};
+    let h='<div class="sheet-head"><div><div class="sheet-title" id="userSheetTitle">가입하기</div><div class="sheet-sub">아이디와 비밀번호만 정하면 돼요</div></div><button type="button" class="closebtn" data-uact="close">닫기</button></div>';
+    h+='<div class="sheet-body usheet-body">';
+    h+='<div class="field" style="margin-top:0"><label class="flabel" for="usSignId">아이디 <b class="req">필수</b></label><input class="input" id="usSignId" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="20" placeholder="아이디 (영문/숫자, 예: youngnam)" enterkeyhint="next"><div class="ulogin-forgot" style="text-align:left;margin:4px 2px 0">한글 아이디도 돼요 · 2~20자</div></div>';
+    h+='<div class="field" style="margin-top:0"><label class="flabel" for="usSignPw">비밀번호 <b class="req">필수</b></label><input class="input" id="usSignPw" type="password" autocomplete="new-password" maxlength="72" placeholder="비밀번호 (6자 이상)" enterkeyhint="next"></div>';
+    h+='<div class="field" style="margin-top:0"><label class="flabel" for="usNick">닉네임 <span class="opt">선택</span></label><div style="position:relative;display:flex;align-items:center"><input class="input" id="usNick" type="text" autocomplete="off" maxlength="20" placeholder="비워 두면 아이디 그대로 사용" style="padding-right:48px;font-weight:700"><button type="button" data-uact="dice" aria-label="추천 닉네임 넣기" title="추천 닉네임 넣기" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);width:36px;height:36px;border-radius:10px;border:1px solid #DCE8E3;background:#F4FAF7;font-size:18px;line-height:1;cursor:pointer">🎲</button></div><div class="ulogin-forgot" style="text-align:left;margin:4px 2px 0">비워 두면 아이디가 닉네임이 돼요 · 주사위를 누르면 추천 닉네임이 들어가요</div></div>';
+    h+='<div class="bw-err" id="usSignErr" role="alert"></div>';
+    h+='<button type="button" class="btn key block ulogin-btn" data-uact="signupsubmit">가입하고 시작하기</button>';
+    h+='<div class="ulogin-forgot">이미 계정이 있으면 <button type="button" class="ulogin-inline" data-uact="tologin">로그인</button></div>';
     h+='</div>';
     return h;
   }
@@ -5716,7 +5931,7 @@ function userSheetHtml(mode){
   h+='<div class="prof-top"><div class="prof-lv">Lv.'+esc(lv)+'</div><div class="prof-mid"><div class="prof-nick">'+esc(p.nickname||'')+(isAdmin()?' <span class="lvb">운영자</span>':'')+'</div><div class="prof-exp-tx">'+esc(exp)+' EXP'+(lv>=maxL?' · 최고 레벨':' · 다음 레벨까지 '+esc(remain)+' EXP 남음')+'</div><div class="prof-exp-pct">'+esc(pctTx)+'%</div></div></div>';
   h+='<div class="expbar" role="progressbar" aria-valuemin="0" aria-valuemax="'+EXP_STEP+'" aria-valuenow="'+Math.round(inLv)+'" aria-label="다음 레벨까지 경험치"><i style="width:'+pct.toFixed(1)+'%"></i></div>';
   h+='<div class="prof-exp-sub"><span>'+esc(Math.round(inLv))+' / '+EXP_STEP+' EXP</span><span>'+(lv>=maxL?'최고 레벨':'다음 레벨까지 '+esc(remain)+' EXP 남음')+'</span></div>';
-  h+='<div class="prof-grid"><div><span>레벨</span><b>Lv.'+esc(lv)+' / Lv.'+esc(maxL)+'</b></div><div><span>EXP</span><b>'+esc(exp)+'</b></div><div><span>로그인</span><b>'+esc(p.provider==='kakao'?'카카오':p.provider==='google'?'구글':(p.provider||'-'))+'</b></div></div>';
+  h+='<div class="prof-grid"><div><span>레벨</span><b>Lv.'+esc(lv)+' / Lv.'+esc(maxL)+'</b></div><div><span>EXP</span><b>'+esc(exp)+'</b></div><div><span>로그인</span><b>'+esc(p.provider==='kakao'?'카카오':p.provider==='google'?'구글':p.provider==='email'?'아이디':(p.provider||'-'))+'</b></div></div>';
   h+='<div class="usheet-note">EXP 받는 법 · 매일 첫 방문 <b>+10</b> · 댓글 <b>+5</b> · 글·사진 <b>+15</b> · 좋아요 <b>+1</b><br>30 EXP마다 레벨이 올라요. (최고 레벨에 오르면 +20씩 열려요)<br><b>EXP 10</b>이 쌓일 때마다 <b>🪙 황금 동전 +1</b>이 적립돼 상점에서 펫 입양·꾸미기에 써요.</div>';
   h+='<div class="prof-nickchg"><button type="button" class="btn" data-uact="editnick">닉네임 변경'+(daysLeft>0?' (D-'+daysLeft+')':'')+'</button>'+(daysLeft>0?'<span class="prof-cd">30일에 한 번 변경할 수 있어요 · '+daysLeft+'일 남음</span>':'')+'</div>';
   h+='<div id="profNickEdit"></div>';
@@ -5760,6 +5975,7 @@ async function saveNickEdit(){
     await sbCall('PATCH','profiles','id=eq.'+encodeURIComponent(auth.user.id),patch,'return=minimal');
     const oldNick=String(auth.profile.nickname||'').trim();
     auth.profile=Object.assign({},auth.profile,patch);
+    try{authProfileCacheSave(auth.user.id,auth.profile);}catch(e){}
     if(oldNick&&oldNick!==nick)delete auth.byNick[oldNick];
     auth.byNick[nick]={level:auth.profile.level||1,exp:auth.profile.exp||0,id:auth.user.id};
     openUserSheet('profile');
@@ -5796,9 +6012,15 @@ if(userSheetEl){
     const dce=e.target.closest('[data-uact="dice"]');
     if(dce){
       const sug2=(typeof window.v37SuggestNick==='function')?window.v37SuggestNick():'포근한하루';
+      const inp=$('usNick');
+      if(userSheetMode==='signup'){   /* v3.8: 가입 화면 주사위 = 추천 닉네임을 입력칸에 넣기 */
+        window.__v37sign={sug:sug2};
+        if(inp)inp.value=sug2;
+        return;
+      }
       const g2=(Math.random()<0.5)?'f':'m';
       window.__v37onb={sug:sug2,gender:g2};
-      const inp=$('usNick'); if(inp){inp.value='';inp.placeholder=sug2;}
+      if(inp){inp.value='';inp.placeholder=sug2;}
       userSheetEl.querySelectorAll('[data-gender]').forEach(function(x){x.classList.toggle('key',x.getAttribute('data-gender')===g2);});
       return;
     }
@@ -5811,6 +6033,11 @@ if(userSheetEl){
     }
     const a=e.target.closest('[data-uact]');if(!a)return;const act=a.dataset.uact;
     if(act==='close')closeUserSheet();
+    else if(act==='pwdlogin')await doPasswordLogin();
+    else if(act==='tosignup')openUserSheet('signup');
+    else if(act==='tologin')openUserSheet('login');
+    else if(act==='signupsubmit')await doPasswordSignup();
+    else if(act==='togglelegacy'){const lg=$('usLegacySocial');if(lg){const show=lg.hasAttribute('hidden');if(show)lg.removeAttribute('hidden');else lg.setAttribute('hidden','');a.setAttribute('aria-expanded',show?'true':'false');}}
     else if(act==='saveprofile'){
       const nEl=$('usNick'),err=$('usErr');
       const onb=window.__v37onb||{};
@@ -5835,8 +6062,12 @@ if(userSheetEl){
     else if(act==='signout')authSignOut();
   });
   userSheetEl.addEventListener('keydown',e=>{
-    if(e.key==='Enter'&&e.target&&e.target.id==='usNick'){e.preventDefault();const b=userSheetEl.querySelector('[data-uact="saveprofile"]');if(b)b.click();}
-    else if(e.key==='Enter'&&e.target&&e.target.id==='profNickIn'){e.preventDefault();saveNickEdit();}
+    if(e.key!=='Enter'||!e.target)return;
+    const tid=e.target.id;
+    if(tid==='usLoginId'||tid==='usLoginPw'){e.preventDefault();const b=userSheetEl.querySelector('[data-uact="pwdlogin"]');if(b&&!b.disabled)b.click();}
+    else if(tid==='usSignId'||tid==='usSignPw'){e.preventDefault();const b=userSheetEl.querySelector('[data-uact="signupsubmit"]');if(b&&!b.disabled)b.click();}
+    else if(tid==='usNick'){e.preventDefault();const b=userSheetEl.querySelector(userSheetMode==='signup'?'[data-uact="signupsubmit"]':'[data-uact="saveprofile"]');if(b&&!b.disabled)b.click();}
+    else if(tid==='profNickIn'){e.preventDefault();saveNickEdit();}
   });
 }
 if($('boardTickerLink'))$('boardTickerLink').addEventListener('click',e=>{const a=e.currentTarget;const pid=a.dataset.post;if(pid){e.preventDefault();openBoard();boardOpenPost(pid);}});
