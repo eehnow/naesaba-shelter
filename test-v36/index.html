@@ -38510,6 +38510,21 @@ body.w3d-night #w3dTimeChip, body.w3d-night #w3dFsTimeChip{ background: rgba(24,
 #w3dHost iframe{ position:absolute; inset:0; width:100%; height:100%; border:0; display:block; background:#d6e7c4; }
 /* v3.8 (#107): 갤럭시·안드로이드 강제 다크모드(자동 어둡게)의 검정 반전 차단 — 3D iframe 은 항상 밝은 색으로 고정 */
 #w3dHost, #w3dHost iframe, #w3dFrame{ color-scheme:only light; forced-color-adjust:none; }
+/* 2026-12-26 ① 3D 지연 로드 — 첫 화면엔 world3d-v3 를 부르지 않고 가운데 맵 창에 가벼운 플레이스홀더 카드 + 큰 '3D 마당 열기' 버튼만 먼저 보여 준다 (어르신 배려 큰 글씨 · 따뜻한 톤 · 이모지 없음) */
+#w3dLazy{ position:absolute; inset:0; z-index:1; display:flex; align-items:center; justify-content:center; padding:10px 10px 36px; box-sizing:border-box; background:linear-gradient(180deg,#EEF8E1 0%,#D6E7C4 100%); color:#2A4A3A; transition:opacity .35s ease; }
+#w3dLazy.hide{ opacity:0; pointer-events:none; }
+#w3dLazy[hidden]{ display:none !important; }
+#w3dLazy .w3d-lazy-card{ display:flex; flex-direction:column; align-items:center; gap:2px; max-width:100%; padding:9px 17px 12px; border-radius:18px; background:rgba(255,253,246,.94); border:1px solid rgba(30,110,90,.16); box-shadow:0 6px 18px rgba(40,70,50,.14); text-align:center; box-sizing:border-box; }
+#w3dLazy .w3d-lazy-title{ margin:0; font-size:20px; font-weight:900; letter-spacing:-.02em; line-height:1.2; color:#1B4A3A; }
+#w3dLazy .w3d-lazy-sub{ margin:0; font-size:13px; font-weight:700; line-height:1.3; color:#557065; word-break:keep-all; }
+#w3dLazy .w3d-lazy-btn{ display:inline-flex; align-items:center; justify-content:center; gap:8px; margin-top:8px; min-height:52px; padding:0 26px; border:0; border-radius:999px; background:#1e6e5a; color:#fff; font-family:inherit; font-size:19px; font-weight:900; letter-spacing:-.02em; line-height:1; white-space:nowrap; box-shadow:0 3px 10px rgba(20,80,64,.28); cursor:pointer; -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
+#w3dLazy .w3d-lazy-btn:active{ transform:scale(.97); }
+#w3dLazy .w3d-lazy-btn[disabled]{ background:#3f8a76; cursor:default; }
+#w3dLazy.loading .w3d-lazy-btn::before{ content:''; width:16px; height:16px; flex:0 0 auto; border-radius:50%; border:2.5px solid rgba(255,255,255,.35); border-top-color:#fff; animation:w3dLazySpin .8s linear infinite; }
+@keyframes w3dLazySpin{ to{ transform:rotate(360deg); } }
+@media (prefers-reduced-motion:reduce){ #w3dLazy{ transition:none; } #w3dLazy.loading .w3d-lazy-btn::before{ animation:none; } }
+/* 지연 로드 전에는 3D 전용 위젯(⚙ 설정·3D/2D 칩)을 숨겨 플레이스홀더만 깔끔하게 — 로드 시작하면 body.w3d-lazy-wait 를 떼어 원래대로 보인다 */
+body.w3d-lazy-wait #w3dGearBtn, body.w3d-lazy-wait #w3dTimeChip, body.w3d-lazy-wait #w3dFsTimeChip{ display:none !important; }
 /* #105 (2026-12-26): ⚙ 설정 버튼을 3D iframe 밖 — 바깥 래퍼(mapWrap / fsView) 구석으로 이동 (아이콘 + '설정' 글자 · 터치 40px+ · 어르신 배려) */
 #w3dGearBtn{ position:absolute; top:8px; right:49px; z-index:9; display:inline-flex; align-items:center; justify-content:center; gap:4px; height:40px; min-width:44px; padding:0 11px 0 9px; box-sizing:border-box; border-radius:999px; border:1px solid rgba(255,255,255,.82); background:rgba(255,252,245,.84); color:#1e6e5a; font-family:inherit; font-size:12.5px; font-weight:800; line-height:1; letter-spacing:-.02em; white-space:nowrap; box-shadow:0 2px 8px rgba(18,48,40,.18); -webkit-backdrop-filter:blur(9px) saturate(1.3); backdrop-filter:blur(9px) saturate(1.3); cursor:pointer; -webkit-tap-highlight-color:transparent; touch-action:manipulation; pointer-events:auto; }
 #w3dGearBtn::before{ content:''; position:absolute; inset:-4px; border-radius:999px; }
@@ -38607,7 +38622,20 @@ body.w3d-on .v21-hint .v2516-chip.v2516-chip-soft{ color:#2C7A5E !important; bor
               isAdmin:false, bgm:true, rotLock:true, time:'day', owned:[], lastWardSig:'', lastOwnSig:'' };
   window.W3D = W3D;
   function $(id){ return document.getElementById(id); }
-  function post(msg){ try{ if (W3D.frame && W3D.frame.contentWindow) W3D.frame.contentWindow.postMessage(msg, location.origin); }catch(e){} }
+  /* 2026-12-26 ① 3D 지연 로드: w3dFrame 이 로드·준비되기 전에는 아무 것도 보내지 않고 조용히 쌓아 둔다 (콘솔 에러 0건)
+     — 로드 전에 누른 3D 동작(산책·줌·이동)은 w3d:ready 때 한꺼번에 전달한다 */
+  var _w3dQ = [];
+  function post(msg){
+    if (!msg) return;
+    if (msg.t === 'w3d:ping' && !W3D.ready) return;
+    if (!W3D.loaded || !W3D.ready || !W3D.frame || !W3D.frame.contentWindow){ if (msg.t !== 'w3d:ping' && _w3dQ.length < 24) _w3dQ.push(msg); return; }
+    try{ W3D.frame.contentWindow.postMessage(msg, location.origin); }catch(e){}
+  }
+  function flushQueue(){
+    if (!W3D.loaded || !W3D.frame || !W3D.frame.contentWindow) return;
+    var q = _w3dQ.splice(0, _w3dQ.length);
+    for (var i = 0; i < q.length; i++){ try{ W3D.frame.contentWindow.postMessage(q[i], location.origin); }catch(e){} }
+  }
   function t2(msg){ try{ if (typeof toast === 'function') toast(msg); }catch(e){} }
   /* v3.4 (#16): OST 알약 볼륨 % → 3D 게임 내 <audio>.volume (기기 볼륨 아님) */
   W3D.setVol = function(pct){ var v = Math.max(0, Math.min(1, (Number(pct) || 0) / 100)); W3D.vol = Math.round(v * 100); post({ t: 'w3d:vol', v: v }); };
@@ -38660,7 +38688,43 @@ body.w3d-on .v21-hint .v2516-chip.v2516-chip-soft{ color:#2C7A5E !important; bor
     gb.setAttribute('aria-label', on ? '설정 닫기' : '설정 열기');
   }
 
-  /* ---------- 2) 가운데 둥근 맵 창에 3D iframe 장착 ---------- */
+  /* ---------- 2) 가운데 둥근 맵 창에 3D iframe 장착 ----------
+     2026-12-26 ① 3D 지연 로드: 첫 화면 진입 때는 world3d-v3 를 자동으로 부르지 않는다.
+     w3dFrame 은 data-src 로 보류해 두고, 가운데 맵 창에 가벼운 플레이스홀더 카드 +
+     큰 '3D 마당 열기' 버튼만 먼저 보여 준다 (어르신도 한눈에 읽히는 따뜻한 톤 · 이모지 없음).
+     버튼·전체화면·3D 동작 버튼을 누르면 그때 src = data-src 로 즉시 로드한다. */
+  var W3D_SRC = './world3d-v3/index.html?embed=1&v=261226g';   /* 2026-12-26 #107/#108: 3D 컨텍스트 복구·color-scheme 고정 반영 — iframe 캐시 무효화 꼬리표 */
+  W3D.loaded = false;   /* w3dFrame load 완료 여부 */
+  function lazyBox(){ return document.getElementById('w3dLazy'); }
+  function hideLazy(){
+    var box = lazyBox(); if (!box || box.hidden || box.classList.contains('hide')) return;
+    box.classList.add('hide');
+    setTimeout(function(){ try { if (box.classList.contains('hide')) box.hidden = true; } catch(e){} }, 420);
+  }
+  function load3d(){
+    var fr = W3D.frame; if (!fr || W3D.started) return false;
+    W3D.started = true;
+    try { document.body.classList.remove('w3d-lazy-wait'); } catch(e){}
+    var box = lazyBox(), btn = document.getElementById('w3dLazyOpen');
+    if (box) box.classList.add('loading');
+    if (btn){ btn.disabled = true; btn.textContent = '3D 마당 여는 중...'; }
+    fr.addEventListener('load', function(){
+      W3D.loaded = true;
+      hideLazy();
+      if (W3D.ready) flushQueue();
+      try { syncHostFs(); } catch(e){}
+    });
+    fr.setAttribute('src', fr.getAttribute('data-src') || W3D_SRC);
+    return true;
+  }
+  W3D.load = load3d;
+  function buildLazy(){
+    var box = document.createElement('div'); box.id = 'w3dLazy';
+    box.innerHTML = '<div class="w3d-lazy-card"><div class="w3d-lazy-title">3D 마당</div><div class="w3d-lazy-sub">보호소 마당을 3D로 둘러보세요</div><button type="button" class="w3d-lazy-btn" id="w3dLazyOpen">3D 마당 열기</button></div>';
+    var b = box.querySelector('#w3dLazyOpen');
+    if (b) b.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); load3d(); });
+    return box;
+  }
   function mount(){
     var wrap = $('mapWrap'); if (!wrap) return false;
     if (!$('w3dHost')){
@@ -38668,13 +38732,15 @@ body.w3d-on .v21-hint .v2516-chip.v2516-chip-soft{ color:#2C7A5E !important; bor
       var fr = document.createElement('iframe');
       fr.id = 'w3dFrame'; fr.title = '내사바 3D';
       fr.setAttribute('allow', 'autoplay; fullscreen; clipboard-write');
-      fr.src = './world3d-v3/index.html?embed=1&v=261226g';   /* 2026-12-26 #107/#108: 3D 컨텍스트 복구·color-scheme 고정 반영 — iframe 캐시 무효화 꼬리표 */
+      fr.setAttribute('data-src', W3D_SRC);   /* ① 3D 지연 로드 — 첫 화면엔 src 를 비워 두고 '3D 마당 열기' 탭 때 옮긴다 */
       host.appendChild(fr);
+      host.appendChild(buildLazy());
       wrap.insertBefore(host, wrap.firstChild);
       W3D.host = host; W3D.frame = fr;
     }
     ensureGearBtn();
     document.body.classList.add('w3d-on');
+    if (!W3D.started) document.body.classList.add('w3d-lazy-wait');
     return true;
   }
 
@@ -38708,7 +38774,7 @@ body.w3d-on .v21-hint .v2516-chip.v2516-chip-soft{ color:#2C7A5E !important; bor
   function wrapFs(){
     var _open = window.openFs, _close = window.closeFs;
     if (typeof _open === 'function' && !_open.__w3dwrap){
-      var wo = function(){ var r = _open.apply(this, arguments); try { syncHostFs(); setTimeout(syncHostFs, 60); setTimeout(syncHostFs, 200); setTimeout(syncHostFs, 600); } catch(e){} return r; };
+      var wo = function(){ try { load3d(); } catch(e){} var r = _open.apply(this, arguments); try { syncHostFs(); setTimeout(syncHostFs, 60); setTimeout(syncHostFs, 200); setTimeout(syncHostFs, 600); } catch(e){} return r; };
       wo.__w3dwrap = true; window.openFs = wo;
     }
     if (typeof _close === 'function' && !_close.__w3dwrap){
@@ -38717,7 +38783,7 @@ body.w3d-on .v21-hint .v2516-chip.v2516-chip-soft{ color:#2C7A5E !important; bor
     }
     if (typeof window.v20EnterGame === 'function' && !window.v20EnterGame.__w3dwrap){
       var _eg = window.v20EnterGame;
-      var we = function(){ var r = _eg.apply(this, arguments);
+      var we = function(){ try { load3d(); } catch(e){} var r = _eg.apply(this, arguments);
         try { syncHostFs(); setTimeout(syncHostFs, 80); setTimeout(syncHostFs, 300); } catch(e){}
         return r; };
       we.__w3dwrap = true; window.v20EnterGame = we;
@@ -38738,8 +38804,8 @@ body.w3d-on .v21-hint .v2516-chip.v2516-chip-soft{ color:#2C7A5E !important; bor
   document.addEventListener('click', function(e){
     var t = e.target; if (!t || !t.closest) return;
     // +/− 줌 → 3D 카메라
-    if (t.closest('#v241ZoomIn')){ e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); if (W3D.mini2d && W3D.zoom2d) W3D.zoom2d(1.22); else post({ t:'w3d:zoom', dir: 1 }); return; }
-    if (t.closest('#v241ZoomOut')){ e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); if (W3D.mini2d && W3D.zoom2d) W3D.zoom2d(0.82); else post({ t:'w3d:zoom', dir: -1 }); return; }
+    if (t.closest('#v241ZoomIn')){ e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); if (W3D.mini2d && W3D.zoom2d) W3D.zoom2d(1.22); else { load3d(); post({ t:'w3d:zoom', dir: 1 }); } return; }
+    if (t.closest('#v241ZoomOut')){ e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); if (W3D.mini2d && W3D.zoom2d) W3D.zoom2d(0.82); else { load3d(); post({ t:'w3d:zoom', dir: -1 }); } return; }
     // BGM (미니 플레이어 스피커 · 하단 메뉴 스피커 · 전체화면 HUD) — v3.8 (#97): 3모드 모두 동일한 볼륨 패널
     if (t.closest('#v20BgmPlay,#v18BgmBtn,#v20HudBgm,#v234Bgm,#v234LandBgm')){
       e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
@@ -38756,7 +38822,7 @@ body.w3d-on .v21-hint .v2516-chip.v2516-chip-soft{ color:#2C7A5E !important; bor
         try { if (typeof v19OpenNapSheet === 'function') v19OpenNapSheet(); } catch(err){}
         return;
       }
-      post({ t:'w3d:walk' }); return;
+      load3d(); post({ t:'w3d:walk' }); return;
     }
     // v3.4 (보너스): '산책 기다리는 아이' 칩 → 그 아이 견사 앞으로 부드럽게 이동 (3D 안내)
     if (t.closest('#v2512Host [data-v2516="walk-chip"]')){
@@ -38765,14 +38831,14 @@ body.w3d-on .v21-hint .v2516-chip.v2516-chip-soft{ color:#2C7A5E !important; bor
       var wcell = '';
       try { if (wd && wd.id && typeof state !== 'undefined' && state && state.dogs){ var dg = state.dogs.filter(function(x){ return String(x.id) === String(wd.id); })[0]; if (dg) wcell = dg.cell || ''; } } catch(err){}
       try { if (typeof closeOverlay === 'function') closeOverlay(); } catch(err){}
-      post({ t:'w3d:gotoDog', dogId: wd ? wd.id : '', name: wd ? wd.name : '', cell: wcell });
+      load3d(); post({ t:'w3d:gotoDog', dogId: wd ? wd.id : '', name: wd ? wd.name : '', cell: wcell });
       return;
     }
     // 배너 클릭 · 그 팝업의 '산책시키기' → 3D 함께 산책
     if (t.closest('.v21-hint') || t.closest('[data-v2514="walk-go"]')){
       if (t.closest('[data-v2514="walk-go"]')){ try { if (typeof closeOverlay === 'function') closeOverlay(); } catch(err){} }
       e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
-      post({ t:'w3d:walk' }); return;
+      load3d(); post({ t:'w3d:walk' }); return;
     }
     // v3.4 (2026-12-25 06:01 수정): 2D/3D 칩(#v257ViewBtn·#v259FsViewBtn·#map2dToggle)은 2D 도면 전용 —
     //   글자 '3D'+'낮' 겹침 제거. 3D 게임에서는 그 칩들을 숨기고 '낮/밤' 전용 단일 칩(#w3dTimeChip·#w3dFsTimeChip)만 쓴다
@@ -38843,7 +38909,7 @@ body.w3d-on .v21-hint .v2516-chip.v2516-chip-soft{ color:#2C7A5E !important; bor
     W3D.mini2d = on;
     var el = mini2dEnsure(); if (el) el.classList.toggle('on', on);
     if (on && W3D.zoom2d){ try { W3D.m2z = 1; el.style.setProperty('--m2z', '1'); } catch(e){} }
-    if (on && W3D.frame){ try { W3D.frame.contentWindow.postMessage({ t: 'w3d:getPos' }, location.origin); } catch(e){} }
+    if (on && W3D.frame && W3D.loaded){ try { W3D.frame.contentWindow.postMessage({ t: 'w3d:getPos' }, location.origin); } catch(e){} }
     paintTimeChips();
     return on;
   };
@@ -38912,12 +38978,14 @@ body.w3d-on .v21-hint .v2516-chip.v2516-chip-soft{ color:#2C7A5E !important; bor
     if (W3D.frame && ev.source !== W3D.frame.contentWindow) return;
     var d = ev.data || {}, t = d.t;
     if (t === 'w3d:ready'){
+      hideLazy();
       setGearUi(false);
       W3D.ready = !!d.ready; W3D.loggedIn = !!d.loggedIn; W3D.userId = d.userId || null; W3D.nickname = d.nickname || '';
       W3D.isAdmin = !!d.isAdmin; if (typeof d.bgm === 'boolean') setBgmUi(d.bgm);
       if (typeof d.rotLock === 'boolean') W3D.rotLock = d.rotLock;
       setTimeUi(d.time); onState(d); sendWard(true);
       post({ t: 'w3d:vol', v: storedVol() / 100 });   /* v3.4 (#16): 저장된 OST 볼륨(기본 35%)을 3D <audio> 에 바로 반영 */
+      if (W3D.ready) flushQueue();   /* ① 지연 로드: 로드 전에 눌러 둔 3D 동작(산책·줌 등)을 이제 전달 */
     }
     else if (t === 'w3d:pos'){ W3D.pos = d; if (W3D.mini2d) try { mini2dRender(); } catch(e){} }
     else if (t === 'w3d:state') onState(d);
