@@ -1,0 +1,375 @@
+/* 내사바 v4 · m-v2 · 아이 상세 오버레이
+   - 사진(원본 사진 1장 + 나머지는 썸네일) · 정보 · 담당 아이 지정 · 입양 문의 · 한마디(dog_comments)
+   - 담당 아이는 DB 스키마 변경 없이 로컬에만 저장한다: naesaba_v4_my_dog:<uid|guest>
+       · owner 가 다르면 절대 읽지 않는다(guest 지정은 로그인 계정으로 넘어가지 않음)
+   - 댓글은 LOGGED_IN 일 때만 보낸다. GUEST 에게는 깔끔한 로그인 안내를 보여 주고,
+     로그인하면 보던 이 상세를 다시 열어 준다(shell.requestLogin). */
+import * as overlayManager from '../../m-v1/ui/overlayManager.js';
+import * as authMachine from '../../m-v1/auth/authMachine.js';
+import * as store from '../data/store.js';
+import { sbGet, sbInsert } from '../api.js';
+import { esc, roomLabel, dogStatus, zoneLines, fmtFull, relTime, fmtDateTime, nicknameOf } from '../data/format.js';
+import { dogPhotos } from '../data/photoMap.js';
+import { dogThumb } from '../data/thumbMap.js';
+import { BACK_SVG } from './cards.js';
+import * as link from './link.js';
+
+const detailCache = new Map();
+let el = null;
+let bodyEl = null;
+let sheetEl = null;
+let currentId = null;
+let dog = null;
+let detailSeq = 0;
+let comments = [];
+let commentsState = 'idle';     /* idle | loading | ok | error */
+let commentsError = '';
+let commentsSeq = 0;
+let posting = false;
+let composeErr = '';
+let myMsg = '';
+
+export function initDogDetail() {
+  el = document.createElement('section');
+  el.className = 'v4-overlay v2-detail-overlay';
+  el.id = 'v2-dog-overlay';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-modal', 'true');
+  el.setAttribute('aria-labelledby', 'v2-dog-title');
+  el.innerHTML =
+    '<div class="v2-detail-sheet" role="document">' +
+      '<header class="v2-detail-bar">' +
+        '<button type="button" class="v2-icon-btn" data-close aria-label="닫기">' + BACK_SVG + '</button>' +
+        '<span class="v2-detail-bar-title">아이 자세히</span>' +
+        '<span class="v2-icon-spacer" aria-hidden="true"></span>' +
+      '</header>' +
+      '<div class="v2-detail-body" id="v2-dog-detail-body"></div>' +
+    '</div>';
+  sheetEl = el.querySelector('.v2-detail-sheet');
+  bodyEl = el.querySelector('#v2-dog-detail-body');
+
+  overlayManager.registerOverlay({
+    id: 'dog',
+    el: el,
+    dismissible: true,
+    ttlMs: 10 * 60 * 1000,
+    onClose: function () { currentId = null; dog = null; comments = []; commentsState = 'idle'; posting = false; composeErr = ''; },
+  });
+
+  el.addEventListener('click', function (e) {
+    if (e.target === el) { overlayManager.closeOverlay('dog', 'backdrop'); return; }
+    if (e.target.closest('[data-close]')) { overlayManager.closeOverlay('dog', 'close_button'); return; }
+    const btn = e.target.closest('[data-action]');
+    if (!btn) return;
+    const act = btn.dataset.action;
+    if (act === 'mydog') { toggleMyDog(); }
+    else if (act === 'login') { link.requestLogin({ type: 'dog', id: currentId, notice: btn.dataset.notice || '' }); }
+    else if (act === 'detail-retry') { dog = null; renderLoading(); loadDetail(); }
+    else if (act === 'comments-retry') { loadComments(); }
+    else if (act === 'comment-submit') { submitComment(); }
+  });
+  el.addEventListener('submit', function (e) {
+    const f = e.target.closest('form[data-form]');
+    if (!f) return;
+    e.preventDefault();
+    if (f.dataset.form === 'dog') submitComment();
+  });
+  el.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target && e.target.id === 'v2-dog-comment-input') {
+      e.preventDefault();
+      submitComment();
+    }
+  });
+}
+
+export function open(dogId) {
+  const id = String(dogId || '');
+  if (!id) return;
+  currentId = id;
+  myMsg = ''; composeErr = ''; posting = false;
+  comments = []; commentsState = 'loading'; commentsError = '';
+  const hit = detailCache.get(id);
+  dog = (hit && (Date.now() - hit.ts < 60000)) ? hit.dog : null;
+  if (dog) renderAll(); else renderLoading();
+  overlayManager.openOverlay('dog');
+  try { sheetEl.scrollTop = 0; } catch (e) { /* 무시 */ }
+  loadComments();
+  if (!dog) loadDetail();
+}
+
+export function close() { overlayManager.closeOverlay('dog', 'closed'); }
+export function isOpen() { return overlayManager.getStack().indexOf('dog') >= 0; }
+
+export function onAuthChange(state, ctx) {
+  if (!currentId || !dog) return;
+  if (overlayManager.getStack().indexOf('dog') < 0) return;
+  renderComments();
+}
+
+function photosOf(d) {
+  let p = d && d.photos;
+  if (typeof p === 'string') {
+    try { p = JSON.parse(p); } catch (e) { p = p ? [p] : []; }
+  }
+  if (!Array.isArray(p)) return [];
+  return p.filter(function (u) { return typeof u === 'string' && u; });
+}
+
+function loadingHtml() {
+  const lite = store.peekDogLite(currentId);
+  const name = lite ? esc(lite.name) : '아이';
+  return '<div class="v2-detail-loading"><div class="v4-spinner" aria-hidden="true"></div><p>' + name + ' 정보를 불러오는 중…</p></div>';
+}
+
+function renderLoading() { bodyEl.innerHTML = loadingHtml(); }
+
+function renderAll() {
+  if (!dog) return;
+  const top = sheetEl ? sheetEl.scrollTop : 0;
+  bodyEl.innerHTML = profileHtml(dog) + commentsSectionHtml();
+  if (sheetEl) { try { sheetEl.scrollTop = top; } catch (e) { /* 무시 */ } }
+}
+
+/* ---------- 프로필 ---------- */
+function profileHtml(d) {
+  const name = String(d.name || '이름 없음');
+  const st = dogStatus(d);
+  const photos = photosOf(d);
+  /* v4: 상세 사진도 photoMap(121마리 WebP) 우선 — DB 사진(dataURL)은 그다음 */
+  const thumbs = dogPhotos(d.id).filter(Boolean);
+  const heroSrc = thumbs[0] || photos[0] || '';
+  const hero = heroSrc
+    ? '<div class="v2-dog-hero"><img class="v2-dog-hero-img" src="' + esc(heroSrc) + '" alt="' + esc(name) + ' 사진" decoding="async"></div>'
+    : '<div class="v2-dog-hero is-initial" style="background:' + tintOfDog(d.id) + '"><span class="v2-hero-initial" aria-hidden="true">' + esc(name.slice(0, 1)) + '</span></div>';
+
+  let strip = '';
+  const extraThumbs = thumbs.slice(1).filter(Boolean);
+  if (photos.length > 1 || extraThumbs.length > 0) {
+    const imgs = extraThumbs.map(function (t, i) {
+      return '<img class="v2-dog-strip-img" src="' + esc(t) + '" alt="' + esc(name) + ' 사진 ' + (i + 2) + '" loading="lazy" decoding="async">';
+    }).join('');
+    strip = '<div class="v2-dog-strip" aria-label="사진 더 보기">' + imgs + '</div>';
+  }
+
+  const rows = [];
+  rows.push({ k: '방', v: roomLabel(d.room_id) });
+  rows.push({ k: '상태', v: st.label });
+  zoneLines(d.zone).forEach(function (z) { rows.push(z); });
+  if (d.memo) rows.push({ k: '메모', v: String(d.memo) });
+  if (d.absent_note) rows.push({ k: '부재 메모', v: String(d.absent_note) });
+  if (d.updated_at) rows.push({ k: '기록 갱신', v: fmtDateTime(d.updated_at) + ' (' + relTime(d.updated_at) + ')' });
+  rows.push({ k: '등록 번호', v: String(d.id) });
+  const dl = rows.map(function (r) {
+    return '<div class="v2-detail-row"><dt>' + esc(r.k) + '</dt><dd>' + esc(r.v) + '</dd></div>';
+  }).join('');
+
+  const owner = store.ownerKey();
+  const mine = store.getMyDog(owner);
+  const isMine = !!(mine && String(mine.dogId) === String(d.id));
+  const loggedIn = authMachine.getState() === 'LOGGED_IN';
+  const btnLabel = isMine ? '담당 아이 해제' : (mine && String(mine.dogId) !== String(d.id) ? '담당 아이로 바꾸기' : '담당 아이 지정');
+  let mineHint;
+  if (isMine) mineHint = '지금 내 담당 아이예요. 내 정보에서 빠르게 볼 수 있어요.';
+  else if (mine) mineHint = '지금 담당 아이는 ' + mine.name + ' · 바꾸면 이 아이로 저장돼요.';
+  else mineHint = '지정하면 내 정보에서 이 아이를 빠르게 볼 수 있어요.';
+  if (!loggedIn) mineHint += ' 로그인 전에는 이 기기에만 저장돼요.';
+  const msg = myMsg || '';
+
+  return '<div class="v2-dog-profile">' +
+    hero + strip +
+    '<div class="v2-dog-title-row">' +
+      '<h2 class="v2-dog-title" id="v2-dog-title">' + esc(name) + '</h2>' +
+      '<span class="v2-status v2-status-' + st.tone + '">' + esc(st.label) + '</span>' +
+    '</div>' +
+    '<p class="v2-dog-room-line">' + esc(roomLabel(d.room_id)) + '</p>' +
+    '<dl class="v2-detail-list">' + dl + '</dl>' +
+
+    '<div class="v2-mydog">' +
+      '<button type="button" class="v4-btn ' + (isMine ? 'v4-btn-ghost' : 'v4-btn-primary') + ' v4-btn-big" data-action="mydog" aria-pressed="' + (isMine ? 'true' : 'false') + '">' + esc(btnLabel) + '</button>' +
+      '<p class="v2-mydog-hint">' + esc(mineHint) + '</p>' +
+      (msg ? '<p class="v2-mydog-msg" role="status">' + esc(msg) + '</p>' : '') +
+    '</div>' +
+
+    '<section class="v2-inquiry" aria-labelledby="v2-inquiry-title">' +
+      '<h3 class="v2-sub-title" id="v2-inquiry-title">입양 문의</h3>' +
+      '<p class="v2-inquiry-text">실제 입양은 보호소 공식 창구로 문의해 주세요. 아이 이름과 방을 함께 알려 주시면 빨라요.</p>' +
+      '<p class="v2-inquiry-ctx">문의할 아이: <strong>' + esc(name) + '</strong> · ' + esc(roomLabel(d.room_id)) + '</p>' +
+      '<div class="v2-inquiry-actions">' +
+        '<a class="v4-btn v4-btn-primary" href="tel:0226442545">전화 02-2644-2545</a>' +
+        '<a class="v4-btn" href="https://cafe.naver.com/ilovedogbob" target="_blank" rel="noopener noreferrer">공식 카페</a>' +
+      '</div>' +
+    '</section>' +
+  '</div>';
+}
+
+function tintOfDog(id) {
+  const tints = ['#e3f4ee', '#fdeedd', '#e7eefb', '#f6e7f4', '#fbf3d5', '#e6f2f7', '#eef0e2'];
+  const s = String(id || '');
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return tints[h % tints.length];
+}
+
+/* ---------- 댓글 ---------- */
+function commentsSectionHtml() {
+  const count = comments.length;
+  let listHtml = '';
+  if (commentsState === 'loading') listHtml = '<p class="v2-comments-note">댓글을 불러오는 중…</p>';
+  else if (commentsState === 'error') listHtml = '<div class="v2-comments-note"><p>' + esc(commentsError || '댓글을 불러오지 못했어요.') + '</p><button type="button" class="v4-btn v4-btn-small" data-action="comments-retry">다시 불러오기</button></div>';
+  else if (!count) listHtml = '<p class="v2-comments-note v2-comments-empty">아직 댓글이 없어요. 첫 마음을 남겨 보세요.</p>';
+  else {
+    listHtml = '<ul class="v2-comments-list">' + comments.map(function (c) {
+      const who = c.author_name || '익명';
+      return '<li class="v2-comment">' +
+        '<div class="v2-comment-head"><strong class="v2-comment-author">' + esc(who) + '</strong><span class="v2-comment-time">' + esc(relTime(c.created_at)) + '</span></div>' +
+        '<p class="v2-comment-body">' + esc(c.content || '') + '</p>' +
+      '</li>';
+    }).join('') + '</ul>';
+  }
+
+  const state = authMachine.getState();
+  let composer;
+  if (state === 'LOGGED_IN') {
+    composer = '<form class="v2-comment-form" data-form="dog" novalidate>' +
+      '<label class="v2-sr-only" for="v2-dog-comment-input">댓글 남기기</label>' +
+      '<textarea id="v2-dog-comment-input" class="v2-comment-input" rows="2" maxlength="200" placeholder="' + esc((dog && dog.name) || '이 아이') + '에게 따뜻한 한마디 (200자)"></textarea>' +
+      '<div class="v2-comment-row">' +
+        '<span class="v2-comment-err" id="v2-dog-comment-err" role="alert"' + (composeErr ? '' : ' hidden') + '>' + esc(composeErr) + '</span>' +
+        '<button type="submit" class="v4-btn v4-btn-primary" data-action="comment-submit"' + (posting ? ' disabled' : '') + '>' + (posting ? '남기는 중…' : '남기기') + '</button>' +
+      '</div>' +
+    '</form>';
+  } else if (state === 'NEEDS_REAUTH') {
+    composer = '<div class="v2-login-prompt">' +
+      '<p>로그인이 만료됐어요. 다시 로그인하면 댓글을 남길 수 있어요.</p>' +
+      '<button type="button" class="v4-btn v4-btn-primary" data-action="login" data-notice="다시 로그인해 주세요.">다시 로그인</button>' +
+    '</div>';
+  } else {
+    composer = '<div class="v2-login-prompt">' +
+      '<p>댓글을 남기려면 로그인이 필요해요.</p>' +
+      '<button type="button" class="v4-btn v4-btn-primary" data-action="login">로그인</button>' +
+    '</div>';
+  }
+
+  return '<section class="v2-comments" id="v2-dog-comments" aria-labelledby="v2-dog-comments-title">' +
+    '<h3 class="v2-sub-title" id="v2-dog-comments-title">이 아이에게 한마디 <span class="v2-num" id="v2-dog-comments-count">' + (commentsState === 'ok' ? count : '') + '</span></h3>' +
+    listHtml + composer +
+  '</section>';
+}
+
+function renderComments() {
+  if (!dog) return;
+  const sec = bodyEl.querySelector('#v2-dog-comments');
+  if (sec) sec.outerHTML = commentsSectionHtml();
+}
+
+async function loadDetail() {
+  const mySeq = ++detailSeq;
+  const id = currentId;
+  try {
+    const rows = await sbGet('dogs?select=id,name,room_id,zone,memo,absent,absent_note,photos,updated_at&id=eq.' + encodeURIComponent(id) + '&limit=1', { timeoutMs: 12000 });
+    if (mySeq !== detailSeq || currentId !== id) return;
+    const d = Array.isArray(rows) && rows[0] ? rows[0] : null;
+    if (!d) { bodyEl.innerHTML = '<div class="v2-error-box"><p>이 아이의 정보를 찾지 못했어요.</p></div>'; return; }
+    dog = d;
+    detailCache.set(id, { dog: d, ts: Date.now() });
+    renderAll();
+  } catch (e) {
+    if (mySeq !== detailSeq || currentId !== id) return;
+    const lite = store.peekDogLite(id);
+    if (lite) { dog = Object.assign({ photos: [] }, lite); renderAll(); }
+    else bodyEl.innerHTML = '<div class="v2-error-box"><p>정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.</p><button type="button" class="v4-btn" data-action="detail-retry">다시 시도</button></div>';
+  }
+}
+
+async function loadComments() {
+  const mySeq = ++commentsSeq;
+  const id = currentId;
+  commentsState = 'loading'; commentsError = '';
+  if (dog) renderComments();
+  try {
+    const rows = await sbGet('dog_comments?select=id,dog_id,author_name,user_id,content,created_at&dog_id=eq.' + encodeURIComponent(id) + '&order=created_at.asc&limit=200', { timeoutMs: 12000 });
+    if (mySeq !== commentsSeq || currentId !== id) return;
+    comments = Array.isArray(rows) ? rows : [];
+    commentsState = 'ok';
+  } catch (e) {
+    if (mySeq !== commentsSeq || currentId !== id) return;
+    commentsState = 'error'; commentsError = '댓글을 불러오지 못했어요.';
+  }
+  if (dog) renderComments();
+}
+
+function lastMine(rows, who, uid) {
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const c = rows[i] || {};
+    const sameAuthor = who && c.author_name === who;
+    const sameUid = uid && c.user_id && String(c.user_id) === String(uid);
+    if (sameAuthor || sameUid) return c;
+  }
+  return null;
+}
+
+function showComposeErr(msg) {
+  composeErr = msg || '';
+  const node = bodyEl.querySelector('#v2-dog-comment-err');
+  if (node) { node.textContent = composeErr; node.hidden = !composeErr; }
+}
+
+async function submitComment() {
+  if (posting) return;
+  if (authMachine.getState() !== 'LOGGED_IN') return;
+  if (!dog) return;
+  const input = bodyEl.querySelector('#v2-dog-comment-input');
+  if (!input) return;
+  const text = String(input.value || '').trim().slice(0, 200);
+  if (!text) { try { input.focus(); } catch (e) {} return; }
+  const ctx = authMachine.getContext();
+  const who = nicknameOf(ctx);
+  const uid = store.currentUid();
+  const last = lastMine(comments, who, uid);
+  if (last) {
+    if (String(last.content || '').trim() === text) { showComposeErr('같은 아이에게 같은 댓글을 반복해서 남길 수 없어요.'); return; }
+    const t = Date.parse(last.created_at || '');
+    if (t && (Date.now() - t) < 10000) { showComposeErr('댓글을 너무 빨리 연달아 남겼어요. 잠시 후 다시 시도해 주세요.'); return; }
+  }
+  posting = true; composeErr = '';
+  renderComments();
+  const again = bodyEl.querySelector('#v2-dog-comment-input');
+  if (again) again.value = text;
+  try {
+    const created = await sbInsert('dog_comments', { dog_id: dog.id, author_name: who, user_id: uid || null, content: text });
+    const row = (created && created.id) ? created : { id: 'local_' + Date.now(), dog_id: dog.id, author_name: who, user_id: uid, content: text, created_at: new Date().toISOString() };
+    comments.push({ id: row.id, dog_id: row.dog_id || dog.id, author_name: row.author_name || who, user_id: row.user_id || uid, content: row.content || text, created_at: row.created_at || new Date().toISOString() });
+    commentsState = 'ok';
+    posting = false; composeErr = '';
+    renderComments();
+    const fresh = bodyEl.querySelector('#v2-dog-comment-input');
+    if (fresh) { fresh.value = ''; try { fresh.focus({ preventScroll: true }); } catch (e) {} }
+  } catch (e) {
+    posting = false;
+    renderComments();
+    const retryInput = bodyEl.querySelector('#v2-dog-comment-input');
+    if (retryInput) retryInput.value = text;
+    showComposeErr('댓글을 남기지 못했어요. 잠시 후 다시 시도해 주세요.');
+  }
+}
+
+function toggleMyDog() {
+  if (!dog) return;
+  const owner = store.ownerKey();
+  const mine = store.getMyDog(owner);
+  if (mine && String(mine.dogId) === String(dog.id)) {
+    store.clearMyDog(owner);
+    myMsg = '담당 아이에서 빼 두었어요.';
+  } else if (mine) {
+    store.setMyDog({ id: dog.id, name: dog.name, room_id: dog.room_id }, owner);
+    myMsg = mine.name + ' → ' + dog.name + ' · 담당 아이를 바꿨어요.';
+  } else {
+    store.setMyDog({ id: dog.id, name: dog.name, room_id: dog.room_id }, owner);
+    myMsg = dog.name + ' · 담당 아이로 지정했어요.';
+  }
+  renderAll();
+}
+
+export function debug() {
+  return { id: currentId, open: isOpen(), dog: dog ? { id: dog.id, name: dog.name, roomId: dog.room_id } : null, comments: comments.length, commentsState: commentsState, posting: posting };
+}

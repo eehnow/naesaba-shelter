@@ -1,0 +1,379 @@
+/* 내사바 v4 · m-v3 · 아이들 인스타 피드 카드 (홈 '내사바 친구들' · 아이들 탭 공용)
+   - 큰 사진 + 방 배지 + 이름 + [♡ 좋아요 N] [댓글 N] [사진 올리기 +] + 한 줄 캡션
+   - 댓글은 카드 안에서 바로 펼친다(인라인). 좋아요·댓글·사진 올리기는 yugidogtv-v2 공용 테이블.
+   - 사진은 정적 WebP 썸네일(photoMap)만 쓴다. lazy-loading, IntersectionObserver 는 부모 뷰가 담당. */
+import * as authMachine from '../../m-v1/auth/authMachine.js';
+import * as feed from '../data/feed.js';
+import { esc, roomLabel } from '../data/format.js';
+
+const OPEN_CMT = new Set();     /* 지금 펼쳐 둔 댓글 카드 */
+const CMT_ERR = new Map();      /* dogId → 오류 문구 */
+const POSTING = new Set();
+const PHOTO_BUSY = new Set();
+const PHOTO_IDX = new Map();    /* dogId → 현재 사진 번호 */
+const TOASTS = new Map();       /* dogId → 한 줄 안내 */
+
+const HEART = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.4s-7.4-4.5-9.3-8.6C1.3 8.6 3.5 5 6.9 5c2 0 3.7 1.1 5.1 2.8C13.4 6.1 15.1 5 17.1 5c3.4 0 5.6 3.6 4.2 6.8-1.9 4.1-9.3 8.6-9.3 8.6Z"/></svg>';
+const HEART_ON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.4s-7.4-4.5-9.3-8.6C1.3 8.6 3.5 5 6.9 5c2 0 3.7 1.1 5.1 2.8C13.4 6.1 15.1 5 17.1 5c3.4 0 5.6 3.6 4.2 6.8-1.9 4.1-9.3 8.6-9.3 8.6Z"/></svg>';
+const CMT_ICO = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5c0 3.6-3.6 6.5-8 6.5-1 0-2-.15-2.9-.42L4.5 19.5l1.1-3.3C4.6 15 4 13.3 4 11.5 4 7.9 7.6 5 12 5s8 2.9 8 6.5Z"/></svg>';
+const PAW_BIG = '<svg viewBox="0 0 24 24" width="46" height="46" fill="currentColor" aria-hidden="true"><ellipse cx="6.2" cy="9.4" rx="2.1" ry="2.7" transform="rotate(-18 6.2 9.4)"/><ellipse cx="10.2" cy="5.9" rx="2.1" ry="2.8"/><ellipse cx="14.6" cy="6.1" rx="2.1" ry="2.8"/><ellipse cx="18.2" cy="9.9" rx="2.1" ry="2.7" transform="rotate(18 18.2 9.9)"/><path d="M12.3 11.2c-3.1 0-5.9 2.6-5.9 5.6 0 2 1.6 3.4 3.5 3.4 1.1 0 1.7-.5 2.4-.5s1.3.5 2.4.5c1.9 0 3.5-1.4 3.5-3.4 0-3-2.8-5.6-5.9-5.6Z"/></svg>';
+
+function dogName(d) { return String((d && d.name) || '아이'); }
+function roomBadge(d) {
+  const r = roomLabel(d && d.room_id);
+  const gone = d && (d.room_id === 'adopted' || d.room_id === 'star');
+  return '<span class="v3-room-badge' + (gone ? ' is-gone' : (d && d.absent ? ' is-away' : '')) + '">' + esc(r) + '</span>';
+}
+
+/* 카드 한 장 HTML */
+export function feedCardHtml(d, opts) {
+  const o = opts || {};
+  const id = String(d.id || '');
+  const name = dogName(d);
+  const photos = feed.photosOf(id);
+  const idx = Math.min(Math.max(0, PHOTO_IDX.get(id) || 0), Math.max(0, photos.length - 1));
+  const like = feed.likeOf(id);
+  const cCount = feed.commentCount(id);
+  const open = OPEN_CMT.has(id);
+  const photoHtml = photos.length
+    ? '<div class="v3-ig-photo" data-feed-act="open" data-dog-id="' + esc(id) + '" role="button" tabindex="0" aria-label="' + esc(name) + ' 자세히 보기">' +
+        '<img src="' + esc(photos[idx]) + '" alt="' + esc(name) + ' 사진" loading="' + (o.eager ? 'eager' : 'lazy') + '" decoding="async" draggable="false">' +
+        (photos.length > 1 ? '<span class="v3-ig-count">' + (idx + 1) + ' / ' + photos.length + '</span>' +
+          '<button type="button" class="v3-ig-nav l" data-feed-act="prev" data-dog-id="' + esc(id) + '" aria-label="이전 사진">‹</button>' +
+          '<button type="button" class="v3-ig-nav r" data-feed-act="next" data-dog-id="' + esc(id) + '" aria-label="다음 사진">›</button>' : '') +
+      '</div>'
+    : '<div class="v3-ig-photo is-empty">' +
+        '<span class="v3-ig-paw" aria-hidden="true">' + PAW_BIG + '</span>' +
+        '<span class="v3-ig-empty-name">' + esc(name) + '</span>' +
+        '<span class="v3-ig-empty-sub">아직 사진이 없어요</span>' +
+      '</div>';
+
+  const cap = '<p class="v3-ig-cap"><b>' + esc(name) + '</b> · ' + esc(roomLabel(d.room_id)) +
+    (d.memo ? ' · ' + esc(String(d.memo)) : '') +
+    ' <span class="v3-ig-tags">#내사바친구들 #오늘의산책</span></p>';
+
+  const toastTxt = TOASTS.get(id) || '';
+  return '<article class="v3-ig-card" id="feedcard-' + esc(id) + '" data-card-id="' + esc(id) + '">' +
+    '<header class="v3-ig-head">' +
+      '<button type="button" class="v3-ig-who" data-feed-act="open" data-dog-id="' + esc(id) + '" aria-label="' + esc(name) + ' 자세히 보기">' +
+        (photos.length
+          ? '<span class="v3-ig-av"><img src="' + esc(photos[0]) + '" alt="" loading="lazy" decoding="async"></span>'
+          : '<span class="v3-ig-av is-initial">' + esc(name.slice(0, 1)) + '</span>') +
+        '<span class="v3-ig-names"><b>' + esc(name) + '</b>' + roomBadge(d) + '</span>' +
+      '</button>' +
+      '<span class="v3-ig-date">' + esc(d.updated_at ? relDay(d.updated_at) : '') + '</span>' +
+    '</header>' +
+    photoHtml +
+    '<div class="v3-ig-actions">' +
+      '<button type="button" class="v3-pill v3-pill-like' + (like.me ? ' is-on' : '') + '" data-feed-act="like" data-dog-id="' + esc(id) + '" aria-pressed="' + (like.me ? 'true' : 'false') + '" aria-label="좋아요">' +
+        (like.me ? HEART_ON : HEART) + '<span>좋아요</span><b data-like-n>' + like.n + '</b></button>' +
+      '<button type="button" class="v3-pill v3-pill-cmt' + (open ? ' is-on' : '') + '" data-feed-act="comments" data-dog-id="' + esc(id) + '" aria-expanded="' + (open ? 'true' : 'false') + '" aria-label="댓글 보기">' +
+        CMT_ICO + '<span>댓글</span><b data-cmt-n>' + cCount + '</b></button>' +
+      '<span class="v3-ig-spacer"></span>' +
+      '<button type="button" class="v3-btn v3-tone-teal v3-btn-sm v3-ig-add" data-feed-act="photo" data-dog-id="' + esc(id) + '">사진 올리기 +</button>' +
+    '</div>' +
+    '<input type="file" accept="image/*" class="v3-sr-input" data-feed-photo="' + esc(id) + '" tabindex="-1" aria-hidden="true">' +
+    '<div class="v3-ig-toast" data-ig-toast="' + esc(id) + '"' + (toastTxt ? '' : ' hidden') + ' role="status">' + esc(toastTxt) + '</div>' +
+    '<div class="v3-ig-comments" data-comments="' + esc(id) + '"' + (open ? '' : ' hidden') + '>' + commentsInnerHtml(id) + '</div>' +
+    cap +
+  '</article>';
+}
+
+function relDay(iso) {
+  const d = new Date(String(iso || ''));
+  if (isNaN(d.getTime())) return '';
+  const m = d.getMonth() + 1, dd = d.getDate();
+  const wd = ['일', '월', '화', '수', '목', '금', '토'][d.getDay()];
+  return m + '월 ' + dd + '일 (' + wd + ')';
+}
+
+/* 댓글 블록 (카드 안쪽) */
+export function commentsInnerHtml(dogId) {
+  const id = String(dogId || '');
+  const list = feed.commentsOf(id);
+  let listHtml;
+  if (!feed.loaded) listHtml = '<p class="v3-cmt-note">댓글을 불러오는 중…</p>';
+  else if (!list.length) listHtml = '<p class="v3-cmt-note">첫 댓글을 남겨 보세요.</p>';
+  else {
+    listHtml = '<ul class="v3-cmt-list">' + list.map(function (c) {
+      const mine = feed.canModifyComment(c);
+      return '<li class="v3-cmt-item">' +
+        '<div class="v3-cmt-line"><b>' + esc(c.author_name || '익명') + '</b> <span>' + esc(c.content || '') + '</span></div>' +
+        '<span class="v3-cmt-time">' + esc(shortTime(c.created_at)) + '</span>' +
+        (mine ? '<button type="button" class="v3-cmt-del" data-feed-act="delcmt" data-dog-id="' + esc(id) + '" data-cmt-id="' + esc(c.id) + '" aria-label="댓글 지우기">×</button>' : '') +
+      '</li>';
+    }).join('') + '</ul>';
+  }
+  const err = CMT_ERR.get(id) || '';
+  const state = authMachine.getState();
+  let form;
+  if (state === 'LOGGED_IN') {
+    const busy = POSTING.has(id);
+    form = '<form class="v3-cmt-form" data-feed-form="' + esc(id) + '" novalidate>' +
+      '<input type="text" class="v3-cmt-input" data-cmt-input="' + esc(id) + '" maxlength="120" autocomplete="off" enterkeyhint="send" placeholder="' + esc((TOASTS.get('name:' + id) || '한마디 남기기…')) + '" aria-label="댓글 남기기">' +
+      '<button type="submit" class="v3-btn v3-tone-mint v3-btn-sm"' + (busy ? ' disabled' : '') + '>' + (busy ? '남기는 중' : '남기기') + '</button>' +
+      '</form>';
+  } else if (state === 'NEEDS_REAUTH') {
+    form = '<div class="v3-cmt-login"><span>로그인이 만료됐어요.</span><button type="button" class="v3-btn v3-tone-teal v3-btn-sm" data-feed-act="login">다시 로그인</button></div>';
+  } else {
+    form = '<div class="v3-cmt-login"><span>댓글을 남기려면 로그인해 주세요.</span><button type="button" class="v3-btn v3-tone-teal v3-btn-sm" data-feed-act="login">로그인</button></div>';
+  }
+  const errHtml = '<p class="v3-cmt-err"' + (err ? '' : ' hidden') + ' role="alert">' + esc(err) + '</p>';
+  return listHtml + errHtml + form;
+}
+
+function shortTime(iso) {
+  const d = new Date(String(iso || ''));
+  if (isNaN(d.getTime())) return '';
+  const diff = Date.now() - d.getTime();
+  const min = Math.floor(diff / 60000);
+  if (min < 1) return '방금';
+  if (min < 60) return min + '분 전';
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return hr + '시간 전';
+  return (d.getMonth() + 1) + '/' + d.getDate();
+}
+
+/* 카드 하나만 다시 그리기 (상태 반영) */
+export function refreshCard(root, dogId) {
+  if (!root) return;
+  const id = String(dogId || '');
+  const card = root.querySelector('[data-card-id="' + cssEsc(id) + '"]');
+  if (!card) return;
+  const like = feed.likeOf(id);
+  const likeBtn = card.querySelector('[data-feed-act="like"]');
+  if (likeBtn) {
+    likeBtn.classList.toggle('is-on', like.me);
+    likeBtn.setAttribute('aria-pressed', like.me ? 'true' : 'false');
+    likeBtn.innerHTML = (like.me ? HEART_ON : HEART) + '<span>좋아요</span><b data-like-n>' + like.n + '</b>';
+  }
+  const cmtBtn = card.querySelector('[data-feed-act="comments"]');
+  const open = OPEN_CMT.has(id);
+  if (cmtBtn) {
+    cmtBtn.classList.toggle('is-on', open);
+    cmtBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    const n = cmtBtn.querySelector('[data-cmt-n]');
+    if (n) n.textContent = String(feed.commentCount(id));
+  }
+  const box = card.querySelector('[data-comments="' + cssEsc(id) + '"]');
+  if (box) {
+    const hadFocus = document.activeElement && box.contains(document.activeElement);
+    const inp = box.querySelector('[data-cmt-input]');
+    const typed = inp ? inp.value : '';
+    box.hidden = !open;
+    if (open) {
+      box.innerHTML = commentsInnerHtml(id);
+      const inp2 = box.querySelector('[data-cmt-input]');
+      if (inp2 && typed && !POSTING.has(id)) inp2.value = typed;
+    }
+  }
+  const toastEl = card.querySelector('[data-ig-toast]');
+  if (toastEl) {
+    const t = TOASTS.get(id) || '';
+    toastEl.textContent = t; toastEl.hidden = !t;
+  }
+  /* 사진 영역 (사진 추가·넘기기 반영) */
+  const d = card.__dog;
+  if (d && card.__photoSig !== photoSig(id)) {
+    card.__photoSig = photoSig(id);
+    const oldP = card.querySelector('.v3-ig-photo');
+    if (oldP) {
+      const html = feedCardHtml(d, { showComments: false });
+      const wrap = document.createElement('div'); wrap.innerHTML = html;
+      const newP = wrap.querySelector('.v3-ig-photo');
+      if (newP) oldP.replaceWith(newP);
+      const newAv = wrap.querySelector('.v3-ig-av');
+      const oldAv = card.querySelector('.v3-ig-av');
+      if (newAv && oldAv) oldAv.replaceWith(newAv);
+    }
+  }
+  const n = card.querySelector('[data-cmt-n]'); if (n) n.textContent = String(feed.commentCount(id));
+}
+
+function photoSig(id) { return feed.photosOf(id).join('|') + '@' + (PHOTO_IDX.get(id) || 0); }
+function cssEsc(s) { return String(s).replace(/["\\]/g, '\\$&'); }
+
+export function setCardDog(root, dogId, dog) {
+  const card = root && root.querySelector('[data-card-id="' + cssEsc(String(dogId)) + '"]');
+  if (card) { card.__dog = dog; card.__photoSig = photoSig(String(dogId)); TOASTS.set('name:' + dogId, '한마디 남기기…'); }
+}
+
+export function refreshAll(root) {
+  if (!root) return;
+  Array.prototype.forEach.call(root.querySelectorAll('[data-card-id]'), function (card) {
+    refreshCard(root, card.getAttribute('data-card-id'));
+  });
+}
+
+export function openComments(dogId, on) {
+  const id = String(dogId || '');
+  if (on === false) OPEN_CMT.delete(id); else OPEN_CMT.add(id);
+}
+
+export function isCommentsOpen(dogId) { return OPEN_CMT.has(String(dogId)); }
+
+function setToast(root, dogId, text) {
+  const id = String(dogId || '');
+  TOASTS.set(id, text || '');
+  const el = root && root.querySelector('[data-ig-toast="' + cssEsc(id) + '"]');
+  if (el) { el.textContent = text || ''; el.hidden = !text; }
+  if (text) setTimeout(function () { if (TOASTS.get(id) === text) setToast(root, id, ''); }, 3200);
+}
+
+/* 피드 위임 핸들러 — 패널 루트마다 한 번 바인딩한다. */
+export function bindFeed(root, opts) {
+  if (!root || root.__feedBound) return;
+  root.__feedBound = true;
+  const o = opts || {};
+
+  root.addEventListener('click', async function (e) {
+    const btn = e.target.closest ? e.target.closest('[data-feed-act]') : null;
+    if (!btn) return;
+    const act = btn.getAttribute('data-feed-act');
+    const id = btn.getAttribute('data-dog-id') || '';
+    if (act === 'open') {
+      if (o.openDog) o.openDog(id);
+      return;
+    }
+    if (act === 'prev' || act === 'next') {
+      e.stopPropagation();
+      const n = feed.photoCountOf(id) || 1;
+      const cur = PHOTO_IDX.get(id) || 0;
+      PHOTO_IDX.set(id, (cur + (act === 'next' ? 1 : n - 1)) % n);
+      refreshCard(root, id);
+      return;
+    }
+    if (act === 'like') {
+      e.preventDefault();
+      try {
+        const res = await feed.toggleLike(id);
+        refreshCard(root, id);
+        if (o.onPulse) o.onPulse(btn);
+        if (res && res.me && o.toast) o.toast('좋아요를 눌렀어요');
+      } catch (err) {
+        refreshCard(root, id);
+        setToast(root, id, '좋아요를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
+      }
+      return;
+    }
+    if (act === 'comments') {
+      e.preventDefault();
+      const willOpen = !isCommentsOpen(id);
+      if (willOpen) openComments(id, true); else openComments(id, false);
+      refreshCard(root, id);
+      if (willOpen) {
+        const inp = root.querySelector('[data-comments="' + cssEsc(id) + '"] [data-cmt-input]');
+        if (inp) { try { inp.focus({ preventScroll: true }); } catch (er) {} }
+        const card = root.querySelector('[data-card-id="' + cssEsc(id) + '"]');
+        if (card && o.onExpand) o.onExpand(card);
+      }
+      return;
+    }
+    if (act === 'photo') {
+      e.preventDefault();
+      if (authMachine.getState() !== 'LOGGED_IN') {
+        setToast(root, id, '로그인하고 사진을 올려 주세요');
+        if (o.requestLogin) o.requestLogin({ type: null, notice: '사진을 올리려면 로그인해 주세요.' });
+        return;
+      }
+      const inp = root.querySelector('input[data-feed-photo="' + cssEsc(id) + '"]');
+      if (inp) { try { inp.value = ''; inp.click(); } catch (er) {} }
+      return;
+    }
+    if (act === 'login') {
+      if (o.requestLogin) o.requestLogin({ type: null, notice: '댓글을 남기려면 로그인해 주세요.' });
+      return;
+    }
+    if (act === 'delcmt') {
+      const cid = btn.getAttribute('data-cmt-id');
+      if (!cid) return;
+      try {
+        await feed.deleteComment(id, cid);
+        CMT_ERR.delete(id);
+      } catch (err) {
+        CMT_ERR.set(id, '댓글을 지우지 못했어요.');
+      }
+      refreshCard(root, id);
+      return;
+    }
+  });
+
+  root.addEventListener('change', async function (e) {
+    const inp = e.target;
+    if (!inp || !inp.matches || !inp.matches('input[data-feed-photo]')) return;
+    const id = inp.getAttribute('data-feed-photo');
+    const file = inp.files && inp.files[0];
+    if (!file || PHOTO_BUSY.has(id)) return;
+    if (authMachine.getState() !== 'LOGGED_IN') {
+      setToast(root, id, '로그인하고 사진을 올려 주세요');
+      return;
+    }
+    const card = root.querySelector('[data-card-id="' + cssEsc(id) + '"]');
+    const dog = card && card.__dog ? card.__dog : { id: id, name: '' };
+    PHOTO_BUSY.add(id);
+    setToast(root, id, '사진을 올리는 중…');
+    try {
+      const res = await feed.uploadPhoto(dog, file);
+      if (res && res.ok) {
+        PHOTO_IDX.set(id, 0);
+        setToast(root, id, '사진을 올렸어요');
+        refreshCard(root, id);
+        if (o.onPhoto) o.onPhoto(id, dog);
+      } else if (res && res.code === 'login') {
+        setToast(root, id, '로그인하고 사진을 올려 주세요');
+      } else {
+        setToast(root, id, '사진 파일을 골라 주세요');
+      }
+    } catch (err) {
+      setToast(root, id, '사진을 올리지 못했어요. 잠시 후 다시 시도해 주세요.');
+    } finally {
+      PHOTO_BUSY.delete(id);
+      try { inp.value = ''; } catch (er) {}
+    }
+  });
+
+  root.addEventListener('submit', async function (e) {
+    const f = e.target.closest ? e.target.closest('form[data-feed-form]') : null;
+    if (!f) return;
+    e.preventDefault();
+    const id = f.getAttribute('data-feed-form');
+    const inp = f.querySelector('[data-cmt-input]');
+    const text = inp ? String(inp.value || '').trim() : '';
+    if (!text) { if (inp) { try { inp.focus(); } catch (er) {} } return; }
+    if (POSTING.has(id)) return;
+    POSTING.add(id); CMT_ERR.delete(id);
+    refreshCard(root, id);
+    const inp2 = root.querySelector('[data-comments="' + cssEsc(id) + '"] [data-cmt-input]');
+    if (inp2) inp2.value = text;
+    try {
+      const res = await feed.addComment(id, text);
+      if (res && res.ok) {
+        CMT_ERR.delete(id);
+        POSTING.delete(id);
+        const card = root.querySelector('[data-card-id="' + cssEsc(id) + '"]');
+        if (card) { /* 입력칸 비우기 */ }
+        refreshCard(root, id);
+        const fresh = root.querySelector('[data-comments="' + cssEsc(id) + '"] [data-cmt-input]');
+        if (fresh) { fresh.value = ''; try { fresh.focus({ preventScroll: true }); } catch (er) {} }
+        if (o.onComment) o.onComment(id);
+        return;
+      }
+      POSTING.delete(id);
+      const code = res && res.code;
+      CMT_ERR.set(id, code === 'dup' ? '같은 댓글을 반복해서 남길 수 없어요.' : code === 'fast' ? '댓글을 너무 빨리 연달아 남겼어요. 잠시 후 다시 시도해 주세요.' : code === 'login' ? '로그인이 필요해요.' : '댓글을 남기지 못했어요.');
+      refreshCard(root, id);
+    } catch (err) {
+      POSTING.delete(id);
+      CMT_ERR.set(id, '댓글을 남기지 못했어요. 잠시 후 다시 시도해 주세요.');
+      refreshCard(root, id);
+    }
+  });
+
+  root.addEventListener('keydown', function (e) {
+    const t = e.target;
+    if (t && t.matches && t.matches('[data-feed-act="open"]') && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      if (o.openDog) o.openDog(t.getAttribute('data-dog-id') || '');
+    }
+  });
+}

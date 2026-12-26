@@ -56,6 +56,17 @@ export function loginIdValid(id) {
   return /^[A-Za-z0-9가-힣._-]+$/.test(s);
 }
 
+/* 사칭 방지 예약어 — 공식 이름(내사바 · 내사랑바둑이 · 관리자 · 운영자 · 대표)이 들어간 아이디·닉네임은 가입·변경 차단 */
+export const RESERVED_NAME_WORDS = ['내사바', '내사랑바둑이', '관리자', '운영자', '대표'];
+export function isReservedName(v) {
+  const s = loginIdNorm(v).toLowerCase().replace(/\s+/g, '');
+  if (!s) return false;
+  for (let i = 0; i < RESERVED_NAME_WORDS.length; i++) {
+    if (s.indexOf(RESERVED_NAME_WORDS[i]) >= 0) return true;
+  }
+  return false;
+}
+
 export function loginIdToEmailAscii(id) {
   const s = loginIdNorm(id).toLowerCase();
   if (s.indexOf('@') >= 0 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)) return s;
@@ -484,7 +495,9 @@ export async function signUp(loginId, password, nickname) {
   try {
     const id = loginIdNorm(loginId);
     if (!loginIdValid(id)) return { ok: false, code: 'bad_id' };
+    if (isReservedName(id)) return { ok: false, code: 'reserved' };
     if (String(password || '').length < 6) return { ok: false, code: 'weak_password' };
+    if (nickname && String(nickname).trim() && isReservedName(nickname)) return { ok: false, code: 'reserved' };
     const email = await loginIdToEmail(id);
     if (!email) return { ok: false, code: 'bad_id' };
     const nick = loginIdNorm(nickname || id).slice(0, 20) || id;

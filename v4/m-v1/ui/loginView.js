@@ -14,6 +14,7 @@ const ERROR_TEXT = {
   confirm_needed: '가입은 됐지만 이메일 확인이 필요해요. 관리자에게 문의해 주세요.',
   exists: '이미 있는 아이디예요. 로그인해 주세요.',
   weak_password: '비밀번호는 6자 이상으로 정해 주세요.',
+  reserved: '공식 이름(내사바·내사랑바둑이·관리자·운영자·대표)이 들어간 아이디·닉네임은 쓸 수 없어요.',
   busy: '처리 중이에요. 잠시만 기다려 주세요.',
   unknown: '처리하지 못했어요. 잠시 후 다시 시도해 주세요.',
 };
@@ -199,6 +200,8 @@ async function onSignupSubmit(e) {
   const pw = refs.signupPw.value;
   const nick = refs.signupNick.value.trim();
   if (!authService.loginIdValid(id)) { showErr(refs.signupErr, ERROR_TEXT.bad_id); try { refs.signupId.focus(); } catch (err) {} return; }
+  if (authService.isReservedName && authService.isReservedName(id)) { showErr(refs.signupErr, ERROR_TEXT.reserved); try { refs.signupId.focus(); } catch (err) {} return; }
+  if (nick && authService.isReservedName && authService.isReservedName(nick)) { showErr(refs.signupErr, ERROR_TEXT.reserved); try { refs.signupNick.focus(); } catch (err) {} return; }
   if (pw.length < 6) { showErr(refs.signupErr, ERROR_TEXT.weak_password); try { refs.signupPw.focus(); } catch (err) {} return; }
   setBusy(true);
   try {
