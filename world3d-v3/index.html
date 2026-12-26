@@ -5431,23 +5431,42 @@
     var headers = { apikey: SB_KEY, Authorization: 'Bearer ' + (sbToken() || SB_KEY) };
     if (prefer) headers['Prefer'] = prefer;
     var opt = { method: method, headers: headers };
+    /* v3.5 egress: 8초 timeout — 무한 대기·연결 누적 방지 */
+    var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var tid = ctrl ? setTimeout(function(){ try { ctrl.abort(); } catch (e) {} }, 8000) : null;
+    if (ctrl) opt.signal = ctrl.signal;
     if (body !== undefined && body !== null){ headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
+    var done = function(){ if (tid){ clearTimeout(tid); tid = null; } };
     return fetch(url, opt).then(function(r){
       return r.text().then(function(txt){
         var data = null;
         if (txt){ try { data = JSON.parse(txt); } catch (e) { data = txt; } }
         if (!r.ok){
           if (r.status === 401 && !retried && NET.session && NET.session.refresh_token){
+            done();
             return netRefresh().then(function(s){ if (s) return sbReq(method, path, query, body, prefer, true); throw mkSbErr(r.status, data); });
           }
           throw mkSbErr(r.status, data);
         }
         return data;
       });
-    });
+    }).then(function(v){ done(); return v; }, function(e){ done(); throw e; });
   }
   function sbRpc(name, args){ return sbReq('POST', 'rpc/' + name, '', args || {}, null); }
-  function sbGet(path, query){ return sbReq('GET', path, query, null, null); }
+  /* v3.5 egress: 폴링 실패 백오프 · app_config 30초 캐시 · visibilitychange 5초 쿨다운 */
+  var __w3p = {}, __w3cfg = {}, __w3vis = 0;
+  function w3pWait(k){ var s = __w3p[k]; return !!(s && s.next && Date.now() < s.next); }
+  function w3pOK(k){ __w3p[k] = null; }
+  function w3pErr(k, base){ var s = __w3p[k] || { n: 0, next: 0 }; s.n = Math.min(3, (s.n || 0) + 1); s.next = Date.now() + base * Math.min(4, Math.pow(2, s.n)); __w3p[k] = s; }
+  function w3pVisOK(){ var t = Date.now(); if (t - __w3vis < 5000) return false; __w3vis = t; return true; }
+  function sbGet(path, query){
+    if (path === 'app_config'){
+      var ck = String(query || ''), c = __w3cfg[ck];
+      if (c && Date.now() - c.t < 30000) return Promise.resolve(c.v);
+      return sbReq('GET', path, query, null, null).then(function(v){ __w3cfg[ck] = { t: Date.now(), v: v }; return v; });
+    }
+    return sbReq('GET', path, query, null, null);
+  }
   function sbPost(path, query, body, prefer){ return sbReq('POST', path, query, body, prefer || 'return=minimal'); }
   function sbPatch(path, query, body){ return sbReq('PATCH', path, query, body, 'return=minimal'); }
 
@@ -5991,20 +6010,22 @@
   var DOG3D = { pet_baekgu: 'baekgu_rigged_v5.glb', pet_hwanggu: 'hwanggu_rigged_v5.glb', pet_heukgu: 'heukgu_rigged_v5_allblack.glb' };
   function presSend(){
     if (!NET.loggedIn || NET.presBusy || !S.human || !NET.user) return;
+    if (w3pWait('psend')) return;
     NET.presBusy = true;
     var px = 292 + S.human.root.position.x * 20, py = 224 + S.human.root.position.z * 20;
     var stt = S.strolling ? 'stroll' : (S.tapActive ? 'walk' : 'idle');
     var body = { user_id: NET.user.id, nickname: (NET.profile && NET.profile.nickname) || '', level: P2.level || 1,
       x: Math.round(px * 10) / 10, y: Math.round(py * 10) / 10, state: stt };
     sbPost('presence', 'on_conflict=user_id', body, 'resolution=merge-duplicates,return=minimal')
-      .then(function(){ NET.presBusy = false; }, function(){ NET.presBusy = false; });
+      .then(function(){ NET.presBusy = false; w3pOK('psend'); }, function(){ NET.presBusy = false; w3pErr('psend', 15000); });
   }
   function presPoll(){
     if (!NET.loggedIn || NET.presBusy2) return;
+    if (w3pWait('ppoll')) return;
     NET.presBusy2 = true;
     var since = new Date(Date.now() - 38000).toISOString();
     sbGet('presence', 'select=user_id,nickname,level,avatar_equip,pet_id,pet_equip,x,y,state,updated_at&updated_at=gte.' + encodeURIComponent(since) + '&order=updated_at.desc&limit=16')
-      .then(function(rows){ NET.presBusy2 = false; peerApply(Array.isArray(rows) ? rows : []); }, function(){ NET.presBusy2 = false; });
+      .then(function(rows){ NET.presBusy2 = false; w3pOK('ppoll'); peerApply(Array.isArray(rows) ? rows : []); }, function(){ NET.presBusy2 = false; w3pErr('ppoll', 10000); });
   }
   function peerApply(rows){
     var now = Date.now(), myId = NET.user && NET.user.id, alive = {};
@@ -6131,26 +6152,28 @@
   function startRealtime(){
     if (NET.rtStarted || !NET.loggedIn) return;
     NET.rtStarted = true;
-    setInterval(function(){ if (!document.hidden){ chatPoll(); presPoll(); } }, 2600);
-    setInterval(function(){ if (!document.hidden) presSend(); }, 5500);
+    setInterval(function(){ if (!document.hidden){ chatPoll(); presPoll(); } }, 10000);
+    setInterval(function(){ if (!document.hidden) presSend(); }, 15000);
     setInterval(function(){ var s = NET.session; if (s && (netSessionExp(s) - Date.now() / 1000) <= 300) netRefresh(); }, 60000);   // 세션 만료 5분 전 자동 갱신
     document.addEventListener('visibilitychange', function(){
-      if (!document.hidden){ presSend(); presPoll(); chatPoll(); var s = NET.session; if (s && (netSessionExp(s) - Date.now() / 1000) <= 300) netRefresh(); }
+      if (!document.hidden){ if (w3pVisOK()){ presSend(); presPoll(); chatPoll(); } var s = NET.session; if (s && (netSessionExp(s) - Date.now() / 1000) <= 300) netRefresh(); }
       bgmVisibilitySync();   // v3.4 (06:21): 백그라운드 가면 OST 정지 · 돌아오면 (켜 둔 상태면) 자동 재개
     });
     window.addEventListener('pagehide', function(){ bgmPauseForBg(); });
     window.addEventListener('pageshow', function(){ bgmVisibilitySync(); });
     window.addEventListener('focus', function(){ var s = NET.session; if (s && (netSessionExp(s) - Date.now() / 1000) <= 300) netRefresh(); });
-    window.addEventListener('online', function(){ if (!document.hidden){ presSend(); presPoll(); chatPoll(); } });
+    window.addEventListener('online', function(){ if (!document.hidden && w3pVisOK()){ presSend(); presPoll(); chatPoll(); } });
   }
 
   // ------------------------------------------------------------
   // 실시간 채팅 (chat_messages — 2D 와 같은 테이블) + 머리 위 말풍선
   // ------------------------------------------------------------
   function chatPoll(){
-    if (NET.chatBusy) return; NET.chatBusy = true;
+    if (NET.chatBusy) return;
+    if (w3pWait('chat')) return;
+    NET.chatBusy = true;
     sbGet('chat_messages', 'select=id,user_id,nickname,content,created_at&order=created_at.desc&limit=20').then(function(rows){
-      NET.chatBusy = false;
+      NET.chatBusy = false; w3pOK('chat');
       if (!Array.isArray(rows)) return;
       var arr = rows.slice().reverse();
       NET.msgs = arr; renderChat();
@@ -6162,7 +6185,7 @@
         var key = String(m.user_id) === myId ? 'human' : ('p:' + String(m.user_id));
         showBubble(key, String(m.content || '').slice(0, 40), 8000);
       });
-    }, function(){ NET.chatBusy = false; });
+    }, function(){ NET.chatBusy = false; w3pErr('chat', 10000); });
   }
   function renderChat(){
     var list = document.getElementById('chat-list'); if (!list) return;

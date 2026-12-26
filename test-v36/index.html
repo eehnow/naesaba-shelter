@@ -2872,7 +2872,22 @@ async function sbProxy(method,path,query,body,prefer,authRetried){
   }
   return j.data;
 }
+/* v3.5 egress: 폴링 실패 백오프 · visibilitychange 5초 쿨다운 · app_config 30초 캐시 */
+const __pSt={};
+function pOK(k){__pSt[k]=null;}
+function pErr(k,base){var s=__pSt[k]||{n:0,next:0};s.n=Math.min(3,(s.n||0)+1);s.next=Date.now()+base*Math.min(4,Math.pow(2,s.n));__pSt[k]=s;}
+function pWait(k){var s=__pSt[k];return !!(s&&Date.now()<s.next);}
+function __pcWalkCut(){return new Date(Date.now()-3*86400000).toISOString().slice(0,10);}
+let __visNetAt=0;
+function visNetOK(){var t=Date.now();if(t-__visNetAt<5000)return false;__visNetAt=t;return true;}
+const __cfgCache={};
 function sbCall(method,path,query,body,prefer){
+  if(method==='GET'&&path==='app_config'){
+    var ck=String(query||'')+'|'+SB.mode;var c=__cfgCache[ck];
+    if(c&&Date.now()-c.t<30000)return Promise.resolve(c.v);
+    var pr=(SB.mode==='proxy')?sbProxy(method,path,query,body,prefer):sbDirect(method,path,query,body,prefer);
+    return Promise.resolve(pr).then(function(v){__cfgCache[ck]={t:Date.now(),v:v};return v;});
+  }
   if(SB.mode==='proxy')return sbProxy(method,path,query,body,prefer);
   return sbDirect(method,path,query,body,prefer);
 }
@@ -3012,6 +3027,19 @@ async function loadRemote(){
     ]);
     board.posts=Array.isArray(bres[0])?bres[0]:[];board.cmts=Array.isArray(bres[1])?bres[1]:[];board.loaded=true;
     lastSnap.board=JSON.stringify([board.posts,board.cmts]);
+    /* v3.5 egress: 부팅 때 이미 받은 데이터로 가벼운 신호 스냅숏을 맞춰 둔다 → 첫 폴링에서 전체 재조회 안 함 */
+    try{
+      lastSnap.cmL=JSON.stringify((crows||[]).slice().sort(function(a,b){var x=String(b.created_at||'').localeCompare(String(a.created_at||''));return x||String(b.id||'').localeCompare(String(a.id||''));}).slice(0,30).map(function(r){return {id:r.id,created_at:r.created_at==null?null:r.created_at};}));
+      var _wCut=__pcWalkCut();
+      lastSnap.wkL=JSON.stringify((wrows||[]).filter(function(r){return String(r.walk_date||'')>=_wCut;}).slice().sort(function(a,b){var x=String(a.walk_date||'').localeCompare(String(b.walk_date||''));return x||String(a.cell_id||'').localeCompare(String(b.cell_id||''));}).map(function(r){return {walk_date:r.walk_date,cell_id:r.cell_id==null?null:r.cell_id,status:r.status==null?null:r.status};}));
+      lastSnap.boardL=JSON.stringify([
+        (board.posts||[]).slice(0,50).map(function(r){return {id:r.id,created_at:r.created_at==null?null:r.created_at};}),
+        (board.cmts||[]).slice().sort(function(a,b){var x=String(b.created_at||'').localeCompare(String(a.created_at||''));return x||String(b.id||'').localeCompare(String(a.id||''));}).slice(0,50).map(function(r){return {id:r.id,post_id:r.post_id==null?null:r.post_id,created_at:r.created_at==null?null:r.created_at};})
+      ]);
+    }catch(e6){}
+    try{
+      lastSnap.dogsL=JSON.stringify((rows||[]).slice().sort(function(a,b){return String(a.id||'').localeCompare(String(b.id||''));}).map(function(r){return {id:r.id,updated_at:r.updated_at==null?null:r.updated_at,game_walk_count:r.game_walk_count==null?null:r.game_walk_count};}));
+    }catch(e7){}
     try{const clrows=await sbCall('GET','comment_likes','select=comment_type,comment_id,user_id&limit=5000');state.cmtLikeRows=Array.isArray(clrows)?clrows:[];state.cmtLikes=buildCmtLikeMap(state.cmtLikeRows);lastSnap.cl=JSON.stringify(state.cmtLikeRows);}catch(e2){}
     try{const srows=await sbCall('GET','site_settings','select=key,value');applySiteSettings(srows);}catch(e3){}
     try{mergeBoardPhotoPosts();syncDogPhotosToDB();}catch(e4){}
@@ -3038,47 +3066,78 @@ function presentDogs(){return state.dogs.filter(presentOf);}
 function dogListOfCell(id){return state.dogs.filter(d=>d.cell===id);}
 
 /* ---------- 실시간 폴링 ---------- */
-let pollTimer=null,dogPollTimer=null;
-function startPolling(){if(pollTimer||dogPollTimer)return;pollTimer=setInterval(pollCore,5000);dogPollTimer=setInterval(pollDogs,20000);}
+let pollTimer=null,dogPollTimer=null,__pcGuestAt=0;
+lastSnap.cmL='';lastSnap.wkL='';lastSnap.boardL='';lastSnap.dogsL='';
+function startPolling(){if(pollTimer||dogPollTimer)return;pollTimer=setInterval(pollCore,30000);dogPollTimer=setInterval(pollDogs,60000);}
 async function pollCore(){
   if(!SB.online||document.hidden||!state.ready)return;
+  if(pWait('core'))return;
+  /* v3.5 egress: 비로그인 방문자는 60초에 1번만 · 로그인 사용자는 30초 주기 */
+  if(!(typeof auth!=='undefined'&&auth&&auth.user)){if(Date.now()-__pcGuestAt<60000)return;__pcGuestAt=Date.now();}
+  let ok=false;
   try{
+    /* 1) 가벼운 신호(댓글 id·시각 / 좋아요 키 / 산책 상태)만 확인 → 바뀐 경우에만 본문 포함 전체 재조회 */
     const res=await Promise.all([
-      sbCall('GET','dog_comments','select=id,dog_id,author_name,user_id,content,created_at&order=created_at.asc'),
+      sbCall('GET','dog_comments','select=id,created_at&order=created_at.desc,id.desc&limit=30'),
       sbCall('GET','dog_likes','select=dog_id,user_key'),
-      sbCall('GET','walk_logs','select=walk_date,cell_id,status,note&order=walk_date.asc')
+      sbCall('GET','walk_logs','select=walk_date,cell_id,status&walk_date=gte.'+__pcWalkCut()+'&order=walk_date.asc,cell_id.asc')
     ]);
-    const crows=res[0],lrows=res[1],wrows=res[2];
-    const cm=buildCommentMap(crows);const cs=JSON.stringify(cm);
-    if(cs!==lastSnap.cm){lastSnap.cm=cs;state.comments=cm;updateOpenDogComments();if(typeof boardPreviewRender==='function')boardPreviewRender();}
-    const ls=JSON.stringify(lrows||[]);
-    if(ls!==lastSnap.lk){lastSnap.lk=ls;if(Date.now()>skipLikeUntil){state.likes=buildLikeMap(lrows);updateOpenDogLike();}}
-    const ws=JSON.stringify(wrows||[]);
-    if(ws!==lastSnap.wk){lastSnap.wk=ws;if(!memoDirty&&document.activeElement!==wMemo){applyWalkRows(wrows);if(state.walkMode){buildMap();updateWalkSummary();updateDateUI();renderCalendar();renderRecent();if(sheetMode==='walkcell'&&sheetCellId)drawWalkCellSheet();}}}
+    ok=true;
+    const cmL=JSON.stringify(res[0]||[]);
+    if(cmL!==lastSnap.cmL){
+      const crows=await sbCall('GET','dog_comments','select=id,dog_id,author_name,user_id,content,created_at&order=created_at.asc');
+      lastSnap.cmL=cmL;
+      const cm=buildCommentMap(crows);const cs=JSON.stringify(cm);
+      if(cs!==lastSnap.cm){lastSnap.cm=cs;state.comments=cm;updateOpenDogComments();if(typeof boardPreviewRender==='function')boardPreviewRender();}
+    }
+    const ls=JSON.stringify(res[1]||[]);
+    if(ls!==lastSnap.lk){lastSnap.lk=ls;if(Date.now()>skipLikeUntil){state.likes=buildLikeMap(res[1]);updateOpenDogLike();}}
+    const wkL=JSON.stringify(res[2]||[]);
+    if(wkL!==lastSnap.wkL){
+      const wrows=await sbCall('GET','walk_logs','select=walk_date,cell_id,status,note&order=walk_date.asc');
+      lastSnap.wkL=wkL;
+      const ws=JSON.stringify(wrows||[]);
+      if(ws!==lastSnap.wk){lastSnap.wk=ws;if(!memoDirty&&document.activeElement!==wMemo){applyWalkRows(wrows);if(state.walkMode){buildMap();updateWalkSummary();updateDateUI();renderCalendar();renderRecent();if(sheetMode==='walkcell'&&sheetCellId)drawWalkCellSheet();}}}
+    }
   }catch(e){}
   try{
+    /* 2) 게시판 — 가벼운 신호만 확인, 바뀔 때만 본문·이미지 URL 전체 재조회 · comment_likes 5000행 주기 조회 제거(부팅 1회만) */
     const bres=await Promise.all([
-      sbCall('GET','board_posts','select=id,title,body,author,tag,image_url,created_at&order=created_at.desc'),
-      sbCall('GET','board_comments','select=id,post_id,author,body,created_at&order=created_at.asc'),
-      sbCall('GET','comment_likes','select=comment_type,comment_id,user_id&limit=5000'),
+      sbCall('GET','board_posts','select=id,created_at&order=created_at.desc,id.desc&limit=50'),
+      sbCall('GET','board_comments','select=id,post_id,created_at&order=created_at.desc,id.desc&limit=50'),
       sbCall('GET','site_settings','select=key,value')
     ]);
-    const srows=Array.isArray(bres[3])?bres[3]:[];const ss=JSON.stringify(srows);
+    ok=true;
+    const srows=Array.isArray(bres[2])?bres[2]:[];const ss=JSON.stringify(srows);
     if(ss!==lastSnap.tk){applySiteSettings(srows);}
-    const bposts=Array.isArray(bres[0])?bres[0]:[];const bcmts=Array.isArray(bres[1])?bres[1]:[];
-    const bs=JSON.stringify([bposts,bcmts]);
-    if(bs!==lastSnap.board){lastSnap.board=bs;board.posts=bposts;board.cmts=bcmts;board.loaded=true;boardSyncUI();try{mergeBoardPhotoPosts();}catch(e5){}}
-    const clrows=Array.isArray(bres[2])?bres[2]:[];const cls=JSON.stringify(clrows);
-    if(cls!==lastSnap.cl){lastSnap.cl=cls;state.cmtLikeRows=clrows;state.cmtLikes=buildCmtLikeMap(clrows);refreshAllCmtLikeButtons();}
+    const bL=JSON.stringify([bres[0]||[],bres[1]||[]]);
+    if(bL!==lastSnap.boardL){
+      const full=await Promise.all([
+        sbCall('GET','board_posts','select=id,title,body,author,tag,image_url,created_at&order=created_at.desc'),
+        sbCall('GET','board_comments','select=id,post_id,author,body,created_at&order=created_at.asc')
+      ]);
+      lastSnap.boardL=bL;
+      const bposts=Array.isArray(full[0])?full[0]:[];const bcmts=Array.isArray(full[1])?full[1]:[];
+      const bs=JSON.stringify([bposts,bcmts]);
+      if(bs!==lastSnap.board){lastSnap.board=bs;board.posts=bposts;board.cmts=bcmts;board.loaded=true;boardSyncUI();try{mergeBoardPhotoPosts();}catch(e5){}}
+    }
   }catch(e){}
+  if(ok)pOK('core');else pErr('core',30000);
 }
 async function pollDogs(){
   if(!SB.online||document.hidden||!state.ready)return;
+  if(pWait('dogs'))return;
   try{
+    /* v3.5 egress: 가벼운 신호(id·수정시각·산책수)만 확인 → 바뀐 경우에만 전체(사진 배열 포함) 재조회 */
+    const sig=await sbCall('GET','dogs','select=id,updated_at,game_walk_count&order=id.asc');
+    const sL=JSON.stringify(sig||[]);
+    if(sL===lastSnap.dogsL){pOK('dogs');return;}
     const rows=await sbCall('GET','dogs','select=*&order=id.asc');
+    lastSnap.dogsL=sL;
     const s=JSON.stringify(rows||[]);
     if(s!==lastSnap.dogs){lastSnap.dogs=s;applyDogRows(rows);renderAll();if(sheetMode==='dog'&&sheetDogId)refreshDogSheetTexts();if(state.walkMode){updateWalkSummary();renderCalendar();renderRecent();}}
-  }catch(e){}
+    pOK('dogs');
+  }catch(e){pErr('dogs',60000);}
 }
 
 /* ===================== 도면 내용 ===================== */
@@ -3803,7 +3862,7 @@ wMemo.addEventListener('blur',commitMemo);
 $('wCalPrev').addEventListener('click',()=>{walk.calMonth=shiftMonth(walk.calMonth,-1);renderCalendar();});
 $('wCalNext').addEventListener('click',()=>{walk.calMonth=shiftMonth(walk.calMonth,1);renderCalendar();});
 window.addEventListener('pagehide',commitMemo);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)commitMemo();else if(SB.online&&state.ready){pollCore();}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)commitMemo();else if(SB.online&&state.ready&&visNetOK()){pollCore();}});
 
 /* ===================== v12: 뒤로가기 이탈 방지 · 질문·건의 게시판 ===================== */
 const NH=(function(){
@@ -7070,12 +7129,16 @@ async function v18PresenceSend(force){
 }
 let v18PresBusyPoll=false;
 async function v18PresencePoll(){
-  if(!SB.online||v18PresBusyPoll)return;v18PresBusyPoll=true;
+  if(!SB.online||v18PresBusyPoll)return;
+  if(typeof v18W3dOwnsRealtime==='function'&&v18W3dOwnsRealtime())return;
+  if(pWait('pres'))return;
+  v18PresBusyPoll=true;
   try{
     var since=new Date(Date.now()-38000).toISOString();
     var rows=await sbCall('GET','presence','select=user_id,nickname,level,avatar_base,avatar_equip,pet_id,pet_equip,x,y,state,updated_at&updated_at=gte.'+encodeURIComponent(since)+'&order=updated_at.desc&limit=16');
+    pOK('pres');
     v18ApplyPresence(Array.isArray(rows)?rows:[]);
-  }catch(e){}
+  }catch(e){pErr('pres',12000);}
   finally{v18PresBusyPoll=false;}
 }
 function v18ApplyPresence(rows){
@@ -7352,12 +7415,13 @@ function v18BindUi(){
     else if(act==='shop'){v18OpenShop();}
   });
 }
+function v18W3dOwnsRealtime(){try{return !!(window.W3D&&W3D.ready&&W3D.loggedIn);}catch(e){return false;}}
 function v18StartRealtime(){
   if(MAV.timers)return;MAV.timers=true;
-  setInterval(function(){if(!document.hidden)v18ChatPoll();},2600);
-  setInterval(function(){if(!document.hidden)v18PresencePoll();},2600);
-  setInterval(function(){if(!document.hidden)v18PresenceSend();},6000);
-  document.addEventListener('visibilitychange',function(){if(!document.hidden){v18PresenceSend(true);v18PresencePoll();v18ChatPoll(true);}});
+  setInterval(function(){if(!document.hidden&&!v18W3dOwnsRealtime())v18ChatPoll();},10000);
+  setInterval(function(){if(!document.hidden&&!v18W3dOwnsRealtime())v18PresencePoll();},12000);
+  setInterval(function(){if(!document.hidden&&!v18W3dOwnsRealtime())v18PresenceSend();},15000);
+  document.addEventListener('visibilitychange',function(){if(!document.hidden&&!v18W3dOwnsRealtime()&&visNetOK()){v18PresenceSend(true);v18PresencePoll();v18ChatPoll(true);}});
   window.addEventListener('pagehide',function(){try{if(auth.user&&auth.user.id&&SB.online&&navigator.sendBeacon){}}catch(e){}});
 }
 function v18AfterAuth(){
@@ -7464,8 +7528,12 @@ function v19PhotoFocusStyle(id,src){
   if(Math.abs(f.x-50)<0.05&&Math.abs(f.y-50)<0.05)return '';
   return ' style="object-position:'+f.x.toFixed(1)+'% '+f.y.toFixed(1)+'%"';
 }
+let __v19PFState=0,__v19PFPromise=null;
 async function v19LoadPhotoFocus(){
   if(!SB.online)return;
+  if(__v19PFState===1)return;
+  if(__v19PFPromise)return __v19PFPromise;
+  __v19PFPromise=(async function(){
   try{
     var rows=await sbCall('GET','dog_photo_focus','select=dog_id,photo_key,fx,fy&limit=5000');
     if(!Array.isArray(rows)||!rows.length)return;
@@ -7474,7 +7542,11 @@ async function v19LoadPhotoFocus(){
     if(typeof renderFeed==='function')renderFeed();
     if(typeof renderList==='function')renderList();
     if(typeof sheetMode!=='undefined'&&sheetMode==='dog'&&sheetDogId&&typeof drawDogSheet==='function')drawDogSheet();
+    __v19PFState=1;
   }catch(e){}
+  finally{__v19PFPromise=null;}
+  })();
+  return __v19PFPromise;
 }
 async function v19SavePhotoFocus(dogId,key,x,y){
   x=Math.round(v19Pct(x)*10)/10;y=Math.round(v19Pct(y)*10)/10;
@@ -8131,15 +8203,18 @@ async function v19Harvest(dogId){
 async function v19NapPoll(){
   if(!SB.online)return;
   if(!auth.user||!auth.profile){if(V19NAP.my.length){V19NAP.my=[];v19RefreshNapUI();}return;}
-  if(V19NAP.busyPoll)return;V19NAP.busyPoll=true;
+  if(V19NAP.busyPoll)return;
+  if(pWait('nap'))return;
+  V19NAP.busyPoll=true;
   try{
     var rows=await sbCall('GET','dog_naps','select=id,dog_id,started_at,ready_at,status&user_id=eq.'+encodeURIComponent(auth.user.id)+'&status=eq.napping&order=ready_at.asc&limit=10');
+    pOK('nap');
     if(auth.user&&Array.isArray(rows)){
       var next=rows.map(function(r){return {id:r.id,dog_id:String(r.dog_id),started_at:r.started_at,ready_at:r.ready_at,status:r.status||'napping'};});
       var before=JSON.stringify(V19NAP.my);V19NAP.my=next;
       if(before!==JSON.stringify(next))v19RefreshNapUI();else v19TickTimers();
     }
-  }catch(e){}
+  }catch(e){pErr('nap',60000);}
   finally{V19NAP.busyPoll=false;}
 }
 function v19TickTimers(){
@@ -8263,9 +8338,9 @@ function v19AfterAuth(){
   try{v19RefreshNapUI();}catch(e){}
   try{if(typeof renderFeed==='function')renderFeed();}catch(e){}
   try{if(typeof renderList==='function')renderList();}catch(e){}
-  if(!V19NAP.tickInit){V19NAP.tickInit=true;setInterval(function(){if(!document.hidden)v19Tick();},1000);setInterval(function(){if(!document.hidden)v19NapPoll();},12000);}
+  if(!V19NAP.tickInit){V19NAP.tickInit=true;setInterval(function(){if(!document.hidden)v19Tick();},1000);setInterval(function(){if(!document.hidden)v19NapPoll();},60000);}
   setTimeout(function(){try{v19NapPoll();v19LoadPhotoFocus();}catch(e){}},600);
-  document.addEventListener('visibilitychange',function(){if(!document.hidden){try{v19NapPoll();}catch(e){}}});
+  document.addEventListener('visibilitychange',function(){if(!document.hidden&&visNetOK()){try{v19NapPoll();}catch(e){}}});
 })();
 
 </script>
@@ -10584,10 +10659,12 @@ async function v21SyncWalks(force){
   if(!SB.online||!auth.user||!auth.profile) return;
   if(V21.syncBusy) return;
   if(!force && Date.now()-V21.lastSync<8000) return;
+  if(!force && pWait('walk')) return;
   V21.syncBusy=true;
   try{
     var res=await sbRpc('naesaba_walk_sync',{});
     if(res&&res.ok){
+      pOK('walk');
       if(res.server_now) v21ApplyServerNow(res.server_now);
       var oldSig=JSON.stringify(V21.walks)+'|'+JSON.stringify(V19NAP.my);
       V21.walks=(res.walks||[]).map(function(w){return {id:w.id,dog_id:String(w.dog_id),start_at:w.start_at,end_at:w.end_at};}).sort(function(a,b){return v21Date(a.start_at)-v21Date(b.start_at);});
@@ -10601,7 +10678,7 @@ async function v21SyncWalks(force){
       }
       v21EnsureAnim();
     }
-  }catch(e){}
+  }catch(e){pErr('walk',30000);}
   finally{ V21.syncBusy=false; }
 }
 function v21PipelineCount(){ return (V21.walks||[]).length + (V19NAP.my||[]).length; }
@@ -11009,11 +11086,17 @@ function v21FirstLoginNotice(){
 function v21ChatCutoff(){ return new Date(Date.now()-30*60*1000).toISOString(); }
 async function v21ChatPurge(force){
   if(!SB.online||!auth.user) return;
-  var now=Date.now(); if(!force&&now-(V21.lastPurge||0)<45000) return; V21.lastPurge=now;
-  try{ await sbCall('DELETE','chat_messages','created_at=lt.'+encodeURIComponent(v21ChatCutoff())); }catch(e){}
+  /* v3.5 egress: 30분 지난 채팅 정리는 운영자(관리자) 로그인일 때만 · 3분 주기 */
+  try{ if(typeof isAdmin==='function'&&!isAdmin()) return; }catch(e){}
+  if(!force&&pWait('purge')) return;
+  var now=Date.now(); if(!force&&now-(V21.lastPurge||0)<180000) return; V21.lastPurge=now;
+  try{ await sbCall('DELETE','chat_messages','created_at=lt.'+encodeURIComponent(v21ChatCutoff())); pOK('purge'); }catch(e){ pErr('purge',180000); }
 }
 async function v18ChatPoll(force){
-  if(!SB.online||CHAT.pollBusy)return;CHAT.pollBusy=true;
+  if(!SB.online||CHAT.pollBusy)return;
+  if(!force&&typeof v18W3dOwnsRealtime==='function'&&v18W3dOwnsRealtime())return;
+  if(!force&&pWait('chat'))return;
+  CHAT.pollBusy=true;
   try{
     var cutoff=v21ChatCutoff();
     var rows=await sbCall('GET','chat_messages','select=id,user_id,nickname,content,created_at&order=created_at.desc&limit=20&created_at=gte.'+encodeURIComponent(cutoff));
@@ -11029,8 +11112,9 @@ async function v18ChatPoll(force){
       var key=String(m.user_id)===myUid?'me':('u:'+String(m.user_id));
       v18SetBubble(key,String(m.content||''),now+8000);
     });
+    pOK('chat');
     v21ChatPurge(false);
-  }catch(e){}
+  }catch(e){pErr('chat',10000);}
   finally{CHAT.pollBusy=false;}
 }
 const _v21RenderChat=v18RenderChat;
@@ -11476,10 +11560,10 @@ closeAll=function(){ var r=_v21CloseAll.apply(this,arguments); try{var el=v21Sea
   try{ v21UpdateRowButtons(); }catch(e){}
   try{ v21EnsureNapLayer(); v19BuildNapMarkers(); }catch(e){}
   try{ requestAnimationFrame(v21Tick); }catch(e){}
-  try{ setInterval(function(){ if(!document.hidden) v21SyncWalks(false); }, 9000); }catch(e){}
-  try{ setInterval(function(){ if(!document.hidden) v21ChatPurge(false); }, 30000); }catch(e){}
+  try{ setInterval(function(){ if(!document.hidden) v21SyncWalks(false); }, 30000); }catch(e){}
+  try{ setInterval(function(){ if(!document.hidden) v21ChatPurge(false); }, 180000); }catch(e){}
   try{
-    document.addEventListener('visibilitychange',function(){ if(!document.hidden){ v21SyncWalks(true); v21ChatPurge(false); if(V21.anim) v21EnsureAnim(); } });
+    document.addEventListener('visibilitychange',function(){ if(!document.hidden&&visNetOK()){ v21SyncWalks(true); v21ChatPurge(false); if(V21.anim) v21EnsureAnim(); } });
   }catch(e){}
   try{ setTimeout(function(){ v21SyncWalks(true); v21FirstLoginNotice(); }, 800); }catch(e){}
 })();
@@ -35107,7 +35191,7 @@ function boot(){
           rerenderCurrent();
           injectDogMem();
         });
-      }, 25000);
+      }, 180000);
     }catch(e){}
   });
 }
@@ -35119,6 +35203,7 @@ try{
   document.addEventListener('visibilitychange', function(){
     try{
       if(document.hidden || !ST.booted) return;
+      if(!visNetOK()) return;
       loadAll().then(function(){ renderStrip(false); rerenderCurrent(); injectDogMem(); });
     }catch(e){}
   });
@@ -38994,6 +39079,15 @@ body.w3d-on .v21-hint .v2516-chip.v2516-chip-soft{ color:#2C7A5E !important; bor
     else if (t === 'w3d:milestone') t2('함께 산책 ' + d.n + '회 달성!');
     else if (t === 'w3d:needLogin'){ try { openUserSheet('login'); } catch(e){} }
     else if (t === 'w3d:wantShop'){ try { v18OpenShop(); } catch(e){} }
+    else if (t === 'w3d:chat'){
+      /* v3.5 egress: 3D 가 읽어온 채팅을 홈페이지 채팅창에 반영(2D 폴링은 3D 준비 중 쉼) */
+      try{
+        var ms=(d.msgs||[]).map(function(m){return {id:m.id,user_id:String(m.user_id||''),nickname:m.nickname||'봉사자',content:m.content||'',created_at:m.created_at};});
+        CHAT.msgs=ms; if(typeof v18RenderChat==='function') v18RenderChat();
+        var nowc=Date.now(), myUidc=(typeof auth!=='undefined'&&auth.user&&auth.user.id)?String(auth.user.id):'';
+        ms.forEach(function(m){ var id=String(m.id); if(CHAT.seen[id])return; CHAT.seen[id]=1; var ts=Date.parse(m.created_at)||nowc; if(nowc-ts>9000)return; var key=String(m.user_id)===myUidc?'me':('u:'+String(m.user_id)); if(typeof v18SetBubble==='function') v18SetBubble(key,String(m.content||''),nowc+8000); });
+      }catch(e){}
+    }
     else if (t === 'w3d:gearState'){ setGearUi(!!d.on); }
   });
 
