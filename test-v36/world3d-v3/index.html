@@ -3305,7 +3305,7 @@
     var b = document.getElementById('btn-freecam');
     if (b){ b.classList.toggle('on', FREE.on); b.setAttribute('aria-pressed', FREE.on ? 'true' : 'false'); }
     var b2 = document.getElementById('freeCamBarBtn');
-    if (b2){ b2.style.background = FREE.on ? 'rgba(120,220,170,.95)' : 'rgba(255,255,255,.16)'; b2.style.color = FREE.on ? '#0f2d20' : '#fff'; b2.textContent = FREE.on ? '자유 카메라 ON' : '자유 카메라 OFF'; }
+    if (b2){ b2.style.background = FREE.on ? 'rgba(120,220,170,.95)' : 'rgba(255,255,255,.16)'; b2.style.color = FREE.on ? '#0f2d20' : '#fff'; b2.textContent = FREE.on ? '자유캠 ON' : '자유캠 OFF'; b2.classList.toggle('on', !!FREE.on); }
     if (!silent) toast(FREE.on ? '자유 카메라 ON — 360° 자유 회전 · 초근접 확대 · 손 떼도 그대로' : '자유 카메라 OFF — 동숲 카메라');
     return FREE.on;
   }
@@ -8037,9 +8037,10 @@
       S.dog = ch; S.dogs = [ch]; if (ch.key === 'baekgu') V35_BAEKGU = gltf;
       try { crossFadeTo(ch, 'Idle', 0.01, true); } catch (e1) {}
       toast('동물 — ' + L[V36BAR.di][1]);
+      try { v37SyncMiniUI(); } catch (eM) {}
     }, function(){ toast('동물을 불러오지 못했어요'); });
   }
-  function v36TestBarInit(){ try { v37InitGear(); } catch (e) {} }   // v3.8 (#85): 하단 큰 테스트 바 폐지 → 구석 설정 ⚙ 아이콘 1개
+  function v36TestBarInit(){ try { v37InitGear(); } catch (e) {} try { v37MiniBarInit(); } catch (e2) {} }   // v3.8 (#85) ⚙ + 2026-12-26 첫 화면 하단 컴팩트 테스트 바 복원
   function v35InitWardrobeUI(){
     var box = document.getElementById('w-v2');
     if (box && !box.__v35){
@@ -8737,7 +8738,7 @@
 
   // ---------- V37 히어로(여주 13 · 남주 B 11 · 2.70등신 22뼈 Walk/Idle) ----------
   var V37 = {
-    gender: 'f', outfit: 'hoodie_skyblue', busy: false, heroH: 1.80,
+    gender: 'f', outfit: 'hoodie_skyblue', busy: false, pend: null, busyTo: null, heroH: 1.80,
     list: {
       f: [
         ['dress_puff', '퍼프 원피스', '일반', 'f01_dress_puff'],
@@ -8776,17 +8777,19 @@
     return g === 'm' ? 'm01_hoodie_skyblue' : 'f11_hoodie_skyblue';
   }
   function v37HeroLabel(id, g){ var L = v37HeroList(g); for (var i = 0; i < L.length; i++) if (L[i][0] === id) return L[i][1] + ' · ' + L[i][2]; return id; }
+  function v37HeroName(id, g){ var L = v37HeroList(g); for (var i = 0; i < L.length; i++) if (L[i][0] === id) return L[i][1]; return id; }
   function v37HeroUrl(g, id){ return '../test-v36/world3d-v3/assets/hero_v37/' + v37HeroFile(g, id) + '.glb'; }
   function v37HeroHas(g, id){ var L = v37HeroList(g); for (var i = 0; i < L.length; i++) if (L[i][0] === id) return true; return false; }
 
   function v37ApplyHero(gender, outfit, silent){
-    if (!S.human || V37.busy) return;
+    if (!S.human) return;
+    if (V37.busy){ V37.pend = { gender: gender, outfit: outfit, silent: silent }; return; }   // 2026-12-26: 빠른 연타 — 불러오는 중이면 마지막 요청을 대기했다가 이어서 적용
     var g = (gender === 'm' || gender === 'f') ? gender : V37.gender;
     var id = outfit || V37.outfit;
     if (!v37HeroHas(g, id)) id = 'hoodie_skyblue';
-    V37.busy = true;
+    V37.busy = true; V37.busyTo = { g: g, id: id };
     loadGLB(v37HeroUrl(g, id)).then(function(gltf){
-      V37.busy = false;
+      V37.busy = false; V37.busyTo = null;
       if (!S.human) return;
       var prev = S.human, o = prev.root;
       var ch = setupChar(gltf, { x: o.position.x, z: o.position.z, rotY: o.rotation.y, brighten: true }, HUMAN_H, false);
@@ -8800,7 +8803,13 @@
       if (typeof ST !== 'undefined' && ST.data){ ST.data.avatar = { gender: V37.gender, outfit: V37.outfit }; try { stSave(); } catch (e4) {} }
       v37FillHeroUI(); v37SyncHeroUI();
       if (!silent) toast('입었어요 — ' + v37HeroLabel(id, g));
-    }, function(){ V37.busy = false; toast('아바타를 불러오지 못했어요'); });
+      if (V37.pend){
+        var pq = V37.pend; V37.pend = null;
+        var qg = (pq.gender === 'm' || pq.gender === 'f') ? pq.gender : V37.gender;
+        var qo = pq.outfit || V37.outfit;
+        if (qg !== V37.gender || qo !== V37.outfit) v37ApplyHero(qg, qo, pq.silent);
+      }
+    }, function(){ V37.busy = false; V37.busyTo = null; V37.pend = null; toast('아바타를 불러오지 못했어요'); });
   }
   function v37SyncHeroUI(){
     var el = document.querySelectorAll('[data-v37o]');
@@ -8810,6 +8819,7 @@
     }
     var ge = document.querySelectorAll('[data-v37gen]');
     for (var j = 0; j < ge.length; j++){ var onG = ge[j].getAttribute('data-v37gen') === V37.gender; ge[j].classList.toggle('on', onG); ge[j].setAttribute('aria-pressed', onG ? 'true' : 'false'); }
+    try { v37SyncMiniUI(); } catch (eM) {}
   }
   function v37FillHeroUI(){
     var lb = document.getElementById('v37OutfitList'); if (!lb) return;
@@ -8858,10 +8868,12 @@
     } catch (e) { try { v37BuildHeroUI(); } catch (e2) {} }
   }
   function v37BarOutfit(dir){
-    var L = v37HeroList(V37.gender), i = 0;
-    for (var k = 0; k < L.length; k++) if (L[k][0] === V37.outfit) i = k;
+    var g = (V37.busy && V37.busyTo) ? V37.busyTo.g : V37.gender;
+    var cur = (V37.busy && V37.busyTo) ? V37.busyTo.id : V37.outfit;
+    var L = v37HeroList(g), i = 0;
+    for (var k = 0; k < L.length; k++) if (L[k][0] === cur) i = k;
     i = (i + dir + L.length) % L.length;
-    v37ApplyHero(null, L[i][0], true); toast('의상 — ' + L[i][1] + ' · ' + L[i][2]);
+    v37ApplyHero(g, L[i][0], true); toast('의상 — ' + L[i][1] + ' · ' + L[i][2]);
   }
 
   // ---------- #84 야외 NPC 품종 교정 + #93 뭉크 ----------
@@ -9619,6 +9631,9 @@
     + '#gearBtn.on{background:#1e6e5a;color:#fff;border-color:rgba(255,255,255,.3)}'
     + '#gearPanel{position:fixed;right:10px;top:calc(56px + env(safe-area-inset-top));z-index:66;display:none;flex-direction:column;gap:8px;width:min(320px,calc(100vw - 20px));padding:12px 12px 10px;border-radius:18px;background:rgba(255,252,245,.92);border:1px solid rgba(255,255,255,.92);box-shadow:0 8px 24px rgba(20,28,22,.24);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:#2f2c26;font-size:12.5px}'
     + '#gearPanel.on{display:flex}'
+    + 'body.embed #gearBtn{right:56px}'   /* 2026-12-26: 바깥 래퍼 +/− 줌(오른쪽 8px)·⚙ 겹침 0% — ⚙ 를 줌 왼쪽으로 56px 분리 */
+    + 'body.embed #gearPanel{right:56px;width:min(320px,calc(100vw - 66px))}'   /* 패널도 줌 버튼 아래로 안 들어가게 왼쪽 정렬 */
+    + '#gearPanel{max-height:calc(100vh - 66px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}'
     + 'body.night #gearPanel{background:rgba(24,34,58,.9);border-color:rgba(190,208,255,.3);color:#e6ecff}'
     + '#gearPanel .gp-head{display:flex;align-items:center;justify-content:space-between;font-weight:800;color:#1e6e5a;font-size:13.5px}'
     + 'body.night #gearPanel .gp-head{color:#8fe3c8}'
@@ -9704,12 +9719,13 @@
     var t1 = document.getElementById('gpTx'), t2 = document.getElementById('gpTxBig');
     if (t1){ t1.classList.toggle('on', V37_TXT.size !== 'big'); }
     if (t2){ t2.classList.toggle('on', V37_TXT.size === 'big'); }
-    var tm = document.querySelectorAll('#gearPanel [data-time]');
+    var tm = document.querySelectorAll('#gearPanel [data-time], #v36mini [data-time]');
     for (var i = 0; i < tm.length; i++) tm[i].classList.toggle('on', !WX.realtime && WX.override === tm[i].getAttribute('data-time'));
     var fc = document.getElementById('gpFreeCam'); if (fc){ fc.textContent = FREE.on ? 'ON' : 'OFF'; fc.classList.toggle('on', !!FREE.on); }
     var ge = document.getElementById('gpGender'); if (ge) ge.textContent = V37.gender === 'm' ? '남' : '여';
     var ob = document.getElementById('gpOutfitNow'); if (ob) ob.textContent = v37HeroLabel(V37.outfit, V37.gender).replace(' · ', ' ');
     v37SyncVolUI();
+    try { v37SyncMiniUI(); } catch (eM) {}
   }
   function v37OnTime(mode){ try { v37SyncGearUI(); } catch (e) {} }
   function v37SetTimeMode(mode){
@@ -9730,7 +9746,7 @@
         + '<div class="gp-row"><span class="gp-lbl">배경음·효과음</span><button type="button" id="gpMute" class="gp-btn">소리 켬</button><input type="range" id="gpVol" class="gp-slider" min="0" max="100" step="1" value="10" aria-label="볼륨 (%)"><b class="gp-val" id="gpVolTx">10%</b></div>'
         + '<div class="gp-row"><span class="gp-lbl">화면 자동 복귀</span><button type="button" id="gpAutoRet" class="gp-btn">켬</button><span style="font-size:11px;opacity:.72">자석 복귀 ON/OFF</span></div>'
         + '<div class="gp-row"><span class="gp-lbl">글씨 크기</span><button type="button" id="gpTx" class="gp-btn">보통</button><button type="button" id="gpTxBig" class="gp-btn">크게</button></div>'
-        + '<details id="gpTest"><summary>테스트 도구 (test-v36)</summary>'
+        + '<details id="gpTest" open><summary>테스트 도구 (test-v36)</summary>'
         + '<div class="gp-testrow">동작 <button type="button" class="gp-btn" data-pose="Idle">대기</button><button type="button" class="gp-btn" data-pose="Walk">걷기</button></div>'
         + '<div class="gp-testrow">코디 <button type="button" class="gp-btn" id="gpOutfitPrev">◀ 옷</button><button type="button" class="gp-btn" id="gpOutfitNext">옷 ▶</button><button type="button" class="gp-btn" id="gpGender">여</button><span id="gpOutfitNow" style="font-size:11px;opacity:.8"></span></div>'
         + '<div class="gp-testrow">동물 <button type="button" class="gp-btn" id="gpDogPrev">◀</button><button type="button" class="gp-btn" id="gpDogNext">▶</button></div>'
@@ -9745,11 +9761,12 @@
         var on = p.classList.contains('on'); p.setAttribute('aria-hidden', on ? 'false' : 'true');
         b.classList.toggle('on', on);
         if (on) v37SyncGearUI();
+        try { v37GearOverlay(on); } catch (eO) {}
       });
       p.addEventListener('click', function(e){
         e.stopPropagation();
         var t = e.target; if (!t || !t.closest) return;
-        if (t.closest('.gp-close')){ p.classList.remove('on'); b.classList.remove('on'); p.setAttribute('aria-hidden', 'true'); return; }
+        if (t.closest('.gp-close')){ p.classList.remove('on'); b.classList.remove('on'); p.setAttribute('aria-hidden', 'true'); try { v37GearOverlay(false); } catch (eO) {} return; }
         var pose = t.closest('[data-pose]'); if (pose){ v36BarPose(pose.getAttribute('data-pose')); return; }
         var tm = t.closest('[data-time]'); if (tm){ v37SetTimeMode(tm.getAttribute('data-time')); return; }
         if (t.closest('#gpMute')){ setBgm(!P2.bgm.on); v37SyncVolUI(); return; }
@@ -9780,6 +9797,128 @@
     try { v37HideBar(); } catch (e1) {}
     try { v37ClosePlotPop(); } catch (e2) {}
     ROSTER.pinKey = null; ROSTER.pinUntil = 0;
+  }
+
+  // ---------- v3.8 (2026-12-26 · 원희 님 지시): 첫 화면 하단 컴팩트 테스트 바 복원 ----------
+  //   ⚙ 를 안 눌러도 첫 화면에서 바로 — 캐릭(여/남) · 옷(◀ ▶ + 현재 이름) · 동물(◀ ▶) · 동물 옷(◀ ▶) · 동작(대기/걷기) · 시간대(낮/노을/밤) · 자유 카메라
+  //   · 바깥 래퍼(test-v36/index.html) 안(iframe)에서는 채팅·전체화면 버튼 바로 위로 자동으로 올라가 겹침 0%
+  //   · 바깥 래퍼 +/− 줌은 ⚙(right:56px) 와 가로 분리 — 바는 하단이라 서로 만나지 않는다
+  var V37_MINI_CSS = ''
+    + '#v36mini{position:fixed;left:50%;transform:translateX(-50%);bottom:var(--v37mb,6px);z-index:60;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:2px 4px;width:calc(100vw - 8px);max-width:620px;padding:3px 4px;border-radius:12px;background:rgba(26,22,18,.50);border:1px solid rgba(255,255,255,.22);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:#fff;font-family:system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;font-size:10px;line-height:1;box-shadow:0 3px 12px rgba(0,0,0,.20);box-sizing:border-box}'
+    + 'body.night #v36mini{background:rgba(14,20,38,.56);border-color:rgba(190,208,255,.24)}'
+    + '#v36mini .mb-grp{display:inline-flex;align-items:center;gap:2px;white-space:nowrap}'
+    + '#v36mini .mb-lb{font-size:9px;font-weight:800;opacity:.68;margin-right:1px;letter-spacing:-.03em}'
+    + '#v36mini button{appearance:none;-webkit-appearance:none;height:19px;min-width:18px;padding:0 4px;border-radius:7px;border:1px solid rgba(255,255,255,.32);background:rgba(255,255,255,.14);color:#fff;font-family:inherit;font-size:10px;font-weight:800;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;white-space:nowrap;touch-action:manipulation;-webkit-tap-highlight-color:transparent}'
+    + '#v36mini button.on{background:#2bb38e;border-color:rgba(255,255,255,.6);color:#07291f}'
+    + '#v36mini button:active{transform:scale(.94)}'
+    + '#v36mini .mb-name{font-size:9.5px;font-weight:800;max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.95;padding:0 1px}'
+    + '#roomToast{bottom:calc(var(--v37mb,6px) + var(--v37mh,0px) + 14px) !important}'
+    + '#plotPop{bottom:calc(var(--v37mb,6px) + var(--v37mh,0px) + 14px) !important}'
+    + '#roomBar{bottom:calc(var(--v37mb,6px) + var(--v37mh,0px) + 10px) !important}'
+    + 'body.embed #walkBar{bottom:calc(var(--v37mb,6px) + var(--v37mh,0px) + 10px) !important}';
+  var V37_MINI_OVER = ['v18Chat', 'fsBtn'];
+  // 2026-12-26: 설정 패널이 열려 있는 동안만 바깥 래퍼의 채팅·전체화면 버튼을 잠시 숨김 (패널 위로 덮지 않게) — 닫으면 원상복구
+  function v37GearOverlay(on){
+    try {
+      if (!(EMBED && window.parent && window.parent !== window)) return;
+      var pd = parent.document;
+      for (var i = 0; i < V37_MINI_OVER.length; i++){
+        var o = pd.getElementById(V37_MINI_OVER[i]); if (!o) continue;
+        if (on){ if (o.style.visibility !== 'hidden'){ o.setAttribute('data-v36-vis', o.style.visibility || ''); o.style.visibility = 'hidden'; } }
+        else if (o.style.visibility === 'hidden'){ o.style.visibility = o.getAttribute('data-v36-vis') || ''; o.removeAttribute('data-v36-vis'); }
+      }
+    } catch (e) {}
+  }
+  var V37_PET_T = { golden_retriever: '골든', husky_malamute: '허스키', pyrenees_chow: '피레니즈', mix_large_floppy: '믹스L', mix_med_floppy: '믹스M', mix_med_semiprick: '믹스M', mix_med_prick: '믹스M', mix_small: '믹스S', mix_small_prick: '믹스S', maltese: '말티즈', pome_spitz: '포메', poodle: '푸들', papillon: '파피용', welsh_corgi: '코기', dachshund: '닥스훈트', cat_chubby: '치즈냥' };
+  var V37_PET_O = { vest_plain: '조끼', winter_puffer: '패딩', yellow_raincoat: '우비' };
+  function v37MiniDogName(){ var d = V36BAR.dogs[V36BAR.di] || ['', '백구']; return d[1]; }
+  function v37MiniPetName(){
+    if (V37PETO.i < 0) return '기본';
+    var ti = Math.floor(V37PETO.i / 3), oi = V37PETO.i % 3;
+    return (V37_PET_T[V37PETO.types[ti]] || V37PETO.types[ti]) + '·' + (V37_PET_O[V37PETO.outfits[oi]] || V37PETO.outfits[oi]);
+  }
+  function v37MiniPlace(){
+    var el = document.getElementById('v36mini'); if (!el) return;
+    var b = 6, vh = window.innerHeight || document.documentElement.clientHeight || 0;
+    try {
+      if (EMBED && window.parent && window.parent !== window){
+        var pd = parent.document, fr = pd.getElementById('w3dFrame');
+        if (fr){
+          var frr = fr.getBoundingClientRect();
+          for (var i = 0; i < V37_MINI_OVER.length; i++){
+            var o = pd.getElementById(V37_MINI_OVER[i]); if (!o) continue;
+            var cs = parent.getComputedStyle(o); if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity < 0.01) continue;
+            var r = o.getBoundingClientRect(); if (r.width < 4 || r.height < 4) continue;
+            var top = r.top - frr.top;
+            if (top > vh * 0.35) b = Math.max(b, Math.ceil(vh - top + 4));
+          }
+        }
+      } else {
+        var c = document.getElementById('controls');
+        if (c){ var cs2 = getComputedStyle(c); if (cs2.display !== 'none' && cs2.visibility !== 'hidden'){ var cr = c.getBoundingClientRect(); if (cr.width > 4 && cr.height > 4 && cr.top > vh * 0.6) b = Math.max(b, Math.ceil(vh - cr.top + 4)); } }
+      }
+    } catch (e) {}
+    document.documentElement.style.setProperty('--v37mb', b + 'px');
+    document.documentElement.style.setProperty('--v37mh', (el.offsetHeight || 0) + 'px');
+  }
+  function v37SyncMiniUI(){
+    var el = document.getElementById('v36mini'); if (!el) return;
+    var q = function(s){ return el.querySelector(s); };
+    var gf = q('[data-mb="gen-f"]'), gm = q('[data-mb="gen-m"]');
+    if (gf) gf.classList.toggle('on', V37.gender !== 'm');
+    if (gm) gm.classList.toggle('on', V37.gender === 'm');
+    var on = q('#mbOutfit'); if (on) on.textContent = v37HeroName(V37.outfit, V37.gender);
+    var dn = q('#mbDog'); if (dn) dn.textContent = v37MiniDogName();
+    var pn = q('#mbPet'); if (pn) pn.textContent = v37MiniPetName();
+    var pi = q('[data-mb="pose-idle"]'), pw = q('[data-mb="pose-walk"]');
+    if (pi && pw){ var pose = window.__v36barPose || 'Idle'; pi.classList.toggle('on', pose !== 'Walk'); pw.classList.toggle('on', pose === 'Walk'); }
+    var fc = q('#freeCamBarBtn'); if (fc) fc.classList.toggle('on', !!FREE.on);
+    var tm = el.querySelectorAll('[data-time]');
+    for (var i = 0; i < tm.length; i++) tm[i].classList.toggle('on', !WX.realtime && WX.override === tm[i].getAttribute('data-time'));
+    v37MiniPlace();
+  }
+  function v37MiniBarInit(){
+    if (!document.getElementById('v36miniCss')){ var st = document.createElement('style'); st.id = 'v36miniCss'; st.textContent = V37_MINI_CSS; document.head.appendChild(st); }
+    if (document.getElementById('v36mini')){ v37SyncMiniUI(); return; }
+    var wrap = document.createElement('div'); wrap.id = 'v36mini'; wrap.setAttribute('role', 'group'); wrap.setAttribute('aria-label', 'test-v36 테스트 도구');
+    var mk = function(txt, attr, val){ var b = document.createElement('button'); b.type = 'button'; b.textContent = txt; if (attr) b.setAttribute(attr, val); return b; };
+    var grp = function(label){ var g = document.createElement('span'); g.className = 'mb-grp'; if (label){ var s = document.createElement('span'); s.className = 'mb-lb'; s.textContent = label; g.appendChild(s); } wrap.appendChild(g); return g; };
+    var g1 = grp('캐릭'); g1.appendChild(mk('여', 'data-mb', 'gen-f')); g1.appendChild(mk('남', 'data-mb', 'gen-m'));
+    var g2 = grp('옷'); g2.appendChild(mk('◀', 'data-mb', 'out-prev')); var nm = document.createElement('span'); nm.className = 'mb-name'; nm.id = 'mbOutfit'; g2.appendChild(nm); g2.appendChild(mk('▶', 'data-mb', 'out-next'));
+    var g3 = grp('동물'); g3.appendChild(mk('◀', 'data-mb', 'dog-prev')); var dn = document.createElement('span'); dn.className = 'mb-name'; dn.id = 'mbDog'; g3.appendChild(dn); g3.appendChild(mk('▶', 'data-mb', 'dog-next'));
+    var g4 = grp('동물옷'); g4.appendChild(mk('◀', 'data-mb', 'pet-prev')); var pn = document.createElement('span'); pn.className = 'mb-name'; pn.id = 'mbPet'; g4.appendChild(pn); g4.appendChild(mk('▶', 'data-mb', 'pet-next'));
+    var g5 = grp(''); g5.appendChild(mk('대기', 'data-mb', 'pose-idle')); g5.appendChild(mk('걷기', 'data-mb', 'pose-walk'));
+    var g6 = grp('시간'); g6.appendChild(mk('낮', 'data-time', 'day')); g6.appendChild(mk('노을', 'data-time', 'dusk')); g6.appendChild(mk('밤', 'data-time', 'night'));
+    var g7 = grp(''); var fb = mk('자유캠 ON', 'data-mb', 'freecam'); fb.id = 'freeCamBarBtn'; g7.appendChild(fb);
+    wrap.addEventListener('click', function(e){
+      e.stopPropagation();
+      var t = e.target; if (!t || !t.closest) return; var b = t.closest('button'); if (!b) return;
+      var mb = b.getAttribute('data-mb'), dt = b.getAttribute('data-time');
+      if (dt){ v37SetTimeMode(dt); return; }
+      if (mb === 'gen-f'){ v37ApplyHero('f', null); v37SyncMiniUI(); return; }
+      if (mb === 'gen-m'){ v37ApplyHero('m', null); v37SyncMiniUI(); return; }
+      if (mb === 'out-prev'){ v37BarOutfit(-1); v37SyncMiniUI(); return; }
+      if (mb === 'out-next'){ v37BarOutfit(1); v37SyncMiniUI(); return; }
+      if (mb === 'dog-prev'){ v36BarDog(-1); return; }
+      if (mb === 'dog-next'){ v36BarDog(1); return; }
+      if (mb === 'pet-prev'){ v37PetCycle(-1); return; }
+      if (mb === 'pet-next'){ v37PetCycle(1); return; }
+      if (mb === 'pose-idle'){ v36BarPose('Idle'); v37SyncMiniUI(); return; }
+      if (mb === 'pose-walk'){ v36BarPose('Walk'); v37SyncMiniUI(); return; }
+      if (mb === 'freecam'){ toggleFreeCam(); v37SyncMiniUI(); return; }
+    });
+    document.body.appendChild(wrap);
+    var place = function(){ try { v37MiniPlace(); } catch (eP) {} };
+    window.addEventListener('resize', place);
+    window.addEventListener('orientationchange', function(){ setTimeout(place, 60); setTimeout(place, 400); });
+    setTimeout(place, 0); setTimeout(place, 300); setTimeout(place, 1200);
+    try {
+      if (EMBED && window.parent && window.parent !== window && window.parent.ResizeObserver){
+        var ro = new window.parent.ResizeObserver(place);
+        for (var k = 0; k < V37_MINI_OVER.length; k++){ var oo = parent.document.getElementById(V37_MINI_OVER[k]); if (oo) ro.observe(oo); }
+      }
+    } catch (eR) {}
+    v37SyncMiniUI();
   }
 
   // ---------- #96 꼭지점 전구 4개 (견사동 양 끝 2 + 사무실동 양 끝 2 · emissive + 바닥 글로우) ----------
@@ -9824,6 +9963,7 @@
         V37PETO.cur = type + '_' + outfit;
         try { v37InvalidateTop(n.root); } catch (e1) {}
         var el = document.getElementById('gpPetNow'); if (el) el.textContent = type + ' · ' + outfit;
+        try { v37SyncMiniUI(); } catch (eM) {}
       } catch (e) { toast('동물 의상 적용 실패'); }
     });
     return true;
