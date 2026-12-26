@@ -8844,7 +8844,8 @@
         ['overalls_tee', '멜빵바지+반팔티', '일반', 'm07_overalls_tee'],
         ['knit_cardigan', '니트 가디건', '일반', 'm08_knit_cardigan'],
         ['shorts_tee', '반팔 티·반바지', '일반', 'm09_shorts_tee'],
-        ['shirt_slacks', '셔츠·슬랙스', '일반', 'm10_shirt_slacks']
+        ['shirt_slacks', '셔츠·슬랙스', '일반', 'm10_shirt_slacks'],
+        ['evo_bighead_boy', '① 초기 대두(남)', '진화', 'evo_01_bighead_boy']   /* 2026-12-26: 진화 순서 비교 1/4 — 초기 대두 남아이(Remesh 없음 · Reduce 14K) */
       ]
     }
   };
@@ -8859,7 +8860,7 @@
   function v37HeroUrl(g, id){ return '../test-v36/world3d-v3/assets/hero_v37/' + v37HeroFile(g, id) + '.glb'; }
   /* 2026-12-26: 하늘색 후드티 여·남 2벌만 교체(293,012 B · 291,448 B) — ASSET_V(3.6.0) 가 그대로라 브라우저가 예전 캐시를 보여 주던 문제.
      이 두 파일의 요청 URL 에만 ?v=261226c 를 붙인다(나머지 hero_v37 22벌은 기존 ?v=3.6.0 유지 — 재다운로드 최소화). */
-  var V37_GLB_VER = { f11_hoodie_skyblue: '261226c', m01_hoodie_skyblue: '261226c', f11_hoodie_raw_test: '261226g', bighead_f04_cape_test: '261226h' };
+  var V37_GLB_VER = { f11_hoodie_skyblue: '261226i', m01_hoodie_skyblue: '261226c', f11_hoodie_raw_test: '261226i', bighead_f04_cape_test: '261226i', evo_01_bighead_boy: '261226i' };
   function v37HeroVer(g, id){ return V37_GLB_VER[v37HeroFile(g, id)] || ASSET_V; }
   function v37LoadHero(g, id){ return loadGLB(v37HeroUrl(g, id), v37HeroVer(g, id)); }
   function v37HeroHas(g, id){ var L = v37HeroList(g); for (var i = 0; i < L.length; i++) if (L[i][0] === id) return true; return false; }
@@ -8961,6 +8962,25 @@
     if (V37.outfit === 'cape_short_test'){ var po = (V37._preCape && v37HeroHas(V37.gender, V37._preCape)) ? V37._preCape : 'hoodie_skyblue'; v37ApplyHero(V37.gender, po, true); toast('의상 — ' + v37HeroName(po, V37.gender)); return; }
     if (V37.gender === 'f') V37._preCape = V37.outfit;
     v37ApplyHero('f', 'cape_short_test', true); toast('짧은 케이프 — 대두 여주 04 (테스트)');
+  }
+  /* 2026-12-26: 진화 순서 비교 1/4 → 4/4 — 작업 순서대로 대표 4종(테스트 바 ◀ ▶ 로만 이동) */
+  var V37_EVO = [
+    { g: 'm', id: 'evo_bighead_boy', label: '① 초기 대두' },
+    { g: 'f', id: 'hoodie_skyblue', label: '② 2.7등신 Remesh' },
+    { g: 'f', id: 'hoodie_skyblue_raw', label: '③ 2.7등신 RAW 절단' },
+    { g: 'f', id: 'cape_short_test', label: '④ 대두 04 케이프' }
+  ];
+  function v37EvoIdx(){
+    var g = (V37.busy && V37.busyTo) ? V37.busyTo.g : V37.gender;
+    var o = (V37.busy && V37.busyTo) ? V37.busyTo.id : V37.outfit;
+    for (var i = 0; i < V37_EVO.length; i++) if (V37_EVO[i].g === g && V37_EVO[i].id === o) return i;
+    return -1;
+  }
+  function v37EvoText(){ var i = v37EvoIdx(); return i < 0 ? '[진화 –] 4단계 비교' : '[진화 ' + (i + 1) + '/4] ' + V37_EVO[i].label; }
+  function v37EvoGo(dir){
+    var cur = v37EvoIdx(), i = (cur < 0) ? (dir > 0 ? 0 : V37_EVO.length - 1) : (cur + dir + V37_EVO.length) % V37_EVO.length;
+    var e = V37_EVO[i];
+    v37ApplyHero(e.g, e.id, true); toast('진화 ' + (i + 1) + '/4 — ' + e.label); v37SyncMiniUI();
   }
   function v37BarOutfit(dir){
     var g = (V37.busy && V37.busyTo) ? V37.busyTo.g : V37.gender;
@@ -9947,7 +9967,9 @@
     + '#v36mini button.on{background:#2bb38e;border-color:rgba(255,255,255,.6);color:#07291f}'
     + '#v36mini button:active{transform:scale(.94)}'
     + '#v36mini .mb-name{font-size:9.5px;font-weight:800;max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.95;padding:0 1px}'
-    + '@media (min-width:900px){#v36mini{max-width:780px;font-size:11px}#v36mini button{height:22px;font-size:11px;padding:0 6px}#v36mini .mb-lb{font-size:10px}#v36mini .mb-name{font-size:10.5px;max-width:110px}}'
+    + '#v36mini .mb-row{flex-basis:100%;justify-content:center}'
+    + '#v36mini .mb-evo{font-size:9.5px;font-weight:800;min-width:120px;text-align:center;white-space:nowrap;opacity:.95;padding:0 2px}'
+    + '@media (min-width:900px){#v36mini{max-width:780px;font-size:11px}#v36mini button{height:22px;font-size:11px;padding:0 6px}#v36mini .mb-lb{font-size:10px}#v36mini .mb-name{font-size:10.5px;max-width:110px}#v36mini .mb-evo{font-size:10.5px;min-width:158px}}'
     + '#roomToast{bottom:calc(var(--v37mb,6px) + var(--v37mh,0px) + 14px) !important}'
     + '#roomBar{bottom:calc(var(--v37mb,6px) + var(--v37mh,0px) + 10px) !important}'
     + 'body.embed #walkBar{bottom:calc(var(--v37mb,6px) + var(--v37mh,0px) + 10px) !important}';
@@ -10010,6 +10032,7 @@
     if (pi && pw){ var pose = window.__v36barPose || 'Idle'; pi.classList.toggle('on', pose !== 'Walk' && pose !== 'Run'); pw.classList.toggle('on', pose === 'Walk'); if (pr) pr.classList.toggle('on', pose === 'Run'); }
     var rb = q('#mbRaw'); if (rb) rb.classList.toggle('on', V37.outfit === 'hoodie_skyblue_raw');
     var cb = q('#mbCape'); if (cb) cb.classList.toggle('on', V37.outfit === 'cape_short_test');
+    var ev = q('#mbEvo'); if (ev) ev.textContent = v37EvoText();
     var fc = q('#freeCamBarBtn'); if (fc) fc.classList.toggle('on', !!FREE.on);
     var tm = el.querySelectorAll('[data-time]');
     for (var i = 0; i < tm.length; i++) tm[i].classList.toggle('on', !WX.realtime && WX.override === tm[i].getAttribute('data-time'));
@@ -10045,6 +10068,7 @@
     var g5 = grp(''); g5.appendChild(mk('대기', 'data-mb', 'pose-idle')); g5.appendChild(mk('걷기', 'data-mb', 'pose-walk')); g5.appendChild(mk('뛰기', 'data-mb', 'pose-run'));
     var g6 = grp('시간'); g6.appendChild(mk('낮', 'data-time', 'day')); g6.appendChild(mk('노을', 'data-time', 'dusk')); g6.appendChild(mk('밤', 'data-time', 'night'));
     var g7 = grp(''); var fb = mk('자유캠 ON', 'data-mb', 'freecam'); fb.id = 'freeCamBarBtn'; g7.appendChild(fb);
+    var g8 = grp(''); g8.classList.add('mb-row'); g8.appendChild(mk('◀', 'data-mb', 'evo-prev')); var evl = document.createElement('span'); evl.className = 'mb-evo'; evl.id = 'mbEvo'; g8.appendChild(evl); g8.appendChild(mk('▶', 'data-mb', 'evo-next'));
     wrap.addEventListener('click', function(e){
       e.stopPropagation();
       var t = e.target; if (!t || !t.closest) return; var b = t.closest('button'); if (!b) return;
@@ -10063,6 +10087,8 @@
       if (mb === 'pose-run'){ v36BarPose('Run'); v37SyncMiniUI(); return; }
       if (mb === 'raw-toggle'){ v37ToggleRaw(); return; }
       if (mb === 'cape-toggle'){ v37ToggleCape(); return; }
+      if (mb === 'evo-prev'){ v37EvoGo(-1); return; }
+      if (mb === 'evo-next'){ v37EvoGo(1); return; }
       if (mb === 'freecam'){ toggleFreeCam(); v37SyncMiniUI(); return; }
     });
     document.body.appendChild(wrap);
@@ -10449,6 +10475,7 @@
           setCamTilt: function(rad){ CAMROT.dphi = rad; applyCamRot(CAMROT.delta, rad); return CAMROT.dphi; },
           v37: function(){
             return { gender: V37.gender, outfit: V37.outfit, heroLabel: v37HeroLabel(V37.outfit, V37.gender), heroBusy: V37.busy,
+              evo: { i: v37EvoIdx() + 1, text: v37EvoText() },
               dogH: { semo: +v37DogH('golden_retriever').toFixed(3), baekgu: +v37DogH('baekgu').toFixed(3), cat: +v37DogH('cat_chubby').toFixed(3), mungkeu: +v37DogH('pyrenees_chow').toFixed(3) },
               compDogH: S.dog ? S.dog.height : null,
               bar: V37BAR.open ? { k: V37BAR.k ? V37BAR.k.id : null, dog: V37BAR.dog ? V37BAR.dog.name : null, text: (document.getElementById('roomBar') || {}).textContent || '' } : null,
@@ -10470,6 +10497,7 @@
           },
           v37TestBar: function(on){ return v37TestBarSetOpen(on === undefined ? !V36TEST.open : on); },
           v37ToggleRaw: v37ToggleRaw,
+          v37EvoGo: v37EvoGo,
           v37PropInfo: function(key){ v37ShowPropInfo(key); return (document.getElementById('roomBar')||{}).innerText||''; },
           v37Pose: function(name){ v36BarPose(name || 'Idle'); return window.__v36barPose || null; },
           v37Anim: function(){ var h = S.human; var a = (h && h.actions) || {}; var cur = h && h.current; var nm = null; try { nm = cur ? (cur.getClip ? cur.getClip().name : (cur._clip && cur._clip.name)) : null; } catch (eA) {} return { pose: window.__v36barPose || null, current: nm, clips: Object.keys(a) }; },
