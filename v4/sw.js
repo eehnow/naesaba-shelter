@@ -1,11 +1,16 @@
-/* 내사바 v4 전용 Service Worker — /naesaba-shelter/v4/ 만 담당한다.
-   - 캐시 이름은 'naesaba-v4-v1' 하나뿐이다. 루트(main) SW 의 'naesaba-shell-*' 캐시와 완전히 분리된다.
-   - activate 에서 지우는 것은 'naesaba-v4-' 로 시작하는 옛 캐시뿐이다. (main 캐시·localStorage 는 절대 건드리지 않는다)
-   - /v4/ 밖의 요청과 외부(Supabase 등) 요청은 그대로 통과시킨다.
-   - network-first: 온라인일 땐 항상 새 내용, 오프라인일 때만 캐시로 응답한다. */
-const CACHE = 'naesaba-v4-v1';
+/* 내사바 v4 전용 Service Worker — /naesaba-shelter/v4/ 만 담당한다. (2단계: 캐시 이름 naesaba-v4-v2)
+   - 캐시는 'naesaba-v4-v2' 하나뿐이다. 루트(main) SW 의 'naesaba-shell-*' 캐시와 완전히 분리된다.
+   - activate 에서 지우는 것은 'naesaba-v4-' 로 시작하는 옛 캐시(naesaba-v4-v1 등)뿐이다.
+     main 캐시(naesaba-shell-*)·localStorage 는 절대 건드리지 않는다.
+   - Supabase(co주소) REST/Auth/Storage 요청은 절대 가로채지도, 캐시에 넣지도 않는다(그대로 네트워크로 통과).
+   - /v4/ 밖의 같은 출처 요청도 건드리지 않는다.
+   - network-first: 온라인일 땐 항상 새 내용, 오프라인일 때만 캐시로 응답한다.
+     (같은 출처 /v4/ 정적 셸·에셋·WebP 썸네일만 응답 후 캐시에 복사한다) */
+const CACHE = 'naesaba-v4-v2';
 const CACHE_PREFIX = 'naesaba-v4-';
 const V4_BASE = new URL('./', self.location.href).pathname; /* '/naesaba-shelter/v4/' */
+const SUPABASE_HOST = /(^|\.)supabase\.co$/i;
+
 const SHELL = [
   './',
   './index.html',
@@ -13,7 +18,7 @@ const SHELL = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',
-  './m-v1/app.js',
+  /* 1단계(m-v1) — 인증 · 캐시 · 오프라인 큐 · 오버레이 · 로그인 뷰 · 기본 스타일 */
   './m-v1/styles/base.css',
   './m-v1/config/env.js',
   './m-v1/auth/authMachine.js',
@@ -22,7 +27,22 @@ const SHELL = [
   './m-v1/data/syncQueue.js',
   './m-v1/ui/overlayManager.js',
   './m-v1/ui/loginView.js',
-  './m-v1/ui/appShell.js',
+  /* 2단계(m-v2) — 4탭 커뮤니티 셸과 뷰 */
+  './m-v2/main.js',
+  './m-v2/api.js',
+  './m-v2/styles/v2.css',
+  './m-v2/data/format.js',
+  './m-v2/data/store.js',
+  './m-v2/data/thumbMap.js',
+  './m-v2/ui/link.js',
+  './m-v2/ui/cards.js',
+  './m-v2/ui/shell.js',
+  './m-v2/ui/homeView.js',
+  './m-v2/ui/dogsView.js',
+  './m-v2/ui/dogDetail.js',
+  './m-v2/ui/boardView.js',
+  './m-v2/ui/postDetail.js',
+  './m-v2/ui/meView.js',
 ];
 
 self.addEventListener('install', (event) => {
@@ -36,7 +56,11 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.indexOf(CACHE_PREFIX) === 0 && k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(
+        keys
+          .filter((k) => k.indexOf(CACHE_PREFIX) === 0 && k !== CACHE)  /* 'naesaba-v4-*' 옛 캐시만 */
+          .map((k) => caches.delete(k))
+      ))
       .then(() => self.clients.claim())
   );
 });
@@ -49,11 +73,12 @@ self.addEventListener('message', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  if (req.method !== 'GET') return;
+  if (req.method !== 'GET') return;                            /* 쓰기(POST 등)는 절대 가로채지 않는다 */
   let url;
   try { url = new URL(req.url); } catch (e) { return; }
-  if (url.origin !== self.location.origin) return;          /* Supabase·외부 CDN 등은 그대로 통과 */
-  if (url.pathname.indexOf(V4_BASE) !== 0) return;          /* /v4/ 밖은 절대 건드리지 않는다 */
+  if (SUPABASE_HOST.test(url.hostname)) return;               /* Supabase REST/Auth/Storage — 캐시 금지, 그대로 통과 */
+  if (url.origin !== self.location.origin) return;            /* 외부 CDN 등은 그대로 통과 */
+  if (url.pathname.indexOf(V4_BASE) !== 0) return;            /* /v4/ 밖은 절대 건드리지 않는다 */
 
   event.respondWith(
     fetch(req)

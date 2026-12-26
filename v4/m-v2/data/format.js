@@ -1,0 +1,300 @@
+/* 내사바 v4 · m-v2 · 표시용 포맷 도우미
+   - 방 이름·상태·시간·이미지 필드 해석처럼 화면 곳곳에서 쓰는 순수 함수만 모은다.
+   - UI 이모지는 쓰지 않는다(데이터에 들어 있는 글자·이모지는 그대로 보여 준다). */
+
+export function esc(v) {
+  return String(v === undefined || v === null ? '' : v)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+export function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+export function toDate(v) {
+  if (v instanceof Date) return v;
+  if (typeof v === 'number') return new Date(v);
+  const d = new Date(String(v || ''));
+  return isNaN(d.getTime()) ? null : d;
+}
+
+/* '12/26 05:06' (기기 시간대 기준) */
+export function fmtDateTime(v) {
+  const d = toDate(v);
+  if (!d) return '';
+  return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+}
+
+/* '2026년 12월 26일 05:06' */
+export function fmtFull(v) {
+  const d = toDate(v);
+  if (!d) return '';
+  return d.getFullYear() + '년 ' + (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+}
+
+export function relTime(v) {
+  const d = toDate(v);
+  if (!d) return '';
+  const diff = Date.now() - d.getTime();
+  if (diff < 0) return '곧';
+  const min = Math.floor(diff / 60000);
+  if (min < 1) return '방금 전';
+  if (min < 60) return min + '분 전';
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return hr + '시간 전';
+  const day = Math.floor(hr / 24);
+  if (day < 7) return day + '일 전';
+  return (d.getMonth() + 1) + '/' + d.getDate();
+}
+
+const WEEKDAYS = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
+export function todayLabel(d) {
+  const x = d || new Date();
+  return (x.getMonth() + 1) + '월 ' + x.getDate() + '일 ' + WEEKDAYS[x.getDay()];
+}
+
+/* KST 기준 YYYY-MM-DD (하루마다 같은 '오늘의 아이들' 을 고르기 위한 씨앗) */
+export function kstDateKey(d) {
+  const x = d || new Date();
+  const k = new Date(x.getTime() + 9 * 3600 * 1000);
+  return k.getUTCFullYear() + '-' + pad2(k.getUTCMonth() + 1) + '-' + pad2(k.getUTCDate());
+}
+
+/* ---------- 방(room_id) 이름 ---------- */
+const SPECIAL_ROOMS = {
+  cat: '고양이방', jjokomi: '쪼꼬미방', kkomul: '꼬물이방', mungkeu: '뭉크방',
+  office: '사무실', yard: '운동장',
+  adopted: '입양', star: '별이 된 아이',
+  'away-hospital': '병원', 'away-academy': '대표님 학원',
+  'away-ceo-home': '대표님 집', 'away-vice-home': '부대표님 집',
+  '2-1': '외부 2칸 1번', '2-2': '외부 2칸 2번',
+  '3-1': '외부 3칸 1번', '3-2': '외부 3칸 2번', '3-3': '외부 3칸 3번',
+  'L-W': '견사(좌) 창고 쪽', 'R-W': '견사(우) 창고 쪽',
+  'L-C': '견사(좌) 가운데',
+};
+
+export function roomLabel(roomId) {
+  const k = String(roomId === undefined || roomId === null ? '' : roomId).trim();
+  if (!k) return '방 미정';
+  if (SPECIAL_ROOMS[k]) return SPECIAL_ROOMS[k];
+  let m = /^L-T(\d+)$/.exec(k); if (m) return '견사(좌) 위 ' + m[1] + '번';
+  m = /^L-B(\d+)$/.exec(k); if (m) return '견사(좌) 아래 ' + m[1] + '번';
+  m = /^R-T(\d+)$/.exec(k); if (m) return '견사(우) 위 ' + m[1] + '번';
+  m = /^R-B(\d+)$/.exec(k); if (m) return '견사(우) 아래 ' + m[1] + '번';
+  return k;
+}
+
+function seq(prefix, from, to) { const a = []; for (let i = from; i <= to; i++) a.push(prefix + i); return a; }
+
+const LEFT_IDS = seq('L-T', 1, 13).concat(seq('L-B', 1, 14), ['L-W', 'L-C']);
+const RIGHT_IDS = seq('R-T', 1, 14).concat(seq('R-B', 1, 14), ['R-W']);
+
+export const ROOM_GROUPS = [
+  { key: '', label: '방 전체', ids: null },
+  { key: 'left', label: '견사(좌)', ids: LEFT_IDS },
+  { key: 'right', label: '견사(우)', ids: RIGHT_IDS },
+  { key: 'kkomul', label: '꼬물이방', ids: ['kkomul'] },
+  { key: 'jjokomi', label: '쪼꼬미방', ids: ['jjokomi'] },
+  { key: 'cat', label: '고양이방', ids: ['cat'] },
+  { key: 'yard', label: '운동장', ids: ['yard'] },
+  { key: 'office', label: '사무실', ids: ['office'] },
+  { key: 'ext', label: '외부 2·3칸', ids: ['2-1', '2-2', '3-1', '3-2', '3-3'] },
+  { key: 'mungkeu', label: '뭉크방', ids: ['mungkeu'] },
+];
+
+export function roomGroupIds(key) {
+  const g = ROOM_GROUPS.filter(function (x) { return x.key === key; })[0];
+  return g ? g.ids : null;
+}
+
+/* ---------- 아이 상태 ---------- */
+const AWAY_ROOM = /^away-/;
+
+export function dogStatus(d) {
+  const room = String((d && d.room_id) || '');
+  if (room === 'adopted') return { key: 'adopted', label: '입양', tone: 'calm' };
+  if (room === 'star') return { key: 'star', label: '별이 된 아이', tone: 'calm' };
+  if (d && d.absent) return { key: 'absent', label: String(d.absent_note || '부재 중'), tone: 'warn' };
+  if (AWAY_ROOM.test(room)) return { key: 'away', label: roomLabel(room), tone: 'warn' };
+  return { key: 'here', label: '보호 중', tone: 'ok' };
+}
+
+export const DOG_STATUS_FILTERS = [
+  { key: 'all', label: '전체' },
+  { key: 'here', label: '보호 중' },
+  { key: 'absent', label: '병원·부재' },
+  { key: 'gone', label: '입양·별이 된 아이' },
+];
+
+/* dogs.zone 은 대부분 '' 이고, 일부만 '{"sex":"암","age_m":3,"birth":"2026-12-20"}' JSON 문자열 */
+export function parseZone(zone) {
+  if (!zone) return null;
+  const s = String(zone).trim();
+  if (!s) return null;
+  if (s.charAt(0) === '{') {
+    try {
+      const j = JSON.parse(s);
+      if (j && typeof j === 'object') return j;
+    } catch (e) { /* 아래에서 일반 글자로 처리 */ }
+  }
+  return { note: s };
+}
+
+export function sexLabel(v) {
+  const s = String(v || '').trim();
+  if (!s) return '';
+  if (s === '암' || s === '여' || s === '암컷') return '암컷';
+  if (s === '수' || s === '남' || s === '수컷') return '수컷';
+  if (s === '중성') return '중성화';
+  return s;
+}
+
+/* zone → ['암컷', '생후 3개월 (2026-12-20생)'] 같은 줄 목록 */
+export function zoneLines(zone) {
+  const z = parseZone(zone);
+  if (!z) return [];
+  const out = [];
+  if (z.sex) out.push({ k: '성별', v: sexLabel(z.sex) });
+  if (z.birth) {
+    let age = '';
+    const b = new Date(String(z.birth) + 'T00:00:00');
+    if (!isNaN(b.getTime())) {
+      const now = new Date();
+      let months = (now.getFullYear() - b.getFullYear()) * 12 + (now.getMonth() - b.getMonth());
+      if (now.getDate() < b.getDate()) months -= 1;
+      if (months >= 0) age = months < 12 ? ('생후 ' + months + '개월') : ('생후 ' + Math.floor(months / 12) + '년 ' + (months % 12) + '개월');
+    }
+    out.push({ k: '나이', v: (age ? age + ' · ' : '') + z.birth + '생' });
+  } else if (z.age_m !== undefined && z.age_m !== null && z.age_m !== '') {
+    out.push({ k: '나이', v: '약 ' + z.age_m + '개월' });
+  }
+  if (z.note) out.push({ k: '참고', v: String(z.note) });
+  return out;
+}
+
+/* ---------- 이미지 필드 해석 (board_posts.image_url) ---------- */
+const IG_MEDIA = /^https?:\/\/(www\.)?instagram\.com\/(p|reel)\/([^/]+)\/media\//i;
+
+function classifyImage(url, caption) {
+  if (url.indexOf('data:image/') === 0) return { type: 'image', url: url, caption: caption, embedded: true };
+  const ig = IG_MEDIA.exec(url);
+  if (ig) return { type: 'image', url: url, caption: caption, instagram: true, href: 'https://www.instagram.com/' + ig[2] + '/' + ig[3] + '/' };
+  const path = url.split('#')[0].split('?')[0].toLowerCase();
+  if (/\.(jpe?g|png|webp|gif|bmp)$/.test(path)) return { type: 'image', url: url, caption: caption, remote: true };
+  let href = url, label = url;
+  try {
+    const u = new URL(url);
+    href = u.href;
+    label = u.hostname.replace(/^www\./, '');
+  } catch (e) { /* 그대로 */ }
+  return { type: 'link', url: url, caption: caption, href: href, label: label };
+}
+
+/* image_url 문자열 → [{type:'image'|'link', url, caption, ...}] */
+export function parseImageField(v) {
+  const out = [];
+  if (!v) return out;
+  const push = function (url, caption) {
+    const u = String(url === undefined || url === null ? '' : url).trim();
+    if (!u) return;
+    out.push(classifyImage(u, String(caption || '').trim()));
+  };
+  if (typeof v !== 'string') v = JSON.stringify(v);
+  const t = v.trim();
+  if (t.indexOf('data:') === 0 || t.indexOf('http') === 0) { push(t, ''); return out; }
+  try {
+    const j = JSON.parse(t);
+    if (typeof j === 'string') push(j, '');
+    else if (Array.isArray(j)) {
+      j.forEach(function (x) {
+        if (typeof x === 'string') push(x, '');
+        else if (x && typeof x === 'object' && x.url) push(x.url, x.caption || '');
+      });
+    } else if (j && typeof j === 'object' && j.url) push(j.url, j.caption || '');
+  } catch (e) {
+    push(t, '');
+  }
+  return out;
+}
+
+/* 글 본문: HTML 이스케이프 + 줄바꿈 유지(white-space:pre-wrap) + 링크만 <a> 로 */
+export function linkify(text) {
+  const e = esc(text);
+  return e.replace(/(https?:\/\/[^\s<]+)/g, function (m) {
+    let u = m, tail = '';
+    while (/[).,;!?]$/.test(u)) { tail = u.slice(-1) + tail; u = u.slice(0, -1); }
+    return '<a class="v2-link" href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + '</a>' + tail;
+  });
+}
+
+/* ---------- 결정적 난수 (오늘의 아이들 고르기) ---------- */
+export function hashStr(s) {
+  let h = 2166136261;
+  const str = String(s || '');
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+
+export function seededRandom(seed) {
+  let a = (seed >>> 0) || 1;
+  return function () {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function seededShuffle(arr, rnd) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    const t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+  return a;
+}
+
+/* ---------- 게시글 태그 색 분류 ---------- */
+export function tagClass(tag) {
+  const t = String(tag || '');
+  if (t === '공지') return 'notice';
+  if (t === '멍냥 신문') return 'news';
+  if (t === '카페 소식') return 'cafe';
+  if (t === '인스타') return 'insta';
+  if (t === '유튜브') return 'yt';
+  if (t === '틱톡') return 'tt';
+  if (t === '자유글') return 'free';
+  return 'etc';
+}
+
+export function tagShort(tag) {
+  const t = String(tag || '소식');
+  if (t === '멍냥 신문') return '소식';
+  if (t === '카페 소식') return '카페';
+  if (t === '인스타') return '인스';
+  if (t === '유튜브') return '유튜';
+  return t.slice(0, 3);
+}
+
+/* 공지 제목 앞의 '[역대]' 같은 꼬리표는 티커에서만 떼고 보여 준다 */
+export function stripTitlePrefix(title) {
+  return String(title || '').replace(/^\s*(\[[^\]]*\]\s*)+/, '').trim() || String(title || '');
+}
+
+/* 인증 컨텍스트의 닉네임 (1단계 appShell 과 같은 규칙) */
+export function nicknameOf(ctx) {
+  const p = ctx && ctx.profile;
+  if (p && p.nickname) return String(p.nickname);
+  const u = ctx && ctx.user;
+  const meta = (u && u.user_metadata) || {};
+  if (meta.nickname) return String(meta.nickname);
+  if (meta.login_id) return String(meta.login_id);
+  const email = String((u && u.email) || '');
+  if (email) {
+    const local = email.split('@')[0];
+    if (local.indexOf('id_') === 0) return local.slice(3);
+    if (local.indexOf('h_') === 0) return '한글 아이디';
+    return local;
+  }
+  return '닉네임 없음';
+}

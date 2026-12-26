@@ -1,0 +1,58 @@
+/* 내사바 v4 · m-v2 · 목록 카드 HTML 조각 (홈 · 아이들 · 게시판이 함께 쓴다)
+   - 목록의 이미지는 오직 로컬 WebP 썸네일(thumbMap)만 쓴다. 원본 image_url 은 여기서 절대 쓰지 않는다.
+   - 썸네일이 없으면 아이는 이름 첫 글자 타일, 글은 태그 타일로 대신한다. */
+import { esc, roomLabel, dogStatus, relTime, tagClass, tagShort } from '../data/format.js';
+import { dogThumb, postThumb, postThumbs } from '../data/thumbMap.js';
+
+const TINTS = ['#e3f4ee', '#fdeedd', '#e7eefb', '#f6e7f4', '#fbf3d5', '#e6f2f7', '#eef0e2'];
+
+export function tintOf(id) {
+  const s = String(id || '');
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return TINTS[h % TINTS.length];
+}
+
+/* 아이 카드 (가로 레일 · 격자 공용) — data-dog-id 로 눌러 상세를 연다 */
+export function dogCardHtml(d, opts) {
+  const o = opts || {};
+  const t = dogThumb(d.id);
+  const st = dogStatus(d);
+  const name = String(d.name || '이름 없음');
+  const cls = o.rail ? 'v2-rail-card' : 'v2-dog-card';
+  const thumb = t
+    ? '<span class="v2-dog-thumb"><img src="' + esc(t) + '" alt="" width="200" height="150" loading="lazy" decoding="async"></span>'
+    : '<span class="v2-dog-thumb is-initial" style="background:' + tintOf(d.id) + '"><span class="v2-initial" aria-hidden="true">' + esc(name.slice(0, 1)) + '</span></span>';
+  const badge = st.key !== 'here' ? '<span class="v2-mini-badge is-' + st.tone + '">' + esc(st.label) + '</span>' : '';
+  return '<button type="button" class="' + cls + '" data-dog-id="' + esc(d.id) + '">' +
+    thumb +
+    '<span class="v2-dog-info">' +
+      '<span class="v2-dog-name">' + esc(name) + badge + '</span>' +
+      '<span class="v2-dog-meta">' + esc(roomLabel(d.room_id)) + '</span>' +
+    '</span>' +
+  '</button>';
+}
+
+/* 게시글 카드 (홈 피드 · 게시판 목록 공용) — data-post-id 로 눌러 상세를 연다 */
+export function postCardHtml(p) {
+  const id = String(p.id || '');
+  const t = postThumb(id);
+  const thumbs = postThumbs(id).filter(Boolean);
+  const tag = String(p.tag || '소식');
+  const tc = tagClass(tag);
+  const count = thumbs.length > 1 ? '<span class="v2-photo-count">사진 ' + thumbs.length + '장</span>' : '';
+  const thumbHtml = t
+    ? '<span class="v2-post-thumb"><img src="' + esc(t) + '" alt="" width="132" height="132" loading="lazy" decoding="async">' + count + '</span>'
+    : '<span class="v2-post-thumb is-tile v2-tile-' + tc + '"><span aria-hidden="true">' + esc(tagShort(tag)) + '</span></span>';
+  return '<button type="button" class="v2-post-card" data-post-id="' + esc(id) + '">' +
+    thumbHtml +
+    '<span class="v2-post-main">' +
+      '<span class="v2-post-top"><span class="v2-tag v2-tag-' + tc + '">' + esc(tag) + '</span><span class="v2-post-time">' + esc(relTime(p.created_at)) + '</span></span>' +
+      '<span class="v2-post-title">' + esc(p.title) + '</span>' +
+      '<span class="v2-post-meta">' + esc(p.author || '내사바') + '</span>' +
+    '</span>' +
+  '</button>';
+}
+
+/* 상세 시트 공용 뒤로가기 화살표 (UI 이모지 대신 인라인 SVG) */
+export const BACK_SVG = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
