@@ -2956,11 +2956,11 @@ async function loadRemote(){
   try{const wh=await sbCall('GET','game_walk_history','select=dog_id,nickname,walked_at&order=walked_at.desc&limit=2000');if(typeof v224ApplyWalkHist==='function')v224ApplyWalkHist(wh);}catch(e0){}
   try{
     const bres=await Promise.all([
-      sbCall('GET','board_posts','select=id,title,body,author,tag,image_url,created_at&order=created_at.desc'),
+      sbCall('GET','board_posts',boardListQuery()),
       sbCall('GET','board_comments','select=id,post_id,author,body,created_at&order=created_at.asc')
     ]);
-    board.posts=Array.isArray(bres[0])?bres[0]:[];board.cmts=Array.isArray(bres[1])?bres[1]:[];board.loaded=true;
-    lastSnap.board=JSON.stringify([board.posts,board.cmts]);
+    board.posts=boardMergeDetails(Array.isArray(bres[0])?bres[0]:[]);board.cmts=Array.isArray(bres[1])?bres[1]:[];board.loaded=true;
+    lastSnap.board=boardSnapStr();
     /* v3.5 egress: 부팅 때 이미 받은 데이터로 가벼운 신호 스냅숏을 맞춰 둔다 → 첫 폴링에서 전체 재조회 안 함 */
     try{
       lastSnap.cmL=JSON.stringify((crows||[]).slice().sort(function(a,b){var x=String(b.created_at||'').localeCompare(String(a.created_at||''));return x||String(b.id||'').localeCompare(String(a.id||''));}).slice(0,30).map(function(r){return {id:r.id,created_at:r.created_at==null?null:r.created_at};}));
@@ -3047,12 +3047,12 @@ async function pollCore(){
     const bL=JSON.stringify([bres[0]||[],bres[1]||[]]);
     if(bL!==lastSnap.boardL){
       const full=await Promise.all([
-        sbCall('GET','board_posts','select=id,title,body,author,tag,image_url,created_at&order=created_at.desc'),
+        sbCall('GET','board_posts',boardListQuery()),
         sbCall('GET','board_comments','select=id,post_id,author,body,created_at&order=created_at.asc')
       ]);
       lastSnap.boardL=bL;
-      const bposts=Array.isArray(full[0])?full[0]:[];const bcmts=Array.isArray(full[1])?full[1]:[];
-      const bs=JSON.stringify([bposts,bcmts]);
+      const bposts=boardMergeDetails(Array.isArray(full[0])?full[0]:[]);const bcmts=Array.isArray(full[1])?full[1]:[];
+      const bs=boardSnapOf(bposts,bcmts);
       if(bs!==lastSnap.board){lastSnap.board=bs;board.posts=bposts;board.cmts=bcmts;board.loaded=true;boardSyncUI();try{mergeBoardPhotoPosts();}catch(e5){}}
     }
   }catch(e){}
@@ -3437,7 +3437,7 @@ async function postPhotoToBoard(d,dataUrl,authorNick){
       created=Array.isArray(row)?row[0]:row;
     }
     if(!created||!created.id){created=Object.assign({id:'l'+Date.now(),created_at:new Date().toISOString()},payload);if(!SB.online)boardOfflineSave();}
-    if(typeof board!=='undefined'&&board.posts){board.posts.unshift(created);lastSnap.board=JSON.stringify([board.posts,board.cmts]);}
+    if(typeof board!=='undefined'&&board.posts){board.posts.unshift(created);lastSnap.board=boardSnapStr();}
     if(typeof boardPreviewRender==='function')boardPreviewRender();
     if(typeof board!=='undefined'&&board.open&&board.view==='list')renderBoardList();
     const pid=(created&&created.id)?String(created.id):null;
@@ -3492,7 +3492,7 @@ async function deleteDogPhoto(){
         const res=await sbCall('DELETE','board_posts','id=eq.'+encodeURIComponent(post.id),undefined,'return=representation');
         if(!Array.isArray(res)||!res.length)throw new Error('denied');
       }
-      if(post){board.posts=(board.posts||[]).filter(x=>String(x.id)!==String(post.id));lastSnap.board=JSON.stringify([board.posts,board.cmts]);if(typeof boardPreviewRender==='function')boardPreviewRender();}
+      if(post){board.posts=(board.posts||[]).filter(x=>String(x.id)!==String(post.id));lastSnap.board=boardSnapStr();if(typeof boardPreviewRender==='function')boardPreviewRender();}
       const arr=(photosOf(d.id)||[]).slice();arr.splice(idx,1);savePhotos(d.id,arr);
       if(SB.online){try{const res=await sbRpc('naesaba_set_dog_photos',{p_dog_id:d.id,p_photos:arr});if(Array.isArray(res)){state.dogPhotosDB=state.dogPhotosDB||{};state.dogPhotosDB[d.id]=res;state.photos[d.id]=res.slice();}}catch(e){}}
       const meta=photoPostMeta(d.id);if(meta.length>idx)meta.splice(idx,1);savePhotoPostMeta(d.id,meta);
@@ -3838,6 +3838,40 @@ const K8B='naesaba8_board';
 const board={posts:[],cmts:[],loaded:false,tag:'all',view:'list',postId:null,open:false,draftTag:'자유글',draftImgs:[],slides:[],carIdx:0,editId:null,editCmtId:null};
 if(typeof lastSnap==='object'&&lastSnap)lastSnap.board='';
 const boardSheetEl=$('boardSheet'),boardPreviewEl=$('boardPreview');
+/* v25.8 긴급 지혈: 게시판 목록은 가벼운 컬럼만 받는다 — 본문·image_url 은 글을 열 때 그 id 1건만 지연 조회 후 board.posts에 캐시 (57행 5.46MB → 14KB) */
+function boardListQuery(){return 'select=id,title,author,tag,created_at&order=created_at.desc';}
+function boardHasDetail(p){return !!(p&&Object.prototype.hasOwnProperty.call(p,'body'));}
+function boardStripDetail(p){var o={};if(p)for(var k in p){if(k==='body'||k==='image_url'||k==='__bdLoading')continue;o[k]=p[k];}return o;}
+function boardSnapOf(posts,cmts){return JSON.stringify([(posts||[]).map(boardStripDetail),(cmts||[])]);}
+function boardSnapStr(){return boardSnapOf(board.posts,board.cmts);}
+function boardMergeDetails(fresh){
+  var prev={};(board.posts||[]).forEach(function(p){if(p&&p.id!=null&&boardHasDetail(p))prev[String(p.id)]=p;});
+  (fresh||[]).forEach(function(p){
+    var old=p&&prev[String(p.id)];
+    if(old){p.body=old.body;p.image_url=Object.prototype.hasOwnProperty.call(old,'image_url')?old.image_url:null;}
+  });
+  return Array.isArray(fresh)?fresh:[];
+}
+function boardLoadDetail(p){
+  if(!p||boardHasDetail(p)||p.__bdLoading)return;
+  const id=String(p.id);
+  if(!SB.online){board.detailErr=id;if(board.open&&board.view==='detail'&&String(board.postId)===id)renderBoardDetail();return;}
+  p.__bdLoading=1;board.detailErr=null;
+  sbCall('GET','board_posts','id=eq.'+encodeURIComponent(id)+'&select=id,body,image_url').then(function(rows){
+    p.__bdLoading=0;
+    const r=Array.isArray(rows)?rows[0]:rows;
+    if(!r||String(r.id)!==id)throw new Error('empty');
+    p.body=(r.body==null?'':r.body);
+    p.image_url=(r.image_url===undefined?null:r.image_url);
+    board.detailErr=null;
+    if(board.open&&board.view==='detail'&&String(board.postId)===id){board.carIdx=0;renderBoardDetail();}
+    try{if(typeof boardPreviewRender==='function')boardPreviewRender();}catch(e){}
+  }).catch(function(){
+    p.__bdLoading=0;
+    board.detailErr=id;
+    if(board.open&&board.view==='detail'&&String(board.postId)===id)renderBoardDetail();
+  });
+}
 function bTag(t){t=String(t==null?'':t).trim();if(t==='질문'||t==='건의')t='자유글';if(t==='오늘 카페소식')t='카페 소식';if(t==='오늘 멍냥소식')t='멍냥 신문';return BTAGS.indexOf(t)>=0?t:'자유글';}
 function boardLinkSources(p){const txt=String((p&&p.body)||'')+' '+String((p&&p.image_url)||'');return {insta:/instagram\.com\//i.test(txt),cafe:/cafe\.naver\.com\//i.test(txt),tt:/tiktok\.com\//i.test(txt)};}
 /* v23.8: 과거 카페 구조 글 말머리 배지 — 라벨은 이 상수 한 곳만 바꾸면 된다 */
@@ -4481,14 +4515,25 @@ function renderBoardDetail(){
   const el=$('boardDetail');if(!el)return;
   const p=boardPostOf(board.postId);
   if(!p){boardBackFromSub();return;}
+  const hasDetail=boardHasDetail(p);
   const cmts=boardCommentsOf(p.id);
-  const slides=boardMediaOf(p);board.slides=slides;
+  const slides=hasDetail?boardMediaOf(p):[];board.slides=slides;
   const total=slides.length;
   let idx=Math.max(0,Math.min(board.carIdx||0,total?total-1:0));board.carIdx=idx;
   const who=(typeof v22BoardAuthorName==='function')?v22BoardAuthorName(p):(String(p.author||'봉사자').trim()||'봉사자');
   const when=(window.v257BoardWhen?window.v257BoardWhen(Date.parse(p.created_at)||0):timeAgo(Date.parse(p.created_at)||0));
   let h='';
   h+='<div class="bp-head"><button type="button" class="bp-back" data-bact="back" aria-label="목록으로 돌아가기">←</button><div class="bp-av" aria-hidden="true">'+esc(who.charAt(0))+'</div><div class="bp-who"><div class="bp-name">'+authorHtml(who)+bTagHtml(p.tag,p)+bSrcBadgeHtml(p)+'</div><div class="bp-time">'+esc(when)+(total>1?(' · 미디어 '+total+'개'):'')+'</div></div></div>';
+  if(!hasDetail){
+    /* v25.8: 목록에는 본문이 없다 → 이 글 1건만 지연 조회 중 로딩 문구를 보여 준다 */
+    const derr=!!(board.detailErr&&String(board.detailErr)===String(p.id));
+    h+='<div class="bp-info"><div class="bp-title" id="bdTitle">'+esc(boardDisplayTitle(p)||'(제목 없음)')+'</div><div class="bdetail-body bd-loading" id="bdBody">'+(derr?'본문을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.':'본문을 불러오는 중…')+'</div>'+(derr?'<div class="bd-tools"><button type="button" class="bd-tool" data-bact="reloaddetail">다시 불러오기</button></div>':'')+'</div>';
+    h+='<div class="bp-cmt-head" id="bdCmtHead">댓글·답변 '+cmts.length+'</div><div class="bcmts bp-cmts" id="bdCmts">'+boardCmtsHtml(cmts)+'</div>';
+    h+='<div class="bcmt-form bp-cmt-form" id="bdForm">'+boardCommentFormHtml()+'</div>';
+    el.innerHTML=h;
+    if(!derr)boardLoadDetail(p);
+    return;
+  }
   if(total){
     const allVid=slides.every(s=>s.type==='yt'||s.type==='tt'||s.type==='ig');
     const allVidVert=allVid&&slides.every(s=>(s.type==='tt'||s.type==='ig')||!!s.vertical);
@@ -4769,7 +4814,7 @@ async function boardDeletePost(){
     }
     board.posts=board.posts.filter(x=>String(x.id)!==String(p.id));
     board.cmts=board.cmts.filter(c=>String(c.post_id)!==String(p.id));
-    lastSnap.board=JSON.stringify([board.posts,board.cmts]);
+    lastSnap.board=boardSnapStr();
     boardBackFromSub();boardPreviewRender();
     await authAfterDelete('글을 삭제했어요');
   }catch(e){toast('글을 삭제하지 못했어요');}
@@ -4787,7 +4832,7 @@ async function boardSaveCmtEdit(id){
       const res=await sbCall('PATCH','board_comments','id=eq.'+encodeURIComponent(id),{body:txt},'return=representation');
       if(!Array.isArray(res)||!res.length)throw new Error('denied');
     }
-    c.body=txt;board.editCmtId=null;lastSnap.board=JSON.stringify([board.posts,board.cmts]);updateBoardDetailComments();
+    c.body=txt;board.editCmtId=null;lastSnap.board=boardSnapStr();updateBoardDetailComments();
     toast('댓글을 수정했어요');
   }catch(e){toast('댓글을 수정하지 못했어요');}
 }
@@ -4804,7 +4849,7 @@ async function boardDeleteCmt(id){
     }
     board.cmts=board.cmts.filter(x=>String(x.id)!==String(id));
     if(String(board.editCmtId||'')===String(id))board.editCmtId=null;
-    lastSnap.board=JSON.stringify([board.posts,board.cmts]);
+    lastSnap.board=boardSnapStr();
     updateBoardDetailComments();renderBoardList();boardPreviewRender();
     await authAfterDelete('댓글을 삭제했어요');
   }catch(e){toast('댓글을 삭제하지 못했어요');}
@@ -4951,11 +4996,11 @@ async function boardRefresh(){
   if(!SB.online){boardOfflineLoad();boardSyncUI();return;}
   try{
     const bres=await Promise.all([
-      sbCall('GET','board_posts','select=id,title,body,author,tag,image_url,created_at&order=created_at.desc'),
+      sbCall('GET','board_posts',boardListQuery()),
       sbCall('GET','board_comments','select=id,post_id,author,body,created_at&order=created_at.asc')
     ]);
-    board.posts=Array.isArray(bres[0])?bres[0]:[];board.cmts=Array.isArray(bres[1])?bres[1]:[];board.loaded=true;
-    lastSnap.board=JSON.stringify([board.posts,board.cmts]);
+    board.posts=boardMergeDetails(Array.isArray(bres[0])?bres[0]:[]);board.cmts=Array.isArray(bres[1])?bres[1]:[];board.loaded=true;
+    lastSnap.board=boardSnapStr();
     try{const clrows=await sbCall('GET','comment_likes','select=comment_type,comment_id,user_id&limit=5000');state.cmtLikeRows=Array.isArray(clrows)?clrows:[];state.cmtLikes=buildCmtLikeMap(state.cmtLikeRows);lastSnap.cl=JSON.stringify(state.cmtLikeRows);}catch(e2){}
     try{const srows=await sbCall('GET','site_settings','select=key,value');applySiteSettings(srows);}catch(e3){}
     try{mergeBoardPhotoPosts();syncDogPhotosToDB();}catch(e4){}
@@ -5028,7 +5073,7 @@ async function boardSubmitPost(){
         if(idx>=0)board.posts[idx]=Object.assign({},board.posts[idx],{title,body,tag,image_url:payload.image_url||null});
         boardOfflineSave();
       }
-      lastSnap.board=JSON.stringify([board.posts,board.cmts]);
+      lastSnap.board=boardSnapStr();
       board.editId=null;board.draftImgs=[];
       board.view='detail';board.postId=String(editId);
       NH.close('boardwrite');NH.open('boardpost',boardBackFromSub);
@@ -5044,7 +5089,7 @@ async function boardSubmitPost(){
     }
     if(!created||!created.id){created=Object.assign({id:'l'+Date.now(),created_at:new Date().toISOString()},payload);if(!SB.online){board.cmts=board.cmts.slice();board.posts.unshift(created);boardOfflineSave();}else board.posts.unshift(created);}
     else board.posts.unshift(created);
-    lastSnap.board=JSON.stringify([board.posts,board.cmts]);
+    lastSnap.board=boardSnapStr();
     board.draftImgs=[];
     boardBackFromSub();
     boardPreviewRender();
@@ -5094,7 +5139,7 @@ async function boardSubmitComment(){
     }
     if(!created||!created.id){created={id:'l'+Date.now(),post_id:p.id,author:who,body:txt,created_at:new Date().toISOString()};if(!SB.online)boardOfflineSave();}
     board.cmts.push(created);
-    lastSnap.board=JSON.stringify([board.posts,board.cmts]);
+    lastSnap.board=boardSnapStr();
     updateBoardDetailComments();
     renderBoardList();boardPreviewRender();
     const ci=$('bdInput');if(ci){try{ci.focus();}catch(e){}}
@@ -5125,6 +5170,7 @@ if(boardSheetEl){
     const tag=e.target.closest('[data-btag]');if(tag){board.tag=(tag.dataset.btag==='전체')?'all':tag.dataset.btag;renderBoardChips();renderBoardList();const sb=boardSheetEl.querySelector('#boardListView .bsheet-body');if(sb)sb.scrollTop=0;return;}
     const act=e.target.closest('[data-bact]');if(!act)return;const a=act.dataset.bact;
     if(a==='back')boardBackFromSub();
+    else if(a==='reloaddetail'){const _p=boardPostOf(board.postId);if(_p){board.detailErr=null;renderBoardDetail();}}
     else if(a==='sendcmt')boardSubmitComment();
     else if(a==='submitpost')boardSubmitPost();
     else if(a==='addphotourl')addBwPhotoUrl();
@@ -38077,7 +38123,7 @@ function celebrateBoard(raw, opts){
             if(!created || !created.id) created = Object.assign({ id: 'l' + Date.now(), created_at: new Date().toISOString() }, payload);
             if(typeof board !== 'undefined' && board && Array.isArray(board.posts)){
               board.posts.unshift(created);
-              try{ if(typeof lastSnap !== 'undefined' && lastSnap) lastSnap.board = JSON.stringify([board.posts, board.cmts]); }catch(e1){}
+              try{ if(typeof lastSnap !== 'undefined' && lastSnap) lastSnap.board = boardSnapStr(); }catch(e1){}
             }
             try{ if(typeof boardPreviewRender === 'function') boardPreviewRender(); }catch(e2){}
             try{ if(typeof board !== 'undefined' && board && board.open && board.view === 'list' && typeof renderBoardList === 'function') renderBoardList(); }catch(e3){}
