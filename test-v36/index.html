@@ -38262,6 +38262,19 @@ body.game-mode #fsView #w3dFsTimeChip{ display: flex !important; }
 body.game-mode.v234-port-mode #w3dFsTimeChip{ top: calc(var(--v254-top-h, 54px) + var(--v254-tick-h, 30px) + 8px) !important; }
 body.w3d-night #w3dTimeChip, body.w3d-night #w3dFsTimeChip{ background: rgba(24,34,58,.86) !important; color: #EAF2FF !important; border-color: rgba(255,255,255,.35) !important; }
 #w3dHost iframe{ position:absolute; inset:0; width:100%; height:100%; border:0; display:block; background:#d6e7c4; }
+/* #105 (2026-12-26): ⚙ 설정 버튼을 3D iframe 밖 — 바깥 래퍼(mapWrap / fsView) 구석으로 이동 (아이콘 + '설정' 글자 · 터치 40px+ · 어르신 배려) */
+#w3dGearBtn{ position:absolute; top:8px; right:49px; z-index:9; display:inline-flex; align-items:center; justify-content:center; gap:4px; height:40px; min-width:44px; padding:0 11px 0 9px; box-sizing:border-box; border-radius:999px; border:1px solid rgba(255,255,255,.82); background:rgba(255,252,245,.84); color:#1e6e5a; font-family:inherit; font-size:12.5px; font-weight:800; line-height:1; letter-spacing:-.02em; white-space:nowrap; box-shadow:0 2px 8px rgba(18,48,40,.18); -webkit-backdrop-filter:blur(9px) saturate(1.3); backdrop-filter:blur(9px) saturate(1.3); cursor:pointer; -webkit-tap-highlight-color:transparent; touch-action:manipulation; pointer-events:auto; }
+#w3dGearBtn::before{ content:''; position:absolute; inset:-4px; border-radius:999px; }
+#w3dGearBtn svg{ display:block; width:16px; height:16px; flex:0 0 auto; }
+#w3dGearBtn:active{ transform:scale(.95); }
+#w3dGearBtn.on{ background:#1e6e5a; color:#fff; border-color:rgba(255,255,255,.35); }
+body.w3d-night #w3dGearBtn{ background:rgba(24,34,58,.84); border-color:rgba(190,208,255,.34); color:#cfe3ff; }
+body.w3d-night #w3dGearBtn.on{ background:#2bb38e; color:#07291f; }
+body.w3d-on.game-mode #fsView > #w3dGearBtn{ position:absolute; pointer-events:auto !important; z-index:24; }
+body.w3d-on.game-mode.v234-port-mode #fsView > #w3dGearBtn{ top:calc(var(--v254-top-h) + var(--v254-tick-h) + 8px); right:49px; }
+body.w3d-on.game-mode.v234-land-mode #fsView > #w3dGearBtn{ top:8px; right:calc(var(--v234-sr,172px) + 49px); }
+body.v236-layout-open #w3dGearBtn, body.game-mode.v236-layout-open #fsView > #w3dGearBtn{ display:none !important; }
+@media (min-width:900px){ #w3dGearBtn{ height:42px; font-size:13px; padding:0 13px 0 10px; } #w3dGearBtn svg{ width:17px; height:17px; } }
 /* v3.6 (#2): 3D 에서는 '산책 기다리는 아이' 배너 칩 숨김 — 안내 문구만 가운데 */
 body.w3d-on .v21-hint #v2512Host{ display:none !important; }
 body.w3d-on .v21-hint .w3d-hint-tx{ text-align:center !important; }
@@ -38375,6 +38388,30 @@ body.w3d-on .v21-hint .v2516-chip.v2516-chip-soft{ color:#2C7A5E !important; bor
   /* 2D 아바타 presence 전송 중지 — 같은 presence 테이블에 3D 가 위치를 쓰므로 덮어쓰지 않게 */
   try { window.v18PresenceSend = function(){ return Promise.resolve(); }; } catch(e){}
 
+  /* ---------- #105 (2026-12-26): ⚙ 설정 버튼 — 바깥 래퍼 구석(아이콘+'설정' 글자) → iframe 안 gearPanel 열기/닫기 ---------- */
+  function ensureGearBtn(){
+    if ($('w3dGearBtn')) return;
+    var wrap = $('mapWrap'); if (!wrap) return;
+    var gb = document.createElement('button');
+    gb.id = 'w3dGearBtn'; gb.type = 'button';
+    gb.setAttribute('aria-label', '설정 열기'); gb.setAttribute('aria-expanded', 'false'); gb.setAttribute('aria-controls', 'gearPanel'); gb.setAttribute('title', '설정');
+    gb.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.1"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>설정</span>';
+    gb.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); post({ t: 'w3d:gearToggle' }); });
+    wrap.appendChild(gb);
+  }
+  function placeGearBtn(){
+    var gb = $('w3dGearBtn'); if (!gb) return;
+    var on = false; try { on = (typeof fsOpen !== 'undefined' && fsOpen); } catch(e){}
+    var target = on ? $('fsView') : $('mapWrap'); if (!target) return;
+    if (gb.parentNode !== target) target.appendChild(gb);
+  }
+  function setGearUi(on){
+    var gb = $('w3dGearBtn'); if (!gb) return;
+    gb.classList.toggle('on', !!on);
+    gb.setAttribute('aria-expanded', on ? 'true' : 'false');
+    gb.setAttribute('aria-label', on ? '설정 닫기' : '설정 열기');
+  }
+
   /* ---------- 2) 가운데 둥근 맵 창에 3D iframe 장착 ---------- */
   function mount(){
     var wrap = $('mapWrap'); if (!wrap) return false;
@@ -38383,11 +38420,12 @@ body.w3d-on .v21-hint .v2516-chip.v2516-chip-soft{ color:#2C7A5E !important; bor
       var fr = document.createElement('iframe');
       fr.id = 'w3dFrame'; fr.title = '내사바 3D';
       fr.setAttribute('allow', 'autoplay; fullscreen; clipboard-write');
-      fr.src = './world3d-v3/index.html?embed=1&v=261226c';   /* 2026-12-26: 가로 전체화면(fs-rot) 닫힌 오버레이 터치 가로채기 수정 + 하늘색 후드티 2벌 ?v=261226c 캐시 무효화 */
+      fr.src = './world3d-v3/index.html?embed=1&v=261226d';   /* 2026-12-26: #105/#106 — 테스트 바 토글·설정 버튼 바깥 이동·하단 1줄 통합 바 */
       host.appendChild(fr);
       wrap.insertBefore(host, wrap.firstChild);
       W3D.host = host; W3D.frame = fr;
     }
+    ensureGearBtn();
     document.body.classList.add('w3d-on');
     return true;
   }
@@ -38396,6 +38434,7 @@ body.w3d-on .v21-hint .v2516-chip.v2516-chip-soft{ color:#2C7A5E !important; bor
      #w3dHost 는 DOM 에서 옮기지 않는다 (iframe 이 옮기면 reload 되기 때문) — 대신 fixed 로 띄워 #fsCanvas 영역을 픽셀 그대로 덮는다 ---------- */
   var _fsSyncAt = 0;
   function syncHostFs(){
+    try { placeGearBtn(); } catch(eG0) {}
     var host = $('w3dHost'); if (!host) return;
     var on = false; try { on = (typeof fsOpen !== 'undefined' && fsOpen); } catch(e){}
     if (!on){
@@ -38625,6 +38664,7 @@ body.w3d-on .v21-hint .v2516-chip.v2516-chip-soft{ color:#2C7A5E !important; bor
     if (W3D.frame && ev.source !== W3D.frame.contentWindow) return;
     var d = ev.data || {}, t = d.t;
     if (t === 'w3d:ready'){
+      setGearUi(false);
       W3D.ready = !!d.ready; W3D.loggedIn = !!d.loggedIn; W3D.userId = d.userId || null; W3D.nickname = d.nickname || '';
       W3D.isAdmin = !!d.isAdmin; if (typeof d.bgm === 'boolean') setBgmUi(d.bgm);
       if (typeof d.rotLock === 'boolean') W3D.rotLock = d.rotLock;
@@ -38638,6 +38678,7 @@ body.w3d-on .v21-hint .v2516-chip.v2516-chip-soft{ color:#2C7A5E !important; bor
     else if (t === 'w3d:milestone') t2('함께 산책 ' + d.n + '회 달성!');
     else if (t === 'w3d:needLogin'){ try { openUserSheet('login'); } catch(e){} }
     else if (t === 'w3d:wantShop'){ try { v18OpenShop(); } catch(e){} }
+    else if (t === 'w3d:gearState'){ setGearUi(!!d.on); }
   });
 
   /* ---------- 6) 상점 착용(2D profile) → 3D 아바타·백구 즉시 반영 ---------- */
