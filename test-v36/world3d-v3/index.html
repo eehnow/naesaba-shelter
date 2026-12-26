@@ -8830,7 +8830,8 @@
         ['hoodie_skyblue', '하늘색 후드티', '기본', 'f11_hoodie_skyblue'],
         ['volunteer_vest', '파랑 봉사 조끼', '희귀', 'f12_volunteer_vest'],
         ['kimjang_vest', '빨간 꽃무늬 김장 조끼', '희귀', 'f13_kimjang_vest'],
-        ['hoodie_skyblue_raw', '하늘색 후드티(RAW)', '원본', 'f11_hoodie_raw_test']   /* 2026-12-26: #105 비교 슬롯 — 512 수술본 vs RAW 원본(Chin 보정) */
+        ['hoodie_skyblue_raw', '하늘색 후드티(RAW)', '원본', 'f11_hoodie_raw_test'],   /* 2026-12-26: #105 비교 슬롯 — 512 수술본 vs RAW 원본(Chin 보정) */
+        ['cape_short_test', '짧은 케이프', '테스트', 'bighead_f04_cape_test']   /* 2026-12-26: 대두 여주 04 짧은 케이프/망토 시험 — test-v36 테스트 바 '케이프' 버튼 */
       ],
       m: [
         ['base_navy', '네이비 기본', '일반', 'm00_base_navy'],
@@ -8858,7 +8859,7 @@
   function v37HeroUrl(g, id){ return '../test-v36/world3d-v3/assets/hero_v37/' + v37HeroFile(g, id) + '.glb'; }
   /* 2026-12-26: 하늘색 후드티 여·남 2벌만 교체(293,012 B · 291,448 B) — ASSET_V(3.6.0) 가 그대로라 브라우저가 예전 캐시를 보여 주던 문제.
      이 두 파일의 요청 URL 에만 ?v=261226c 를 붙인다(나머지 hero_v37 22벌은 기존 ?v=3.6.0 유지 — 재다운로드 최소화). */
-  var V37_GLB_VER = { f11_hoodie_skyblue: '261226c', m01_hoodie_skyblue: '261226c', f11_hoodie_raw_test: '261226g' };
+  var V37_GLB_VER = { f11_hoodie_skyblue: '261226c', m01_hoodie_skyblue: '261226c', f11_hoodie_raw_test: '261226g', bighead_f04_cape_test: '261226h' };
   function v37HeroVer(g, id){ return V37_GLB_VER[v37HeroFile(g, id)] || ASSET_V; }
   function v37LoadHero(g, id){ return loadGLB(v37HeroUrl(g, id), v37HeroVer(g, id)); }
   function v37HeroHas(g, id){ var L = v37HeroList(g); for (var i = 0; i < L.length; i++) if (L[i][0] === id) return true; return false; }
@@ -8954,6 +8955,12 @@
     if (V37.outfit === 'hoodie_skyblue_raw'){ v37ApplyHero(V37.gender, 'hoodie_skyblue', true); toast('하늘색 후드티 — 512 수술본'); return; }
     if (V37.gender !== 'f'){ toast('RAW 원본은 여자 하늘색 후드티만 있어요'); return; }
     v37ApplyHero('f', 'hoodie_skyblue_raw', true); toast('하늘색 후드티 — RAW 원본 (Chin 보정)');
+  }
+  function v37ToggleCape(){   /* 2026-12-26: test — 대두 여주 04 짧은 케이프/망토 ↔ 직전 옷 1탭 번갈이 */
+    if (V37.busy){ return; }
+    if (V37.outfit === 'cape_short_test'){ var po = (V37._preCape && v37HeroHas(V37.gender, V37._preCape)) ? V37._preCape : 'hoodie_skyblue'; v37ApplyHero(V37.gender, po, true); toast('의상 — ' + v37HeroName(po, V37.gender)); return; }
+    if (V37.gender === 'f') V37._preCape = V37.outfit;
+    v37ApplyHero('f', 'cape_short_test', true); toast('짧은 케이프 — 대두 여주 04 (테스트)');
   }
   function v37BarOutfit(dir){
     var g = (V37.busy && V37.busyTo) ? V37.busyTo.g : V37.gender;
@@ -10002,6 +10009,7 @@
     var pi = q('[data-mb="pose-idle"]'), pw = q('[data-mb="pose-walk"]'), pr = q('[data-mb="pose-run"]');
     if (pi && pw){ var pose = window.__v36barPose || 'Idle'; pi.classList.toggle('on', pose !== 'Walk' && pose !== 'Run'); pw.classList.toggle('on', pose === 'Walk'); if (pr) pr.classList.toggle('on', pose === 'Run'); }
     var rb = q('#mbRaw'); if (rb) rb.classList.toggle('on', V37.outfit === 'hoodie_skyblue_raw');
+    var cb = q('#mbCape'); if (cb) cb.classList.toggle('on', V37.outfit === 'cape_short_test');
     var fc = q('#freeCamBarBtn'); if (fc) fc.classList.toggle('on', !!FREE.on);
     var tm = el.querySelectorAll('[data-time]');
     for (var i = 0; i < tm.length; i++) tm[i].classList.toggle('on', !WX.realtime && WX.override === tm[i].getAttribute('data-time'));
@@ -10031,6 +10039,7 @@
     var g1 = grp('캐릭'); g1.appendChild(mk('여', 'data-mb', 'gen-f')); g1.appendChild(mk('남', 'data-mb', 'gen-m'));
     var g2 = grp('옷'); g2.appendChild(mk('◀', 'data-mb', 'out-prev')); var nm = document.createElement('span'); nm.className = 'mb-name'; nm.id = 'mbOutfit'; g2.appendChild(nm); g2.appendChild(mk('▶', 'data-mb', 'out-next'));
     var rawb = mk('원본', 'data-mb', 'raw-toggle'); rawb.id = 'mbRaw'; rawb.setAttribute('title', '512 수술본 ↔ RAW 원본(Chin 보정)'); g2.appendChild(rawb);
+    var capeb = mk('케이프', 'data-mb', 'cape-toggle'); capeb.id = 'mbCape'; capeb.setAttribute('title', '짧은 케이프(대두 여주 04) 테스트 ↔ 직전 옷'); g2.appendChild(capeb);
     var g3 = grp('동물'); g3.appendChild(mk('◀', 'data-mb', 'dog-prev')); var dn = document.createElement('span'); dn.className = 'mb-name'; dn.id = 'mbDog'; g3.appendChild(dn); g3.appendChild(mk('▶', 'data-mb', 'dog-next'));
     var g4 = grp('동물옷'); g4.appendChild(mk('◀', 'data-mb', 'pet-prev')); var pn = document.createElement('span'); pn.className = 'mb-name'; pn.id = 'mbPet'; g4.appendChild(pn); g4.appendChild(mk('▶', 'data-mb', 'pet-next'));
     var g5 = grp(''); g5.appendChild(mk('대기', 'data-mb', 'pose-idle')); g5.appendChild(mk('걷기', 'data-mb', 'pose-walk')); g5.appendChild(mk('뛰기', 'data-mb', 'pose-run'));
@@ -10053,6 +10062,7 @@
       if (mb === 'pose-walk'){ v36BarPose('Walk'); v37SyncMiniUI(); return; }
       if (mb === 'pose-run'){ v36BarPose('Run'); v37SyncMiniUI(); return; }
       if (mb === 'raw-toggle'){ v37ToggleRaw(); return; }
+      if (mb === 'cape-toggle'){ v37ToggleCape(); return; }
       if (mb === 'freecam'){ toggleFreeCam(); v37SyncMiniUI(); return; }
     });
     document.body.appendChild(wrap);
