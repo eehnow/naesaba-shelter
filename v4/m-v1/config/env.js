@@ -9,5 +9,5 @@ export const V4_SESS_BAK_KEY = 'naesaba_v4_session_bak';
 export const V4_CACHE_PREFIX = 'naesaba_v4_cache_v1';
 export const V4_QUEUE_KEY = 'naesaba_v4_queue_v1';
 export const V4_BASE_PATH = '/naesaba-shelter/v4/';
-export const V4_CACHE_NAME = 'naesaba-v4-v9';
+export const V4_CACHE_NAME = 'naesaba-v4-v10';
 export const LOGIN_EMAIL_DOMAIN = 'naesaba.app';

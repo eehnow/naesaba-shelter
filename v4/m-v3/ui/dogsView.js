@@ -96,7 +96,8 @@ export function init(panelEl) {
     } else if (what && what.indexOf('comment:') === 0) {
       feedCard.refreshCard(el.feed, what.slice(8));
     } else if (what && what.indexOf('photo:') === 0) {
-      feedCard.refreshCard(el.feed, what.slice(6));
+      const id = what.slice(6);
+      if (!sortAfterUpload(id)) feedCard.refreshCard(el.feed, id);
     }
   });
   window.addEventListener('v4:data', function (e) {
@@ -228,6 +229,21 @@ function refreshAllCards() {
   Array.prototype.forEach.call(el.feed.querySelectorAll('[data-card-id]'), function (card) {
     feedCard.refreshCard(el.feed, card.getAttribute('data-card-id'));
   });
+}
+
+/* v4.10 최신 사진순 자동 정렬: 사진을 올린 아이를 맨 위로 — 순서가 바뀌면 다시 그리고 맨 위로 올린다 */
+function sortAfterUpload(id) {
+  if (!el || !allDogs.length) return false;
+  const before = ordered.map(function (d) { return String(d.id); }).join(',');
+  const next = filteredDogs();
+  const after = next.map(function (d) { return String(d.id); }).join(',');
+  if (before === after) { ordered = next; return false; }
+  ordered = next; rendered = 0;
+  el.feed.innerHTML = '';
+  if (ordered.length) renderMore(true);
+  renderStrip();
+  try { window.scrollTo(0, 0); } catch (e) { /* 무시 */ }
+  return true;
 }
 
 /* ---------- 스토리 스트립 ----------

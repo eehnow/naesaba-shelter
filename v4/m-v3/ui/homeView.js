@@ -147,7 +147,13 @@ function onFeedEvent(e) {
   if (what === 'all') {
     feedCard.refreshCard(el.feed, heroDog.id);
     renderHero();   /* 사진·문구 최신 반영 */
-  } else if (what === 'like:' + heroDog.id || what === 'comment:' + heroDog.id || what === 'photo:' + heroDog.id) {
+  } else if (what && what.indexOf('photo:') === 0) {
+    /* v4.10: 사진을 올린 아이가 맨 위로 — 홈 '내사바 친구들' 카드도 최신 사진 아이로 바꾼다 */
+    const rows = store.peekDogsIndex();
+    const next = (rows && rows.length) ? pickHero(rows) : null;
+    if (next && String(next.id) !== String(heroDog.id)) { heroDog = next; renderHero(); }
+    else feedCard.refreshCard(el.feed, heroDog.id);
+  } else if (what === 'like:' + heroDog.id || what === 'comment:' + heroDog.id) {
     feedCard.refreshCard(el.feed, heroDog.id);
   }
 }

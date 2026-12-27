@@ -9,10 +9,10 @@ import * as authMachine from '../../m-v1/auth/authMachine.js';
 import * as store from '../data/store.js';
 import { sbGet, sbInsert } from '../api.js';
 import { esc, roomLabel, dogStatus, zoneLines, fmtFull, relTime, fmtDateTime, nicknameOf, sponsorWordOf, dogSexRaw } from '../data/format.js';
-import { dogPhotos } from '../data/photoMap.js';
 import { dogThumb } from '../data/thumbMap.js';
 import { BACK_SVG } from './cards.js';
 import * as link from './link.js';
+import * as feed from '../data/feed.js';
 
 const detailCache = new Map();
 let el = null;
@@ -28,6 +28,9 @@ let commentsSeq = 0;
 let posting = false;
 let composeErr = '';
 let myMsg = '';
+let photoBusy = false;        /* 사진 올리는 중 */
+let photoMsg = '';            /* 사진 올리기 한 줄 안내 */
+let photoMsgTimer = null;
 
 export function initDogDetail() {
   el = document.createElement('section');
@@ -53,7 +56,7 @@ export function initDogDetail() {
     el: el,
     dismissible: true,
     ttlMs: 10 * 60 * 1000,
-    onClose: function () { currentId = null; dog = null; comments = []; commentsState = 'idle'; posting = false; composeErr = ''; },
+    onClose: function () { currentId = null; dog = null; comments = []; commentsState = 'idle'; posting = false; composeErr = ''; photoBusy = false; photoMsg = ''; clearTimeout(photoMsgTimer); photoMsgTimer = null; },
   });
 
   el.addEventListener('click', function (e) {
@@ -67,6 +70,14 @@ export function initDogDetail() {
     else if (act === 'detail-retry') { dog = null; renderLoading(); loadDetail(); }
     else if (act === 'comments-retry') { loadComments(); }
     else if (act === 'comment-submit') { submitComment(); }
+    else if (act === 'photo-add') { requestPhotoAdd(); }
+  });
+  el.addEventListener('change', function (e) {
+    const inp = e.target;
+    if (!inp || !inp.matches || !inp.matches('input[data-detail-photo]')) return;
+    const file = inp.files && inp.files[0];
+    try { inp.value = ''; } catch (er) { /* 무시 */ }
+    if (file) uploadDetailPhoto(file);
   });
   el.addEventListener('submit', function (e) {
     const f = e.target.closest('form[data-form]');
@@ -87,6 +98,7 @@ export function open(dogId) {
   if (!id) return;
   currentId = id;
   myMsg = ''; composeErr = ''; posting = false;
+  photoBusy = false; photoMsg = ''; clearTimeout(photoMsgTimer); photoMsgTimer = null;
   comments = []; commentsState = 'loading'; commentsError = '';
   const hit = detailCache.get(id);
   dog = (hit && (Date.now() - hit.ts < 60000)) ? hit.dog : null;
@@ -134,17 +146,23 @@ function renderAll() {
 function profileHtml(d) {
   const name = String(d.name || '이름 없음');
   const st = dogStatus(d);
-  const photos = photosOf(d);
-  /* v4: 상세 사진도 photoMap(121마리 WebP) 우선 — DB 사진(dataURL)은 그다음 */
-  const thumbs = dogPhotos(d.id).filter(Boolean);
-  const heroSrc = thumbs[0] || photos[0] || '';
+  /* v4.10: 최신 사진이 [0] — 이번 화면에서 올린 사진 → 목록 생성 뒤 DB 사진(최신 먼저) → photoMap WebP(최신 먼저) */
+  const photoList = feed.orderedPhotosForDetail(d.id, photosOf(d));
+  const heroSrc = photoList[0] || '';
   const hero = heroSrc
     ? '<div class="v2-dog-hero"><img class="v2-dog-hero-img" src="' + esc(heroSrc) + '" alt="' + esc(name) + ' 사진" decoding="async"></div>'
     : '<div class="v2-dog-hero is-initial" style="background:' + tintOfDog(d.id) + '"><span class="v2-hero-initial" aria-hidden="true">' + esc(name.slice(0, 1)) + '</span></div>';
 
+  /* 사진 올리기 + — v4.10: 아껴 둔 빨간 3D 버튼, 큰 사진 바로 아래 */
+  const photoBar = '<div class="v2-photo-bar">' +
+    '<button type="button" class="v3-btn v3-tone-red v3-btn-big v2-photo-add" data-action="photo-add"' + (photoBusy ? ' disabled' : '') + '>' + (photoBusy ? '사진 올리는 중…' : '사진 올리기 +') + '</button>' +
+    '<input type="file" accept="image/*" class="v3-sr-input" data-detail-photo tabindex="-1" aria-hidden="true">' +
+    '<p class="v2-photo-msg" data-detail-photo-msg role="status"' + (photoMsg ? '' : ' hidden') + '>' + esc(photoMsg) + '</p>' +
+  '</div>';
+
   let strip = '';
-  const extraThumbs = thumbs.slice(1).filter(Boolean);
-  if (photos.length > 1 || extraThumbs.length > 0) {
+  const extraThumbs = photoList.slice(1).filter(Boolean);
+  if (extraThumbs.length) {
     const imgs = extraThumbs.map(function (t, i) {
       return '<img class="v2-dog-strip-img" src="' + esc(t) + '" alt="' + esc(name) + ' 사진 ' + (i + 2) + '" loading="lazy" decoding="async">';
     }).join('');
@@ -179,7 +197,7 @@ function profileHtml(d) {
   const msg = myMsg || '';
 
   return '<div class="v2-dog-profile">' +
-    hero + strip +
+    hero + photoBar + strip +
     '<div class="v2-dog-title-row">' +
       '<h2 class="v2-dog-title" id="v2-dog-title">' + esc(name) + '</h2>' +
       '<span class="v2-status v2-status-' + st.tone + '">' + esc(st.label) + '</span>' +
@@ -211,6 +229,83 @@ function tintOfDog(id) {
   let h = 0;
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
   return tints[h % tints.length];
+}
+
+/* ---------- 사진 올리기 + (v4.10) ---------- */
+function syncPhotoBar() {
+  if (!bodyEl) return;
+  const btn = bodyEl.querySelector('[data-action="photo-add"]');
+  if (btn) {
+    if (photoBusy) btn.setAttribute('disabled', ''); else btn.removeAttribute('disabled');
+    btn.textContent = photoBusy ? '사진 올리는 중…' : '사진 올리기 +';
+  }
+  const m = bodyEl.querySelector('[data-detail-photo-msg]');
+  if (m) { m.textContent = photoMsg || ''; m.hidden = !photoMsg; }
+}
+
+function setPhotoMsg(text, ms) {
+  photoMsg = text || '';
+  syncPhotoBar();
+  clearTimeout(photoMsgTimer); photoMsgTimer = null;
+  if (photoMsg && ms) photoMsgTimer = setTimeout(function () { photoMsg = ''; syncPhotoBar(); }, ms);
+}
+
+function requestPhotoAdd() {
+  if (!dog) return;
+  if (authMachine.getState() !== 'LOGGED_IN') {
+    /* feedCard.js 와 같은 흐름: 한 줄 안내 + 로그인 창. 로그인하면 보던 이 상세를 다시 열어 준다 */
+    setPhotoMsg('로그인하고 사진을 올려 주세요', 3200);
+    link.requestLogin({ type: 'dog', id: currentId, notice: '사진을 올리려면 로그인해 주세요.' });
+    return;
+  }
+  if (photoBusy) return;
+  const inp = el.querySelector('input[data-detail-photo]');
+  if (inp) { try { inp.value = ''; inp.click(); } catch (e) { /* 무시 */ } }
+}
+
+async function uploadDetailPhoto(file) {
+  if (photoBusy || !dog) return;
+  const targetId = String(dog.id);
+  if (authMachine.getState() !== 'LOGGED_IN') {
+    setPhotoMsg('로그인하고 사진을 올려 주세요', 3200);
+    link.requestLogin({ type: 'dog', id: targetId, notice: '사진을 올리려면 로그인해 주세요.' });
+    return;
+  }
+  if (!file || !file.type || file.type.indexOf('image/') !== 0) { setPhotoMsg('사진 파일을 골라 주세요', 3200); return; }
+  photoBusy = true;
+  setPhotoMsg('사진을 올리는 중…');
+  let ok = false, msg = '', ms = 3200;
+  try {
+    const res = await feed.uploadPhoto(dog, file);
+    if (res && res.ok) {
+      ok = true; msg = '사진을 올렸어요';
+      if (currentId === targetId && dog && String(dog.id) === targetId) {
+        /* DB dogs.photos 와 같이 끝에 append → 화면은 뒤집어(최신 먼저) 그리므로 맨 앞 사진이 된다 */
+        const list = photosOf(dog);
+        if (res.dataUrl && list.indexOf(res.dataUrl) === -1) list.push(res.dataUrl);
+        dog.photos = list;
+        detailCache.set(targetId, { dog: dog, ts: Date.now() });
+      }
+    } else if (res && res.code === 'login') {
+      msg = '로그인하고 사진을 올려 주세요';
+      link.requestLogin({ type: 'dog', id: targetId, notice: '사진을 올리려면 로그인해 주세요.' });
+    } else {
+      msg = '사진 파일을 골라 주세요';
+    }
+  } catch (e) {
+    msg = '사진을 올리지 못했어요. 잠시 후 다시 시도해 주세요.';
+    ms = 3600;
+  }
+  photoBusy = false;
+  if (currentId !== targetId || !dog) return;
+  if (ok) {
+    photoMsg = msg;
+    renderAll();   /* 새 사진을 상세 맨 위에 바로 반영 + 피드 카드에도 v4:feed 로 알림 */
+    clearTimeout(photoMsgTimer);
+    photoMsgTimer = setTimeout(function () { photoMsg = ''; syncPhotoBar(); }, ms);
+  } else {
+    setPhotoMsg(msg, ms);
+  }
 }
 
 /* ---------- 댓글 ---------- */

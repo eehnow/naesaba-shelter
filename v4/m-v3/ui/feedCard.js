@@ -70,7 +70,7 @@ export function feedCardHtml(d, opts) {
       '<button type="button" class="v3-pill v3-pill-cmt' + (open ? ' is-on' : '') + '" data-feed-act="comments" data-dog-id="' + esc(id) + '" aria-expanded="' + (open ? 'true' : 'false') + '" aria-label="댓글 보기">' +
         CMT_ICO + '<span>댓글</span><b data-cmt-n>' + cCount + '</b></button>' +
       '<span class="v3-ig-spacer"></span>' +
-      '<button type="button" class="v3-btn v3-tone-teal v3-btn-sm v3-ig-add" data-feed-act="photo" data-dog-id="' + esc(id) + '">사진 올리기 +</button>' +
+      '<button type="button" class="v3-btn v3-tone-red v3-btn-sm v3-ig-add" data-feed-act="photo" data-dog-id="' + esc(id) + '">사진 올리기 +</button>' +
     '</div>' +
     '<input type="file" accept="image/*" class="v3-sr-input" data-feed-photo="' + esc(id) + '" tabindex="-1" aria-hidden="true">' +
     '<div class="v3-ig-toast" data-ig-toast="' + esc(id) + '"' + (toastTxt ? '' : ' hidden') + ' role="status">' + esc(toastTxt) + '</div>' +
@@ -92,7 +92,8 @@ export function commentsInnerHtml(dogId) {
   const id = String(dogId || '');
   const list = feed.commentsOf(id);
   let listHtml;
-  if (!feed.loaded) listHtml = '<p class="v3-cmt-note">댓글을 불러오는 중…</p>';
+  /* v4.10 수정: feed.js 가 내보내지 않던 feed.loaded 를 가리켜 댓글이 영원히 '불러오는 중…'으로만 보이던 문제 → isLoaded() */
+  if (!feed.isLoaded()) listHtml = '<p class="v3-cmt-note">' + esc(feed.feedError() || '댓글을 불러오는 중…') + '</p>';
   else if (!list.length) listHtml = '<p class="v3-cmt-note">첫 댓글을 남겨 보세요.</p>';
   else {
     listHtml = '<ul class="v3-cmt-list">' + list.map(function (c) {

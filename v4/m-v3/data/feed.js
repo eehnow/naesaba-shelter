@@ -5,7 +5,11 @@
    - 사진 올리기: RPC naesaba_append_dog_photo(p_dog_id, p_photo) 로 dogs.photos 에 추가(공용 DB).
      올린 사진은 이번 화면에서는 바로 보이고, 게시판에도 '사진 새 소식' 글을 best-effort 로 남긴다.
    - 목록·피드 사진은 정적 WebP 썸네일(photoMap)만 부른다 → 첫 화면 페이로드를 작게 유지.
-   - 사진이 있는 아이가 항상 먼저(최근 갱신 순), 사진 없는 아이는 맨 아래(방 필터에서도 동일). */
+   - 사진이 있는 아이가 항상 먼저(최근 갱신 순), 사진 없는 아이는 맨 아래(방 필터에서도 동일).
+   - v4.10 최신 사진순 자동 정렬:
+       · DB dogs.photos 는 오래된 것→새 것(끝에 append) 순서다 → 화면에는 뒤집어 최신 사진을 먼저 보여 준다.
+       · 정적 photoMap 목록도 같은 순서(오래된→최신)라 뒤집어 쓴다. 이번 화면에서 올린 사진(OVERRIDES)은 맨 앞.
+       · 이번 화면(또는 이 기기)에서 사진을 올린 아이는 updated_at 보다 우선해 피드 맨 위로 올린다. */
 import * as authMachine from '../../m-v1/auth/authMachine.js';
 import { getSession } from '../../m-v1/auth/authService.js';
 import { sbGet, sbInsert, sbPost, sbDelete, sbRpc } from '../api.js';
@@ -13,7 +17,42 @@ import { esc, nicknameOf, kstDateKey, hashStr, seededRandom, seededShuffle } fro
 import { dogPhotos, dogPhoto, dogHasPhoto } from './photoMap.js';
 
 const UK_KEY = 'naesaba_v4_uk';
-const OVERRIDES = new Map();   /* dogId → [새로 올린 사진 dataURL …] (이번 화면에서 바로 보기) */
+const UPLOAD_TS_KEY = 'naesaba_v4_photo_ts';   /* dogId → 사진을 올린 시각(ms). 이 기기에서 새로 올린 사진 순서를 기억 */
+const OVERRIDES = new Map();   /* dogId → [새로 올린 사진 dataURL …] (이번 화면에서 바로 보기 — 최신이 [0]) */
+const UPLOAD_TS = new Map();   /* dogId → 이 기기에서 마지막으로 사진을 올린 시각(ms) */
+
+/* photoMap 정적 목록을 만들었을 때(2026-12-27) 이미 dogs.photos 에 들어 있던 사진 수.
+   이 수를 넘는 DB 사진은 목록 생성 뒤에 새로 올라온 사진이라 가장 최신으로 본다. (나머지 아이는 0장) */
+const DB_COUNT_AT_MAP = { d009: 2, d128: 1, d131: 1, x05: 1, x06: 1, x07: 1 };
+
+let uploadTsLoaded = false;
+function loadUploadTs() {
+  if (uploadTsLoaded) return;
+  uploadTsLoaded = true;
+  try {
+    const raw = localStorage.getItem(UPLOAD_TS_KEY);
+    const o = raw ? JSON.parse(raw) : null;
+    if (o && typeof o === 'object') {
+      Object.keys(o).forEach(function (k) { const t = Number(o[k]); if (t > 0) UPLOAD_TS.set(String(k), t); });
+    }
+  } catch (e) { /* 무시 */ }
+}
+function saveUploadTs() {
+  try {
+    const o = {};
+    const keys = Array.from(UPLOAD_TS.keys()).sort(function (a, b) { return UPLOAD_TS.get(b) - UPLOAD_TS.get(a); }).slice(0, 80);
+    keys.forEach(function (k) { o[k] = UPLOAD_TS.get(k); });
+    localStorage.setItem(UPLOAD_TS_KEY, JSON.stringify(o));
+  } catch (e) { /* 무시 */ }
+}
+export function uploadTsOf(dogId) { loadUploadTs(); return UPLOAD_TS.get(String(dogId || '')) || 0; }
+export function markPhotoUploaded(dogId, ts) {
+  const id = String(dogId || '');
+  if (!id) return 0;
+  const t = ts || Date.now();
+  UPLOAD_TS.set(id, t); saveUploadTs();
+  return t;
+}
 
 const F = {
   likes: new Map(),        /* dogId → { n, me } */
@@ -123,24 +162,57 @@ export async function deleteComment(dogId, commentId) {
   return true;
 }
 
-/* ---------- 사진 ---------- */
+/* ---------- 사진 (최신 사진이 항상 [0]) ---------- */
+/* 이번 화면에서 올린 사진 — 최신이 [0] */
+export function uploadsOf(dogId) {
+  const a = OVERRIDES.get(String(dogId || ''));
+  return Array.isArray(a) ? a.slice() : [];
+}
+/* 정적 photoMap 목록은 오래된→최신 순이라 뒤집어 최신 사진을 [0] 으로 */
+export function staticPhotosNewestFirst(dogId) {
+  return dogPhotos(String(dogId || '')).slice().reverse();
+}
 export function photosOf(dogId) {
   const id = String(dogId || '');
-  const extra = OVERRIDES.get(id) || [];
-  return extra.concat(dogPhotos(id));
+  return uploadsOf(id).concat(staticPhotosNewestFirst(id));
 }
 export function photoCountOf(dogId) { return photosOf(dogId).length; }
 export function hasPhoto(dogId) { return photosOf(dogId).length > 0; }
 export function coverPhoto(dogId) { return photosOf(dogId)[0] || dogPhoto(dogId) || ''; }
 
-/* 사진 우선 정렬: 사진 있는 아이(최근 갱신 순) → 사진 없는 아이(id 순) */
+/* 상세 화면용 사진 목록 — 최신순.
+   · 이번 화면에서 올린 사진(최신 먼저) → 정적 목록 생성 뒤에 올라온 DB 사진(최신 먼저) → 정적 목록(최신 먼저)
+   · DB dogs.photos 는 RPC 가 끝에 append 하므로 오래된 것→새 것 순서다. */
+export function orderedPhotosForDetail(dogId, dbPhotos) {
+  const id = String(dogId || '');
+  const stat = staticPhotosNewestFirst(id);
+  const db = (Array.isArray(dbPhotos) ? dbPhotos : []).filter(function (u) { return typeof u === 'string' && u; });
+  const known = DB_COUNT_AT_MAP[id] || 0;
+  const extra = (db.length > known ? db.slice(known) : []).reverse();   /* 목록 생성 뒤 새로 올라온 사진 — 최신이 먼저 */
+  const out = [];
+  const seen = Object.create(null);
+  function push(u) { if (!u || seen[u]) return; seen[u] = 1; out.push(u); }
+  uploadsOf(id).forEach(push);
+  extra.forEach(push);
+  stat.forEach(push);
+  return out;
+}
+
+/* 정렬 기준 시각: 이 기기에서 사진을 올린 시각 우선, 없으면 updated_at */
+function photoOrderTs(dogId, updatedAt) {
+  const up = uploadTsOf(dogId);
+  const u = Date.parse(String(updatedAt || '')) || 0;
+  return up > u ? up : u;
+}
+
+/* 사진 우선 정렬: 사진 있는 아이(최근 사진 순) → 사진 없는 아이(id 순) */
 export function orderPhotoFirst(rows) {
   return (Array.isArray(rows) ? rows.slice() : []).sort(function (a, b) {
     const pa = hasPhoto(a.id) ? 1 : 0, pb = hasPhoto(b.id) ? 1 : 0;
     if (pa !== pb) return pb - pa;
     if (pa) {
-      const ua = String(a.updated_at || ''), ub = String(b.updated_at || '');
-      if (ua !== ub) return ua < ub ? 1 : -1;
+      const ta = photoOrderTs(a.id, a.updated_at), tb = photoOrderTs(b.id, b.updated_at);
+      if (ta !== tb) return tb - ta;
     }
     const ia = String(a.id || ''), ib = String(b.id || '');
     return ia < ib ? -1 : (ia > ib ? 1 : 0);
@@ -191,11 +263,13 @@ export async function uploadPhoto(dog, file) {
     /* RPC 가 배열을 안 돌려줘도 요청이 200 이면 성공으로 본다 */
     const arr = OVERRIDES.get(String(dog.id)) || [];
     arr.unshift(dataUrl); OVERRIDES.set(String(dog.id), arr);
+    markPhotoUploaded(dog.id);
     emit('photo:' + dog.id);
     return { ok: true, dataUrl: dataUrl, photos: null };
   }
   const arr = OVERRIDES.get(String(dog.id)) || [];
   arr.unshift(dataUrl); OVERRIDES.set(String(dog.id), arr);
+  markPhotoUploaded(dog.id);
   emit('photo:' + dog.id);
   /* 게시판에도 새 사진 소식 (best-effort — 실패해도 사진은 이미 올라갔다) */
   try {
@@ -211,6 +285,7 @@ export async function uploadPhoto(dog, file) {
 
 /* ---------- 서버에서 좋아요 · 댓글 한 번에 (가벼움: ~6 KB) ---------- */
 export function isLoading() { return !!F.loading; }
+export function isLoaded() { return !!F.loaded; }
 export function feedError() { return F.error; }
 
 export function load(force) {
@@ -253,7 +328,7 @@ export function load(force) {
 }
 
 export function debug() {
-  return { loaded: F.loaded, likes: F.likes.size, comments: F.comments.size, error: F.error, overrides: OVERRIDES.size };
+  return { loaded: F.loaded, likes: F.likes.size, comments: F.comments.size, error: F.error, overrides: OVERRIDES.size, uploadTs: UPLOAD_TS.size };
 }
 
 export { esc };
