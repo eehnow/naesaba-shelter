@@ -87,43 +87,42 @@ export function roomLabel(roomId) {
 
 function seq(prefix, from, to) { const a = []; for (let i = from; i <= to; i++) a.push(prefix + i); return a; }
 
+/* 좌측 견사: L-T1~13 · L-B1~14 + 좌측 복도(L-C) + 창고 통로(L-W, 창고 앞) */
 const LEFT_IDS = seq('L-T', 1, 13).concat(seq('L-B', 1, 14), ['L-W', 'L-C']);
-const RIGHT_IDS = seq('R-T', 1, 12).concat(seq('R-B', 1, 10), ['R-W']);
+/* 우측 견사: R-T1~12 · R-B1~10 + 우측 복도(R-W) + 큰방(R-B11 '봄이 외 5', R-B12 '대형방') */
 const BIGROOM_IDS = ['R-B11', 'R-B12'];
-const GONE_IDS = ['adopted', 'star', 'away-hospital', 'away-academy', 'away-ceo-home', 'away-vice-home'];
+const RIGHT_IDS = seq('R-T', 1, 12).concat(seq('R-B', 1, 10), ['R-W'], BIGROOM_IDS);
+/* 운동장으로 합치는 방: 운동장 + 간이견사(gani·gani2) + 외부 2·3칸(2-1, 2-2, 3-1, 3-2, 3-3) + 뭉크방(mungkeu) */
+export const YARD_IDS = ['yard', 'gani', 'gani2', '2-1', '2-2', '3-1', '3-2', '3-3', 'mungkeu'];
 
-/* 아이들 탭 방 배치별 필터 — 실제 dogs.room_id 묶음 순서(칩은 데이터에 있는 방만 보여 준다) */
-export const ROOM_FILTER_ORDER = ['left', 'right', 'bigroom', 'yard', 'kkomul', 'jjokomi', 'cat', 'mungkeu', 'office', 'gani', 'ext', 'gone'];
+/* v4.13: 아이들 탭 '방 배치별' — 11개 → 8개 통합
+   확정 순서: 방 전체 → 견사(좌) → 견사(우) → 쪼꼬미방 → 꼬물이방 → 고양이방 → 운동장 → 사무실
+   입양(adopted) · 별이 된 아이(star) · 병원·학원(away-*) 은 방 그룹 없음('none') — 상태 칩(전체 · 입양 간 아이)이 따로 고른다. */
+export const ROOM_FILTER_ORDER = ['left', 'right', 'jjokomi', 'kkomul', 'cat', 'yard', 'office'];
 export const ROOM_FILTER_LABELS = {
-  left: '견사(좌)', right: '견사(우)', bigroom: '큰방', yard: '운동장', kkomul: '꼬물이방', jjokomi: '쪼꼬미방',
-  cat: '고양이방', mungkeu: '뭉크방', office: '사무실', gani: '간이견사', ext: '외부 2·3칸', gone: '입양·별이 된 아이',
+  all: '방 전체', left: '견사(좌)', right: '견사(우)', jjokomi: '쪼꼬미방', kkomul: '꼬물이방',
+  cat: '고양이방', yard: '운동장', office: '사무실',
 };
 
 export function roomGroupKey(roomId) {
   const r = String(roomId === undefined || roomId === null ? '' : roomId).trim();
   if (!r) return 'office';
   if (r.indexOf('L-') === 0) return 'left';
-  if (BIGROOM_IDS.indexOf(r) >= 0) return 'bigroom';
-  if (r.indexOf('R-') === 0) return 'right';
-  if (r === 'gani' || r === 'gani2') return 'gani';
-  if (r === 'yard' || r === 'kkomul' || r === 'jjokomi' || r === 'cat' || r === 'mungkeu' || r === 'office') return r;
-  if (['2-1', '2-2', '3-1', '3-2', '3-3'].indexOf(r) >= 0) return 'ext';
-  if (GONE_IDS.indexOf(r) >= 0) return 'gone';
-  return 'office';
+  if (r.indexOf('R-') === 0 || BIGROOM_IDS.indexOf(r) >= 0) return 'right';
+  if (r === 'jjokomi' || r === 'kkomul' || r === 'cat' || r === 'office') return r;
+  if (YARD_IDS.indexOf(r) >= 0) return 'yard';
+  return 'none';
 }
 
 export const ROOM_GROUPS = [
   { key: '', label: '방 전체', ids: null },
   { key: 'left', label: '견사(좌)', ids: LEFT_IDS },
   { key: 'right', label: '견사(우)', ids: RIGHT_IDS },
-  { key: 'bigroom', label: '큰방', ids: BIGROOM_IDS },
-  { key: 'kkomul', label: '꼬물이방', ids: ['kkomul'] },
   { key: 'jjokomi', label: '쪼꼬미방', ids: ['jjokomi'] },
+  { key: 'kkomul', label: '꼬물이방', ids: ['kkomul'] },
   { key: 'cat', label: '고양이방', ids: ['cat'] },
-  { key: 'yard', label: '운동장', ids: ['yard'] },
+  { key: 'yard', label: '운동장', ids: YARD_IDS },
   { key: 'office', label: '사무실', ids: ['office'] },
-  { key: 'ext', label: '외부 2·3칸', ids: ['2-1', '2-2', '3-1', '3-2', '3-3'] },
-  { key: 'mungkeu', label: '뭉크방', ids: ['mungkeu'] },
 ];
 
 export function roomGroupIds(key) {
@@ -131,7 +130,8 @@ export function roomGroupIds(key) {
   return g ? g.ids : null;
 }
 
-/* ---------- 아이 상태 ---------- */
+/* ---------- 아이 상태 ----------
+   v4.13: 상태 칩은 '전체' · '입양 간 아이' 2개만. (병원·부재 · 별이 된 아이 데이터는 DB에 그대로 보존) */
 const AWAY_ROOM = /^away-/;
 
 export function dogStatus(d) {
@@ -143,12 +143,25 @@ export function dogStatus(d) {
   return { key: 'here', label: '보호 중', tone: 'ok' };
 }
 
+/* 기본 '전체'에 보이는 보호 중 아이 — 입양(adopted) · 별이 된 아이(star)만 뺀다.
+   병원·대표님 학원(away-*)과 부재(absent) 아이는 보호 중인 아이이므로 그대로 보인다. */
+export function isProtectedDog(d) {
+  const r = String((d && d.room_id) || '').trim();
+  return r !== 'adopted' && r !== 'star';
+}
+export function isAdoptedDog(d) {
+  return String((d && d.room_id) || '').trim() === 'adopted';
+}
+
 export const DOG_STATUS_FILTERS = [
   { key: 'all', label: '전체' },
-  { key: 'here', label: '보호 중' },
-  { key: 'absent', label: '병원·부재' },
-  { key: 'gone', label: '입양·별이 된 아이' },
+  { key: 'adopted', label: '입양 간 아이' },
 ];
+
+/* 상태 칩(key)에 맞는 아이인지 — 'all' = 보호 중(입양·별이 된 아이 제외) · 'adopted' = 입양 간 아이(room_id === 'adopted') */
+export function dogMatchesStatus(d, key) {
+  return key === 'adopted' ? isAdoptedDog(d) : isProtectedDog(d);
+}
 
 /* dogs.zone 은 대부분 '' 이고, 일부만 '{"sex":"암","age_m":3,"birth":"2026-12-20"}' JSON 문자열 */
 export function parseZone(zone) {
