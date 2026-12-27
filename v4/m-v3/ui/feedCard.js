@@ -9,6 +9,7 @@ import * as mediaViewer from './mediaViewer.js';
 import * as mapSheet from './mapSheet.js';
 import { likeHeartSvg } from './heart.js';
 import * as share from './share.js';
+import * as dogCrop from '../data/dogCrop.js';
 
 const OPEN_CMT = new Set();     /* 지금 펼쳐 둔 댓글 카드 */
 const CMT_ERR = new Map();      /* dogId → 오류 문구 */
@@ -49,7 +50,7 @@ export function feedCardHtml(d, opts) {
      — 이름·프로필(헤더)을 누르면 그대로 아이 상세가 열린다. */
   const photoHtml = photos.length
     ? '<div class="v3-ig-photo" data-feed-act="open-photo" data-dog-id="' + esc(id) + '" role="button" tabindex="0" aria-label="' + esc(name) + ' 자세히 보기">' +
-        '<img src="' + esc(photos[idx]) + '" alt="' + esc(name) + ' 사진" loading="' + (o.eager ? 'eager' : 'lazy') + '" decoding="async" draggable="false">' +
+        '<img src="' + esc(photos[idx]) + '" alt="' + esc(name) + ' 사진" style="' + dogCrop.cropStyleAttr(id) + '" loading="' + (o.eager ? 'eager' : 'lazy') + '" decoding="async" draggable="false">' +
         (photos.length > 1 ? '<span class="v3-ig-count">' + (idx + 1) + ' / ' + photos.length + '</span>' +
           '<button type="button" class="v3-ig-nav l" data-feed-act="prev" data-dog-id="' + esc(id) + '" aria-label="이전 사진">‹</button>' +
           '<button type="button" class="v3-ig-nav r" data-feed-act="next" data-dog-id="' + esc(id) + '" aria-label="다음 사진">›</button>' : '') +
@@ -66,7 +67,7 @@ export function feedCardHtml(d, opts) {
 
   const toastTxt = TOASTS.get(id) || '';
   const avatarHtml = photos.length
-    ? '<span class="v3-ig-av"><img src="' + esc(photos[0]) + '" alt="" loading="lazy" decoding="async"></span>'
+    ? '<span class="v3-ig-av"><img src="' + esc(photos[0]) + '" alt="" style="' + dogCrop.cropStyleAttr(id) + '" loading="lazy" decoding="async"></span>'
     : '<span class="v3-ig-av is-initial">' + esc(name.slice(0, 1)) + '</span>';
   return '<article class="v3-ig-card" id="feedcard-' + esc(id) + '" data-card-id="' + esc(id) + '">' +
     '<header class="v3-ig-head">' +
@@ -211,6 +212,11 @@ export function refreshCard(root, dogId) {
     }
   }
   const n = card.querySelector('[data-cmt-n]'); if (n) n.textContent = String(feed.commentCount(id));
+  /* v4.21: 공유 크롭(사진 위치·확대)을 카드 사진·아바타에 항상 같이 맞춘다 */
+  const pimg = card.querySelector('.v3-ig-photo img');
+  if (pimg) dogCrop.applyCropForDog(pimg, id);
+  const aimg = card.querySelector('.v3-ig-av img');
+  if (aimg) dogCrop.applyCropForDog(aimg, id);
 }
 
 /* v4.16(56번): 카드 사진 넘기기 — 다음/이전 버튼과 좌우 스와이프가 같은 함수를 쓴다 */
@@ -482,18 +488,34 @@ export function bindFeed(root, opts) {
     if (SWIPE.axis !== 'x') return;
     SWIPE.dx = dx; SWIPE.moved = true;
     if (SWIPE.img) {
+      /* v4.21: 크롭 확대(z)를 유지한 채 옆으로만 밀어 보여 준다 */
+      const sc = dogCrop.getCrop(SWIPE.id).z;
+      const scStr = (sc && Math.abs(sc - 1) > 0.001) ? ' scale(' + sc.toFixed(3) + ')' : '';
       SWIPE.img.style.transition = 'none';
-      SWIPE.img.style.transform = 'translateX(' + dx + 'px)';
+      SWIPE.img.style.transform = 'translateX(' + dx + 'px)' + scStr;
     }
   });
   function swipeEnd(e) {
     if (!SWIPE || (e && e.pointerId !== SWIPE.pid)) return;
     const s = SWIPE; SWIPE = null;
-    if (s.img) { s.img.style.transition = ''; s.img.style.transform = ''; }
+    if (s.img) { s.img.style.transition = ''; dogCrop.applyCropForDog(s.img, s.id); }
     if (!s.moved) return;                     /* 그냥 탭이면 사진 영역의 click 이 아이 상세를 연다 */
     SWIPE_BLOCK_CLICK_UNTIL = Date.now() + 400;
     if (Math.abs(s.dx) >= SWIPE_MIN) stepPhoto(root, s.id, s.dx < 0 ? 1 : -1);
   }
   root.addEventListener('pointerup', swipeEnd);
   root.addEventListener('pointercancel', swipeEnd);
+
+  /* v4.21: 아이 자세히에서 '사진 위치 맞추기' 완료 → 그 아이의 피드 카드 사진도 바로 다시 맞춘다 */
+  window.addEventListener('v4:dogcrop', function (e) {
+    if (!root || !document.body.contains(root)) return;
+    const id = e && e.detail ? String(e.detail.dogId || '') : '';
+    if (!id) return;
+    const card = root.querySelector('[data-card-id="' + cssEsc(id) + '"]');
+    if (!card) return;
+    const pimg = card.querySelector('.v3-ig-photo img');
+    if (pimg) dogCrop.applyCropForDog(pimg, id);
+    const aimg = card.querySelector('.v3-ig-av img');
+    if (aimg) dogCrop.applyCropForDog(aimg, id);
+  });
 }
