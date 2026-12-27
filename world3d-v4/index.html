@@ -150,7 +150,7 @@
   .bubble .bub-svg path{fill:var(--bub-bg);stroke:var(--bub-line);stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round;}
   .bubble .bub-tx{position:relative;z-index:1;display:inline-block;padding:6px 11px 7px;white-space:nowrap;}
   .bubble.happy{--bub-line:#e2687a;--bub-tx:#b83a4e;}
-  body.night #bubbles{--bub-bg:#27324e;--bub-line:#9fb6ea;--bub-tx:#eef2ff;}
+  /* v4.19 (61번): 밤 시간대에도 말풍선은 밝은 크림색 고정 (#fffdf6 / #21362b) — 어두운 남색 오버라이드 제거 */
   #wardrobe{position:fixed;left:0;right:0;bottom:0;z-index:14;background:rgba(255,252,244,.97);border-radius:20px 20px 0 0;box-shadow:0 -10px 30px rgba(15,25,20,.28);transform:translateY(104%);transition:transform .26s ease;max-height:64vh;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 14px calc(16px + env(safe-area-inset-bottom));}
   #wardrobe.open{transform:translateY(0);}
   .w-head{display:flex;align-items:center;justify-content:space-between;padding:2px 2px 6px;}
@@ -415,41 +415,25 @@
   .v4-bgm.is-off .v4-bgm-ico { color: rgba(255, 255, 255, 0.78); }
   .v4-bgm.is-off .v4-bgm-ico .v4-bgm-on { display: none; }
   .v4-bgm.is-off .v4-bgm-ico .v4-bgm-off { display: block; }
+  /* v4.19 (60번): ♪ 피클 플레이어 방식 — 드래그하는 동안만 ♪ 바로 위에 슬림 세로 슬라이더 + % */
   .v4-bgm-pop {
-    position: absolute; top: calc(100% + 6px); left: 50%; width: 40px; padding: 8px 0 6px;
-    display: flex; flex-direction: column; align-items: center; gap: 6px;
-    border-radius: 999px; background: rgba(30, 38, 34, 0.46); border: 1px solid rgba(255, 255, 255, 0.52);
+    position: absolute; top: calc(100% + 6px); left: 50%; width: 36px; padding: 8px 0 7px;
+    display: flex; flex-direction: column; align-items: center; gap: 5px;
+    border-radius: 999px; background: rgba(30, 38, 34, 0.50); border: 1px solid rgba(255, 255, 255, 0.52);
     -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
     box-shadow: 0 4px 14px rgba(10, 18, 12, 0.24);
     transform: translate(-50%, -6px); opacity: 0; pointer-events: none;
-    transition: opacity 0.16s ease, transform 0.16s ease;
+    transition: opacity 0.12s ease, transform 0.12s ease;
   }
-  .v4-bgm-pop.on { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+  .v4-bgm-pop.on { transform: translate(-50%, 0); opacity: 1; pointer-events: none; }
   .v4-bgm-pop[hidden] { display: none !important; }
-  .v4-bgm-slide { position: relative; width: 28px; height: 104px; display: flex; align-items: center; justify-content: center; flex: none; }
-  .v4-bgm-range {
-    -webkit-appearance: none; appearance: none; position: absolute; width: 104px; height: 28px; margin: 0; padding: 0;
-    background: transparent; cursor: pointer; touch-action: none; transform: rotate(-90deg); transform-origin: center center;
-  }
-  .v4-bgm-range:focus { outline: none; }
-  .v4-bgm-range::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.46); }
-  .v4-bgm.is-off .v4-bgm-range::-webkit-slider-runnable-track { background: rgba(255, 255, 255, 0.22); }
-  .v4-bgm-range::-webkit-slider-thumb {
-    -webkit-appearance: none; appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%;
-    background: #fff; border: 0; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.32);
-  }
-  .v4-bgm-range::-moz-range-track { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.46); }
-  .v4-bgm-range::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 0; }
-  .v4-bgm-mute {
-    appearance: none; flex: none; width: 26px; height: 26px; padding: 0; margin: 0; border: 0; border-radius: 50%;
-    background: rgba(255, 255, 255, 0.16); color: #fff; display: inline-flex; align-items: center; justify-content: center;
-    cursor: pointer; touch-action: manipulation;
-  }
-  .v4-bgm-mute:active { background: rgba(255, 255, 255, 0.34); }
-  .v4-bgm-mute svg { display: block; }
-  .v4-bgm-mute .v4-m-off { display: none; }
-  .v4-bgm-mute.is-off .v4-m-on { display: none; }
-  .v4-bgm-mute.is-off .v4-m-off { display: block; }
+  .v4-bgm-pct { font-size: 10px; font-weight: 800; line-height: 1; color: #fff; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(18, 28, 20, 0.55); white-space: nowrap; }
+  .v4-bgm-track { position: relative; width: 6px; height: 84px; border-radius: 3px; background: rgba(255, 255, 255, 0.32); flex: none; }
+  .v4-bgm-fill { position: absolute; left: 0; right: 0; bottom: 0; height: 10%; border-radius: 3px; background: #fff; }
+  .v4-bgm-thumb { position: absolute; left: 50%; bottom: 10%; width: 14px; height: 14px; margin-left: -7px; margin-bottom: -7px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
+  .v4-bgm.is-off .v4-bgm-fill { background: rgba(255, 255, 255, 0.55); }
+  .v4-bgm.is-off .v4-bgm-pct { color: rgba(255, 255, 255, 0.85); }
+  #v4-bgm-toggle { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   #v4-who-nick { overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 104px; }
   #v4-who-lv { flex: none; }
   #v4-who .v4dot { opacity: 0.72; font-weight: 700; flex: none; }
@@ -611,7 +595,7 @@
   .v4sheet[hidden] { display: none !important; }
   .v4s-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px 8px; }
   .v4s-head b { font-size: 15px; font-weight: 800; color: #1d3327; letter-spacing: -0.02em; }
-  .v4s-body { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 14px 16px; }
+  .v4s-body { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 14px 16px; min-height: 0; flex: 1 1 auto; }
   .v4s-sub { margin: 0 2px 10px; font-size: 12.5px; color: #6b6259; }
   .v4s-sec { margin: 12px 2px 5px; font-size: 11.5px; font-weight: 800; color: #7a6a4e; }
   .v4s-chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -714,9 +698,9 @@
   }
 
   /* 2) 바텀 시트(80~85%) · 시트 열리면 우하단 산책·채팅·좌하단 회전 완전히 숨김 */
-  .v4sheet { height: 84vh; height: 84dvh; max-height: 84dvh; min-height: 80dvh; }
+  .v4sheet { height: auto; max-height: 84vh; max-height: 84dvh; min-height: 0; }   /* v4.19 (68번): 내용 높이에 맞춰 컴팩트하게 */
   #shop, #acct, #codex, #wardrobe {
-    height: 84vh; height: 84dvh; max-height: 84dvh; min-height: 80dvh; z-index: 56;
+    height: auto; max-height: 84vh; max-height: 84dvh; min-height: 0; z-index: 56;
     border-radius: 22px 22px 0 0; padding: 10px 12px calc(14px + env(safe-area-inset-bottom)); overflow-y: auto; -webkit-overflow-scrolling: touch;
   }
   body.v4-sheet-open #v4-walk-btn, body.v4-sheet-open #v4-chat-btn, body.v4-sheet-open #v4-rot { display: none !important; }
@@ -913,7 +897,8 @@
   .v4bb-left, .v4bb-right { display: flex; align-items: flex-end; gap: 6px; pointer-events: none; flex: none; }
   .v4bb-left > *, .v4bb-right > * { pointer-events: auto; }
   #v4botbar #v4-rot, #v4botbar #v4-2d-btn, #v4botbar #v4-chat-btn, #v4botbar #v4-walk-btn,
-  #v4botbar .v4-bgm, #v4botbar #v4-menu-btn { position: static; left: auto; right: auto; top: auto; bottom: auto; margin: 0; flex: none; }
+  #v4botbar #v4-menu-btn { position: static; left: auto; right: auto; top: auto; bottom: auto; margin: 0; flex: none; }
+  #v4botbar .v4-bgm { position: relative; left: auto; right: auto; top: auto; bottom: auto; margin: 0; flex: none; }   /* v4.19 (60번): 슬라이더 기준점 = ♪ 버튼 자신 */
   #v4botbar #v4-rot { width: 36px; height: 36px; border: 1px solid rgba(255, 255, 255, 0.60); background: rgba(30, 38, 34, 0.30); }
   #v4botbar #v4-rot i { width: 18px; height: 11px; border-width: 2px; }
   #v4botbar #v4-2d-btn { height: 36px; padding: 0 13px; border-radius: 999px; font-size: 13px; border: 1px solid rgba(255, 255, 255, 0.52); background: rgba(30, 38, 34, 0.30); }
@@ -993,11 +978,11 @@
   #v4drawer[hidden] { display: none !important; }
   #v4drawer.open { transform: none; }
   #v4drawer h2, #v4drawer .v4d-note { display: none !important; }
-  #v4drawer .v4d-list { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; pointer-events: none; }
+  #v4drawer .v4d-list { display: grid; grid-template-columns: repeat(3, max-content); width: max-content; align-items: stretch; gap: 7px; pointer-events: none; }   /* v4.19 (65번): 2행 × 3열 유리 알약 그리드 */
   #v4drawer .v4d-item {
     pointer-events: none; opacity: 0; transform: translateY(12px) scale(.90); transform-origin: 100% 100%;
     transition: opacity .15s ease, transform .18s cubic-bezier(.2, 1.35, .4, 1);
-    appearance: none; -webkit-appearance: none; width: auto; min-height: 0; height: 36px; padding: 0 16px; margin: 0;
+    appearance: none; -webkit-appearance: none; width: auto; min-width: 66px; min-height: 0; height: 40px; padding: 0 9px; margin: 0;
     border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.55);
     background: rgba(30, 38, 34, 0.36); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
     box-shadow: 0 2px 8px rgba(10, 18, 12, 0.22);
@@ -1013,15 +998,16 @@
   #v4drawer.open .v4d-item:nth-child(3) { transition-delay: .08s; }
   #v4drawer.open .v4d-item:nth-child(4) { transition-delay: .11s; }
   #v4drawer.open .v4d-item:nth-child(5) { transition-delay: .14s; }
+  #v4drawer.open .v4d-item:nth-child(6) { transition-delay: .17s; }
   body.v4-land #v4drawer { right: calc(10px + min(env(safe-area-inset-right), 8px)); bottom: calc(54px + min(env(safe-area-inset-bottom), 8px)); }
   /* 18번: [≡] 버튼을 감싸는 앵커에 붙여 '≡ 바로 위'에서 쏙 펼쳐진다 (회전 가로에서도 정확) */
   #v4menuwrap { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; pointer-events: auto; }
   #v4menuwrap #v4drawer, body.v4-land #v4menuwrap #v4drawer {
-    position: absolute !important; left: 50% !important; right: auto !important; top: auto !important;
-    bottom: calc(100% + 9px) !important; transform: translateX(-50%) !important;
-    align-items: center; z-index: 60;
+    position: absolute !important; left: auto !important; right: 0 !important; top: auto !important;
+    bottom: calc(100% + 9px) !important; transform: none !important;
+    align-items: flex-end; width: max-content; z-index: 60;   /* v4.19 (65번): 2×3 그리드를 [≡] 오른쪽 끝에 맞춰 왼쪽으로 펼침 (화면 밖 잘림 0) */
   }
-  #v4menuwrap #v4drawer .v4d-list { align-items: center; }
+  #v4menuwrap #v4drawer .v4d-list { align-items: stretch; }
   @media (orientation: landscape) {
     #v4drawer { right: calc(10px + min(env(safe-area-inset-right), 8px)); bottom: calc(54px + min(env(safe-area-inset-bottom), 8px)); }
   }
@@ -1083,7 +1069,259 @@
   body.v4-chat-open #v4toast { bottom: calc(126px + env(safe-area-inset-bottom)); }
 
 </style>
+<style id="v4v3tonescss">
+  /* =====================================================================
+     v4.19 (72번 · 원희 님 지시 #101233) — v4/m-v3/styles/v3.css 원본 토큰 1:1
+       바탕 #fbf9f4 · 카드 #fff (1.5px solid #ebe5da · radius 16~18px · 0 2px 0 rgba(226,219,205,.55))
+       버튼 = .v3-btn / .v3-btn-sm / .v4-btn-primary / .v4-btn-ghost / .v3-login-btn.is-user 그대로
+         민트  #e4f6ec / #b5e0c6 / lip #98cbaa / 글자 #1b6e58 (눌림 #cdeeda)
+         크림  #fff4d9 / #efd9a2 / lip #d9bf7d / 글자 #77560f (눌림 #ffe9b8)
+         피치  #fff0e0 / #f2c898 / lip #ddab72 / 글자 #8a4a1c (눌림 #ffe2c5)
+         골드  #fff6de / #e8cf8e / lip #cfb26a / 글자 #77530f (눌림 #ffedc0)
+         그레이 #f1f5f4 / #d5dedb / lip #bcc9c5 / 글자 #46524d (눌림 #e3ebe9)
+         강조  #0e8577 / #0b6c60 / lip #085850 / 글자 #fff  (primary)
+       :active → transform: translateY(2px); box-shadow: 0 1px 0 lip · 폰트 --v3-font(Pretendard)
+       적용: 상점 · 옷장 · 수집함(구 도감) · 복권 · 출석 · 명단 · 텃밭 식물도감 · 구매 확인 · [≡] 2×3 메뉴
+     ===================================================================== */
+  #shop, #acct, #codex, #wardrobe, #v4sheet, #v4lottery, #v4confirm,
+  #shop *, #acct *, #codex *, #wardrobe *, #v4sheet *, #v4lottery *, #v4confirm * {
+    font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", "Segoe UI", Roboto, sans-serif !important;
+  }
+  #shop, #acct, #codex, #wardrobe, #v4sheet, #v4lottery {
+    background: #fbf9f4 !important;
+    border: 1.5px solid #ebe5da !important;
+    border-bottom: 0 !important;
+    border-radius: 22px 22px 0 0 !important;
+    box-shadow: 0 -8px 24px rgba(46, 42, 39, 0.14) !important;
+    color: #2e2a27 !important;
+    padding: 9px 9px 0 !important;
+    overflow: hidden !important;
+  }
+  #shop .cy-dash, #acct .cy-dash, #codex .cy-dash, #wardrobe .cy-dash {
+    background: #fffdf9 !important; border: 1.5px solid #ebe5da !important; border-radius: 18px !important;
+    padding: 8px !important; margin: 0 0 calc(9px + env(safe-area-inset-bottom)) !important;
+  }
+  #shop .cy-card, #acct .cy-card, #codex .cy-card, #wardrobe .cy-card {
+    background: #fff !important; border: 1.5px solid #ebe5da !important; border-radius: 16px !important;
+    padding: 10px !important; color: #2e2a27 !important;
+    max-height: calc(84vh - 60px); max-height: calc(84dvh - 60px);
+    overflow-y: auto; -webkit-overflow-scrolling: touch;
+    box-shadow: 0 2px 0 rgba(226, 219, 205, 0.55);
+  }
+  #v4sheet .cy-dash, #v4lottery .cy-dash {
+    background: #fffdf9 !important; border: 1.5px solid #ebe5da !important; border-radius: 18px !important;
+    padding: 8px !important; margin: 0 0 calc(9px + env(safe-area-inset-bottom)) !important;
+    flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column;
+  }
+  #v4sheet .cy-card, #v4lottery .cy-card {
+    background: #fff !important; border: 1.5px solid #ebe5da !important; border-radius: 16px !important;
+    padding: 10px !important; color: #2e2a27 !important;
+    flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column;
+    box-shadow: 0 2px 0 rgba(226, 219, 205, 0.55);
+  }
+  #v4sheet .v4s-head, #v4lottery .v4s-head, #shop .w-head, #acct .w-head, #codex .w-head, #wardrobe .w-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin: 0 0 9px !important; padding: 0 2px 8px !important; border-bottom: 1px solid #ebe5da !important;
+  }
+  #v4sheet .v4s-head b, #v4lottery .v4s-head b, #shop .w-title, #acct .w-title, #codex .w-title, #wardrobe .w-title {
+    font-size: 17px !important; font-weight: 800 !important; color: #2a2623 !important; letter-spacing: -0.03em !important; line-height: 1.2;
+  }
+  #v4sheet .v4s-body, #v4lottery .v4s-body { padding: 0 2px 4px !important; }
+  /* 닫기 = .v3-btn-sm .v4-btn-ghost */
+  #shop .w-close, #acct .w-close, #codex .w-close, #wardrobe .w-close, .v4sheet .v4d-close {
+    min-height: 34px !important; height: 34px !important; padding: 0 12px !important; border-radius: 12px !important;
+    background: #f1f5f4 !important; border: 1.5px solid #d5dedb !important; color: #46524d !important;
+    box-shadow: 0 2px 0 #bcc9c5 !important; font-size: 0.86rem !important; font-weight: 800 !important; line-height: 1;
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+    transition: transform 0.06s ease, box-shadow 0.06s ease;
+  }
+  #shop .w-close:active, #acct .w-close:active, #codex .w-close:active, #wardrobe .w-close:active, .v4sheet .v4d-close:active {
+    transform: translateY(2px); box-shadow: 0 1px 0 #bcc9c5 !important;
+  }
+  /* 코인 뱃지 — 골드 톤 (#fff6de/#e8cf8e/#77530f, lip #cfb26a) + 황금 인라인 동전 #f2cb49 */
+  .v4-sh-coin, .v4-sheethead .v4-sh-coin, #v4confirm .v4cf-bal {
+    background: #fff6de !important; border: 1.5px solid #e8cf8e !important; border-radius: 12px !important;
+    box-shadow: 0 2px 0 #cfb26a !important; color: #77530f !important; font-weight: 800 !important;
+  }
+  .v4-sh-nick { color: #857b72 !important; font-size: 12px !important; font-weight: 700 !important; }
+  /* 탭 = .v3-chip / .v3-chip.is-on */
+  #shop .v4-tab, #v4lottery .v4-tab, #v4sheet .v4-tab, .v4r-chip {
+    min-height: 36px !important; height: 36px !important; padding: 0 13px !important; border-radius: 12px !important;
+    background: #fff !important; border: 1.5px solid #e3dccf !important; color: #4a433d !important;
+    box-shadow: 0 2px 0 #e6dfd3 !important; font-weight: 800 !important; font-size: 0.86rem !important; line-height: 1;
+    letter-spacing: -0.02em;
+  }
+  #shop .v4-tab:active, #v4lottery .v4-tab:active, #v4sheet .v4-tab:active, .v4r-chip:active { transform: translateY(1px); box-shadow: 0 1px 0 #e6dfd3 !important; }
+  #shop .v4-tab.on, #v4lottery .v4-tab.on, #v4sheet .v4-tab.on, .v4r-chip.on {
+    background: #0e8577 !important; border: 1.5px solid #0b6c60 !important; color: #fff !important;
+    box-shadow: 0 2px 0 #085850 !important;
+  }
+  /* 목록 칩 (명단 이름 · 창고 꺼내기) = .v3-chip */
+  .v4s-chip {
+    min-height: 34px !important; height: 34px !important; padding: 0 13px !important; border-radius: 12px !important;
+    background: #fff !important; border: 1.5px solid #e3dccf !important; color: #4a433d !important;
+    box-shadow: 0 2px 0 #e6dfd3 !important; font-weight: 800 !important; font-size: 0.86rem !important;
+  }
+  .v4s-chip:active { transform: translateY(1px); box-shadow: 0 1px 0 #e6dfd3 !important; }
+  .v4wh-row .v4s-chip[data-wh] { background: #e4f6ec !important; border-color: #b5e0c6 !important; color: #1b6e58 !important; box-shadow: 0 2px 0 #a6d3b9 !important; }
+  .v4wh-row { background: #fff !important; border: 1.5px solid #ebe5da !important; border-radius: 16px !important; }
+  .v4wh-row b { color: #2e2a27 !important; }
+  .v4wh-row span { color: #857b72 !important; }
+  /* 그림 카드 = .v3-card 톤 */
+  #shop .v4-card, #codex .v4-card, #v4sheet .v4-card {
+    background: #fff !important; border: 1.5px solid #ebe5da !important; border-radius: 16px !important;
+    box-shadow: 0 2px 0 rgba(226, 219, 205, 0.55) !important; color: #2e2a27 !important; padding: 6px 5px 7px !important;
+  }
+  #shop .v4-card:active, #codex .v4-card:active { transform: translateY(1px); background: #faf7f1 !important; }
+  #shop .v4-card img, #codex .v4-card img, #v4sheet .v4-card img { background: #f3eee5 !important; border-radius: 10px !important; }
+  #shop .v4-card.own, #codex .v4-card.own { border: 1.5px solid #b5e0c6 !important; background: #f3fbf7 !important; }
+  #shop .v4-card.equipped, #codex .v4-card.equipped { box-shadow: inset 0 0 0 2px #b5e0c6, 0 2px 0 rgba(226, 219, 205, 0.55) !important; }
+  #shop .v4-card.locked .v4-cn, #codex .v4-card.locked .v4-cn { color: #9a9086 !important; }
+  #shop .v4-card .v4-cn, #codex .v4-card .v4-cn { font-size: 11.5px !important; font-weight: 800 !important; color: #2e2a27 !important; letter-spacing: -0.02em; }
+  #shop .v4-card .v4-cs, #codex .v4-card .v4-cs { font-size: 10.5px !important; font-weight: 700 !important; color: #857b72 !important; }
+  /* 구매 · 행동 버튼 = .v3-btn-sm 톤 (민트 / 크림 / 그레이) */
+  #shop .v4-card .v4-cb {
+    border-radius: 12px !important; background: #e4f6ec !important; color: #1b6e58 !important;
+    border: 1.5px solid #b5e0c6 !important; box-shadow: 0 2px 0 #98cbaa !important;
+    font-weight: 800 !important; font-size: 11.5px !important;
+  }
+  #shop .v4-card .v4-cb:active { transform: translateY(2px); box-shadow: 0 1px 0 #98cbaa !important; }
+  #shop .v4-card .v4-cb.gold { background: #fff4d9 !important; color: #77560f !important; border: 1.5px solid #efd9a2 !important; box-shadow: 0 2px 0 #d9bf7d !important; }
+  #shop .v4-card .v4-cb.gray { background: #f1f5f4 !important; color: #46524d !important; border: 1.5px solid #d5dedb !important; box-shadow: 0 2px 0 #bcc9c5 !important; }
+  /* 복권 · 출석 = .v3-btn / .v4-btn-primary / .v4-btn-ghost */
+  #v4lottery .v4l-btn { border-radius: 14px !important; min-height: 44px !important; font-weight: 800 !important; letter-spacing: -0.02em; }
+  #v4lottery .v4l-btn.sm { min-height: 38px !important; border-radius: 12px !important; }
+  #v4lottery .v4l-btn.primary { background: #0e8577 !important; color: #fff !important; border: 1.5px solid #0b6c60 !important; box-shadow: 0 3px 0 #085850 !important; }
+  #v4lottery .v4l-btn.gold { background: #fff4d9 !important; color: #77560f !important; border: 1.5px solid #efd9a2 !important; box-shadow: 0 3px 0 #d9bf7d !important; }
+  #v4lottery .v4l-btn.soft, #v4lottery .v4l-nav { background: #f1f5f4 !important; color: #46524d !important; border: 1.5px solid #d5dedb !important; box-shadow: 0 3px 0 #bcc9c5 !important; }
+  #v4lottery .v4l-btn:active, #v4lottery .v4l-nav:active { transform: translateY(2px); box-shadow: 0 1px 0 #bcc9c5 !important; }
+  #v4lottery .v4l-btn.primary:active { box-shadow: 0 1px 0 #085850 !important; }
+  #v4lottery .v4l-pocket { background: #fffdf9 !important; border: 1.5px solid #ebe5da !important; border-radius: 18px !important; box-shadow: 0 2px 0 rgba(226, 219, 205, 0.55) !important; }
+  #v4lottery .v4l-pk-info b { color: #2e2a27 !important; }
+  #v4lottery .v4l-pk-info span { color: #857b72 !important; }
+  #v4lottery .v4l-calstat b, #v4lottery .v4l-calttl, #v4lottery .v4l-rt { color: #2a2623 !important; }
+  #v4lottery .v4l-calstat span, #v4lottery .v4l-rs, #v4lottery .v4l-calnote { color: #857b72 !important; }
+  #v4lottery .v4l-msg { color: #46524d !important; }
+  #v4lottery .v4l-day { background: #fff !important; border: 1.5px solid #e3dccf !important; border-radius: 12px !important; }
+  #v4lottery .v4l-day .v4l-dn { color: #4a433d !important; }
+  #v4lottery .v4l-day.on { background: #e4f6ec !important; box-shadow: inset 0 0 0 1.5px #b5e0c6 !important; }
+  #v4lottery .v4l-day.today { background: #fff4d9 !important; box-shadow: inset 0 0 0 1.5px #efd9a2 !important; }
+  #v4lottery .v4l-day.sel { background: #0e8577 !important; border-color: #0b6c60 !important; box-shadow: 0 2px 0 #085850 !important; }
+  #v4lottery .v4l-day.sel .v4l-dn { color: #fff !important; }
+  #v4lottery .v4l-ms { background: #fff !important; border: 1.5px solid #ebe5da !important; border-radius: 16px !important; }
+  #v4lottery .v4l-ms.ready { background: #fff5e1 !important; border-color: #f2d9a6 !important; box-shadow: 0 2px 0 #ead29f !important; }   /* .v3-notice 톤 */
+  #v4lottery .v4l-msn { color: #2e2a27 !important; }
+  #v4lottery .v4l-msdesc { color: #857b72 !important; }
+  /* 명단 = .v3-today-card */
+  .v4r-dog { background: #fff !important; border: 1.5px solid #ebe5da !important; border-radius: 18px !important; color: #2e2a27 !important; box-shadow: 0 2px 0 rgba(226, 219, 205, 0.55) !important; }
+  .v4r-dog:active { transform: translateY(1px); background: #faf7f1 !important; }
+  .v4r-dog b { color: #2e2a27 !important; }
+  .v4r-dog span { color: #857b72 !important; }
+  .v4r-dog.st-adopted, .v4r-dog.st-star, .v4r-dog.st-away { background: #faf7f1 !important; border-color: #e6dfd3 !important; }
+  .v4r-gh { color: #2a2623 !important; }
+  .v4r-gh span { color: #857b72 !important; }
+  .v4s-sub, .v4-sheetnote, .v4s-empty, .v4r-empty { color: #857b72 !important; }
+  .v4s-sec, .w-sec, #codex-body .w-sec, #wardrobe .w-sec, #v4sheet .w-sec { color: #2a2623 !important; font-weight: 800 !important; }
+  /* 옷장 */
+  #wardrobe .w-item { background: #fff !important; border: 1.5px solid #e3dccf !important; border-radius: 14px !important; color: #4a433d !important; box-shadow: 0 2px 0 #e6dfd3 !important; font-weight: 800 !important; }
+  #wardrobe .w-item:active { transform: translateY(1px); box-shadow: 0 1px 0 #e6dfd3 !important; }
+  #wardrobe .w-item.on { background: #cdeeda !important; border: 1.5px solid #b5e0c6 !important; color: #1b6e58 !important; box-shadow: inset 0 0 0 2px #b5e0c6, 0 2px 0 #98cbaa !important; }
+  #wardrobe .w-item.on::after { color: #1b6e58 !important; }
+  /* 내 정보 — 2×3 .v3-btn 파스텔 입체 (민트 · 크림 · 피치 · 골드) */
+  #acct .v4-acct-btn {
+    min-height: 44px !important; border-radius: 14px !important; border: 1.5px solid #d5dedb !important;
+    background: #f1f5f4 !important; color: #46524d !important; box-shadow: 0 3px 0 #bcc9c5 !important;
+    font-weight: 800 !important; font-size: 0.92rem !important; letter-spacing: -0.02em !important;
+    transition: transform 0.06s ease, box-shadow 0.06s ease;
+  }
+  #acct .v4-acct-btn:nth-child(1) { background: #e4f6ec !important; border-color: #b5e0c6 !important; color: #1b6e58 !important; box-shadow: 0 3px 0 #98cbaa !important; }
+  #acct .v4-acct-btn:nth-child(2) { background: #fff4d9 !important; border-color: #efd9a2 !important; color: #77560f !important; box-shadow: 0 3px 0 #d9bf7d !important; }
+  #acct .v4-acct-btn:nth-child(3) { background: #fff0e0 !important; border-color: #f2c898 !important; color: #8a4a1c !important; box-shadow: 0 3px 0 #ddab72 !important; }
+  #acct .v4-acct-btn:nth-child(4) { background: #fff6de !important; border-color: #e8cf8e !important; color: #77530f !important; box-shadow: 0 3px 0 #cfb26a !important; }
+  #acct .v4-acct-btn:nth-child(5) { background: #e4f6ec !important; border-color: #b5e0c6 !important; color: #1b6e58 !important; box-shadow: 0 3px 0 #98cbaa !important; }
+  #acct .v4-acct-btn:nth-child(6) { background: #fff0e0 !important; border-color: #f2c898 !important; color: #8a4a1c !important; box-shadow: 0 3px 0 #ddab72 !important; }
+  #acct .v4-acct-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #bcc9c5 !important; }
+  #acct .acct-who { color: #2a2623 !important; }
+  #acct .acct-who em { background: #e4f6ec !important; color: #1b6e58 !important; border-radius: 999px !important; font-weight: 800 !important; padding: 2px 9px !important; }
+  #acct .acct-stat span { background: #e4f6ec !important; border: 1.5px solid #b5e0c6 !important; color: #1b6e58 !important; border-radius: 14px !important; font-weight: 800 !important; box-shadow: 0 2px 0 #98cbaa !important; }
+  #acct .acct-stat span:nth-child(2) { background: #fff4d9 !important; border-color: #efd9a2 !important; color: #77560f !important; box-shadow: 0 2px 0 #d9bf7d !important; }
+  #acct .acct-stat span:nth-child(3) { background: #fff0e0 !important; border-color: #f2c898 !important; color: #8a4a1c !important; box-shadow: 0 2px 0 #ddab72 !important; }
+  #acct .acct-stat span:nth-child(4) { background: #fff6de !important; border-color: #e8cf8e !important; color: #77530f !important; box-shadow: 0 2px 0 #cfb26a !important; }
+  #acct .acct-btn { background: #f1f5f4 !important; border: 1.5px solid #d5dedb !important; box-shadow: 0 2px 0 #bcc9c5 !important; border-radius: 12px !important; color: #46524d !important; font-weight: 800 !important; }
+  #acct .acct-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #bcc9c5 !important; }
+  #acct .acct-btn.out { background: #fff0e0 !important; border-color: #f2c898 !important; box-shadow: 0 2px 0 #ddab72 !important; color: #8a4a1c !important; }
+  #acct .v4-acct-seed span { background: #fff6de !important; border: 1.5px solid #e8cf8e !important; color: #77530f !important; border-radius: 12px !important; }
+  .s-note { color: #857b72 !important; }
+  /* 구매 확인 팝업 */
+  #v4confirm .v4cf-card { background: #fff !important; border: 1.5px solid #ebe5da !important; border-radius: 20px !important; box-shadow: 0 10px 28px rgba(46, 42, 39, 0.20) !important; }
+  #v4confirm .v4cf-tt { color: #2a2623 !important; font-weight: 800 !important; }
+  #v4confirm .v4cf-msg { color: #46524d !important; }
+  #v4confirm .v4cf-cancel { background: #f1f5f4 !important; color: #46524d !important; border: 1.5px solid #d5dedb !important; box-shadow: 0 3px 0 #bcc9c5 !important; border-radius: 14px !important; font-weight: 800 !important; }
+  #v4confirm .v4cf-ok { background: #0e8577 !important; color: #fff !important; border: 1.5px solid #0b6c60 !important; box-shadow: 0 3px 0 #085850 !important; border-radius: 14px !important; font-weight: 800 !important; }
 
+  /* 텃밭 · 식물 도감 · 씨앗 주머니 시트 (69번 · v3.css 토큰) */
+  .cy-gd-top { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin: 0 0 9px; }
+  .cy-gd-card { display: flex; flex-direction: column; gap: 2px; align-items: center; justify-content: center; padding: 9px 4px; background: #e4f6ec; border: 1.5px solid #b5e0c6; border-radius: 14px; text-align: center; min-width: 0; box-shadow: 0 2px 0 #98cbaa; }
+  .cy-gd-card:nth-child(2) { background: #fff4d9; border-color: #efd9a2; box-shadow: 0 2px 0 #d9bf7d; }
+  .cy-gd-card:nth-child(3) { background: #fff0e0; border-color: #f2c898; box-shadow: 0 2px 0 #ddab72; }
+  .cy-gd-card span { font-size: 10.5px; font-weight: 700; color: #6a6357; }
+  .cy-gd-card b { font-size: 12.5px; font-weight: 900; color: #1b6e58; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .cy-gd-card:nth-child(2) b { color: #77560f; }
+  .cy-gd-card:nth-child(3) b { color: #8a4a1c; }
+  .cy-gd-go { display: flex; width: 100%; align-items: center; justify-content: center; min-height: 44px; height: 46px; margin: 0 0 11px; border-radius: 14px; background: #0e8577; color: #fff; border: 1.5px solid #0b6c60; box-shadow: 0 3px 0 #085850; font: inherit; font-weight: 800; font-size: 0.95rem; letter-spacing: -0.02em; cursor: pointer; touch-action: manipulation; transition: transform 0.06s ease, box-shadow 0.06s ease; }
+  .cy-gd-go:active { transform: translateY(2px); box-shadow: 0 1px 0 #085850; }
+  .cy-gd-sec { display: inline-block; margin: 11px 0 6px; padding: 4px 11px; border-radius: 12px; background: #fff4d9; border: 1.5px solid #efd9a2; box-shadow: 0 2px 0 #d9bf7d; font-size: 0.82rem; font-weight: 800; color: #77560f; letter-spacing: -0.02em; }
+  .cy-gd-beds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  .cy-gd-bed { display: flex; flex-direction: column; gap: 3px; padding: 8px 9px; background: #fff; border: 1.5px solid #ebe5da; border-radius: 16px; min-width: 0; box-shadow: 0 2px 0 rgba(226, 219, 205, 0.55); }
+  .cy-gd-bed b { font-size: 12.5px; font-weight: 800; color: #2e2a27; }
+  .cy-gd-bst { font-size: 11px; font-weight: 700; color: #857b72; }
+  .cy-gd-nm { font-size: 10.5px; color: #857b72; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cy-gd-bar { display: block; height: 6px; border-radius: 4px; background: #efe9de; overflow: hidden; }
+  .cy-gd-bar em { display: block; height: 100%; background: #0e8577; border-radius: 4px; }
+  .cy-gd-plants { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+  .cy-gd-pl { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 5px 7px; background: #fff; border: 1.5px solid #ebe5da; border-radius: 16px; text-align: center; min-width: 0; box-shadow: 0 2px 0 rgba(226, 219, 205, 0.55); }
+  .cy-gd-pl img { width: 100%; aspect-ratio: 1 / 1; object-fit: contain; background: #f3eee5; border-radius: 10px; display: block; }
+  .cy-gd-pl b { font-size: 11px; font-weight: 800; color: #2e2a27; line-height: 1.2; word-break: keep-all; letter-spacing: -0.02em; }
+  .cy-gd-pl span { font-size: 10px; font-weight: 700; color: #857b72; }
+  .cy-gd-pl.grow { border: 1.5px solid #b5e0c6; background: #f3fbf7; }
+  .cy-gd-pl.grow::after { content: '재배 중'; position: absolute; top: 5px; right: 5px; padding: 1px 6px; border-radius: 999px; background: #e4f6ec; border: 1px solid #b5e0c6; color: #1b6e58; font-size: 9px; font-weight: 800; }
+  .cy-gd-pl.ult { background: #fff6de; border-color: #e8cf8e; }
+  @media (orientation: landscape), (min-width: 560px) {
+    .cy-gd-plants { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .cy-gd-beds { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+
+  /* [≡] 2×3 메뉴 — v3 입체 파스텔 버튼 그리드 (민트 · 피치 · 크림 · 민트 · 크림 · 피치) */
+  #v4menuwrap #v4drawer.open {
+    background: #fbf9f4 !important; border: 1.5px solid #ebe5da !important; border-radius: 18px !important;
+    padding: 8px !important; box-shadow: 0 6px 18px rgba(46, 42, 39, 0.18) !important;
+  }
+  #v4drawer .v4d-item {
+    min-width: 72px !important; height: 46px !important; min-height: 46px !important; padding: 0 10px !important; border-radius: 14px !important;
+    background: #f1f5f4 !important; border: 1.5px solid #d5dedb !important; color: #46524d !important;
+    box-shadow: 0 3px 0 #bcc9c5 !important; text-shadow: none !important; font-size: 0.95rem !important; font-weight: 800 !important;
+    letter-spacing: -0.02em !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  }
+  #v4drawer .v4d-item:nth-child(1) { background: #e4f6ec !important; border-color: #b5e0c6 !important; color: #1b6e58 !important; box-shadow: 0 3px 0 #98cbaa !important; }
+  #v4drawer .v4d-item:nth-child(2) { background: #fff0e0 !important; border-color: #f2c898 !important; color: #8a4a1c !important; box-shadow: 0 3px 0 #ddab72 !important; }
+  #v4drawer .v4d-item:nth-child(3) { background: #fff4d9 !important; border-color: #efd9a2 !important; color: #77560f !important; box-shadow: 0 3px 0 #d9bf7d !important; }
+  #v4drawer .v4d-item:nth-child(4) { background: #e4f6ec !important; border-color: #b5e0c6 !important; color: #1b6e58 !important; box-shadow: 0 3px 0 #98cbaa !important; }
+  #v4drawer .v4d-item:nth-child(5) { background: #fff4d9 !important; border-color: #efd9a2 !important; color: #77560f !important; box-shadow: 0 3px 0 #d9bf7d !important; }
+  #v4drawer .v4d-item:nth-child(6) { background: #fff0e0 !important; border-color: #f2c898 !important; color: #8a4a1c !important; box-shadow: 0 3px 0 #ddab72 !important; }
+  #v4drawer .v4d-item:active { transform: translateY(2px) !important; box-shadow: 0 1px 0 #98cbaa !important; }
+
+  /* 오브제 편집 미니 버튼 (64번 90°/45°/1° · 운영자 복제/삭제) — v4worldcss 의 display:none !important 를 .on 일 때만 풀고 v3 톤 */
+  #opRotBtn.on, #opDupBtn.on, #opDelBtn.on, #opRotDeg.on { display: inline-flex !important; }
+  #opRotBtn.on, #opDupBtn.on {
+    background: #e4f6ec !important; color: #1b6e58 !important; border: 1.5px solid #b5e0c6 !important;
+    box-shadow: 0 3px 0 #98cbaa, 0 6px 14px rgba(46, 42, 39, 0.16) !important;
+  }
+  #opDelBtn.on { background: #fff0e0 !important; color: #8a4a1c !important; border: 1.5px solid #f2c898 !important; box-shadow: 0 3px 0 #ddab72 !important; }
+  #opRotDeg.on {
+    background: #fff6de !important; color: #77530f !important; border: 1.5px solid #e8cf8e !important;
+    box-shadow: 0 2px 0 #cfb26a !important; border-radius: 12px !important; font-weight: 800 !important; font-size: 12px !important;
+  }
+</style>
 </head>
 <body>
 <script>/* 2026-12-25: ?embed=1 이면 첫 페인트 전에 body.embed 를 붙여 중복 UI 깜빡임 0 */try{ if(new URLSearchParams(location.search).get('embed')==='1'){ document.documentElement.classList.add('embed-root'); document.body.classList.add('embed'); } }catch(e){}</script>
@@ -1092,7 +1330,7 @@
 <!-- v4 (#118) 미니멀 HUD — 상단 좌 1줄(닉네임 · Lv · 코인) / 상단 우 ‹ ≡ / 좌하 직사각형 회전 / 우하 채팅 / B안 토스트 -->
 <div id="v4hud">
   <div class="v4hud-left">
-  <button type="button" id="v4-who" aria-label="내 정보 · 아바타 · 도감">
+  <button type="button" id="v4-who" aria-label="내 정보 · 아바타 · 수집함">
     <span id="v4-who-nick">손님</span><span class="v4dot" aria-hidden="true">·</span><span id="v4-who-lv">Lv.1</span>
   </button>
   <button type="button" id="v4-coin-btn" aria-label="상점 열기">
@@ -1117,16 +1355,13 @@
 <button type="button" id="v4-rot" aria-label="가로 세로 전환"><i aria-hidden="true"></i></button>
     <button type="button" id="v4-2d-btn" aria-label="배치도 열기">2D</button>
   <div class="v4-bgm" id="v4-bgm-pill" role="group" aria-label="배경 음악">
-    <button type="button" id="v4-bgm-toggle" class="v4-bgm-ico" aria-pressed="true" aria-expanded="false" aria-controls="v4-bgm-pop" aria-label="배경 음악 볼륨 열기">
+    <button type="button" id="v4-bgm-toggle" class="v4-bgm-ico" aria-pressed="true" aria-label="배경 음악 — 탭: 음소거, 누른 채 위아래로 끌기: 볼륨">
       <svg class="v4-bgm-on" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>
       <svg class="v4-bgm-off" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/><path d="M4 4l16 16"/></svg>
     </button>
-    <div class="v4-bgm-pop" id="v4-bgm-pop" hidden>
-      <span class="v4-bgm-slide"><input type="range" id="v4-bgm-range" class="v4-bgm-range" min="0" max="100" step="1" value="10" aria-label="배경 음악 볼륨"></span>
-      <button type="button" id="v4-bgm-mute" class="v4-bgm-mute" aria-pressed="true" aria-label="배경 음악 끄기">
-        <svg class="v4-m-on" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9.2a4 4 0 0 1 0 5.6M18 6.8a7.4 7.4 0 0 1 0 10.4"/></svg>
-        <svg class="v4-m-off" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>
-      </button>
+    <div class="v4-bgm-pop" id="v4-bgm-pop" hidden aria-hidden="true">
+      <span class="v4-bgm-pct" id="v4-bgm-pct">10%</span>
+      <div class="v4-bgm-track" id="v4-bgm-track"><i class="v4-bgm-fill" id="v4-bgm-fill"></i><b class="v4-bgm-thumb" id="v4-bgm-thumb"></b></div>
     </div>
   </div>
   </div>
@@ -1143,21 +1378,26 @@
 </form>
 <div id="v4scrim" hidden></div>
 <nav id="v4drawer" aria-label="메뉴" aria-hidden="true" hidden>
-  <div class="v4d-list" role="menu">
+  <div class="v4d-list" role="menu" aria-label="2행 3열 메뉴">
+    <button type="button" class="v4d-item" data-v4d="shop" role="menuitem">상점</button>
+    <button type="button" class="v4d-item" data-v4d="wardrobe" role="menuitem">옷장</button>
+    <button type="button" class="v4d-item" data-v4d="codex" role="menuitem">수집함</button>
     <button type="button" class="v4d-item" data-v4d="roster" role="menuitem">명단</button>
-    <button type="button" class="v4d-item" data-v4d="garden" role="menuitem">텃밭</button>
-    <button type="button" class="v4d-item" data-v4d="lottery" role="menuitem">복권·출석</button>
-    <button type="button" class="v4d-item" data-v4d="map" role="menuitem">배치도</button>
-    <button type="button" class="v4d-item" data-v4d="pedia" role="menuitem">도감</button>
+    <button type="button" class="v4d-item" data-v4d="lottery" role="menuitem">복권</button>
+    <button type="button" class="v4d-item" data-v4d="me" role="menuitem">내 정보</button>
   </div>
 </nav>
 <div id="v4sheet" class="v4sheet" aria-hidden="true" hidden>
+  <div class="cy-dash"><div class="cy-card">
   <div class="v4s-head"><b id="v4s-title"></b><button type="button" class="v4d-close" id="v4s-close">닫기</button></div>
   <div class="v4s-body" id="v4s-body"></div>
+  </div></div>
 </div>
 <div id="v4lottery" class="v4sheet" aria-hidden="true" hidden>
+  <div class="cy-dash"><div class="cy-card">
   <div class="v4s-head"><b id="v4l-title">복권 · 출석</b><button type="button" class="v4d-close" id="v4l-close">닫기</button></div>
   <div class="v4s-body" id="v4l-body"></div>
+  </div></div>
 </div>
 <div id="v4feed" role="dialog" aria-modal="true" aria-label="아이 인스타 피드" aria-hidden="true">
   <div class="v4f-card" id="v4f-card">
@@ -1259,6 +1499,7 @@
 </div>
 
 <div id="wardrobe" aria-hidden="true">
+  <div class="cy-dash"><div class="cy-card">
   <div class="w-head"><span class="w-title">옷장 · 악세서리</span><button class="w-close" id="w-close" type="button">닫기</button></div>
   <div class="w-sec">사람</div>
   <div class="w-grid" id="w-human"></div>
@@ -1266,6 +1507,7 @@
   <div class="w-grid" id="w-pet"></div>
   <div class="w-sec">새 옷 · 헤어 · 모자 (2.8등신)</div>
   <div class="w-grid" id="w-v2"></div>
+  </div></div>
 </div>
 
 <div id="chat" aria-label="실시간 채팅">
@@ -1275,18 +1517,24 @@
 </div>
 
 <div id="shop" aria-hidden="true">
+  <div class="cy-dash"><div class="cy-card">
   <div class="w-head"><span class="w-title">상점 · 아이템 68종</span><button class="w-close" id="shop-close" type="button">닫기</button></div>
   <div id="shop-grid"></div>
+  </div></div>
 </div>
 
 <div id="acct" aria-hidden="true">
-  <div class="w-head"><span class="w-title">내 정보 · 아바타 · 도감</span><button class="w-close" id="acct-close" type="button">닫기</button></div>
+  <div class="cy-dash"><div class="cy-card">
+  <div class="w-head"><span class="w-title">내 정보 · 아바타 · 수집함</span><button class="w-close" id="acct-close" type="button">닫기</button></div>
   <div id="acct-body"></div>
+  </div></div>
 </div>
 
 <div id="codex" aria-hidden="true">
-  <div class="w-head"><span class="w-title">도감 · 수집</span><button class="w-close" id="codex-close" type="button">닫기</button></div>
+  <div class="cy-dash"><div class="cy-card">
+  <div class="w-head"><span class="w-title">수집함</span><button class="w-close" id="codex-close" type="button">닫기</button></div>
   <div id="codex-body"></div>
+  </div></div>
 </div>
 
 <div id="shareCard" role="dialog" aria-modal="true" aria-label="산책 마일스톤 공유 카드">
@@ -4919,6 +5167,9 @@
         v52gseg(sx0, sz0, gx - gw, sz0);
         v52gseg(gx + gw, sz0, sx1, sz0);
       });
+      // v4.19 (70번): 실내 큰 가구 슬림 충돌 박스 — 허리 관통 방지 · 문 앞·통로는 0.275 wu(0.55 m) 이상 확보 · 끼임 0
+      //   사무실: 책상 · 서벽 책장 · 남쪽 창 아래 긴 의자 / 고양이방: 캣타워 2 / 쪼꼬미·꼬물이방: 침대 2 · 책장
+      V52_FURN.forEach(function(f){ gwRect(f[0], f[1], f[2], f[3], [], f[4]); });
     }
     // 창고 4곳 + 싱크대 판넬 2벽
     var WHSIDE = { 'v236-wh-l1': 's', 'v236-wh-l2': 'n', 'v236-wh-feed': 's', 'v236-wh-r1': 's' };
@@ -6552,7 +6803,7 @@ cat:[
     var db = document.getElementById('opDupBtn'), xb = document.getElementById('opDelBtn'), dg = document.getElementById('opRotDeg');
     if (db) db.style.transform = 'translate3d(' + (sx + 54).toFixed(1) + 'px,' + (sy - 28).toFixed(1) + 'px,0)';
     if (xb) xb.style.transform = 'translate3d(' + (sx + 54).toFixed(1) + 'px,' + (sy + 26).toFixed(1) + 'px,0)';
-    if (dg){ dg.style.transform = 'translate3d(' + sx.toFixed(1) + 'px,' + (sy + 54).toFixed(1) + 'px,0)'; dg.textContent = Math.round(((pr.rotDeg % 360) + 360) % 360) + '°'; }
+    if (dg){ dg.style.transform = 'translate3d(' + sx.toFixed(1) + 'px,' + (sy + 54).toFixed(1) + 'px,0)'; dg.textContent = v4RelDisp(pr.rotDeg) + '°'; }   // v4.19 (64번): 견사 가로 기준 각도 표시 (1° 정밀)
   }
   function v36RotBtnShow(pr, keepMs){
     var b = v36RotBtnEl(); if (!b) return;
@@ -6654,31 +6905,10 @@ cat:[
     var k = pr.key || ''; V36_DISC.scale.setScalar(V36_SMALL_PROPS[k] ? 0.55 : 1.0);
   }
   function v36DropBad(key, x, z){
+    // v4.19 (62번): 오브제 자유 배치 — 울타리 밖 이탈 방지만 남기고
+    //   견사 안 · 견사 문 앞 · 견사 안쪽 문 앞 · 정문 통로 · 다른 소품 겹침 제한은 전부 해제
     var hw = CO.W / 2 - 0.55, hd = CO.D / 2 - 0.55;
     if (Math.abs(x) > hw || Math.abs(z) > hd) return '울타리 밖';
-    try { if (typeof v37InCell === 'function' && !v37InCellOwner(key, x, z) && v37InCell(x, z, 0.14)) return '견사 안'; } catch (eCell) {}   // v4.16 (23번): 리젠·구매·꺼내기·드래그 모두 견사 안 배치 금지
-    try {
-      if (ROSTER && ROSTER.kennels){
-        for (var id in ROSTER.kennels){
-          var k = ROSTER.kennels[id];
-          if (Math.hypot(x - k.outX, z - k.outZ) < 0.30) return '견사 문 앞';
-          if (Math.hypot(x - k.inX, z - k.inZ) < 0.24) return '견사 안쪽 문 앞';
-        }
-      }
-      if (typeof GATE !== 'undefined' && GATE.segs && GATE.segs.length){
-        for (var gi = 0; gi < GATE.segs.length; gi++){ var gs = GATE.segs[gi]; if (segPtDist(x, z, gs.ax, gs.az, gs.bx, gs.bz) < 0.34) return '정문 통로'; }
-      }
-      var self = OP.props[key]; var sr = 0;
-      if (self && self.mesh){ var sb = new THREE.Box3().setFromObject(self.mesh); var ss = sb.getSize(new THREE.Vector3()); sr = Math.max(0.10, Math.min(0.44, Math.max(ss.x, ss.z) * 0.46)); }
-      for (var i = 0; i < OP_PROPS.length; i++){
-        var k2 = OP_PROPS[i]; if (k2 === key) continue;
-        var pr = OP.props[k2]; if (!pr || !pr.mesh || pr.legend || pr.adminOnly || pr.stored) continue;   // v4: 창고에 넣은 소품은 제외
-        var b2 = new THREE.Box3().setFromObject(pr.mesh); var s2 = b2.getSize(new THREE.Vector3());
-        var r2 = Math.max(0.10, Math.min(0.44, Math.max(s2.x, s2.z) * 0.46));
-        var need = sr + r2 + 0.30;   // 아바타 폭(≈0.3 wu) 이상 틈 — 포위·밀실 생성 불가
-        if (Math.hypot(x - pr.x, z - pr.z) < need) return '다른 소품과 너무 가까움';
-      }
-    } catch (e0) {}
     return null;
   }
   var V36PS = { appliedT: {}, pollBusy: false, timer: null };
@@ -6825,7 +7055,7 @@ cat:[
           var movedNow = !dd || Math.hypot(pr.x - dd.sx, pr.z - dd.sz) > 0.004;
           var bad2 = movedNow ? v36DropBad(pr.key, pr.x, pr.z) : null;
           try { if (V4.toastKey && V4.toastKey.indexOf('dragdonor:') === 0) v4HideToast(); } catch (eHd) {}
-          if (bad2 && !pr.legend && !pr.adminOnly){   // v3.6 (16:49): 문 앞·정문 통로·다른 소품과 너무 가까움 → 원래 자리 복귀 + 빨간 표시
+          if (bad2){   // v4.19 (62번): 울타리 밖일 때만 원래 자리 복귀 + 빨간 표시
             pr.x = dd.sx; pr.z = dd.sz; pr.rotDeg = dd.srot;
             pr.mesh.position.set(pr.x, 0, pr.z); pr.mesh.rotation.y = deg(pr.rotDeg);
             toast('여기엔 놓을 수 없어요 (' + bad2 + ') — 원래 자리로 돌아갔어요');
@@ -7867,7 +8097,7 @@ cat:[
     { k: 'motion', t: '동작', kinds: ['motion'] }
   ];
   var V4SHOP = { tab: 'dog' };
-  var V4COIN_SVG = '<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#f3b23c" stroke="#c88a1e" stroke-width="1.4"/><circle cx="10" cy="10" r="5.4" fill="none" stroke="#e09a22" stroke-width="1.2"/><path d="M10 6.6v6.8M8.4 8.4h3.2M8.4 11.6h3.2" stroke="#8a5a00" stroke-width="1.2" stroke-linecap="round" fill="none"/></svg>';
+  var V4COIN_SVG = '<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#f2cb49" stroke="#6b4e00" stroke-width="1.4"/><circle cx="10" cy="10" r="5.4" fill="none" stroke="#b78a12" stroke-width="1.2"/><path d="M10 6.6v6.8M8.4 8.4h3.2M8.4 11.6h3.2" stroke="#6b4e00" stroke-width="1.2" stroke-linecap="round" fill="none"/></svg>';   // v4.19 (72번): 황금 동전 #f2cb49
   function v4ArtUrl(id){ return 'assets/art/' + String(id) + '.svg'; }
   function v4WearOn(id){
     var w = WEAR_MAP[id]; if (!w) return false;
@@ -8301,10 +8531,10 @@ cat:[
     h += '<div class="acct-stat"><span>코인 <b>' + (P2.coin || 0) + '</b></span><span>경험치 <b>' + (P2.exp || 0) + '</b></span><span>출석 <b>' + (NET.attDays || 0) + '일</b></span><span>보유 아이템 <b>' + ((NET.owned || []).length) + '</b></span></div>';
     h += '<div class="v4-acct-btns">' +
          '<button type="button" class="v4-acct-btn" data-act="wardrobe">' + IC.wardrobe + '아바타 꾸미기</button>' +
-         '<button type="button" class="v4-acct-btn" data-act="codex">' + IC.codex + '도감</button>' +
+         '<button type="button" class="v4-acct-btn" data-act="codex">' + IC.codex + '수집함</button>' +
          '<button type="button" class="v4-acct-btn" data-act="shop">' + IC.shop + '상점</button>' +
          '<button type="button" class="v4-acct-btn" data-act="lottery">' + IC.ticket + '복권 · 출석</button>' +
-         '<button type="button" class="v4-acct-btn" data-act="garden">' + IC.garden + '텃밭 가기</button>' +
+         '<button type="button" class="v4-acct-btn" data-act="garden">' + IC.garden + '텃밭 도감</button>' +
          '<button type="button" class="v4-acct-btn" data-act="walk2">' + IC.walk + '산책시키기</button>' +
          '</div>';
     h += '<div class="v4-acct-seed"><span>씨앗 주머니 <b>' + seeds + '알</b></span><span>복권 주머니 <b>일반 ' + (pk.normal || 0) + '장 · 황금 ' + (pk.gold || 0) + '장</b></span></div>';
@@ -8389,7 +8619,7 @@ cat:[
         else if (act === 'codex'){ try { v4OpenCodex(0); } catch (eCdx) {} }
         else if (act === 'wardrobe'){ closeSheet('acct'); try { toggleWardrobe(true); } catch (eWd) {} }
         else if (act === 'lottery'){ try { v4LotteryOpen(); } catch (eLot) {} }
-        else if (act === 'garden'){ closeSheet('acct'); try { v4GoGarden(); } catch (eGd) {} }
+        else if (act === 'garden'){ closeSheet('acct'); try { v4OpenGarden(0); } catch (eGd) {} }   // v4.19 (69번): 텃밭 → 식물 도감 · 씨앗 주머니 시트
         else if (act === 'walk2'){ closeSheet('acct'); try { v4WalkToggle(); v4SyncWalkBtn(); } catch (eWk) {} }
         else if (act === 'gologin'){ location.href = '../v4/'; }
       }
@@ -11056,7 +11286,7 @@ cat:[
     toast(v37PropName(pr.key) + ' 삭제');
     return true;
   }
-  var V37ROTDRAG = { id: null, y0: 0, rot0: 0, moved: false };
+  var V37ROTDRAG = { id: null, y0: 0, rot0: 0, moved: false, suppressT: 0 };   // v4.19 (64번): 드래그 직후 따라오는 click(90° 탭) 무시용
   function v37BindOpMini(){
     var rb = document.getElementById('opRotBtn');
     if (rb && !rb.__v37){
@@ -11072,14 +11302,16 @@ cat:[
         if (V37ROTDRAG.id !== e.pointerId) return;
         var pr = V36ROT.pr; if (!pr) return;
         var dy = V37ROTDRAG.y0 - e.clientY;
-        if (Math.abs(dy) > 32){
-          /* v4 (2026-12-27): 1° 자유 회전 폐지 — 견사 가로 기준 90° 칵칵 (4방향) */
-          V37ROTDRAG.moved = true;
-          pr.rotDeg = v4GridStep(pr.rotDeg, dy > 0 ? 1 : -1);
+        /* v4.19 (64번): 회전 버튼을 누른 채 드래그 = V37ROTDRAG 1° 단위 슬라이드 정밀 조절 (위로 +1° · 아래로 −1°) */
+        if (!V37ROTDRAG.moved && Math.abs(dy) < 5) return;
+        V37ROTDRAG.moved = true;
+        var nd = v4Norm(V37ROTDRAG.rot0 + Math.round(dy));
+        if (nd !== pr.rotDeg){
+          pr.rotDeg = nd;
           pr.mesh.rotation.y = deg(pr.rotDeg); v36SyncHit(pr);
           if (OP.drag) OP.drag.srot = pr.rotDeg;
           v36RotBtnPlace(pr);
-          V37ROTDRAG.y0 = e.clientY;
+          var dg = document.getElementById('opRotDeg'); if (dg) dg.textContent = v4RelDisp(pr.rotDeg) + '°';
         }
       });
       var end = function(e){
@@ -11087,9 +11319,12 @@ cat:[
         V37ROTDRAG.id = null;
         var pr = V36ROT.pr; if (!pr) return;
         if (V37ROTDRAG.moved){
-          v36PropsSync(pr.key); opSave(); rebuildPropColliders();
+          V37ROTDRAG.suppressT = performance.now();   // v4.19 (64번): 1° 드래그 직후 버튼 click 이 90° 로 덮어쓰지 않게
+          pr.t = Date.now();
+          try { v4PropSave(pr.key); } catch (eSv) {}   // v4.19 (64번): 1° 값 그대로 공용 DB 저장 (v36PropsSync + opSave + app_config push)
+          rebuildPropColliders(); if (NAV.ready) navBuild();
           v36RotBtnShow(pr, 2200);
-          toast(v37PropName(pr.key) + ' ' + Math.round(pr.rotDeg) + '°');
+          v4Toast(v37PropName(pr.key) + ' · ' + v4RelDisp(pr.rotDeg) + '° (1° 정밀 조절)', null, 1600, 'rotdrag:' + pr.key);
         } else {
           e.preventDefault(); e.stopPropagation();
           v36RotBtnTap();
@@ -11946,6 +12181,7 @@ cat:[
   function v4GridBase(){ try { if (typeof v37KBdeg === 'function') return v4Norm(v37KBdeg()); } catch (e) {} return 0; }
   function v4RelOf(rotDeg){ return v4Norm(rotDeg - v4GridBase()); }
   function v4RelDegOf(rotDeg){ return (Math.round(v4RelOf(rotDeg) / 90) * 90) % 360; }
+  function v4RelDisp(rotDeg){ var r = v4RelOf(rotDeg); return Math.round(r * 10) / 10; }   // v4.19 (64번): 1° 슬라이드 각도 표시 (반올림 없음)
   function v4AbsOf(relDeg){ return v4Norm(v4GridBase() + relDeg); }
   function v4IsGridRot(rotDeg){
     var r = v4RelOf(rotDeg);
@@ -11961,7 +12197,7 @@ cat:[
     var e = { x: Math.round(pr.x * 1000) / 1000, z: Math.round(pr.z * 1000) / 1000, stored: pr.stored ? 1 : 0, t: pr.t || 0 };
     if (pr.deleted) e.d = 1;   // v4.11: 운영자 영구 삭제(기록은 log 에 보존)
     if (v4IsGridRot(pr.rotDeg)){ e.rot = v4RelDegOf(pr.rotDeg); e.g = 1; }   // rot = 견사 가로 기준 0/90/180/270
-    else e.rot = Math.round(pr.rotDeg * 10) / 10;
+    else e.rot = Math.round(pr.rotDeg * 1000) / 1000;   // v4.19 (64번): 1° 슬라이드 미세 각도 반올림 없이 그대로 저장
     return e;
   }
   function v4PropVis(pr, show){
@@ -12124,6 +12360,22 @@ cat:[
       V4FL.raf = requestAnimationFrame(step);
     } catch (e) {}
   }
+  /* v4.19 (64번): 편집 상태 더블탭 = 45° 회전 */
+  function v4PropRot45(pr){
+    if (pr && typeof pr === 'string') pr = OP.props[pr];
+    if (!pr || !pr.mesh || pr.stored) return null;
+    if (pr.adminOnly && typeof adminAllowed === 'function' && !adminAllowed()) return null;
+    pr.rotDeg = v4Norm((Number(pr.rotDeg) || 0) + 45);
+    pr.mesh.rotation.y = deg(pr.rotDeg);
+    try { v36SyncHit(pr); } catch (e0) {}
+    if (OP.drag) OP.drag.srot = pr.rotDeg;
+    pr.t = Date.now();
+    v4PropSave(pr.key);
+    v4PropFlash(pr);
+    if (V4PROP.sel === pr) v4PropBarShow(pr, OP.drag ? 0 : 6000);
+    v4Toast(v37PropName(pr.key) + ' · ' + v4RelDisp(pr.rotDeg) + '° (45° 회전)', null, 1500, 'rot45:' + pr.key);
+    return pr.rotDeg;
+  }
   function v4PropRot(key, dir){
     var pr = (key && typeof key === 'object') ? key : OP.props[key];
     if (!pr || !pr.mesh || pr.stored) return null;
@@ -12136,7 +12388,7 @@ cat:[
     v4PropSave(pr.key);
     v4PropFlash(pr);
     if (V4PROP.sel === pr) v4PropBarShow(pr, OP.drag ? 0 : 6000);
-    v4Toast(v37PropName(pr.key) + ' · ' + v4RelDegOf(pr.rotDeg) + '° (견사 가로 기준)', null, 1500, 'rot:' + pr.key);
+    v4Toast(v37PropName(pr.key) + ' · ' + v4RelDisp(pr.rotDeg) + '° (견사 가로 기준)', null, 1500, 'rot:' + pr.key);
     return pr.rotDeg;
   }
 
@@ -12150,7 +12402,9 @@ cat:[
         v4Toast('운영자만 옮기거나 돌릴 수 있어요', null, 1600, 'admonly');   // 자연물·전설 식물 (이동과 같은 규칙)
         return true;
       }
-      v4PropRot(k);                    // 두 번째 탭 = 견사 가로 기준 다음 90° 칵!
+      /* v4.19 (64번): 0.5초 길게 누른 편집 상태에서는 더블탭 = 45° 회전 · 그 밖에는 견사 가로 기준 90° 칵칵 */
+      var editNow = (V4PROP.sel === prT) || (V36ROT.pr === prT) || (OP.drag && OP.drag.key === k);
+      if (editNow) v4PropRot45(prT); else v4PropRot(k);
       return true;
     }
     V4PROP.lastKey = k; V4PROP.lastT = nowP;
@@ -12542,56 +12796,76 @@ cat:[
     } catch (e) {}
   }
 
-  /* ---------- v4.9: ♪ 원형 버튼(34px) + 바로 아래 세로 볼륨 슬라이더 (바깥 탭 · 3.5초 유휴 시 자동 접힘) ---------- */
+  /* ---------- v4.19 (60번): ♪ 피클 플레이어 방식 ----------
+     · [♪] 짧게 탭 = 즉시 음소거 ON/OFF (음소거 시 사선 아이콘)
+     · [♪] 누른 채 위아래로 드래그 = 손 떼지 않고 볼륨 조절 · 드래그하는 동안만 ♪ 바로 위에 슬림 세로 슬라이더 + % 표시 · 떼면 즉시 숨김 */
+  var V4BGM = { id: null, y0: 0, pct0: 0, moved: false, H_PX: 84 };
+  function v4BgmPct(){
+    var pct = Math.round(((P2 && P2.bgm && P2.bgm.vol) || 0.10) * 100);
+    try { if (typeof v37ReadVolPct === 'function') pct = v37ReadVolPct(); } catch (e0) {}
+    return Math.max(0, Math.min(100, pct | 0));
+  }
   function v4SyncBgmPill(){
     var wrap = v4Dom('v4-bgm-pill'); if (!wrap) return;
     var on = !!(P2 && P2.bgm && P2.bgm.on);
     wrap.classList.toggle('is-off', !on);
+    var pct = v4BgmPct();
     var tg = v4Dom('v4-bgm-toggle');
-    if (tg){ tg.setAttribute('aria-pressed', on ? 'true' : 'false'); tg.setAttribute('aria-expanded', V4.bgmOpen ? 'true' : 'false'); tg.setAttribute('aria-label', V4.bgmOpen ? '배경 음악 볼륨 닫기' : '배경 음악 볼륨 열기'); }
-    var mt = v4Dom('v4-bgm-mute');
-    if (mt){ mt.classList.toggle('is-off', !on); mt.setAttribute('aria-pressed', on ? 'true' : 'false'); mt.setAttribute('aria-label', on ? '배경 음악 끄기' : '배경 음악 켜기'); }
-    var rg = v4Dom('v4-bgm-range');
-    var pct = Math.round(((P2 && P2.bgm && P2.bgm.vol) || 0.10) * 100);
-    try { if (typeof v37ReadVolPct === 'function') pct = v37ReadVolPct(); } catch (e0) {}
-    if (rg && String(rg.value) !== String(pct)) rg.value = String(pct);
+    if (tg){
+      tg.setAttribute('aria-pressed', on ? 'true' : 'false');
+      tg.setAttribute('aria-label', on ? '배경 음악 켜짐 — 탭: 음소거, 누른 채 위아래로 끌기: 볼륨' : '배경 음악 꺼짐 — 탭: 켜기, 누른 채 위아래로 끌기: 볼륨');
+    }
+    var pc = v4Dom('v4-bgm-pct'); if (pc) pc.textContent = (on ? '' : 'OFF ') + pct + '%';
+    var fl = v4Dom('v4-bgm-fill'); if (fl) fl.style.height = pct + '%';
+    var th = v4Dom('v4-bgm-thumb'); if (th) th.style.bottom = pct + '%';
     var ost = v4Dom('v4d-ost'); if (ost) ost.textContent = on ? 'OST 켜짐' : 'OST 꺼짐';
   }
   function v4BgmPopOpen(open){
     var pop = v4Dom('v4-bgm-pop'); if (!pop) return;
     var want = (open === undefined) ? !V4.bgmOpen : !!open;
+    V4.bgmOpen = want;
     if (V4.bgmT){ clearTimeout(V4.bgmT); V4.bgmT = 0; }
-    if (want){
-      V4.bgmOpen = true;
-      pop.hidden = false;
-      try { pop.offsetWidth; } catch (e0) {}
-      pop.classList.add('on');
-      // 3.5초 유휴 → 자동 접힘 (슬라이더·뮤트 조작 때마다 다시 3.5초)
-      V4.bgmT = setTimeout(function(){ V4.bgmOpen = true; v4BgmPopOpen(false); }, 3500);
-    } else {
-      V4.bgmOpen = false;
-      pop.classList.remove('on');
-      setTimeout(function(){ if (!V4.bgmOpen) pop.hidden = true; }, 170);
-    }
+    if (want){ pop.hidden = false; try { pop.offsetWidth; } catch (e0) {} pop.classList.add('on'); }
+    else { pop.classList.remove('on'); pop.hidden = true; }
     v4SyncBgmPill();
   }
-  function v4BgmPopBump(){   // 슬라이더 조작 중에는 접히지 않게 유휴 타이머만 다시 셈
-    if (!V4.bgmOpen) return;
-    if (V4.bgmT) clearTimeout(V4.bgmT);
-    V4.bgmT = setTimeout(function(){ V4.bgmOpen = true; v4BgmPopOpen(false); }, 3500);
-  }
+  function v4BgmPopBump(){}
   function v4BgmToggle(){
     var next = !(P2 && P2.bgm && P2.bgm.on);
     try { setBgm(next); } catch (e) { P2.bgm.on = next; }
     v4SyncBgmPill();
   }
-  function v4BgmVolInput(){
-    var rg = v4Dom('v4-bgm-range'); if (!rg) return;
-    var pct = parseInt(rg.value, 10); if (!isFinite(pct)) pct = 0;
-    pct = Math.max(0, Math.min(100, pct));
+  function v4BgmSetPct(pct){
+    pct = Math.max(0, Math.min(100, Math.round(pct)));
     try { setBgmVol(pct / 100); } catch (e0) {}
     if (pct > 0 && P2 && P2.bgm && !P2.bgm.on){ try { setBgm(true); } catch (e1) {} }
     v4SyncBgmPill();
+    return pct;
+  }
+  function v4BgmBindDrag(){
+    var tg = v4Dom('v4-bgm-toggle'); if (!tg || tg.__v4b) return; tg.__v4b = true;
+    tg.addEventListener('pointerdown', function(e){
+      e.preventDefault(); e.stopPropagation();
+      V4BGM.id = e.pointerId; V4BGM.y0 = e.clientY; V4BGM.pct0 = v4BgmPct(); V4BGM.moved = false;
+      try { tg.setPointerCapture(e.pointerId); } catch (er) {}
+    });
+    tg.addEventListener('pointermove', function(e){
+      if (V4BGM.id !== e.pointerId) return;
+      var dy = V4BGM.y0 - e.clientY;
+      if (!V4BGM.moved && Math.abs(dy) < 7) return;
+      if (!V4BGM.moved){ V4BGM.moved = true; v4BgmPopOpen(true); }
+      v4BgmSetPct(V4BGM.pct0 + dy * 100 / V4BGM.H_PX);
+    });
+    function end(e){
+      if (V4BGM.id !== e.pointerId) return;
+      var wasMove = V4BGM.moved;
+      V4BGM.id = null; V4BGM.moved = false;
+      if (wasMove){ if (V4.bgmOpen) v4BgmPopOpen(false); }   // 손 떼면 슬라이더 즉시 숨김
+      else { v4BgmToggle(); }                                 // 짧게 탭 = 음소거 ON/OFF
+    }
+    tg.addEventListener('pointerup', end);
+    tg.addEventListener('pointercancel', function(e){ if (V4BGM.id === e.pointerId){ V4BGM.id = null; V4BGM.moved = false; if (V4.bgmOpen) v4BgmPopOpen(false); } });
+    tg.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); if (e.detail === 0) v4BgmToggle(); });   // 키보드(Enter/Space) 전용
   }
 
   /* v4.10: 닉네임 한 곳에서 — v4 세션이 있으면 무조건 계정 닉네임(손님 금지) */
@@ -12631,7 +12905,12 @@ cat:[
     v4CloseV3Sheets('shop');
     try { toggleShop(true); } catch (e1) {}
   }
-  function v4OpenCodex(tries){   // v3 그림 카드 도감 — 미보유 희귀·전설은 ? 가림 · 식물 31종 2D 그림
+  function v4OpenWardrobe(){   // v4.19 (65번): [≡] 옷장 카드 → 아바타 옷장 시트
+    try { v4CloseDrawer(); v4CloseSheet(); if (V4.bgmOpen) v4BgmPopOpen(false); } catch (e0) {}
+    v4CloseV3Sheets('wardrobe');
+    try { toggleWardrobe(true); } catch (e1) {}
+  }
+  function v4OpenCodex(tries){   // v4.19 (69번): 수집함 — 의상 · 오브제 · 소품 수집 현황 (미보유 희귀·전설은 ? 가림 · 식물은 텃밭 시트로 분리)
     var box = v4Dom('codex-body'); if (!box) return;
     try { v4CloseDrawer(); v4CloseSheet(); if (V4.bgmOpen) v4BgmPopOpen(false); } catch (e0) {}
     v4CloseV3Sheets('codex');
@@ -12639,12 +12918,12 @@ cat:[
     var owned = {}; try { owned = ownedBaseSet(); } catch (e) {}
     var h = '';
     if (!cat.length){
-      h = '<div class="v4r-empty">도감을 불러오는 중이에요</div>';
+      h = '<div class="v4r-empty">수집함을 불러오는 중이에요</div>';
       try { shopLoad(); } catch (e1) {}
       if ((tries || 0) < 5) setTimeout(function(){ var el = v4Dom('codex'); if (el && el.classList.contains('open')) v4OpenCodex((tries || 0) + 1); }, 900);
     } else {
       var have = cat.filter(function(c){ return owned[String(c.id)]; }).length;
-      h += '<p class="v4-sheetnote" style="margin:0 2px 8px">전체 <b>' + cat.length + '</b>종 · 모은 아이템 <b>' + have + '</b>종 · 아직 못 모은 아이템은 ? 로 가려져 있어요</p>';
+      h += '<p class="v4-sheetnote" style="margin:0 2px 8px">의상 · 오브제 · 소품 수집 현황 — 전체 <b>' + cat.length + '</b>종 · 모은 아이템 <b>' + have + '</b>종 · 아직 못 모은 아이템은 ? 로 가려져 있어요</p>';
       V4_SHOP_TABS.forEach(function(t){
         var g = cat.filter(function(it){ return t.kinds.indexOf(it.kind) >= 0; });
         if (!g.length) return;
@@ -12663,25 +12942,8 @@ cat:[
         });
         h += '</div>';
       });
-      // 식물 도감 31종 (일반 10 · 희귀 6 · 전설 11) — 2D 그림 카드
-      try {
-        if (typeof PLANT_SETS !== 'undefined' && typeof PLANT_LABEL !== 'undefined'){
-          var sets = [['일반', PLANT_SETS.normal], ['희귀', PLANT_SETS.rare], ['전설', PLANT_SETS.ult]];
-          var totP = 0; sets.forEach(function(x){ totP += x[1].length; });
-          h += '<div class="w-sec">식물 도감 · ' + totP + '종</div>';
-          sets.forEach(function(x){
-            h += '<div class="w-sec" style="font-weight:700;color:#8a7f6a;margin-top:6px">' + x[0] + ' ' + x[1].length + '종</div><div class="v4-cards">';
-            x[1].forEach(function(pk){
-              h += '<div class="v4-card' + (x[0] === '전설' ? ' equipped' : '') + '" style="cursor:default" data-plant="' + escAttr(pk) + '">' +
-                   '<img src="' + v4ArtUrl('pl_' + pk) + '" alt="" loading="lazy">' +
-                   '<span class="v4-cn">' + escAttr(PLANT_LABEL[pk] || pk) + '</span><span class="v4-cs">' + x[0] + '</span></div>';
-            });
-            h += '</div>';
-          });
-          h += '<p class="v4-sheetnote">' + escAttr(LEGEND_DESC) + '</p>';
-        }
-      } catch (eP) {}
-      h += '<p class="v4-sheetnote">아이템은 동전(상점) · 산책 완료 · 똥 치우기 · 텃밭 수확 · 매일 복권 보상으로 모아요. 보유 아이템 카드를 누르면 바로 착용돼요.</p>';
+      // v4.19 (69번): 식물 27종 도감은 「텃밭 · 식물 도감」 시트(v4OpenGarden)로 분리 — 수집함에는 의상·오브제·소품만
+      h += '<p class="v4-sheetnote">아이템은 동전(상점) · 산책 완료 · 똥 치우기 · 텃밭 수확 · 매일 복권 보상으로 모아요. 보유 아이템 카드를 누르면 바로 착용돼요. 식물 27종은 텃밭(내 정보 → 텃밭 · 식물 도감)에서 볼 수 있어요.</p>';
     }
     box.innerHTML = h;
     var el = v4Dom('codex'); if (!el) return;
@@ -12689,6 +12951,77 @@ cat:[
     try { document.body.classList.add('v4-v3sheet'); } catch (eC1) {}
     if (typeof v4OvlAdd === 'function') v4OvlAdd('codex');
     V4.sheetKind = 'codex';
+  }
+
+  /* ---------- v4.19 (69번): 텃밭 → 전용 「식물 도감 · 씨앗 주머니」 컴팩트 하단 시트 ---------- */
+  function v4GardenBedInfo(){
+    var beds = (typeof P2 !== 'undefined' && P2.beds) ? P2.beds.filter(function(b){ return b.garden === 'F'; }) : [];
+    var rows = [], tot = 0, plantedTot = 0, ripeTot = 0, growSet = {};
+    beds.forEach(function(bed){
+      var planted = 0, ripe = 0, names = [];
+      bed.slots.forEach(function(sl){
+        tot++;
+        var rec = v36RecOf(sl), day = v36DayOf(rec);
+        if (rec && day > 0){
+          planted++; if (day >= 7) ripe++;
+          var spKey = sl.species || (rec && rec.sp) || null;
+          if (spKey){ growSet[spKey] = 1; var nm = v35PlantLabel(spKey); if (names.indexOf(nm) < 0) names.push(nm); }
+        }
+      });
+      plantedTot += planted; ripeTot += ripe;
+      var nm = ''; try { nm = v37PlotBedName({ bed: bed }); } catch (e0) {}
+      rows.push({ id: bed.id, name: nm || bed.id, planted: planted, total: bed.slots.length, ripe: ripe, names: names });
+    });
+    return { rows: rows, tot: tot, planted: plantedTot, ripe: ripeTot, growSet: growSet };
+  }
+  function v4OpenGarden(tries){
+    try { v4CloseDrawer(); v4CloseSheet(); if (V4.bgmOpen) v4BgmPopOpen(false); } catch (e0) {}
+    v4CloseV3Sheets('');
+    var seeds = 0; try { seeds = v4Seeds(); } catch (eS) {}
+    var pk = { normal: 0, gold: 0 }; try { pk = v4LotPocket(); } catch (eP) {}
+    var gi = { rows: [], tot: 0, planted: 0, ripe: 0, growSet: {} };
+    try { gi = v4GardenBedInfo(); } catch (eG) {}
+    var h = '';
+    h += '<div class="cy-gd-top">' +
+         '<div class="cy-gd-card"><span>씨앗 주머니</span><b>' + seeds + '알</b></div>' +
+         '<div class="cy-gd-card"><span>화단 재배 중</span><b>' + gi.planted + ' / ' + gi.tot + '칸</b></div>' +
+         '<div class="cy-gd-card"><span>복권 주머니</span><b>일반 ' + pk.normal + ' · 황금 ' + pk.gold + '</b></div>' +
+         '</div>';
+    h += '<button type="button" class="cy-gd-go" data-gdgo="1">텃밭으로 가기 ›</button>';
+    h += '<div class="cy-gd-sec">화단 F-01 ~ F-08 현황</div>';
+    if (!gi.rows.length){
+      h += '<div class="v4r-empty">화단 정보를 불러오는 중이에요.</div>';
+    } else {
+      h += '<div class="cy-gd-beds">';
+      gi.rows.forEach(function(b){
+        var pct = Math.round(b.planted / Math.max(1, b.total) * 100);
+        var stt = b.planted ? ('자라는 중 ' + b.planted + (b.ripe ? ' · 수확 ' + b.ripe : '')) : '빈 밭';
+        h += '<div class="cy-gd-bed"><b>' + escAttr(b.name) + '</b><span class="cy-gd-bst">' + stt + '</span>' +
+             '<i class="cy-gd-bar"><em style="width:' + pct + '%"></em></i>' +
+             (b.names.length ? '<span class="cy-gd-nm">' + escAttr(b.names.slice(0, 3).join(', ') + (b.names.length > 3 ? ' 외' : '')) + '</span>' : '') +
+             '</div>';
+      });
+      h += '</div>';
+    }
+    if (typeof PLANT_SETS !== 'undefined' && typeof PLANT_LABEL !== 'undefined'){
+      var sets = [['일반', PLANT_SETS.normal], ['희귀', PLANT_SETS.rare], ['전설', PLANT_SETS.ult]];
+      var totP = 0; sets.forEach(function(x){ totP += x[1].length; });
+      h += '<div class="cy-gd-sec">식물 도감 · ' + totP + '종</div>';
+      sets.forEach(function(x){
+        h += '<div class="w-sec" style="margin:6px 0 4px;font-weight:700">' + x[0] + ' ' + x[1].length + '종</div><div class="cy-gd-plants">';
+        x[1].forEach(function(pk2){
+          var grow = !!gi.growSet[pk2];
+          h += '<div class="cy-gd-pl' + (grow ? ' grow' : '') + (x[0] === '전설' ? ' ult' : '') + '" data-plant="' + escAttr(pk2) + '">' +
+               '<img src="' + v4ArtUrl('pl_' + pk2) + '" alt="" loading="lazy">' +
+               '<b>' + escAttr(PLANT_LABEL[pk2] || pk2) + '</b><span>' + x[0] + '</span></div>';
+        });
+        h += '</div>';
+      });
+      h += '<p class="v4-sheetnote">' + escAttr(LEGEND_DESC) + ' 전설 식물은 다 자란 뒤에도 시들지 않아요.</p>';
+    }
+    h += '<p class="v4-sheetnote">씨앗은 매일 복권(동전 1~2개 또는 일반 씨앗 1알)으로 받아요. 밭을 누르면 씨앗 심기 · 물 주기 · 수확을 할 수 있어요.</p>';
+    V4.sheetKind = 'garden';
+    v4OpenSheet('텃밭 · 식물 도감', h);
   }
 
   /* ---------- ≡ 메뉴 서랍 ---------- */
@@ -12903,7 +13236,7 @@ cat:[
     var maxTx = Math.max(0, (sw - vw) / 2), maxTy = Math.max(0, (sh - vh) / 2);
     V4MAP.tx = Math.max(-maxTx, Math.min(maxTx, V4MAP.tx));
     V4MAP.ty = Math.max(-maxTy, Math.min(maxTy, V4MAP.ty));
-    var ox = (vw - V4MAP.w0) / 2 + V4MAP.tx, oy = (vh - V4MAP.h0) / 2 + V4MAP.ty;
+    var ox = (vw - sw) / 2 + V4MAP.tx, oy = (vh - sh) / 2 + V4MAP.ty;   // v4.19 (66번): 확대한 실제 크기(sw/sh) 기준 — 8배에서도 네 구석 전부 패닝 도달
     /* v4.16 (42번): CSS scale 대신 실제 크기(width/height)를 키워 SVG 를 화면 픽셀에 맞춰 다시 래스터화 → 확대해도 선명 */
     w.style.width = sw.toFixed(2) + 'px'; w.style.height = sh.toFixed(2) + 'px';
     w.style.transform = 'translate3d(' + ox.toFixed(2) + 'px,' + oy.toFixed(2) + 'px,0)';
@@ -12934,9 +13267,10 @@ cat:[
         var a = V4MAP.ptrs[ids[0]], b = V4MAP.ptrs[ids[1]];
         var d = Math.hypot(a.x - b.x, a.y - b.y) || 1, mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
         var vw = view.clientWidth, vh = view.clientHeight;
-        var cx = (mx - (vw - V4MAP.w0) / 2 - V4MAP.tx) / V4MAP.scale;
-        var cy = (my - (vh - V4MAP.h0) / 2 - V4MAP.ty) / V4MAP.scale;
-        V4MAP.pinch = { d: d, s: V4MAP.scale, cx: cx, cy: cy };
+        var s0p = V4MAP.scale;
+        var cx = (mx - (vw - V4MAP.w0 * s0p) / 2 - V4MAP.tx) / s0p;   // v4.19 (66번): sw/sh 기준 중심점으로 통일
+        var cy = (my - (vh - V4MAP.h0 * s0p) / 2 - V4MAP.ty) / s0p;
+        V4MAP.pinch = { d: d, s: s0p, cx: cx, cy: cy };
         V4MAP.drag = null;
       }
       view.classList.add('drag');
@@ -12952,8 +13286,8 @@ cat:[
         var vw = view.clientWidth, vh = view.clientHeight;
         var s1 = Math.max(V4MAP.min, Math.min(V4MAP.max, V4MAP.pinch.s * d / V4MAP.pinch.d));
         V4MAP.scale = s1;
-        V4MAP.tx = (mx - (vw - V4MAP.w0) / 2) - s1 * V4MAP.pinch.cx;
-        V4MAP.ty = (my - (vh - V4MAP.h0) / 2) - s1 * V4MAP.pinch.cy;
+        V4MAP.tx = mx - (vw - V4MAP.w0 * s1) / 2 - s1 * V4MAP.pinch.cx;
+        V4MAP.ty = my - (vh - V4MAP.h0 * s1) / 2 - s1 * V4MAP.pinch.cy;
         v4MapApply();
       } else if (V4MAP.drag && V4MAP.drag.id === e.pointerId){
         var p = V4MAP.ptrs[e.pointerId];
@@ -12979,12 +13313,13 @@ cat:[
       var p = pos(e);
       var next = V4MAP.scale * (e.deltaY < 0 ? 1.18 : 1 / 1.18);
       var vw = view.clientWidth, vh = view.clientHeight;
-      var cx = (p.x - (vw - V4MAP.w0) / 2 - V4MAP.tx) / V4MAP.scale;
-      var cy = (p.y - (vh - V4MAP.h0) / 2 - V4MAP.ty) / V4MAP.scale;
+      var s0w = V4MAP.scale;
+      var cx = (p.x - (vw - V4MAP.w0 * s0w) / 2 - V4MAP.tx) / s0w;
+      var cy = (p.y - (vh - V4MAP.h0 * s0w) / 2 - V4MAP.ty) / s0w;
       var s1 = Math.max(V4MAP.min, Math.min(V4MAP.max, next));
       V4MAP.scale = s1;
-      V4MAP.tx = (p.x - (vw - V4MAP.w0) / 2) - s1 * cx;
-      V4MAP.ty = (p.y - (vh - V4MAP.h0) / 2) - s1 * cy;
+      V4MAP.tx = p.x - (vw - V4MAP.w0 * s1) / 2 - s1 * cx;
+      V4MAP.ty = p.y - (vh - V4MAP.h0 * s1) / 2 - s1 * cy;
       v4MapApply();
     }, { passive: false });
     window.addEventListener('resize', function(){ if (V4MAP.open) setTimeout(function(){ try { v4MapApply(); } catch (e) {} }, 60); });
@@ -13428,9 +13763,11 @@ cat:[
       if (act === 'roster'){ v4CloseDrawer(); v4OpenRoster(); }
       else if (act === 'map'){ v4CloseDrawer(); v4Open2D(); }
       else if (act === 'shop'){ v4CloseDrawer(); v4OpenShop(); }
-      else if (act === 'pedia'){ v4CloseDrawer(); v4OpenCodex(0); }
+      else if (act === 'wardrobe'){ v4CloseDrawer(); v4OpenWardrobe(); }
+      else if (act === 'codex' || act === 'pedia'){ v4CloseDrawer(); v4OpenCodex(0); }
+      else if (act === 'me'){ v4CloseDrawer(); v4OpenMe(); }
       else if (act === 'walk'){ v4CloseDrawer(); v4WalkToggle(); }
-      else if (act === 'garden'){ v4CloseDrawer(); v4GoGarden(); }
+      else if (act === 'garden'){ v4CloseDrawer(); v4OpenGarden(0); }
       else if (act === 'lottery'){ v4CloseDrawer(); v4LotteryOpen(); }
     });
     var sclose = v4Dom('v4s-close'); if (sclose) sclose.addEventListener('click', v4CloseSheet);
@@ -13457,6 +13794,8 @@ cat:[
         else v4OpenWarehouse('파란 창고 앞에 놓을 자리가 없어요 — 마당에 있는 소품을 조금 비워 주세요.');
         return;
       }
+      var gdgo = e.target.closest ? e.target.closest('[data-gdgo]') : null;   // v4.19 (69번): 텃밭 시트 → 밭으로 걸어가기
+      if (gdgo){ v4CloseSheet(); try { v4GoGarden(); } catch (eGd) {} return; }
       var b = e.target.closest ? e.target.closest('[data-v4name]') : null; if (!b) return;
       var nm = b.getAttribute('data-v4name'); v4CloseSheet(); v4GoFeedByName(nm);
     });
@@ -13482,22 +13821,8 @@ cat:[
     var ccls = v4Dom('v4-chat-close'); if (ccls) ccls.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); v4ChatToggle(false); });
     var wbtn = v4Dom('v4-walk-btn'); if (wbtn) wbtn.addEventListener('click', function(){ v4WalkToggle(); v4SyncWalkBtn(); });
     var b2d = v4Dom('v4-2d-btn'); if (b2d) b2d.addEventListener('click', function(){ v4Open2D(); });
-    /* v4.9: ♪ 원형 버튼 = 탭 → 세로 볼륨 슬라이더 펼침 · 팝 안의 음소거 버튼 = 켜기/끄기 · 바깥 탭/3.5초 유휴 → 자동 접힘 */
-    var bgt = v4Dom('v4-bgm-toggle'); if (bgt) bgt.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); v4BgmPopOpen(); });
-    var bgmMute = v4Dom('v4-bgm-mute'); if (bgmMute) bgmMute.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); v4BgmToggle(); v4BgmPopBump(); });
-    var bgr = v4Dom('v4-bgm-range');
-    if (bgr){
-      bgr.addEventListener('input', function(){ v4BgmVolInput(); v4BgmPopBump(); });
-      bgr.addEventListener('change', function(){ v4BgmVolInput(); v4BgmPopBump(); });
-      bgr.addEventListener('pointerdown', function(e){ e.stopPropagation(); v4BgmPopBump(); });
-      bgr.addEventListener('click', function(e){ e.stopPropagation(); });
-    }
-    document.addEventListener('pointerdown', function(e){
-      if (!V4.bgmOpen) return;
-      var t = e.target;
-      if (t && t.closest && t.closest('#v4-bgm-pill')) return;
-      v4BgmPopOpen(false);
-    }, true);
+    /* v4.19 (60번): ♪ 버튼 — 짧게 탭 = 음소거 ON/OFF · 누른 채 위아래 드래그 = 볼륨 (드래그 중에만 슬림 세로 슬라이더 표시) */
+    v4BgmBindDrag();
     v4SyncBgmPill();
     /* v4 수정: 채팅이 열려 있을 때 입력 바 바깥(3D 화면·다른 버튼)을 누르면 닫는다 */
     document.addEventListener('pointerdown', function(e){
@@ -13857,7 +14182,7 @@ cat:[
     var seeds = v4Seeds(), n = v4AttDays().length;
     var h = '<div class="v4l-pocket">';
     h += '<div class="v4l-pk-row"><div class="v4l-pk-info"><b>씨앗 주머니</b><span>' + seeds + '알</span></div>' +
-      '<button type="button" class="v4l-btn soft sm" data-lot="gogarden">텃밭 가기</button></div>';
+      '<button type="button" class="v4l-btn soft sm" data-lot="gogarden">텃밭 · 식물 도감</button></div>';
     h += '<div class="v4l-pk-row"><div class="v4l-pk-info"><b>복권 주머니</b><span>' + (tot ? ('일반 ' + p.normal + '장 · 황금 ' + p.gold + '장') : '아직 없어요') + '</span></div>';
     if (p.normal > 0) h += '<button type="button" class="v4l-btn primary sm" data-lot="scratch-pocket" data-grade="normal">일반 복권 긁기</button>';
     if (p.gold > 0) h += '<button type="button" class="v4l-btn gold sm" data-lot="scratch-pocket" data-grade="gold">황금 복권 긁기</button>';
@@ -14324,7 +14649,7 @@ cat:[
       if (a === 'cal-next'){ V4LOT.cal.m++; if (V4LOT.cal.m > 12){ V4LOT.cal.m = 1; V4LOT.cal.y++; } v4LotRender(); return; }
       if (a === 'cal-day'){ V4LOT.cal.sel = b.getAttribute('data-key'); v4LotRender(); return; }
       if (a === 'claim-ms'){ var kk = +b.getAttribute('data-k'); if (v4LotClaimMs(kk)) v4LotRender(); return; }
-      if (a === 'gogarden'){ v4LotteryClose(); try { v4GoGarden(); } catch (eG) {} return; }
+      if (a === 'gogarden'){ v4LotteryClose(); try { v4OpenGarden(0); } catch (eG) {} return; }   // v4.19 (69번): 텃밭 시트 열기
       return;
     }
     var rs = t.closest('[data-rstat]');
@@ -14384,6 +14709,13 @@ cat:[
   //   · 새 GLB · 실시간 그림자 · 블러 0 — 기존 재질 · 실루엣/리깅 파이프라인만 재사용
   // ============================================================
   var V52_NARROW_R = 0.115;   // 사무실동 실내·문 통로에서만 쓰는 좁은 몸 반지름 (v49 견사 복도와 같은 방식)
+  /* v4.19 (70번): 실내 큰 가구 슬림 충돌 박스 (GW 로컬 u, v, 가로 w, 세로 d, 태그) — 문 앞·통로 0.275 wu(0.55 m) 이상 확보 */
+  var V52_FURN = [
+    [1.24, -0.70, 0.72, 0.24, 'furn office desk'], [0.60, -0.52, 0.11, 0.42, 'furn office shelf'], [1.30, 0.62, 0.30, 0.16, 'furn office bench'],
+    [-0.55, -0.74, 0.18, 0.18, 'furn cat tower1'], [0.37, 0.74, 0.18, 0.18, 'furn cat tower2'],
+    [-2.36, 0.66, 0.18, 0.13, 'furn jjokomi bed1'], [-1.30, 0.66, 0.18, 0.13, 'furn jjokomi bed2'], [-1.22, 0.50, 0.09, 0.24, 'furn jjokomi shelf'],
+    [-2.36, -0.66, 0.18, 0.13, 'furn kkomul bed1'], [-1.30, -0.66, 0.18, 0.13, 'furn kkomul bed2'], [-1.22, -0.50, 0.09, 0.24, 'furn kkomul shelf']
+  ];
   var V52CUT = { mats: [], meshes: [] };
   var V52ARCH = [];
   var V52 = { inited: false, active: '', exiting: false, dogsBuilt: false, furnBuilt: false,
@@ -14973,12 +15305,15 @@ cat:[
       roomAt: function(x, z){ return v52RoomAt(x, z); },
       local: function(x, z){ var l = v52W2L(x, z); return { u: +l.u.toFixed(3), v: +l.v.toFixed(3) }; },
       narrow: function(x, z){ return v52Narrow(x, z); },
+      l2w: function(u, v){ var p = v52L2W(u, v); return [p.x, p.z]; },
       tick: function(dt){ v52Tick(dt || 0.05, performance.now()); return window.__world.v52.state(); },
       tapDog: function(name){
         var d = null; V52.order.forEach(function(id){ (V52.dogs[id] || []).forEach(function(it){ if (it.name === name) d = it; }); });
         if (d) v52TapRoomDog(d); return !!d;
       },
-      near: function(x, z, bd){ var r = v52NearBest(x, z, bd || 99); return r ? { d: +r.d.toFixed(3), key: r.best.key, text: r.best.text } : null; }
+      near: function(x, z, bd){ var r = v52NearBest(x, z, bd || 99); return r ? { d: +r.d.toFixed(3), key: r.best.key, text: r.best.text } : null; },
+      furn: function(){ return V52_FURN.map(function(f){ return { u: f[0], v: f[1], w: f[2], d: f[3], tag: f[4] }; }); },
+      furnSegs: function(){ return COLL.segs.filter(function(s){ return String(s.tag || '').indexOf('furn ') === 0; }).length; }
     };
   }
   function v52Init(){
@@ -15248,6 +15583,14 @@ cat:[
           bgmState: function(){ var a = P2.bgm.audio; return a ? { on: P2.bgm.on, paused: a.paused, currentTime: a.currentTime, duration: a.duration, volume: a.volume, muted: a.muted, src: a.src, readyState: a.readyState, error: a.error ? a.error.code : null } : null; },
           /* v4 수정(2026-12-27) 검수용 — BGM 알약 · 토스트 가로 숨김 · 회전 상태 */
           v4BgmPill: function(){ var w = document.getElementById('v4-bgm-pill'), r = document.getElementById('v4-bgm-range'); return w ? { off: w.classList.contains('is-off'), value: r ? r.value : null, on: !!(P2 && P2.bgm && P2.bgm.on), vol: P2 && P2.bgm ? P2.bgm.vol : null } : null; },
+          v4BgmUi: function(){ var p = v4Dom('v4-bgm-pop'), t = v4Dom('v4-bgm-toggle'); var pr = p ? p.getBoundingClientRect() : null; var tr = t ? t.getBoundingClientRect() : null;
+            return { on: !!(P2 && P2.bgm && P2.bgm.on), vol: P2 && P2.bgm ? P2.bgm.vol : null, pct: v4BgmPct(), open: !!V4.bgmOpen, popHidden: p ? !!p.hidden : null, popOn: p ? p.classList.contains('on') : null,
+              popRect: pr ? { x: Math.round(pr.left), y: Math.round(pr.top), w: Math.round(pr.width), h: Math.round(pr.height), b: Math.round(pr.bottom) } : null,
+              icoRect: tr ? { x: Math.round(tr.left), y: Math.round(tr.top), w: Math.round(tr.width), h: Math.round(tr.height), b: Math.round(tr.bottom) } : null,
+              pctText: (v4Dom('v4-bgm-pct') || {}).textContent || '', dragging: !!V4BGM.id, moved: !!V4BGM.moved, hasRange: !!v4Dom('v4-bgm-range'), hasMute: !!v4Dom('v4-bgm-mute'),
+              offCls: !!(v4Dom('v4-bgm-pill') && v4Dom('v4-bgm-pill').classList.contains('is-off')),
+              offSvgShown: (function(){ var o = document.querySelector('#v4-bgm-toggle .v4-bgm-off'); return o ? getComputedStyle(o).display !== 'none' : null; })(),
+              onSvgShown: (function(){ var o = document.querySelector('#v4-bgm-toggle .v4-bgm-on'); return o ? getComputedStyle(o).display !== 'none' : null; })() }; },
           v4ToastState: function(){ var t = document.getElementById('v4toast'); if (!t) return null; var cs = window.getComputedStyle ? getComputedStyle(t) : null; return { cls: t.className, text: t.textContent, display: cs ? cs.display : null, visibility: cs ? cs.visibility : null, t0: t.__t0 || 0, ng: !!t.__ng, guardMs: V4TOAST_GUARD_MS }; },
           v4ToastInvoke: function(txt){ v4Toast(txt || '테스트', null, 4000, 'qa'); return true; },
           v4ToastDo: function(txt, fn, ms, key, noGuard){ v4Toast(txt || '테스트', fn || null, ms || 4000, key || 'qa', !!noGuard); return window.__world.v4ToastState(); },
@@ -15292,7 +15635,22 @@ cat:[
               bgmIco: r['v4-bgm-toggle'] || null };
           },
           v4BgmPopState: function(){ return { open: !!V4.bgmOpen, on: !!(P2 && P2.bgm && P2.bgm.on), vol: P2 && P2.bgm ? P2.bgm.vol : null }; },
-          v4OpenMe: v4OpenMe, v4OpenShop: v4OpenShop, v4OpenCodex: v4OpenCodex,
+          v4OpenMe: v4OpenMe, v4OpenShop: v4OpenShop, v4OpenCodex: v4OpenCodex, v4OpenGarden: v4OpenGarden, v4OpenWardrobe: v4OpenWardrobe, v4Open2D: v4Open2D,
+          v4MapState: function(){ var w = v4Dom('v42d-world'), v = v4Dom('v42d-view'); if (!w || !v) return null; var wr = w.getBoundingClientRect(), vr = v.getBoundingClientRect();
+            return { scale: +V4MAP.scale.toFixed(4), tx: Math.round(V4MAP.tx * 100) / 100, ty: Math.round(V4MAP.ty * 100) / 100, w0: Math.round(V4MAP.w0), h0: Math.round(V4MAP.h0), vw: V4MAP.vw, vh: V4MAP.vh, min: V4MAP.min, max: V4MAP.max, full: V4MAP.scale >= V4MAP_FULL_AT,
+              world: { l: Math.round(wr.left), t: Math.round(wr.top), r: Math.round(wr.right), b: Math.round(wr.bottom), w: Math.round(wr.width), h: Math.round(wr.height) },
+              view: { l: Math.round(vr.left), t: Math.round(vr.top), r: Math.round(vr.right), b: Math.round(vr.bottom), w: Math.round(vr.width), h: Math.round(vr.height) },
+              open: !!V4MAP.open, shown: V4MAP.shown, total: V4MAP.total }; },
+          v4MapSet: function(sc, tx, ty){ if (sc != null) V4MAP.scale = Math.max(V4MAP.min, Math.min(V4MAP.max, sc)); if (tx != null) V4MAP.tx = tx; if (ty != null) V4MAP.ty = ty; v4MapApply(); return window.__world.v4MapState(); },
+          v4GardenState: function(){ var gi = v4GardenBedInfo(); var sht = v4Dom('v4sheet'); return { open: !!(sht && sht.classList.contains('open')), kind: V4.sheetKind, title: (v4Dom('v4s-title') || {}).textContent || '', seeds: v4Seeds(), beds: gi.rows.length, tot: gi.tot, planted: gi.planted, rows: gi.rows.map(function(r){ return { id: r.id, name: r.name, planted: r.planted, total: r.total, ripe: r.ripe }; }), plantCards: sht ? sht.querySelectorAll('.cy-gd-pl').length : 0, growing: Object.keys(gi.growSet).length }; },
+          v4SheetState: function(){
+            var ids = ['shop', 'acct', 'codex', 'wardrobe', 'v4sheet', 'v4lottery']; var o = {};
+            ids.forEach(function(id){ var el = document.getElementById(id); if (!el) return; var r = el.getBoundingClientRect(); var card = el.querySelector('.cy-card'); var cr = card ? card.getBoundingClientRect() : null;
+              var sb = el.querySelector('.v4s-body');
+              o[id] = { open: el.classList.contains('open') || (id === 'v4sheet' && V4.sheetOpen), h: Math.round(r.height), w: Math.round(r.width), top: Math.round(r.top), bottom: Math.round(r.bottom), vh: window.innerHeight, cardH: cr ? Math.round(cr.height) : null, scrollH: sb ? sb.scrollHeight : (card ? card.scrollHeight : el.scrollHeight), clientH: sb ? sb.clientHeight : (card ? card.clientHeight : el.clientHeight), bodyScrollH: sb ? sb.scrollHeight : null, bodyClientH: sb ? sb.clientHeight : null,
+                bg: getComputedStyle(el).backgroundColor, border: getComputedStyle(el).borderTopColor, borderW: getComputedStyle(el).borderTopWidth, titleFont: card && card.querySelector('.w-title, .v4s-head b') ? getComputedStyle(card.querySelector('.w-title, .v4s-head b')).fontFamily : null,
+                hasDash: !!el.querySelector('.cy-dash'), hasCard: !!el.querySelector('.cy-card') }; });
+            o.sheetKind = V4.sheetKind; return o; },
           v4OpenRoster: v4OpenRoster, v4LotteryOpen: v4LotteryOpen, v4LotteryClose: v4LotteryClose, v4GoGarden: v4GoGarden,
           v4RosterState: function(){ var o = {}; (V4DOGS.rows || []).forEach(function(d){ var g = v4RoomGroup(d.room).g; o[g] = (o[g] || 0) + 1; }); return { n: (V4DOGS.rows || []).length, status: V4DOGS.status, room: V4DOGS.room, filter: V4DOGS.filter, groups: o }; },
           v4FeedState: function(){ return { open: !!(v4Dom('v4feed') && v4Dom('v4feed').classList.contains('open')), id: V4FEED.id, photos: V4FEED.photos.length, idx: V4FEED.idx, name: (v4Dom('v4f-name') || {}).textContent, room: (v4Dom('v4f-room') || {}).textContent }; },
@@ -15502,6 +15860,8 @@ cat:[
           v4prop: {
             gridBase: function(){ return v4GridBase(); },
             rel: function(k){ var pr = OP.props[k]; return pr ? v4RelDegOf(pr.rotDeg) : null; },
+            relDisp: function(k){ var pr = OP.props[k]; return pr ? v4RelDisp(pr.rotDeg) : null; },
+            degText: function(){ var e = document.getElementById('opRotDeg'); return e ? e.textContent : ''; },
             rotate: function(k, dir){ return v4PropRot(k, dir); },
             store: function(k){ return v4PropStore(k); },
             out: function(k){ return v4PropOut(k); },
@@ -15527,7 +15887,12 @@ cat:[
             outAnchor: function(){ return V4OUTSPOT.anchor; },
             outBase: function(){ return v4FixedOutBase(); },
             isAdmin: function(){ try { return !!(typeof adminAllowed === 'function' && adminAllowed()); } catch (e) { return false; } },
-            donorText: function(k){ return v4PropDonorOf(k); }
+            donorText: function(k){ return v4PropDonorOf(k); },
+            dropBad: function(k, x, z){ return v36DropBad(k, x, z); },
+            tap: function(k){ return v4PropTap(k); },
+            rot45: function(k){ var pr = OP.props[k]; return pr ? v4PropRot45(pr) : null; },
+            editSel: function(){ return V4PROP.sel ? V4PROP.sel.key : null; },
+            rotDragState: function(){ return { id: V37ROTDRAG.id, y0: V37ROTDRAG.y0, rot0: V37ROTDRAG.rot0, moved: !!V37ROTDRAG.moved }; }
           },
           v37TestBar: function(on){ return v37TestBarSetOpen(on === undefined ? !V36TEST.open : on); },
           v37PropInfo: function(key){ v37ShowPropInfo(key); return (document.getElementById('roomBar')||{}).innerText||''; },
@@ -15545,6 +15910,7 @@ cat:[
           v37OpDup: function(k){ return v37OpDup(OP.props[k]); },
           v37OpDel: function(k){ return v37OpDel(OP.props[k]); },
           v37RotShow: function(k, ms){ if (OP.props[k]) v36RotBtnShow(OP.props[k], ms || 2200); return !!OP.props[k]; },
+          v37RotHide: function(){ try { v37RotHide(); } catch (e) {} return true; },
           v37RotTap: v36RotBtnTap,
           v37RotDrag: function(degT){ if (!V36ROT.pr) return null; V36ROT.pr.rotDeg = ((degT % 360) + 360) % 360; V36ROT.pr.mesh.rotation.y = deg(V36ROT.pr.rotDeg); v36SyncHit(V36ROT.pr); v36RotBtnPlace(V36ROT.pr); return V36ROT.pr.rotDeg; },
           v37Bark: function(kind){ return v37PlayBark(kind || 'dog_medium', true); },
@@ -15645,7 +16011,7 @@ cat:[
     document.getElementById('btn-rotlock').addEventListener('click', toggleRotLock);
     document.getElementById('btn-operator').addEventListener('click', function(){ setOperator(!OP.on); });
     try { document.getElementById('btn-freecam').addEventListener('click', function(){ toggleFreeCam(); }); } catch (eFc) {}
-    try { var rb0 = document.getElementById('opRotBtn'); if (rb0){ rb0.addEventListener('pointerdown', function(e){ e.stopPropagation(); }); rb0.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); v36RotBtnTap(); }); } } catch (eRb0) {}
+    try { var rb0 = document.getElementById('opRotBtn'); if (rb0){ rb0.addEventListener('pointerdown', function(e){ e.stopPropagation(); }); rb0.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); if (V37ROTDRAG && (performance.now() - (V37ROTDRAG.suppressT || 0)) < 400) return; v36RotBtnTap(); }); } } catch (eRb0) {}
     document.getElementById('btn-copy-coords').addEventListener('click', function(){ copyCoords(); });
     document.getElementById('btn-op-reset').addEventListener('click', function(){ opResetDefaults(); });
 
