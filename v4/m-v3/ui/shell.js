@@ -31,116 +31,207 @@ let pendingReopen = null;
 let pendingWatch = null;
 let subOverride = null;
 
-/* ---------- 안드로이드·제스처 뒤로가기 (v3.5 처럼 단계별로 닫는다) ----------
-   화면 위에 '뭔가'가 떠 있으면(사진 라이트박스·영상 보기 · 상세·로그인·보호소 안내 오버레이 · 홈이 아닌 탭)
-   history 엔트리 1개를 가드로 밀어 둔다. 뒤로가기(popstate)가 오면 가장 위 한 겹만 닫고,
-   아직 위에 뭔가 남아 있으면 가드를 다시 민다.
-   홈 탭에 아무것도 없을 때는 첫 사용자 입력 뒤에 가드를 밀어 두고, 첫 뒤로가기에는
-   '한 번 더 누르면 종료돼요' 토스트를 2초 보여 준다. 그 2초 안에 다시 뒤로가기를 누르면 그대로 앱을 떠난다. */
-let navPushed = false;
-let navPendingBack = false;
-let homeGuardReady = false;      /* 첫 사용자 입력(pointerdown/click) 뒤에만 history 가드를 민다 */
-let exitWarnUntil = 0;           /* '한 번 더 누르면 종료돼요' 가 살아 있는 시각(ms) */
-let exitToastEl = null;
-let exitToastTimer = null;
-let homeReguardTimer = null;
-const EXIT_WARN_MS = 2000;
+/* ---------- 안드로이드·제스처 뒤로가기 (v4.11: 화면 한 겹 = history 엔트리 하나) ----------
+   history 스택:  [base(p=0, 앱을 처음 연 자리)] → [홈 가드(p=1)] → [탭(p=2)] → [팝업·게시글 상세(p=3)] → [영상·사진 보기(p=4)]
+   - 화면이 한 겹 열릴 때마다 그 탭(사용자 입력) 안에서 history.pushState 로 엔트리를 한 칸 민다.
+     popstate 처리 중에는 다시 밀지 않는다 — 크롬은 사용자 입력 없이 pushState 로 만든 엔트리를 뒤로가기에서 건너뛸 수 있고,
+     그 순간 가드가 사라져 앱이 바로 닫혀 버린다(틱톡·유튜브 영상글 뒤로가기 앱 종료의 원인).
+   - 뒤로가기(popstate)가 오면 그 엔트리의 깊이(ev.state.p)에 맞춰 화면을 한 겹 닫는다.
+     순서 고정: 영상·사진 보기 → 게시글 상세·팝업 → 탭(게시판 등) → 홈.
+   - 홈에서 뒤로가기 → 홈 가드가 벗겨져 base 에 닿으면 '앱을 종료하시겠습니까?' 확인 시트를 띄운다.
+       · 취소(탭 = 사용자 입력) → 홈 가드를 다시 민다
+       · 종료                  → history.back() — base 에서는 브라우저가 홈 화면 앱을 닫는다
+       · 시트가 떠 있는 채로 뒤로가기 한 번 더 → base 라서 그대로 앱 밖으로 (2회차 종료)
+   - 화면의 X·뒤로 버튼·탭 이동처럼 직접 닫은 경우에는 syncNavHistory 가 history.go(-n) 로 엔트리를 걷어 낸다. */
+let navPos = 0;             /* 지금 서 있는 history 엔트리: 0 = base, 1 = 홈 가드, 2+ = 레이어(깊이 = p-1) */
+let navSeq = 0;
+let ignorePop = 0;          /* 우리가 history.go 로 걷어 낸 직후에 오는 popstate 는 우리 것 */
+let reconciling = false;    /* popstate 에서 화면을 닫는 중 — syncNavHistory 가 history 를 건드리지 않게 */
+let navSyncQueued = false;
+let homeGuardReady = false; /* 첫 사용자 입력(click) 뒤에만 홈 가드를 민다 */
+let exitSheetEl = null;
+let exitSheetOpen = false;
+let exitReturnFocus = null;
 
-function navAnyLayerOpen() {
-  try { if (mediaViewer.isOpen()) return true; } catch (e0) { /* 무시 */ }
-  try { if (overlayManager.isAnyOpen()) return true; } catch (e1) { /* 무시 */ }
-  return currentTab !== 'home';
+function navLayerDepth() {
+  let d = 0;
+  if (currentTab !== 'home') d += 1;
+  try { d += overlayManager.getStack().length; } catch (e0) { /* 무시 */ }
+  try { if (mediaViewer.isOpen()) d += 1; } catch (e1) { /* 무시 */ }
+  return d;
 }
 
-function navPushGuard() {
-  if (navPushed || navPendingBack) return;
-  try { history.pushState({ v4: 1, guard: 1 }, ''); navPushed = true; } catch (e) { /* 무시 */ }
+function navStateFor(p) {
+  if (p <= 1) return { v4: 1, k: 'g', p: 1, s: ++navSeq };
+  return { v4: 1, k: 'L', p: p, s: ++navSeq };
+}
+
+function navPosOf(state) {
+  if (state && typeof state === 'object' && state.v4 === 1 && typeof state.p === 'number' && state.p >= 1) return state.p;
+  return 0;
+}
+
+function navPushTo(p) {
+  try { history.pushState(navStateFor(p), ''); navPos = p; }
+  catch (e) { /* 무시 */ }
+}
+
+function navFlush() {
+  if (reconciling || exitSheetOpen || !refs) return;
+  const want = navLayerDepth() + 1;   /* 1 = 홈 가드 */
+  if (want > navPos) {
+    if (!homeGuardReady && want === 1) return;   /* 첫 사용자 입력(탭) 전에는 가드를 밀지 않는다 */
+    homeGuardReady = true;
+    for (let p = navPos + 1; p <= want; p++) navPushTo(p);
+    return;
+  }
+  if (want < navPos) {
+    const steps = navPos - want;
+    ignorePop += 1;
+    navPos = want;
+    try { history.go(-steps); } catch (e) { ignorePop -= 1; }
+  }
 }
 
 export function syncNavHistory() {
-  if (navPendingBack) return;
-  if (navAnyLayerOpen()) { navPushGuard(); return; }
-  if (homeGuardReady) {
-    /* 홈 + 열린 화면 없음: 종료 확인 가드를 유지한다.
-       방금 뒤로가기로 가드가 벗겨진 2초 창에서는 다시 밀지 않는다(두 번째 뒤로가기 = 종료). */
-    if (!navPushed && Date.now() >= exitWarnUntil) navPushGuard();
-    return;
-  }
-  if (navPushed) {
-    navPushed = false;
-    navPendingBack = true;
-    try { history.back(); } catch (e) { navPendingBack = false; }
-  }
+  if (reconciling || exitSheetOpen || navSyncQueued) return;
+  navSyncQueued = true;
+  /* 한 번의 탭 안에서 연달아 일어난 열기/닫기(예: 게시글 위에 로그인 열기)를 한 번에 정리한다 */
+  Promise.resolve().then(function () { navSyncQueued = false; navFlush(); });
 }
 
 function navCloseOneLayer() {
   if (mediaViewer.isOpen()) { mediaViewer.close(); return true; }
-  if (overlayManager.isAnyOpen()) {
-    const stack = overlayManager.getStack();
-    if (stack.length) {
-      const top = stack[stack.length - 1];
-      if (overlayManager.closeOverlay(top, 'back')) return true;
-    }
-  }
+  try {
+    if (overlayManager.isAnyOpen() && overlayManager.closeTopOverlay('back')) return true;
+  } catch (e0) { /* 무시 */ }
   if (currentTab !== 'home') { setTab('home'); return true; }
   return false;
 }
 
-function showExitToast(msg) {
-  if (!exitToastEl) {
-    exitToastEl = document.createElement('div');
-    exitToastEl.id = 'v4-exit-toast';
-    exitToastEl.className = 'v4-toast v4-exit-toast';
-    exitToastEl.setAttribute('role', 'status');
-    document.body.appendChild(exitToastEl);
+function navReconcileToDepth(targetDepth) {
+  if (navLayerDepth() <= targetDepth) return;
+  reconciling = true;
+  try {
+    let guard = 0;
+    while (navLayerDepth() > targetDepth && guard++ < 8) {
+      if (!navCloseOneLayer()) break;
+    }
+  } finally {
+    reconciling = false;
   }
-  exitToastEl.textContent = msg;
-  exitToastEl.classList.add('on');
-  clearTimeout(exitToastTimer);
-  exitToastTimer = setTimeout(function () { exitToastEl.classList.remove('on'); }, EXIT_WARN_MS);
 }
 
-function hideExitToast() {
-  clearTimeout(exitToastTimer);
-  if (exitToastEl) exitToastEl.classList.remove('on');
+/* ---------- 홈에서 뒤로가기: '앱을 종료하시겠습니까?' 확인 시트 ---------- */
+function buildExitSheet() {
+  if (exitSheetEl) return exitSheetEl;
+  exitSheetEl = document.createElement('div');
+  exitSheetEl.id = 'v4-exit-sheet';
+  exitSheetEl.className = 'v4-exit';
+  exitSheetEl.hidden = true;
+  exitSheetEl.setAttribute('aria-hidden', 'true');
+  exitSheetEl.innerHTML = [
+    '<div class="v4-exit-card" role="alertdialog" aria-modal="true" aria-labelledby="v4-exit-title" aria-describedby="v4-exit-desc">',
+    '  <p class="v4-exit-badge">내사바</p>',
+    '  <h2 class="v4-exit-title" id="v4-exit-title">앱을 종료하시겠습니까?</h2>',
+    '  <p class="v4-exit-desc" id="v4-exit-desc">한 번 더 뒤로 가기를 누르거나 <b>종료</b>를 누르면 앱을 나가요.</p>',
+    '  <div class="v4-exit-actions">',
+    '    <button type="button" class="v3-btn v3-tone-gray v3-btn-big v4-exit-btn" data-exit="cancel">취소</button>',
+    '    <button type="button" class="v3-btn v3-tone-red v3-btn-big v4-exit-btn" data-exit="confirm">종료</button>',
+    '  </div>',
+    '</div>',
+  ].join('\n');
+  document.body.appendChild(exitSheetEl);
+  exitSheetEl.addEventListener('click', function (e) {
+    if (e.target === exitSheetEl) { cancelExit(); return; }
+    const b = e.target.closest('[data-exit]');
+    if (!b) return;
+    if (b.dataset.exit === 'confirm') confirmExit();
+    else cancelExit();
+  });
+  exitSheetEl.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelExit(); }
+  });
+  return exitSheetEl;
 }
 
-function onNavPopState() {
-  if (navPendingBack) {           /* 우리가 가드를 거둔 것 — 닫을 화면은 없다 */
-    navPendingBack = false;
-    navPushed = false;
-    setTimeout(function () { if (navAnyLayerOpen()) syncNavHistory(); }, 0);
-    return;
-  }
-  navPushed = false;              /* 사용자가 뒤로가기 — 가드 엔트리가 벗겨졌다 */
-  if (navAnyLayerOpen()) {
-    navCloseOneLayer();
-    setTimeout(function () { if (navAnyLayerOpen()) syncNavHistory(); }, 0);
-    return;
-  }
-  /* 홈 탭 + 열린 화면 없음 → 종료 확인 */
-  const now = Date.now();
-  if (exitWarnUntil && now < exitWarnUntil) {
-    /* 2초 안의 두 번째 뒤로가기 — 가드를 다시 밀지 않고 브라우저가 앱을 떠나게 둔다 */
-    exitWarnUntil = 0;
-    clearTimeout(homeReguardTimer);
-    hideExitToast();
-    return;
-  }
-  exitWarnUntil = now + EXIT_WARN_MS;
-  showExitToast('한 번 더 누르면 종료돼요');
-  clearTimeout(homeReguardTimer);
-  homeReguardTimer = setTimeout(function () {
-    exitWarnUntil = 0;
-    if (currentTab === 'home' && !navAnyLayerOpen() && !navPushed && !navPendingBack) navPushGuard();
-  }, EXIT_WARN_MS);
+function openExitSheet() {
+  if (exitSheetOpen) return;
+  exitSheetOpen = true;
+  const el = buildExitSheet();
+  el.hidden = false;
+  el.classList.add('is-open');
+  el.setAttribute('aria-hidden', 'false');
+  try { exitReturnFocus = document.activeElement; } catch (e0) { /* 무시 */ }
+  const cancelBtn = el.querySelector('[data-exit="cancel"]');
+  if (cancelBtn) { try { cancelBtn.focus({ preventScroll: true }); } catch (e1) { /* 무시 */ } }
 }
 
-/* 브라우저 정책상 history 가드는 사용자 입력 뒤에만 밀 수 있다 — 첫 pointerdown/click 에서 한 번 민다 */
+function closeExitSheet() {
+  if (!exitSheetOpen) return;
+  exitSheetOpen = false;
+  if (exitSheetEl) {
+    exitSheetEl.classList.remove('is-open');
+    exitSheetEl.setAttribute('aria-hidden', 'true');
+    exitSheetEl.hidden = true;
+  }
+  try { if (exitReturnFocus && exitReturnFocus.focus) exitReturnFocus.focus({ preventScroll: true }); } catch (e0) { /* 무시 */ }
+  exitReturnFocus = null;
+}
+
+function cancelExit() {
+  if (!exitSheetOpen) return;
+  closeExitSheet();
+  /* 이 탭은 사용자 입력(클릭)이다 — 홈 가드를 다시 밀어 다음 뒤로가기에 확인 시트가 또 뜨게 한다 */
+  navFlush();
+}
+
+function confirmExit() {
+  if (!exitSheetOpen) return;
+  closeExitSheet();
+  /* 확인 시트는 base(p=0)에서 뜬다 — 여기서 한 번 더 뒤로 가면 브라우저가 앱을 닫는다 */
+  try { history.back(); } catch (e0) { /* 무시 */ }
+  /* base 에서 history.back() 이 안 먹는 일부 인앱 웹뷰용 보조 */
+  setTimeout(function () { try { window.close(); } catch (e1) { /* 무시 */ } }, 300);
+}
+
+function onNavPopState(ev) {
+  const st = (ev && ev.state !== undefined) ? ev.state : history.state;
+  const targetP = navPosOf(st);
+  const mine = ignorePop > 0;
+  if (mine) ignorePop -= 1;
+  navPos = targetP;
+
+  if (targetP >= 1) {
+    /* 홈 가드(p=1) = 홈 / 레이어(p>=2) = 그 깊이까지 한 겹 닫는다 */
+    const targetDepth = targetP - 1;
+    navReconcileToDepth(targetDepth);
+    if (navLayerDepth() !== targetDepth) syncNavHistory();
+    return;
+  }
+
+  /* 여기부터는 base(p=0) — 우리가 민 엔트리가 아니다 */
+  if (mine) {
+    /* 우리가 걷어 낸 결과 base 까지 온 특수한 경우 — 화면을 홈으로 정리하고 가드를 다시 민다 */
+    navReconcileToDepth(0);
+    navFlush();
+    return;
+  }
+  if (navLayerDepth() > 0) {
+    /* 기대하던 가드·레이어 엔트리를 건너뛰고 base 까지 왔다 — 앱을 바로 나가지 않고 한 겹만 닫은 뒤 자리를 다시 민다 */
+    navReconcileToDepth(navLayerDepth() - 1);
+    navFlush();
+    return;
+  }
+  /* 홈 + 열린 화면 없음 → 종료 확인 시트 */
+  openExitSheet();
+}
+
+/* 브라우저 정책상 history 가드는 사용자 입력 뒤에만 밀 수 있다 — 첫 사용자 탭(click)에서 한 번 민다 */
 function armHomeExitGuard() {
   if (homeGuardReady) return;
   homeGuardReady = true;
-  if (!navAnyLayerOpen() && !navPushed && !navPendingBack) navPushGuard();
+  navFlush();
 }
 
 function skeleton() {
@@ -232,13 +323,14 @@ export function initShell() {
   postDetail.initPostDetail();
   shelterInfo.initShelterInfo();
 
-  /* 뒤로가기: 오버레이·미디어 보기가 열리고 닫힐 때마다 history 가드를 맞춘다 */
+  /* 뒤로가기: 오버레이·미디어 보기가 열리고 닫힐 때마다 history 엔트리를 맞춘다 */
+  navPos = navPosOf(history.state);   /* 새로고침으로 돌아왔으면 지금 서 있는 자리를 그대로 읽는다 */
   overlayManager.setChangeListener(syncNavHistory);
   mediaViewer.setOnChange(syncNavHistory);
   window.addEventListener('popstate', onNavPopState);
-  /* 홈 종료 확인 가드는 첫 사용자 입력 뒤에만 밀 수 있다 */
-  window.addEventListener('pointerdown', armHomeExitGuard, { passive: true });
-  window.addEventListener('click', armHomeExitGuard, { passive: true });
+  /* 홈 종료 확인 가드는 첫 사용자 입력 뒤에만 민다 — capture 로 먼저 받아
+     손가락 탭(touch)에서도 '사용자 입력이 있는 엔트리'로 기록되게 한다(pointerdown 은 터치에서 입력 인정이 안 됨) */
+  window.addEventListener('click', armHomeExitGuard, { capture: true, passive: true });
 
   link.bindHandlers({
     setTab: setTab,
@@ -384,10 +476,11 @@ export function debugState() {
     state: currentState,
     reauthHidden: refs ? refs.reauth.hidden : null,
     online: currentCtx ? currentCtx.online : null,
-    navPushed: navPushed,
-    navPendingBack: navPendingBack,
+    navPos: navPos,
+    navDepth: navLayerDepth(),
+    ignorePop: ignorePop,
     homeGuardReady: homeGuardReady,
-    exitWarnUntil: exitWarnUntil,
+    exitSheetOpen: exitSheetOpen,
   };
 }
 

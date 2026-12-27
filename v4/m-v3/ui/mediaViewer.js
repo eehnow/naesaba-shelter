@@ -141,8 +141,8 @@ export function close() {
   root.hidden = true;
   root.setAttribute('aria-hidden', 'true');
   root.removeAttribute('data-mode');
-  imgTrack.innerHTML = '';
-  vidStage.innerHTML = '';
+  imgTrack.textContent = '';
+  vidStage.textContent = '';   /* iframe 은 src 를 건드리지 않고 요소째 떼어 낸다 */
   notify();
 }
 
@@ -206,42 +206,90 @@ function kindLabel(v) {
   return '영상';
 }
 
-function videoSlideHtml(v) {
+/* v4.11: 영상은 새 iframe·video 요소를 만들어 통째로 갈아 끼운다.
+   - 이미 붙어 있는 iframe 의 src 를 바꾸면 브라우저가 그 변경을 히스토리에 섞거나(뒤로가기가 영상 안으로 먼저 먹힘)
+     플레이어를 다시 띄우지 않는다. 그래서 항상 새 요소를 만들어 이전 요소와 교체하고, 닫을 때도 src 를 건드리지 않고 떼어 낸다.
+   - 클릭 핸들러 안에서 동기로 만들어야 사용자 제스처가 살아 남아 소리와 함께 자동재생된다. */
+function buildIframeFrame(cls, opts, src) {
+  const wrap = document.createElement('div');
+  wrap.className = 'v4-mv-frame ' + cls;
+  const fr = document.createElement('iframe');
+  fr.setAttribute('title', opts.title);
+  if (opts.sandbox) fr.setAttribute('sandbox', opts.sandbox);
+  fr.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture; fullscreen');
+  fr.setAttribute('allowfullscreen', '');
+  fr.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+  fr.setAttribute('src', src);
+  wrap.appendChild(fr);
+  return wrap;
+}
+
+function buildVideoSlide(v) {
   if (v.kind === 'yt') {
-    const cls = v.vertical ? 'is-v' : 'is-h';
-    /* autoplay=1 · playsinline=1 · enablejsapi=1 은 v.embed 에 이미 들어 있다.
-       이 함수는 클릭 핸들러 안에서 동기로 불린다 — iframe 을 바로 끼워야 사용자 제스처가 살아 남아 소리와 함께 자동재생된다. */
-    return '<div class="v4-mv-frame ' + cls + '"><iframe src="' + esc(v.embed) + '" title="' + esc(kindLabel(v)) + ' 영상 재생"' +
-      ' allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>';
+    return buildIframeFrame(v.vertical ? 'is-v' : 'is-h', { title: kindLabel(v) + ' 영상 재생' }, v.embed);
   }
   if (v.kind === 'ig') {
     /* 인스타 /reel/{code}/embed/ — ?autoplay=1 을 붙여 보지만, 인스타 임베드가 재생 버튼을 요구할 수 있다(플랫폼 제약) */
     const igSrc = v.embed + (v.embed.indexOf('?') >= 0 ? '&' : '?') + 'autoplay=1';
-    return '<div class="v4-mv-frame is-v"><iframe src="' + esc(igSrc) + '" title="' + esc(kindLabel(v)) + ' 영상 재생"' +
-      ' sandbox="allow-scripts allow-same-origin allow-presentation"' +
-      ' allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>';
+    return buildIframeFrame('is-v', {
+      title: kindLabel(v) + ' 영상 재생',
+      sandbox: 'allow-scripts allow-same-origin allow-presentation',
+    }, igSrc);
   }
   if (v.kind === 'file') {
-    return '<div class="v4-mv-frame is-h"><video src="' + esc(v.src) + '" controls playsinline autoplay preload="metadata"></video></div>';
+    const wrap = document.createElement('div');
+    wrap.className = 'v4-mv-frame is-h';
+    const video = document.createElement('video');
+    video.setAttribute('src', v.src);
+    video.setAttribute('controls', '');
+    video.setAttribute('playsinline', '');
+    video.setAttribute('autoplay', '');
+    video.setAttribute('preload', 'metadata');
+    wrap.appendChild(video);
+    return wrap;
   }
   /* 틱톡: 숫자 영상 ID 가 있으면 공식 Embed Player(player/v1 · autoplay=1) iframe 으로 앱 안에서 바로 재생,
      없으면(짧은 링크) 미리보기 카드 + 주소는 클릭 불가 일반 글자로 */
   if (v.kind === 'tt' && v.embed) {
-    return '<div class="v4-mv-frame is-v"><iframe src="' + esc(v.embed) + '" title="' + esc(kindLabel(v)) + ' 영상 재생"' +
-      ' sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox allow-forms"' +
-      ' allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>';
+    return buildIframeFrame('is-v', {
+      title: kindLabel(v) + ' 영상 재생',
+      sandbox: 'allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox allow-forms',
+    }, v.embed);
   }
-  const th = v.thumb ? '<img class="v4-mv-tt-th" src="' + esc(v.thumb) + '" alt="틱톡 영상 미리보기" draggable="false">' : '';
-  return '<div class="v4-mv-tt">' + th +
-    '<p class="v4-mv-tt-cap">' + esc(v.caption || '틱톡 영상') + '</p>' +
-    '<p class="v4-mv-tt-url v4-plain-url">' + esc(v.url || '') + '</p></div>';
+  const wrap = document.createElement('div');
+  wrap.className = 'v4-mv-tt';
+  if (v.thumb) {
+    const th = document.createElement('img');
+    th.className = 'v4-mv-tt-th';
+    th.setAttribute('src', v.thumb);
+    th.setAttribute('alt', '틱톡 영상 미리보기');
+    th.setAttribute('draggable', 'false');
+    wrap.appendChild(th);
+  }
+  const cap = document.createElement('p');
+  cap.className = 'v4-mv-tt-cap';
+  cap.textContent = v.caption || '틱톡 영상';
+  wrap.appendChild(cap);
+  const url = document.createElement('p');
+  url.className = 'v4-mv-tt-url v4-plain-url';
+  url.textContent = v.url || '';
+  wrap.appendChild(url);
+  return wrap;
 }
 
 function vidGo(i) {
   idx = clamp(i);
   const v = list[idx] || {};
   ttUnmutePending = (v.kind === 'tt' && !!v.embed);
-  vidStage.innerHTML = videoSlideHtml(v);
+  /* 이전 iframe 은 통째로 떼어 내고 새로 만든 요소로 갈아 끼운다 (src 변경 없음) */
+  const next = buildVideoSlide(v);
+  const olds = Array.prototype.slice.call(vidStage.children);
+  if (olds.length === 1) {
+    vidStage.replaceChild(next, olds[0]);
+  } else {
+    for (let k = 0; k < olds.length; k++) { try { olds[k].remove(); } catch (e0) { /* 무시 */ } }
+    vidStage.appendChild(next);
+  }
   posEl.textContent = (idx + 1) + ' / ' + list.length;
   prevBtn.disabled = idx <= 0;
   nextBtn.disabled = idx >= list.length - 1;

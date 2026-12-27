@@ -66,7 +66,7 @@ export function loginIdValid(id) {
 }
 
 /* 사칭 방지 예약어 — 공식 이름(내사바 · 내사랑바둑이 · 관리자 · 운영자 · 대표)이 들어간 아이디·닉네임은 가입·변경 차단 */
-export const RESERVED_NAME_WORDS = ['내사바', '내사랑바둑이', '관리자', '운영자', '대표'];
+export const RESERVED_NAME_WORDS = ['내사바', '내사랑바둑이', '관리자', '운영자', '대표', '유기견tv', '유기견티비', 'yugidogtv', 'luvdogtv'];
 export function isReservedName(v) {
   const s = loginIdNorm(v).toLowerCase().replace(/\s+/g, '');
   if (!s) return false;
