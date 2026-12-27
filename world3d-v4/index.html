@@ -544,6 +544,24 @@
   #v4toast:not(.tap) { pointer-events: none !important; }
   #v4toast.on { opacity: 1; transform: translate(-50%, 0); }
   #v4toast.tap { pointer-events: auto; cursor: pointer; }
+  /* v52 (2026-12-27): 실내 출입 — 방 이름 · 나가기 (2D 알약 아래 중앙) */
+  #v52room {
+    position: fixed; top: calc(48px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 34;
+    display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 5px 0 14px; margin: 0;
+    border-radius: 999px; border: 1px solid rgba(255,255,255,.56); background: rgba(30,38,34,.42);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: 0 3px 12px rgba(10,18,12,.22);
+    color: #fff; font: inherit; font-size: 13px; font-weight: 800; letter-spacing: -0.01em; line-height: 1;
+    text-shadow: 0 1px 2px rgba(18,28,20,.55); white-space: nowrap; max-width: calc(100vw - 24px);
+  }
+  #v52room[hidden] { display: none !important; }
+  #v52room-cnt { font-weight: 700; opacity: .82; font-size: 12px; }
+  #v52room-exit {
+    appearance: none; flex: none; height: 30px; padding: 0 12px; margin: 0; border-radius: 999px; border: 1px solid rgba(255,255,255,.9);
+    background: rgba(255,255,255,.94); color: #26362e; font: inherit; font-size: 12.5px; font-weight: 800; letter-spacing: -0.01em; line-height: 1;
+    cursor: pointer; touch-action: manipulation;
+  }
+  #v52room-exit:active { background: #e9efe9; }
+  body.v4-sheet-open #v52room { display: none !important; }
   /* v4 수정(2026-12-27): 가로 전체화면(CSS 가로 폴백 body.v4-land · 실제 가로 화면)에서는 하단 토스트를 완전히 숨긴다 */
   body.v4-land #v4toast, body.v4-land #v4toast.on, body.v4-land #v4toast.tap { display: none !important; opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
   @media (orientation: landscape) {
@@ -1086,6 +1104,7 @@
   </div>
 </div>
 <button type="button" id="v4toast" aria-live="polite"></button>
+<div id="v52room" hidden aria-live="polite"><b id="v52room-name">방</b><span id="v52room-cnt"></span><button type="button" id="v52room-exit">나가기</button></div>
 <div id="v4propbar" role="group" aria-label="소품 편집" hidden>
   <span class="v4pb-name" id="v4propbar-name">소품</span>
   <button type="button" id="v4prop-rot" aria-label="90도 회전">90° 회전</button>
@@ -2830,7 +2849,8 @@
     var archCurve = makeArchCurve(HV + 0.022, K, b, P);
     var archGeo = new THREE.TubeGeometry(archCurve, 120, 0.024, 6, false);
     uArr.forEach(function(hx){
-      put(parent, archGeo, M(PAL.arch), hx, gl, 0, 0, false, false);
+      var v52am = put(parent, archGeo, M(PAL.arch), hx, gl, 0, 0, false, false);
+      if (typeof V52ARCH !== 'undefined') V52ARCH.push({ mesh: v52am, x: hx, parent: parent });   // v52: 방 안을 지나는 아치 파이프 페이드용
     });
   }
 
@@ -2929,6 +2949,9 @@
     var x0 = r.u - r.w / 2, x1 = r.u + r.w / 2, z0 = r.v - r.d / 2, z1 = r.v + r.d / 2;
     var H = r.h || GWH.roomH, th = 0.055;
     var pm = panelMat();
+    var v52cutId = r.v52cut || '';
+    var v52cutEn = null;   // v52: 카메라 쪽(남쪽 +v) 벽은 방에 들어갔을 때 0.2초 opacity 로 사라진다
+    if (v52cutId){ v52cutEn = v52CutMaterial(pm, v52cutId, true); }
     put(parent, rboxGeo(r.w - 0.02, 0.05, r.d - 0.02, 0.015), M(PAL.floor), r.u, 0.006, r.v, 0, false, true);
     var hN = [], hS = [], hW = [], hE = [];
     (doors || []).forEach(function(d){
@@ -2947,7 +2970,9 @@
       if (wn.side === 'e') { o.z = wn.pos; hE.push(o); }
     });
     wallX(parent, z0 + th / 2, x0, x1, 0.05, H, th, pm, hN);          // north (-Z) wall
-    wallX(parent, z1 - th / 2, x0, x1, 0.05, H, th, pm, hS);          // south (+Z) wall
+    var v52nS = parent.children.length;
+    wallX(parent, z1 - th / 2, x0, x1, 0.05, H, th, v52cutEn ? v52cutEn.mat : pm, hS);          // south (+Z) wall
+    if (v52cutEn){ for (var v52ci = v52nS; v52ci < parent.children.length; v52ci++) v52CutBind(parent.children[v52ci], v52cutEn); }
     wallZ(parent, x0 + th / 2, z0, z1, 0.05, H, th, pm, hW);          // west (-X) wall
     wallZ(parent, x1 - th / 2, z0, z1, 0.05, H, th, pm, hE);          // east (+X) wall
     (doors || []).forEach(function(d){
@@ -2955,7 +2980,10 @@
       var w = d.w || GWH.doorW, h = d.h || GWH.doorH;
       // v3.2: d.style 이 있으면 유리문(addGlassDoor) — 문 크기·위치·벽 개구부는 그대로
       var fn = d.style ? addGlassDoor : addDoor;
-      if (d.side === 's') fn(parent, d.pos, 0.05, z1 - th / 2, 0, w, h, d.style);
+      if (d.side === 's'){
+        var v52dg = fn(parent, d.pos, 0.05, z1 - th / 2, 0, w, h, d.style);
+        if (v52cutId) v52CutObject(v52cutId, v52dg);   // 남벽 문(꼬물이방)은 벽과 함께 사라져야 방이 가리지 않는다
+      }
       if (d.side === 'n') fn(parent, d.pos, 0.05, z0 + th / 2, Math.PI, w, h, d.style);
       if (d.side === 'w') fn(parent, x0 + th / 2, 0.05, d.pos, -Math.PI / 2, w, h, d.style);
       if (d.side === 'e') fn(parent, x1 - th / 2, 0.05, d.pos, Math.PI / 2, w, h, d.style);
@@ -3039,6 +3067,7 @@
     var WH_YB = 0.39, WH_R = 0.36, WH_P = 0.42;
     if (byId['kkomul']) {
       var r = gCell(byId['kkomul']);
+      r.v52cut = 'kkomul';
       r.win = [
         { side: 'n', pos: -1.827, hw: 0.52, yb: WH_YB, h: WH_P },     // 보라 연창 (북벽)
         { side: 's', pos: -2.282, hw: 0.17, yb: WH_YB, h: WH_R },     // 빨간 단창 2개 (복도 벽)
@@ -3048,6 +3077,7 @@
     }
     if (byId['jjokomi']) {
       var r2 = gCell(byId['jjokomi']);
+      r2.v52cut = 'jjokomi';
       r2.win = [
         { side: 'n', pos: -2.254, hw: 0.17, yb: WH_YB, h: WH_R },     // 빨간 단창 2개 (복도 벽)
         { side: 'n', pos: -1.435, hw: 0.17, yb: WH_YB, h: WH_R },
@@ -3058,6 +3088,7 @@
     }
     if (byId['cat']) {
       var r3 = gCell(byId['cat']);
+      r3.v52cut = 'cat';
       r3.win = [
         { side: 'n', pos: -0.096, hw: 0.46, yb: WH_YB, h: WH_P },     // 보라 연창 (북벽)
         { side: 's', pos: -0.096, hw: 0.46, yb: WH_YB, h: WH_P }      // 보라 연창 (남벽)
@@ -3067,7 +3098,7 @@
       buildPanelRoom(g, r3, [{ side: 'w', pos: r3.v, w: 0.44, h: DOOR_ROOM, style: 'glassSash' }]);
     }
     // 사무실: u +10..+36.3, v -18.4..+18.4
-    var officeR = { u: dv(23.15), v: 0, w: dv(26.3), d: dv(36.8) };
+    var officeR = { u: dv(23.15), v: 0, w: dv(26.3), d: dv(36.8), v52cut: 'office' };
     officeR.win = [
       { side: 'n', pos: officeR.u, hw: 0.52, yb: 0.39, h: 0.42 },     // 보라 연창 (북벽)
       { side: 's', pos: officeR.u, hw: 0.52, yb: 0.39, h: 0.42 }      // 보라 연창 (남벽)
@@ -3708,11 +3739,11 @@
     addWin(wingG, JJ_E, +0.593, false, R_W, R_H, 1, 'red');
     // ── 보라 6 (사무실동 연창 4짝 — 벽 중앙 정렬) ──
     addWin(wingG, -1.827, KK_N, true, 1.04, P_H, 4, 'purple');   // 꼬물이방 북벽 (벽 1.34)
-    addWin(wingG, -1.827, JJ_S, true, 1.04, P_H, 4, 'purple');   // 쪼꼬미방 남벽 (벽 1.34)
+    v52CutObject('jjokomi', addWin(wingG, -1.827, JJ_S, true, 1.04, P_H, 4, 'purple'));   // 쪼꼬미방 남벽 (벽 1.34)
     addWin(wingG, -0.096, CT_N, true, 0.92, P_H, 4, 'purple');   // 고양이방 북벽 (벽 1.19)
-    addWin(wingG, -0.096, CT_S, true, 0.92, P_H, 4, 'purple');   // 고양이방 남벽 (벽 1.19)
+    v52CutObject('cat', addWin(wingG, -0.096, CT_S, true, 0.92, P_H, 4, 'purple'));   // 고양이방 남벽 (벽 1.19)
     addWin(wingG, 1.1575, OF_N, true, 1.04, P_H, 4, 'purple');   // 사무실 북벽 (벽 1.315)
-    addWin(wingG, 1.1575, OF_S, true, 1.04, P_H, 4, 'purple');   // 사무실 남벽 (벽 1.315)
+    v52CutObject('office', addWin(wingG, 1.1575, OF_S, true, 1.04, P_H, 4, 'purple'));   // 사무실 남벽 (벽 1.315)
     // ── 보라 1 (파란 지붕 창고 북면 · 회색 컨테이너 문 x −0.75..−0.27 오른쪽 옆) ──
     (function(){
       if (!L || !L.shed || !L.shed.rect) return;
@@ -4220,7 +4251,8 @@
     var dx = cam.position.x - t.x, dy = cam.position.y - t.y, dz = cam.position.z - t.z;
     var r = Math.sqrt(dx * dx + dy * dy + dz * dz); if (r < 1e-5) return;
     var th = camHomeTheta() + delta;
-    var ph = deg(CAM_VIEW_PHI) + (dphi || 0);
+    var ph = ((typeof V52 !== 'undefined' && V52 && V52.active) ? deg(V52.camPhi) : deg(CAM_VIEW_PHI)) + (dphi || 0);   // v52: 방 안 시점은 살짝 더 위에서 내려다봄
+
     var sp = Math.sin(ph);
     cam.position.x = t.x + r * sp * Math.sin(th);
     cam.position.y = t.y + r * Math.cos(ph);
@@ -4350,6 +4382,7 @@
     S.camera.aspect = w / h;
     S.camera.updateProjectionMatrix();
     if (S.controls && S.camera && S.camerasReady) {
+      if (typeof v52OnResize === 'function' && v52OnResize()){ S.controls.update(); return; }   // v52: 방 안에서는 방 시점 거리를 화면 비율에 맞춰 다시
       if (typeof v4KbLocked === 'function' && v4KbLocked()){
         updateCameraLimits(S.fitRef || fitDist(S.viewKey));   // v4.16 (35번): 채팅 키보드 중에는 cam.dist 고정 — 줌 순간이동 0
       } else {
@@ -4874,6 +4907,18 @@
       };
       gwRect(dv(23.15), 0, dv(26.3), dv(36.8), [{ side: 'e', pos: 0, w: 0.34 }], 'office');
       gwRect(dv(43.0), 0, dv(13.4), dv(36.8), [{ side: 'w', pos: 0, w: 0.34 }, { side: 'e', pos: 0, w: 0.50 }], 'wc');
+      // v52: 방 안 변기칸(buildWcStall 2곳) 칸막이 충돌 — 실내를 걸어 다닐 때 변기칸 안으로 들어가지 않게
+      var v52gseg = function(u0, v0, u1, v1, tg){
+        var A = [wx(GW.cx) + u0 * GW.ux + v0 * GW.vx, wz(GW.cy) + u0 * GW.uy + v0 * GW.vy];
+        var B = [wx(GW.cx) + u1 * GW.ux + v1 * GW.vx, wz(GW.cy) + u1 * GW.uy + v1 * GW.vy];
+        addColSeg(A[0], A[1], B[0], B[1], tg || 'wcstall');
+      };
+      [[0.5275, 0.80, 0.64, 0.8925], [1.8725, 2.14, 0.58, 0.8925]].forEach(function(st){
+        var sx0 = st[0], sx1 = st[1], sz0 = st[2], sz1 = st[3], gx = (sx0 + sx1) / 2 + 0.02, gw = 0.08;
+        v52gseg(sx1, sz0, sx1, sz1);
+        v52gseg(sx0, sz0, gx - gw, sz0);
+        v52gseg(gx + gw, sz0, sx1, sz0);
+      });
     }
     // 창고 4곳 + 싱크대 판넬 2벽
     var WHSIDE = { 'v236-wh-l1': 's', 'v236-wh-l2': 'n', 'v236-wh-feed': 's', 'v236-wh-r1': 's' };
@@ -5074,6 +5119,7 @@
         }
       }
     }
+    if (typeof v52NavCarve === 'function'){ try { v52NavCarve(blk); } catch (e52n) {} }   // v52: 사무실동 실내 · 문 통로를 좁은 반지름(0.115)으로 열어 준다
     NAV.blk = blk; NAV.ready = true;
     navFlood();
   }
@@ -5268,7 +5314,7 @@
     }
     if (navLine({ x: fx, z: fz }, gt)) return [{ x: gt.x, z: gt.z }];
     var path = navAstar(fx, fz, gt.x, gt.z);
-    if (path && path.length) return path;
+    if (path && path.length) return (typeof v52SmoothRoute === 'function') ? v52SmoothRoute(path) : path;
     return planRouteOld(fx, fz, tx, tz);
   }
 
@@ -8906,7 +8952,9 @@ cat:[
     return x >= V49CORR.xMin && x <= 7.32 && Math.abs(z - v49CorrZ(x)) <= 0.34;
   }
   function v49CollR(x, z, R){
-    return v49InCorridor(x, z) ? Math.min(R || COLL.R, V49CORR.rIn) : (R || COLL.R);
+    var base = R || COLL.R;
+    if (typeof v52Narrow === 'function' && v52Narrow(x, z)) return Math.min(base, V52_NARROW_R);   // v52: 사무실동 실내·문 통로는 좁은 반지름
+    return v49InCorridor(x, z) ? Math.min(base, V49CORR.rIn) : base;
   }
   function v49KennelStand(k){ return { x: k.cx, z: v49CorrZ(k.cx) }; }
   function v49MouthOut(){   // 복도 동쪽 출구 바깥 — 실제로 걸어 다닐 수 있는(도달 가능) 첫 자리
@@ -11430,6 +11478,7 @@ cat:[
   }
   function v37TapDog(d){
     if (!d || !d.root) return;
+    if (d.room52){ if (typeof v52TapRoomDog === 'function') v52TapRoomDog(d); return; }   // v52: 방 안 아이
     ROSTER.dogPin = { dog: d, until: performance.now() + 6000 };
     v37ShowBar(null, d);
     v37BarkFor(d);   // 아이 탭 → 로우파이 울음 (1.5s 쿨다운)
@@ -12369,6 +12418,7 @@ cat:[
     if (kind === 'share'){ var sc = v4Dom('shareCard'); if (sc) sc.classList.remove('open'); v4SyncSheetBody(); return; }
     if (kind === 'propbar'){ try { v4PropBarHide(); } catch (e) {} return; }
     if (kind === 'confirm'){ try { v4ShopConfirmClose(); } catch (e) {} return; }
+    if (kind === 'room'){ try { v52Exit(); } catch (e) {} return; }   // v52: 휴대폰 뒤로가기 → 방 밖 마당으로 (그다음 뒤로가기는 홈)
   }
   window.addEventListener('popstate', function(){
     if (V4OVL.skip > 0){ V4OVL.skip--; return; }
@@ -13177,11 +13227,15 @@ cat:[
       var dogHits = [];
       for (var di = 0; di < P2.pick.length; di++){
         var pkd = P2.pick[di].userData.pick;
-        if (pkd && pkd.type === 'dog' && pkd.ref && pkd.ref.root) dogHits.push(P2.pick[di]);
+        if (pkd && pkd.type === 'dog' && pkd.ref && pkd.ref.root && !(pkd.ref.room52 && V52.active !== pkd.ref.room52)) dogHits.push(P2.pick[di]);
       }
       if (dogHits.length){
         var dh = _ray.intersectObjects(dogHits, false);
-        if (dh.length && dh[0].object.userData.pick && dh[0].object.userData.pick.ref){ v4TapDog(dh[0].object.userData.pick.ref); return true; }
+        if (dh.length && dh[0].object.userData.pick && dh[0].object.userData.pick.ref){
+          var v52dref = dh[0].object.userData.pick.ref;
+          if (v52dref.room52){ v52TapRoomDog(v52dref); return true; }   // v52: 방 안 아이 → 피드·인사
+          v4TapDog(v52dref); return true;
+        }
       }
     }
 
@@ -13234,6 +13288,7 @@ cat:[
           v4Toast(lb + (nms.length ? ' · ' + nms.slice(0, 3).join(', ') + (nms.length > 3 ? ' 외' : '') : '') + ' ›', (function(nm){ return function(){ v4GoFeedByName(nm); }; })(nms[0]), 2600, 'k:' + kk.id);
           return true;
         }
+        if (hpk.type === 'roomdoor'){ v52DoorTap(hpk.ref); return true; }   // v52: 방 문 탭 → 들어가기 / 나가기
         if (hpk.type === 'legend'){ return v35PickLegend(hpk.ref); }
         if (hpk.type === 'gate'){ return false; }   // 정문은 항상 열림 — 그냥 바닥 탭으로 걸어간다
       }
@@ -13308,6 +13363,7 @@ cat:[
           best = { key: 'k:' + id, text: lb + ' · ' + (names.slice(0, 2).join(', ') + (names.length > 2 ? ' 외' : '')) + ' ›', fn: (function(nm){ return function(){ v4GoFeedByName(nm); }; })(names[0]) };
         }
       });
+      if (typeof v52NearBest === 'function'){ var v52nb = v52NearBest(H.x, H.z, bd); if (v52nb && v52nb.d < bd){ bd = v52nb.d; best = v52nb.best; } }   // v52: 실내 출입 문 앞 · 방 안 아이
     } catch (eD) {}
     try {
       if (typeof NET !== 'undefined' && NET.peers){
@@ -13991,6 +14047,7 @@ cat:[
         V4DOGS.ts = Date.now();
         try { localStorage.setItem(V4DOGS.key, JSON.stringify({ ts: V4DOGS.ts, rows: V4DOGS.rows })); } catch (e) {}
         try { v4RosterApplyNames(); } catch (eN) {}
+        try { if (typeof v52BuildRoomDogs === 'function') v52BuildRoomDogs(); } catch (e52d) {}   // v52: 방 안 아이들도 라이브 명단으로
       }
       return V4DOGS.rows;
     }, function(){ V4DOGS.busy = false; return V4DOGS.rows; });
@@ -14317,6 +14374,652 @@ cat:[
   toast = function(msg){ v4Toast(String(msg === undefined || msg === null ? '' : msg), null, 2500); };
   var _v4OrigV37Update = v37Update;
   v37Update = function(dt, now){ _v4OrigV37Update(dt, now); try { v4Tick(dt, now); } catch (e) {} };
+
+  // ============================================================
+  // v52 (2026-12-27 · 원희 님) — 사무실 · 쪼꼬미방 · 꼬물이방 · 고양이방 실내 출입
+  //   · 문 앞에 가면 "OO방 들어가기 ›" 토스트 · 문/방 바닥 탭 → A* 로 문 통과해 걸어 들어감
+  //   · 방에 들어가면 앞(남쪽)벽 · 앞창 · 방 안 아치파이프 를 0.2초 opacity 페이드 + 방 시점으로 줌인
+  //   · 방 안: 실제 라이브 명단 아이들 + 기본 가구 · 아이 터치 → 피드 · 바닥 터치 → 방 안 이동
+  //   · 나가기 버튼 · 문 탭 · 휴대폰 뒤로가기 → 문 밖 마당으로 걸어 나감 (실내 → 마당 → 홈)
+  //   · 새 GLB · 실시간 그림자 · 블러 0 — 기존 재질 · 실루엣/리깅 파이프라인만 재사용
+  // ============================================================
+  var V52_NARROW_R = 0.115;   // 사무실동 실내·문 통로에서만 쓰는 좁은 몸 반지름 (v49 견사 복도와 같은 방식)
+  var V52CUT = { mats: [], meshes: [] };
+  var V52ARCH = [];
+  var V52 = { inited: false, active: '', exiting: false, dogsBuilt: false, furnBuilt: false,
+    camPhi: 34, camTheta: deg(-8), tgtY: 0.30, rooms: {}, order: ['jjokomi', 'kkomul', 'cat', 'office'], dogs: {},
+    camT: null, camDone: null, wantRoom: '' };
+
+  function v52L2W(u, v){
+    var gx = wx(GW.cx), gz = wz(GW.cy);
+    return { x: gx + u * GW.ux + v * GW.vx, z: gz + u * GW.uy + v * GW.vy };
+  }
+  function v52W2L(x, z){
+    var gx = wx(GW.cx), gz = wz(GW.cy), dx = x - gx, dz = z - gz;
+    return { u: dx * GW.ux + dz * GW.uy, v: dx * GW.vx + dz * GW.vy };
+  }
+  // ---------- 앞벽·창·파이프 페이드 재질 (공용 재질은 그대로 두고 복제본만 opacity 조절) ----------
+  function v52CutMaterial(baseMat, rooms, followPanel){
+    var c = baseMat.clone();
+    var en = { mat: c, baseOp: baseMat.opacity, baseOpaque: !baseMat.transparent && baseMat.opacity >= 0.999,
+      rooms: (typeof rooms === 'string') ? [rooms] : rooms.slice(), meshes: [], cur: 1 };
+    if (followPanel){ en.followPanel = true; try { regEmis(c, 'roomWall'); } catch (e) {} }
+    V52CUT.mats.push(en);
+    return en;
+  }
+  function v52CutBind(mesh, en){
+    if (!mesh || !mesh.isMesh || !en) return;
+    mesh.material = en.mat; en.meshes.push(mesh);
+    V52CUT.meshes.push({ mesh: mesh, en: en });
+  }
+  function v52CutObject(rooms, obj){
+    if (!obj) return obj;
+    var map = {};
+    obj.traverse(function(o){
+      if (!o.isMesh || !o.material) return;
+      var m = o.material, en = map[m.uuid];
+      if (!en){
+        en = v52CutMaterial(m, rooms, false);
+        map[m.uuid] = en;
+        try { if (typeof winGlassMat === 'function' && (m === winGlassMat() || m === winDoorGlassMat())) regEmis(en.mat, 'win'); } catch (e) {}
+      }
+      o.material = en.mat; en.meshes.push(o);
+      V52CUT.meshes.push({ mesh: o, en: en });
+    });
+    return obj;
+  }
+  function v52ApplyCut(en){
+    var m = en.mat, c = en.cur;
+    if (en.baseOpaque){ if (c >= 0.999){ if (m.transparent) m.transparent = false; } else if (!m.transparent) m.transparent = true; }
+    m.opacity = en.baseOp * c;
+    var vis = c > 0.02;
+    for (var i = 0; i < en.meshes.length; i++) if (en.meshes[i].visible !== vis) en.meshes[i].visible = vis;
+  }
+  // ---------- 사무실동 실내 좁은 반지름 구역 · 길찾기 칸 열기 ----------
+  function v52Narrow(x, z){
+    if (!GW) return false;
+    var l = v52W2L(x, z), HU = GW.halfU;
+    if (Math.abs(l.u) <= HU - 0.005 && Math.abs(l.v) <= 0.92) return true;
+    if (l.u >= -3.05 && l.u <= -HU && Math.abs(l.v) <= 0.30) return true;
+    if (l.u >= HU && l.u <= 3.05 && Math.abs(l.v) <= 0.30) return true;
+    return false;
+  }
+  function v52NavCarve(blk){
+    if (!CO || !GW || !NAV.nx || !COLL.segs.length) return 0;
+    var nx = NAV.nx, nz = NAV.nz, cell = NAV.cell, x0 = NAV.x0, z0 = NAV.z0;
+    var HU = GW.halfU;
+    var bb = [[-3.05, -0.95], [3.05, -0.95], [3.05, 0.95], [-3.05, 0.95]].map(function(p){ return v52L2W(p[0], p[1]); });
+    var minx = 1e9, maxx = -1e9, minz = 1e9, maxz = -1e9;
+    bb.forEach(function(p){ if (p.x < minx) minx = p.x; if (p.x > maxx) maxx = p.x; if (p.z < minz) minz = p.z; if (p.z > maxz) maxz = p.z; });
+    var i0 = Math.max(0, Math.floor((minx - x0) / cell)), i1 = Math.min(nx - 1, Math.floor((maxx - x0) / cell));
+    var j0 = Math.max(0, Math.floor((minz - z0) / cell)), j1 = Math.min(nz - 1, Math.floor((maxz - z0) / cell));
+    var segs = [];
+    for (var s = 0; s < COLL.segs.length; s++){
+      var sg = COLL.segs[s];
+      if (Math.min(sg.ax, sg.bx) > maxx + 0.15 || Math.max(sg.ax, sg.bx) < minx - 0.15 || Math.min(sg.az, sg.bz) > maxz + 0.15 || Math.max(sg.az, sg.bz) < minz - 0.15) continue;
+      segs.push(sg);
+    }
+    var R = 0.12, R2 = R * R, n = 0;
+    for (var j = j0; j <= j1; j++){
+      var cz = z0 + (j + 0.5) * cell;
+      for (var i = i0; i <= i1; i++){
+        var k = j * nx + i;
+        if (!blk[k]) continue;
+        var cx = x0 + (i + 0.5) * cell;
+        var l = v52W2L(cx, cz);
+        var inArea = (Math.abs(l.u) <= HU - 0.005 && Math.abs(l.v) <= 0.92) ||
+          (l.u >= -3.05 && l.u <= -HU && Math.abs(l.v) <= 0.30) ||
+          (l.u >= HU && l.u <= 3.05 && Math.abs(l.v) <= 0.30);
+        if (!inArea) continue;
+        var ok = true;
+        for (var q = 0; q < segs.length; q++){
+          var s2 = segs[q], dx = s2.bx - s2.ax, dz = s2.bz - s2.az, L2 = dx * dx + dz * dz || 1e-9;
+          var t = ((cx - s2.ax) * dx + (cz - s2.az) * dz) / L2; if (t < 0) t = 0; else if (t > 1) t = 1;
+          var ex = cx - (s2.ax + t * dx), ez = cz - (s2.az + t * dz);
+          if (ex * ex + ez * ez < R2){ ok = false; break; }
+        }
+        if (ok){ blk[k] = 0; n++; }
+      }
+    }
+    return n;
+  }
+  // ---------- 방 정보 (실측 치수는 buildGreenhouseWing 과 같은 값) ----------
+  function v52LineNarrow(a, b){
+    var R = 0.125;
+    if (!a || !b || !COLL.segs.length) return true;
+    for (var i = 0; i < COLL.segs.length; i++){
+      var s = COLL.segs[i];
+      if (segCross(a.x, a.z, b.x, b.z, s.ax, s.az, s.bx, s.bz)) return false;
+      if (segPtDist(a.x, a.z, s.ax, s.az, s.bx, s.bz) < R) return false;
+      if (segPtDist(b.x, b.z, s.ax, s.az, s.bx, s.bz) < R) return false;
+      if (segPtDist(s.ax, s.az, a.x, a.z, b.x, b.z) < R) return false;
+      if (segPtDist(s.bx, s.bz, a.x, a.z, b.x, b.z) < R) return false;
+    }
+    return true;
+  }
+  function v52SmoothRoute(pts){
+    if (!pts || pts.length < 3) return pts;
+    var any = false;
+    for (var i = 0; i < pts.length; i++){ if (v52Narrow(pts[i].x, pts[i].z)){ any = true; break; } }
+    if (!any) return pts;
+    var minx = 1e9, maxx = -1e9, minz = 1e9, maxz = -1e9;
+    for (var j = 0; j < pts.length; j++){ if (pts[j].x < minx) minx = pts[j].x; if (pts[j].x > maxx) maxx = pts[j].x; if (pts[j].z < minz) minz = pts[j].z; if (pts[j].z > maxz) maxz = pts[j].z; }
+    var segs = [];
+    for (var q = 0; q < COLL.segs.length; q++){
+      var sg = COLL.segs[q];
+      if (Math.min(sg.ax, sg.bx) > maxx + 0.1 || Math.max(sg.ax, sg.bx) < minx - 0.1 || Math.min(sg.az, sg.bz) > maxz + 0.1 || Math.max(sg.az, sg.bz) < minz - 0.1) continue;
+      segs.push(sg);
+    }
+    function lineOk(a, b){
+      var R = 0.125;
+      for (var i = 0; i < segs.length; i++){
+        var s = segs[i];
+        if (segCross(a.x, a.z, b.x, b.z, s.ax, s.az, s.bx, s.bz)) return false;
+        if (segPtDist(a.x, a.z, s.ax, s.az, s.bx, s.bz) < R) return false;
+        if (segPtDist(b.x, b.z, s.ax, s.az, s.bx, s.bz) < R) return false;
+        if (segPtDist(s.ax, s.az, a.x, a.z, b.x, b.z) < R) return false;
+        if (segPtDist(s.bx, s.bz, a.x, a.z, b.x, b.z) < R) return false;
+      }
+      return true;
+    }
+    var out = [pts[0]], cur = 0;
+    while (cur < pts.length - 1){
+      var far = cur + 1;
+      for (var k = pts.length - 1; k > cur + 1; k--){ if (lineOk(pts[cur], pts[k])){ far = k; break; } }
+      out.push(pts[far]); cur = far;
+    }
+    return out;
+  }
+  function v52InitRooms(){
+    var byId = {}; (L.cells || []).forEach(function(c){ byId[c.id] = c; });
+    var dv = function(mapU){ return mapU / CO.ws; };
+    function fromCell(id, name, doorSide, doorW, spots){
+      var c = byId[id], uv = gUV(c.center[0], c.center[1]);
+      return { id: id, name: name, u: uv[0], v: uv[1], w: wl(c.w), d: wl(c.d), doorSide: doorSide, doorPos: 0, doorW: doorW, spots: spots };
+    }
+    V52.rooms.jjokomi = fromCell('jjokomi', '쪼꼬미방', 'n', 0.34, [[-2.16, 0.48], [-1.98, 0.60], [-1.78, 0.46], [-1.58, 0.58], [-1.42, 0.46]]);
+    V52.rooms.kkomul = fromCell('kkomul', '꼬물이방', 's', 0.34, [[-2.16, -0.48], [-1.98, -0.60], [-1.78, -0.46], [-1.58, -0.58], [-1.42, -0.46]]);
+    V52.rooms.cat = fromCell('cat', '고양이방', 'w', 0.44, null);
+    V52.rooms.jjokomi.camPhi = 26; V52.rooms.kkomul.camPhi = 26;   // 얕은 방 — phi 26 (카메라 24° 하한 위) 이라야 앞 울타리에 바닥이 덜 가림
+    V52.rooms.cat.camPhi = 32;
+    V52.rooms.jjokomi.doorPos = V52.rooms.jjokomi.u;
+    V52.rooms.kkomul.doorPos = V52.rooms.kkomul.u;
+    V52.rooms.cat.doorPos = V52.rooms.cat.v;
+    // 사무실: layout 'office' 셀(39.95)은 화장실 칸까지 포함 — 실제 판넬 방 치수(26.3 × 36.8 · u 23.15)와 같게
+    V52.rooms.office = { id: 'office', name: '사무실', u: dv(23.15), v: 0, w: dv(26.3), d: dv(36.8), doorSide: 'e', doorPos: 0, doorW: 0.34, camPhi: 32,
+      spots: [[1.02, -0.42], [1.40, -0.44]] };
+    V52.order.forEach(function(id){
+      var rm = V52.rooms[id]; if (!rm) return;
+      var hu = rm.w / 2, hv = rm.d / 2, dOut = 0.20, dIn = 0.17;
+      var o = { u: rm.u, v: rm.v }, i = { u: rm.u, v: rm.v };
+      if (rm.doorSide === 'n'){ o.u = i.u = rm.doorPos; o.v = rm.v - hv - dOut; i.v = rm.v - hv + dIn; }
+      if (rm.doorSide === 's'){ o.u = i.u = rm.doorPos; o.v = rm.v + hv + dOut; i.v = rm.v + hv - dIn; }
+      if (rm.doorSide === 'w'){ o.v = i.v = rm.doorPos; o.u = rm.u - hu - dOut; i.u = rm.u - hu + dIn; }
+      if (rm.doorSide === 'e'){ o.v = i.v = rm.doorPos; o.u = rm.u + hu + dOut; i.u = rm.u + hu - dIn; }
+      rm.doorOut = v52L2W(o.u, o.v); rm.doorIn = v52L2W(i.u, i.v);
+      var cW = v52L2W(rm.u, rm.v); rm.c = [cW.x, cW.z];
+      rm.inSpot = v52L2W(rm.u, rm.v);
+      rm.exitSpot = (id === 'office') ? v52L2W(2.80, 0) : v52L2W(-3.05, 0);
+      if (id === 'office'){
+        rm.prompts = [v52L2W(2.485 + 0.22, 0), v52L2W(2.15, 0)];   // 동쪽 개구부 바깥 · 화장실 칸 안
+      } else {
+        rm.prompts = [rm.doorOut];
+      }
+    });
+  }
+  // ---------- 방 시점 (좁은 화각 9° · 3/4 구도 유지, 방만 꽉 차게) ----------
+  function v52FitDist(rm, theta, phi, pad){
+    var cam = S.camera;
+    var tv = Math.tan(deg(cam.fov) / 2);
+    var aspect = (cam.aspect && cam.aspect > 0) ? cam.aspect : ((window.innerWidth || 1) / (window.innerHeight || 1));
+    var th = tv * aspect;
+    var dir = new THREE.Vector3(Math.sin(phi) * Math.sin(theta), Math.cos(phi), Math.sin(phi) * Math.cos(theta));
+    var fwd = dir.clone().multiplyScalar(-1);
+    var r = new THREE.Vector3(Math.cos(theta), 0, -Math.sin(theta));
+    var up = new THREE.Vector3().crossVectors(r, fwd).normalize();
+    var tgt = new THREE.Vector3(rm.c[0], V52.tgtY, rm.c[1]);
+    var pts = [];
+    [-1, 1].forEach(function(su){ [-1, 1].forEach(function(sv){ pts.push([rm.u + su * rm.w / 2, rm.v + sv * rm.d / 2, 0.04]); }); });
+    [-1, 1].forEach(function(su){ pts.push([rm.u + su * rm.w / 2, rm.v - rm.d / 2, 1.24]); });   // 뒤(북쪽) 벽 상단
+    var dmax = 4, q = new THREE.Vector3();
+    pts.forEach(function(p){
+      var wp = v52L2W(p[0], p[1]);
+      q.set(wp.x - tgt.x, p[2] - tgt.y, wp.z - tgt.z);
+      var qf = q.dot(fwd);
+      var need = Math.max(Math.abs(q.dot(r)) / th, Math.abs(q.dot(up)) / tv) - qf;
+      if (need > dmax) dmax = need;
+    });
+    return dmax * (pad || 1.04);
+  }
+  function v52CamTo(tgt, th, ph, dist, dur){
+    if (!S.camera || !S.controls) return;
+    var toPos = new THREE.Vector3(tgt.x + dist * Math.sin(ph) * Math.sin(th), tgt.y + dist * Math.cos(ph), tgt.z + dist * Math.sin(ph) * Math.cos(th));
+    S.cameraTween = null;
+    if (!dur || dur <= 0){ S.camera.position.copy(toPos); S.controls.target.copy(tgt); V52.camT = null; return; }
+    V52.camT = { t: 0, dur: dur, fromPos: S.camera.position.clone(), toPos: toPos, fromTgt: S.controls.target.clone(), toTgt: tgt.clone() };
+  }
+  function v52CamStep(dt){
+    var tw = V52.camT; if (!tw) return;
+    tw.t = Math.min(1, tw.t + dt / tw.dur);
+    var e = 1 - Math.pow(1 - tw.t, 3);
+    S.camera.position.lerpVectors(tw.fromPos, tw.toPos, e);
+    S.controls.target.lerpVectors(tw.fromTgt, tw.toTgt, e);
+    if (tw.t >= 1){ V52.camT = null; var f = V52.camDone; V52.camDone = null; if (f){ try { f(); } catch (e0) {} } }
+  }
+  function v52OnResize(){
+    if (!V52.inited || !V52.active) return false;
+    var rm = V52.rooms[V52.active]; if (!rm || !S.camera || !S.controls) return false;
+    V52.camPhi = rm.camPhi || 34;
+    var th = V52.camTheta + CAMROT.delta, ph = deg(V52.camPhi) + (CAMROT.dphi || 0);
+    var d = v52FitDist(rm, V52.camTheta, deg(V52.camPhi), 1.04);
+    var tgt = new THREE.Vector3(rm.c[0], V52.tgtY, rm.c[1]);
+    S.camera.position.set(tgt.x + d * Math.sin(ph) * Math.sin(th), tgt.y + d * Math.cos(ph), tgt.z + d * Math.sin(ph) * Math.cos(th));
+    S.controls.target.copy(tgt);
+    S.controls.minDistance = 1.2; S.controls.maxDistance = Math.max(60, d * 2);
+    V52.camT = null;
+    return true;
+  }
+  // ---------- 방 이름 · 나가기 바 ----------
+  function v52Count(id){
+    try {
+      if (typeof V4DOGS !== 'undefined' && V4DOGS && V4DOGS.rows) return V4DOGS.rows.filter(function(d){ return String(d.room || '') === id; }).length;
+    } catch (e) {}
+    return (V52.dogs[id] || []).length;
+  }
+  function v52ShowBar(id){
+    var el = document.getElementById('v52room'); var rm = V52.rooms[id]; if (!el || !rm) return;
+    var nm = document.getElementById('v52room-name'), ct = document.getElementById('v52room-cnt');
+    if (nm) nm.textContent = rm.name;
+    var n = v52Count(id);
+    if (ct) ct.textContent = n > 0 ? (n + '마리') : '';
+    el.hidden = false; el.classList.add('on');
+  }
+  function v52HideBar(){ var el = document.getElementById('v52room'); if (!el) return; el.classList.remove('on'); el.hidden = true; }
+
+  function v52RoomAt(x, z){
+    if (!V52.inited || !GW) return '';
+    var l = v52W2L(x, z);
+    for (var i = 0; i < V52.order.length; i++){
+      var rm = V52.rooms[V52.order[i]]; if (!rm) continue;
+      if (Math.abs(l.u - rm.u) < rm.w / 2 - 0.02 && Math.abs(l.v - rm.v) < rm.d / 2 - 0.02) return rm.id;
+    }
+    return '';
+  }
+  function v52Enter(id){
+    var rm = V52.rooms[id]; if (!rm) return false;
+    if (V52.active === id) return true;
+    V52.active = id; V52.exiting = false;
+    if (S.controls && S.camera){
+      S.followActive = false;
+      CAMROT.delta = 0; CAMROT.dphi = 0;
+      V52.camPhi = rm.camPhi || 34;
+      var th = V52.camTheta, ph = deg(V52.camPhi);
+      var d = v52FitDist(rm, th, ph, 1.04);
+      S.controls.minDistance = 1.2; S.controls.maxDistance = Math.max(60, d * 2);
+      var tgt = new THREE.Vector3(rm.c[0], V52.tgtY, rm.c[1]);
+      v52CamTo(tgt, th, ph, d, 0.55);
+    }
+    try { v4OvlAdd('room'); } catch (e0) {}
+    v52ShowBar(id);
+    try { v52BuildRoomDogs(); } catch (e1) {}
+    try { v52SilFront(id); } catch (e1b) {}
+    try { v52ShowBar(id); } catch (e2) {}
+    try { v4Toast(rm.name + ' — 아이를 누르면 피드가 열려요 · 나가기는 위 버튼', null, 2400, 'v52in:' + id); } catch (e3) {}
+    try { V4.lastNear = ''; } catch (e4) {}
+    return true;
+  }
+  function v52LeaveRoom(){
+    if (!V52.active) return;
+    V52.active = ''; V52.exiting = false;
+    if (S.controls && S.camera && S.human){
+      var hc = getCamAngles('home');
+      CAMROT.delta = 0; CAMROT.dphi = 0;
+      S.fitRef = fitDist('home');
+      updateCameraLimits(S.fitRef);
+      var hp = S.human.root.position;
+      var tgt = new THREE.Vector3(hp.x, 0.26, hp.z);
+      v52CamTo(tgt, hc.theta, hc.phi, S.fitRef, 0.55);
+      V52.camDone = function(){ S.followActive = true; };
+    }
+    v52HideBar();
+    try { v4OvlDrop('room'); } catch (e) {}
+    try { V4.lastNear = ''; } catch (e2) {}
+  }
+  function v52Exit(){
+    if (!V52.active) return false;
+    var rm = V52.rooms[V52.active]; if (!rm || !S.human) return false;
+    if (V52.exiting) return true;
+    V52.exiting = true;
+    var ok = null;
+    try { ok = startTapWalk(rm.exitSpot.x, rm.exitSpot.z); } catch (e) {}
+    if (!ok || !S.tapActive){
+      S.human.root.position.x = rm.exitSpot.x; S.human.root.position.z = rm.exitSpot.z;
+      V52.exiting = false;
+    }
+    try { v4Toast('밖으로 나가요', null, 1200, 'v52out'); } catch (e2) {}
+    return true;
+  }
+  function v52GoEnter(id){
+    var rm = V52.rooms[id]; if (!rm || !S.human) return false;
+    if (V52.active) return V52.active === id;
+    if (typeof v4HardBusy === 'function' && v4HardBusy()) return false;
+    if (S.strolling) stopStroll(true);
+    var r = startTapWalk(rm.inSpot.x, rm.inSpot.z);
+    if (!r) return false;
+    V52.wantRoom = id;
+    try { v4Toast(rm.name + ' 들어가요', null, 1300, 'v52go:' + id); } catch (e) {}
+    return true;
+  }
+  function v52DoorTap(id){
+    if (!V52.rooms[id]) return;
+    if (V52.active === id){ v52Exit(); return; }
+    if (V52.active) return;
+    v52GoEnter(id);
+  }
+  function v52TapRoomDog(d){
+    if (!d || !d.name) return;
+    if (V52.active !== d.room52) return;
+    try { showBubble(d.key, d.name, 1600, 'happy'); } catch (e) {}
+    try { v4GoFeedByName(d.name); } catch (e2) {}
+  }
+  function v52NearBest(hx, hz, bd){
+    if (!V52.inited) return null;
+    var best = null, d = 1e9;
+    if (!V52.active){
+      for (var i = 0; i < V52.order.length; i++){
+        var rm = V52.rooms[V52.order[i]]; if (!rm || !rm.prompts) continue;
+        for (var p = 0; p < rm.prompts.length; p++){
+          var dd = Math.hypot(hx - rm.prompts[p].x, hz - rm.prompts[p].z);
+          if (dd < 0.55 && dd < bd && dd < d){
+            d = dd;
+            best = { key: 'r52:' + rm.id, text: rm.name + ' 들어가기 ›', fn: (function(id){ return function(){ v52GoEnter(id); }; })(rm.id) };
+          }
+        }
+      }
+    } else {
+      var arr = V52.dogs[V52.active] || [];
+      for (var j = 0; j < arr.length; j++){
+        var dg = arr[j]; if (!dg || !dg.root) continue;
+        var dj = Math.hypot(hx - dg.root.position.x, hz - dg.root.position.z);
+        if (dj < 0.30 && dj < bd && dj < d){
+          d = dj;
+          best = { key: 'r52d:' + dg.key, text: (dg.name || '아이') + ' · 피드 보기 ›', fn: (function(nm){ return function(){ v4GoFeedByName(nm); }; })(dg.name) };
+        }
+      }
+    }
+    return best ? { d: d, best: best } : null;
+  }
+  function v52Tick(dt, now){
+    if (!V52.inited || !S.human || !S.camera) return;
+    dt = dt || 0.016; if (dt > 0.1) dt = 0.1;
+    var hp = S.human.root.position;
+    // 1) 위치로 방 진입 · 이탈 판정 (문 통로로만 들어오고 나간다)
+    if (!V52.active){
+      if (!V52.exiting){
+        var inId = v52RoomAt(hp.x, hp.z);
+        if (inId) v52Enter(inId);
+      }
+    } else {
+      var rm = V52.rooms[V52.active], l = v52W2L(hp.x, hp.z);
+      if (Math.abs(l.u - rm.u) > rm.w / 2 + 0.03 || Math.abs(l.v - rm.v) > rm.d / 2 + 0.03) v52LeaveRoom();
+    }
+    // 2) 앞벽 페이드 (0.2초에 0↔1)
+    for (var i = 0; i < V52CUT.mats.length; i++){
+      var en = V52CUT.mats[i];
+      var want = (V52.active && en.rooms.indexOf(V52.active) >= 0) ? 0 : 1;
+      if (en.cur !== want){
+        var step = dt / 0.2;
+        en.cur = (en.cur < want) ? Math.min(want, en.cur + step) : Math.max(want, en.cur - step);
+        v52ApplyCut(en);
+      }
+    }
+    // 3) 카메라 트윈
+    v52CamStep(dt);
+  }
+  // ---------- 방 안 아이들 (실제 라이브 명단 · 기존 실루엣/리깅 파이프라인 재사용) ----------
+  function v52CatSpots(n){
+    var cols = [-0.46, -0.22, 0.02, 0.24], rows = [-0.56, -0.28, 0.0, 0.28, 0.56], out = [];
+    for (var i = 0; i < n; i++){
+      var r = Math.floor(i / cols.length) % rows.length, c = i % cols.length;
+      out.push({ u: cols[c] + ((i * 37 % 5) - 2) * 0.012, v: rows[r] + ((i * 13 % 5) - 2) * 0.012 });
+    }
+    return out;
+  }
+  function v52SilFront(id){
+    if (!ROSTER || !ROSTER.silQueue || !ROSTER.silQueue.length) return;
+    var arr = V52.dogs[id] || []; if (!arr.length) return;
+    var mine = [];
+    for (var i = ROSTER.silQueue.length - 1; i >= 0; i--){ if (arr.indexOf(ROSTER.silQueue[i]) >= 0) mine.unshift(ROSTER.silQueue.splice(i, 1)[0]); }
+    for (var j = 0; j < mine.length; j++) ROSTER.silQueue.unshift(mine[mine.length - 1 - j]);
+  }
+  function v52BuildRoomDogs(){
+    if (V52.dogsBuilt || !V52.inited || !ROSTER) return false;
+    if (typeof V4DOGS === 'undefined' || !V4DOGS || !V4DOGS.rows || !V4DOGS.rows.length) return false;
+    var rows = V4DOGS.rows, total = 0;
+    V52.order.forEach(function(id){
+      var rm = V52.rooms[id]; if (!rm) return;
+      var arr = rows.filter(function(d){ return String(d.room || '') === id; });
+      var spots = (id === 'cat') ? v52CatSpots(arr.length) : (rm.spots || []);
+      var items = [];
+      arr.forEach(function(d, i){
+        var sp = spots[i] || { u: rm.u + ((i % 3) - 1) * 0.14, v: rm.v };
+        var spU = Array.isArray(sp) ? sp[0] : sp.u, spV = Array.isArray(sp) ? sp[1] : sp.v;
+        var type = (id === 'cat') ? 'cat_chubby' : v35PetTypeFor(d.name, id);
+        var h = v37DogH(type);
+        var w = v52L2W(spU, spV);
+        var yaw = ((v35Hash(d.name || ('n' + i)) % 100) / 100 - 0.5) * 1.3;
+        var item = { key: 'r52:' + id + ':' + i, name: d.name, id: d.id || '', room52: id, room: id, kind: (id === 'cat' ? 'cat' : 'dog'),
+          root: new THREE.Group(), home: { x: w.x, z: w.z }, tgt: null, waitU: 0, model: null, mixer: null, actions: null, cur: null,
+          static: true, height: h, scaleK: 1, type: type, variant: null, bob: Math.random() * 10, idx: i,
+          lod: false, sil: null, sharp: null, sharpT: 0, hasSil: false, inside: true };
+        item.root.position.set(w.x, 0.03, w.z); item.root.rotation.y = yaw;
+        S.scene.add(item.root);
+        if (P2.hitMat){
+          var nh = new THREE.Mesh(new THREE.SphereGeometry(Math.max(0.16, item.height * 0.60), 10, 8), P2.hitMat);
+          nh.position.set(0, item.height * 0.55, 0);
+          nh.userData.pick = { type: 'dog', ref: item };
+          item.root.add(nh); P2.pick.push(nh); item.hit = nh;
+        }
+        items.push(item); ROSTER.dogs.push(item); ROSTER.silQueue.push(item);
+        try { v35EnsureType(type, function(){}); } catch (eT) {}
+        total++;
+      });
+      V52.dogs[id] = items;
+    });
+    if (total){ V52.dogsBuilt = true; try { if (V52.active) v52ShowBar(V52.active); } catch (eB) {} }
+    return total > 0;
+  }
+  // ---------- 기본 가구 (상자·원통 몇 개 — 새 GLB 0) ----------
+  function v52BuildFurniture(){
+    if (V52.furnBuilt || !GW || !S.scene) return;
+    var g = groupAt(S.scene, wx(GW.cx), wz(GW.cy), -GW.ang);
+    g.name = 'v52rooms';
+    S.scene.add(g);
+    var wood = M('#c89a6a', { roughness: 0.85 }), woodD = M('#a87a4f', { roughness: 0.85 }), woodL = M('#d8b184', { roughness: 0.85 });
+    var cream = M('#f6e4c8', { roughness: 0.95 }), pinkM = M('#f3c3c0', { roughness: 0.95 }), mint = M('#bfe0cf', { roughness: 0.95 });
+    var sky = M('#cddff0', { roughness: 0.95 }), slate = M('#5f6b78', { roughness: 0.6 }), white = M('#fffdf8', { roughness: 0.7 });
+    var rose = M('#e79a94', { roughness: 0.9 }), warm = M('#f2cf98', { roughness: 0.95 }), leaf = M('#8fc58c', { roughness: 0.9 });
+    var F0 = 0.034;
+    function P(geo, mat, u, y, v, ry, cast){ return put(g, geo, mat, u, F0 + y, v, ry || 0, cast === true, true); }
+    function cyl(rt, rb, h, seg){ return new THREE.CylinderGeometry(rt, rb, h, seg || 10); }
+    function bedCushion(u, v, w, d, mat, ry){
+      P(rboxGeo(w, 0.04, d, Math.min(w, d) * 0.34), mat, u, 0, v, ry || 0);
+      P(rboxGeo(w * 0.82, 0.03, d * 0.34, 0.015), white, u, 0.016, v + d * 0.16, ry || 0);
+    }
+    function catTower(u, v, h1, h2, matA, matB){
+      P(rboxGeo(0.22, 0.035, 0.22, 0.02), cream, u, 0, v);
+      P(cyl(0.022, 0.026, h1, 8), woodD, u, 0.035 + h1 / 2, v);
+      P(rboxGeo(0.20, 0.028, 0.20, 0.02), matA, u, 0.035 + h1, v);
+      P(cyl(0.02, 0.022, h2, 8), woodD, u + 0.05, 0.063 + h1 + h2 / 2, v - 0.03);
+      P(rboxGeo(0.15, 0.026, 0.15, 0.02), matB, u + 0.05, 0.063 + h1 + h2, v - 0.03);
+    }
+    // ── 고양이방 (u -0.69..0.50, v -0.92..0.92 · 문 = 서벽 v0) ──
+    catTower(-0.55, -0.74, 0.34, 0.20, warm, pinkM);
+    catTower(0.37, 0.74, 0.22, 0.16, mint, sky);
+    bedCushion(-0.46, 0.68, 0.17, 0.15, pinkM, 0.15);
+    bedCushion(0.38, -0.58, 0.16, 0.15, sky, -0.12);
+    P(rboxGeo(0.12, 0.008, 0.24, 0.02), mint, 0.40, 0, 0.02);
+    P(cyl(0.036, 0.03, 0.022, 12), white, 0.40, 0.008 + 0.011, -0.05);
+    P(cyl(0.036, 0.03, 0.022, 12), white, 0.40, 0.008 + 0.011, 0.09);
+    P(cyl(0.02, 0.024, 0.22, 8), woodD, 0.30, 0.11, 0.30);
+    P(rboxGeo(0.12, 0.022, 0.12, 0.02), warm, 0.30, 0.222, 0.30);
+    // ── 쪼꼬미방 (u -2.50..-1.16, v 0.24..0.92 · 문 = 북벽) ──
+    P(rboxGeo(0.96, 0.008, 0.34, 0.04), mint, -1.83, 0.001, 0.52);
+    bedCushion(-2.36, 0.66, 0.20, 0.13, pinkM, 0.1);
+    bedCushion(-1.30, 0.66, 0.20, 0.13, sky, -0.1);
+    P(rboxGeo(0.09, 0.26, 0.26, 0.015), woodL, -1.22, 0, 0.50);
+    P(rboxGeo(0.095, 0.02, 0.27, 0.008), woodD, -1.22, 0.26, 0.50);
+    P(rboxGeo(0.05, 0.06, 0.04, 0.01), rose, -1.22, 0.28, 0.45);
+    P(rboxGeo(0.05, 0.05, 0.04, 0.01), warm, -1.22, 0.28, 0.53);
+    P(cyl(0.055, 0.045, 0.09, 10), wood, -2.42, 0.045, 0.38);
+    P(new THREE.SphereGeometry(0.026, 10, 8), rose, -2.42, 0.115, 0.38);
+    // ── 꼬물이방 (위·아래 거울) ──
+    P(rboxGeo(0.96, 0.008, 0.34, 0.04), sky, -1.83, 0.001, -0.52);
+    bedCushion(-2.36, -0.66, 0.20, 0.13, sky, -0.1);
+    bedCushion(-1.30, -0.66, 0.20, 0.13, pinkM, 0.1);
+    P(rboxGeo(0.09, 0.26, 0.26, 0.015), woodL, -1.22, 0, -0.50);
+    P(rboxGeo(0.095, 0.02, 0.27, 0.008), woodD, -1.22, 0.26, -0.50);
+    P(rboxGeo(0.05, 0.06, 0.04, 0.01), mint, -1.22, 0.28, -0.45);
+    P(rboxGeo(0.05, 0.05, 0.04, 0.01), rose, -1.22, 0.28, -0.53);
+    P(cyl(0.055, 0.045, 0.09, 10), wood, -2.42, 0.045, -0.38);
+    P(new THREE.SphereGeometry(0.026, 10, 8), mint, -2.42, 0.115, -0.38);
+    // ── 사무실 (u 0.50..1.815, v -0.92..0.92 · 문 = 동벽 v0 · 남서 변기칸 주의) ──
+    P(rboxGeo(0.66, 0.008, 0.44, 0.03), cream, 1.26, 0.001, 0.08);
+    var dkU = 1.24, dkV = -0.70;
+    P(rboxGeo(0.74, 0.032, 0.30, 0.012), woodL, dkU, 0.21, dkV);
+    [[-0.33, -0.11], [0.33, -0.11], [-0.33, 0.11], [0.33, 0.11]].forEach(function(o){
+      P(rboxGeo(0.03, 0.21, 0.03, 0.008), woodD, dkU + o[0], 0, dkV + o[1]);
+    });
+    P(rboxGeo(0.24, 0.15, 0.022, 0.008), slate, dkU, 0.242, dkV - 0.10);            // 모니터
+    P(rboxGeo(0.05, 0.04, 0.03, 0.008), slate, dkU, 0.242, dkV - 0.075);            // 모니터 받침
+    P(rboxGeo(0.18, 0.012, 0.055, 0.006), white, dkU, 0.242, dkV + 0.05);           // 키보드
+    P(cyl(0.02, 0.018, 0.04, 10), rose, dkU + 0.29, 0.262, dkV + 0.04);             // 머그컵
+    P(rboxGeo(0.07, 0.008, 0.09, 0.004), white, dkU - 0.29, 0.242, dkV + 0.04);     // 서류
+    // 의자
+    P(rboxGeo(0.15, 0.03, 0.15, 0.02), slate, dkU, 0.115, -0.40);
+    P(cyl(0.02, 0.02, 0.115, 8), slate, dkU, 0.0575, -0.40);
+    P(rboxGeo(0.14, 0.02, 0.14, 0.02), slate, dkU, 0, -0.40);
+    P(rboxGeo(0.15, 0.14, 0.025, 0.01), slate, dkU, 0.14, -0.335);
+    // 서벽 책장
+    P(rboxGeo(0.13, 0.42, 0.46, 0.015), wood, 0.60, 0, -0.52);
+    P(rboxGeo(0.135, 0.02, 0.47, 0.008), woodD, 0.60, 0.14, -0.52);
+    P(rboxGeo(0.135, 0.02, 0.47, 0.008), woodD, 0.60, 0.28, -0.52);
+    P(rboxGeo(0.05, 0.12, 0.03, 0.008), rose, 0.60, 0.30, -0.66);
+    P(rboxGeo(0.05, 0.10, 0.03, 0.008), mint, 0.60, 0.30, -0.60);
+    P(rboxGeo(0.05, 0.12, 0.03, 0.008), sky, 0.60, 0.30, -0.54);
+    P(rboxGeo(0.05, 0.09, 0.03, 0.008), warm, 0.60, 0.30, -0.48);
+    // 화분
+    P(cyl(0.06, 0.048, 0.09, 10), wood, 0.63, 0.045, -0.84);
+    P(new THREE.SphereGeometry(0.062, 10, 8), leaf, 0.63, 0.15, -0.84);
+    P(new THREE.SphereGeometry(0.045, 10, 8), leaf, 0.59, 0.22, -0.82);
+    P(new THREE.SphereGeometry(0.04, 10, 8), leaf, 0.67, 0.20, -0.86);
+    // 남쪽 창 아래 긴 의자
+    P(rboxGeo(0.46, 0.10, 0.18, 0.03), woodL, 1.30, 0, 0.62);
+    P(rboxGeo(0.44, 0.05, 0.17, 0.025), mint, 1.30, 0.10, 0.62);
+    P(rboxGeo(0.44, 0.16, 0.045, 0.02), mint, 1.30, 0.14, 0.71);
+    V52.furnBuilt = true;
+  }
+  function v52AddDoorPicks(){
+    if (!P2.hitMat) return;
+    function add(id, u, v, r){
+      var w = v52L2W(u, v);
+      var m = new THREE.Mesh(new THREE.SphereGeometry(r || 0.24, 10, 8), P2.hitMat);
+      m.position.set(w.x, 0.42, w.z);
+      m.userData.pick = { type: 'roomdoor', ref: id };
+      S.scene.add(m); P2.pick.push(m);
+    }
+    var rm = V52.rooms.jjokomi; if (rm) add('jjokomi', rm.doorPos, rm.v - rm.d / 2, 0.24);
+    rm = V52.rooms.kkomul; if (rm) add('kkomul', rm.doorPos, rm.v + rm.d / 2, 0.24);
+    rm = V52.rooms.cat; if (rm) add('cat', rm.u - rm.w / 2, rm.doorPos, 0.26);
+    rm = V52.rooms.office; if (rm){ add('office', rm.u + rm.w / 2, rm.doorPos, 0.24); add('office', 2.485, 0, 0.28); }
+  }
+  function v52Api(){
+    return {
+      state: function(){
+        var bar = document.getElementById('v52room');
+        return { inited: V52.inited, active: V52.active, exiting: !!V52.exiting, dogsBuilt: !!V52.dogsBuilt, camPhi: V52.camPhi,
+          camT: V52.camT ? { t: +V52.camT.t.toFixed(2), dur: V52.camT.dur } : null,
+          cut: V52CUT.mats.map(function(en){ return { rooms: en.rooms.slice(), cur: +en.cur.toFixed(3), op: +en.mat.opacity.toFixed(3), tr: !!en.mat.transparent, n: en.meshes.length }; }),
+          bar: bar ? { hidden: !!bar.hidden, on: bar.classList.contains('on'), name: (document.getElementById('v52room-name') || {}).textContent || '', cnt: (document.getElementById('v52room-cnt') || {}).textContent || '' } : null,
+          camDist: S.camera ? +S.camera.position.distanceTo(S.controls.target).toFixed(2) : null,
+          tgt: S.controls ? [+S.controls.target.x.toFixed(2), +S.controls.target.y.toFixed(2), +S.controls.target.z.toFixed(2)] : null,
+          followActive: !!S.followActive,
+          lim: S.controls ? [S.controls.minDistance, S.controls.maxDistance] : null,
+          ovl: (typeof V4OVL !== 'undefined') ? V4OVL.list.slice() : null,
+          pushed: (typeof V4OVL !== 'undefined') ? !!V4OVL.pushed : null,
+          silQueue: (typeof ROSTER !== 'undefined' && ROSTER.silQueue) ? ROSTER.silQueue.length : -1, silReady: (typeof ROSTER !== 'undefined') ? ROSTER.silReady : -1,
+          sharpN: (typeof ROSTER !== 'undefined') ? ROSTER.sharpN : -1, silN: (typeof ROSTER !== 'undefined') ? (ROSTER.dogs || []).filter(function(d){ return d.hasSil; }).length : -1 };
+      },
+      rooms: function(){
+        var o = {};
+        V52.order.forEach(function(id){
+          var r = V52.rooms[id]; if (!r) return;
+          o[id] = { id: r.id, name: r.name, u: +r.u.toFixed(4), v: +r.v.toFixed(4), w: +r.w.toFixed(4), d: +r.d.toFixed(4),
+            doorSide: r.doorSide, doorPos: r.doorPos, doorW: r.doorW, camPhi: r.camPhi || 34,
+            c: r.c.map(function(x){ return +x.toFixed(3); }),
+            doorOut: [+r.doorOut.x.toFixed(3), +r.doorOut.z.toFixed(3)], doorIn: [+r.doorIn.x.toFixed(3), +r.doorIn.z.toFixed(3)],
+            inSpot: [+r.inSpot.x.toFixed(3), +r.inSpot.z.toFixed(3)], exitSpot: [+r.exitSpot.x.toFixed(3), +r.exitSpot.z.toFixed(3)],
+            prompts: (r.prompts || []).map(function(p){ return [+p.x.toFixed(3), +p.z.toFixed(3)]; }), count: v52Count(id) };
+        });
+        return o;
+      },
+      dogs: function(id){
+        return (V52.dogs[id] || []).map(function(it){ return { key: it.key, name: it.name, x: +it.root.position.x.toFixed(3), z: +it.root.position.z.toFixed(3), h: +it.height.toFixed(2), hasSil: !!it.hasSil, sharp: !!it.sharp, lod: !!it.lod, type: it.type, hit: !!it.hit }; });
+      },
+      enter: function(id){ return v52GoEnter(id); },
+      buildDogs: function(){ try { return v52BuildRoomDogs(); } catch (e) { return 'ERR ' + (e && e.stack || e); } },
+      exit: function(){ return v52Exit(); },
+      doorTap: v52DoorTap,
+      roomAt: function(x, z){ return v52RoomAt(x, z); },
+      local: function(x, z){ var l = v52W2L(x, z); return { u: +l.u.toFixed(3), v: +l.v.toFixed(3) }; },
+      narrow: function(x, z){ return v52Narrow(x, z); },
+      tick: function(dt){ v52Tick(dt || 0.05, performance.now()); return window.__world.v52.state(); },
+      tapDog: function(name){
+        var d = null; V52.order.forEach(function(id){ (V52.dogs[id] || []).forEach(function(it){ if (it.name === name) d = it; }); });
+        if (d) v52TapRoomDog(d); return !!d;
+      },
+      near: function(x, z, bd){ var r = v52NearBest(x, z, bd || 99); return r ? { d: +r.d.toFixed(3), key: r.best.key, text: r.best.text } : null; }
+    };
+  }
+  function v52Init(){
+    if (V52.inited || !GW || !L || !S.scene || !S.human) return false;
+    try { v52InitRooms(); } catch (e0) { return false; }
+    V52.inited = true;   // 방 정보가 준비되면 바로 (아래 방 안 아이들 생성이 inited 를 확인한다)
+    // 페이드 재질: 밤 실내등(roomWall) 발광색을 공용 판넬 벽과 맞춘다
+    V52CUT.mats.forEach(function(en){
+      if (en.followPanel && en.mat && en.mat.emissive && panelMat().emissive){ en.mat.emissive.copy(panelMat().emissive); en.mat.emissiveIntensity = 0; }
+      v52ApplyCut(en);
+    });
+    // 방 안을 지나는 아치 파이프 — 방과 같은 페이드 세트에 묶는다 (꼬물이방·쪼꼬미방은 같은 u 구간이라 공유)
+    try {
+      var wingG = S.objects.rooms[1];
+      V52ARCH.forEach(function(a){
+        if (a.parent !== wingG) return;
+        if (a.mesh.userData.v52cut) return;
+        var owners = [];
+        V52.order.forEach(function(id){
+          var rm = V52.rooms[id]; if (!rm) return;
+          if (a.x > rm.u - rm.w / 2 - 0.35 && a.x < rm.u + rm.w / 2 + 0.35) owners.push(id);
+        });
+        if (owners.length){ a.mesh.userData.v52cut = 1; v52CutObject(owners, a.mesh); }
+      });
+    } catch (e1) {}
+    try { v52AddDoorPicks(); } catch (e2) {}
+    try { v52BuildFurniture(); } catch (e3) {}
+    try { if (!V4DOGS.rows) v4DogsCacheLoad(); } catch (e4) {}
+    try { v52BuildRoomDogs(); } catch (e5) {}
+    try { v4DogsLoad(false); } catch (e6) {}
+    var ex = document.getElementById('v52room-exit');
+    if (ex && !ex.__v52){ ex.__v52 = true; ex.addEventListener('click', function(ev){ ev.preventDefault(); ev.stopPropagation(); v52Exit(); }); }
+    V52.inited = true;
+    try { if (window.__world) window.__world.v52 = v52Api(); } catch (e7) {}
+    return true;
+  }
+  (function(){
+    var prev = v37Update;
+    v37Update = function(dt, now){ prev(dt, now); try { v52Tick(dt, now); } catch (e) {} };
+  })();
+
   v4WorldInit();
 
   // ============================================================
@@ -14908,6 +15611,7 @@ cat:[
             };
           }
         };
+        try { v52Init(); } catch (eV52) {}   // v52: 실내 출입 (사무실 · 쪼꼬미방 · 꼬물이방 · 고양이방)
         window.__ready = true;
         postReady();   // 2026-12-25: embed 부모에게 준비 완료 알림
         try { v4RestoreState(); } catch (eRes) {}   // v4.11: 백그라운드 복귀(숨김 중 탭 재시작) 때만 복원 · 콜드 스타트는 저장본이 없어 기본 뷰(setCamera home)로 시작
