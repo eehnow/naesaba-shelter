@@ -1,5 +1,6 @@
 /* 내사바 v4 · m-v3 · 앱 셸 (헤더 · 1줄 날짜/활동 스탬프 · 하단 텍스트 4탭 · 오버레이 연결)
-   - 헤더: 발바닥 아이콘 + '내사바' / '1보호소 · 김포 누산리' + 오른쪽 '로그인'(로그인하면 닉네임 → 내 정보)
+   - 헤더: 앱 아이콘(icon-192.png) + '내사바' / '1보호소 · 김포 누산리' — 누르면 보호소 안내 시트가 열린다
+   - 헤더 오른쪽 '로그인'(로그인하면 닉네임 → 내 정보)
    - 하단 탭: 홈(민트) · 아이들(크림옐로) · 게시판(피치) · 내 정보(화이트그레이) — 텍스트만, v3 입체 버튼
    - 인증 상태 구독은 main.js 에서 딱 1번만 한다. 이 모듈은 render(state, ctx) 로만 불린다. */
 import * as overlayManager from '../../m-v1/ui/overlayManager.js';
@@ -9,18 +10,13 @@ import * as link from './link.js';
 import * as dogDetail from './dogDetail.js';
 import * as postDetail from './postDetail.js';
 import * as mediaViewer from './mediaViewer.js';
+import * as shelterInfo from './shelterInfo.js';
 import { todayLabel, relTime, fmtDateTime, nicknameOf, esc } from '../data/format.js';
 
 export const TABS = ['home', 'dogs', 'board', 'me'];
 const TAB_LABELS = { home: '홈', dogs: '아이들', board: '게시판', me: '내 정보' };
 const TAB_TONE = { home: 'mint', dogs: 'cream', board: 'peach', me: 'gray' };
 
-const PAW_SVG = '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true">' +
-  '<ellipse cx="6.2" cy="9.4" rx="2.1" ry="2.7" transform="rotate(-18 6.2 9.4)"/>' +
-  '<ellipse cx="10.2" cy="5.9" rx="2.1" ry="2.8"/>' +
-  '<ellipse cx="14.6" cy="6.1" rx="2.1" ry="2.8"/>' +
-  '<ellipse cx="18.2" cy="9.9" rx="2.1" ry="2.7" transform="rotate(18 18.2 9.9)"/>' +
-  '<path d="M12.3 11.2c-3.1 0-5.9 2.6-5.9 5.6 0 2 1.6 3.4 3.5 3.4 1.1 0 1.7-.5 2.4-.5s1.3.5 2.4.5c1.9 0 3.5-1.4 3.5-3.4 0-3-2.8-5.6-5.9-5.6Z"/></svg>';
 const USER_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.4" r="3.6"/><path d="M5 20c.8-3.3 3.6-5.2 7-5.2s6.2 1.9 7 5.2"/></svg>';
 
 let appEl = null;
@@ -36,11 +32,19 @@ let pendingWatch = null;
 let subOverride = null;
 
 /* ---------- 안드로이드·제스처 뒤로가기 (v3.5 처럼 단계별로 닫는다) ----------
-   화면 위에 '뭔가'가 떠 있으면(사진 라이트박스·영상 보기 · 상세·로그인 오버레이 · 홈이 아닌 탭)
+   화면 위에 '뭔가'가 떠 있으면(사진 라이트박스·영상 보기 · 상세·로그인·보호소 안내 오버레이 · 홈이 아닌 탭)
    history 엔트리 1개를 가드로 밀어 둔다. 뒤로가기(popstate)가 오면 가장 위 한 겹만 닫고,
-   아직 위에 뭔가 남아 있으면 가드를 다시 민다. 아무것도 없으면 원래대로 앱을 떠난다. */
+   아직 위에 뭔가 남아 있으면 가드를 다시 민다.
+   홈 탭에 아무것도 없을 때는 첫 사용자 입력 뒤에 가드를 밀어 두고, 첫 뒤로가기에는
+   '한 번 더 누르면 종료돼요' 토스트를 2초 보여 준다. 그 2초 안에 다시 뒤로가기를 누르면 그대로 앱을 떠난다. */
 let navPushed = false;
 let navPendingBack = false;
+let homeGuardReady = false;      /* 첫 사용자 입력(pointerdown/click) 뒤에만 history 가드를 민다 */
+let exitWarnUntil = 0;           /* '한 번 더 누르면 종료돼요' 가 살아 있는 시각(ms) */
+let exitToastEl = null;
+let exitToastTimer = null;
+let homeReguardTimer = null;
+const EXIT_WARN_MS = 2000;
 
 function navAnyLayerOpen() {
   try { if (mediaViewer.isOpen()) return true; } catch (e0) { /* 무시 */ }
@@ -56,6 +60,12 @@ function navPushGuard() {
 export function syncNavHistory() {
   if (navPendingBack) return;
   if (navAnyLayerOpen()) { navPushGuard(); return; }
+  if (homeGuardReady) {
+    /* 홈 + 열린 화면 없음: 종료 확인 가드를 유지한다.
+       방금 뒤로가기로 가드가 벗겨진 2초 창에서는 다시 밀지 않는다(두 번째 뒤로가기 = 종료). */
+    if (!navPushed && Date.now() >= exitWarnUntil) navPushGuard();
+    return;
+  }
   if (navPushed) {
     navPushed = false;
     navPendingBack = true;
@@ -76,6 +86,25 @@ function navCloseOneLayer() {
   return false;
 }
 
+function showExitToast(msg) {
+  if (!exitToastEl) {
+    exitToastEl = document.createElement('div');
+    exitToastEl.id = 'v4-exit-toast';
+    exitToastEl.className = 'v4-toast v4-exit-toast';
+    exitToastEl.setAttribute('role', 'status');
+    document.body.appendChild(exitToastEl);
+  }
+  exitToastEl.textContent = msg;
+  exitToastEl.classList.add('on');
+  clearTimeout(exitToastTimer);
+  exitToastTimer = setTimeout(function () { exitToastEl.classList.remove('on'); }, EXIT_WARN_MS);
+}
+
+function hideExitToast() {
+  clearTimeout(exitToastTimer);
+  if (exitToastEl) exitToastEl.classList.remove('on');
+}
+
 function onNavPopState() {
   if (navPendingBack) {           /* 우리가 가드를 거둔 것 — 닫을 화면은 없다 */
     navPendingBack = false;
@@ -84,8 +113,34 @@ function onNavPopState() {
     return;
   }
   navPushed = false;              /* 사용자가 뒤로가기 — 가드 엔트리가 벗겨졌다 */
-  navCloseOneLayer();
-  setTimeout(function () { if (!navPendingBack && navAnyLayerOpen()) syncNavHistory(); }, 0);
+  if (navAnyLayerOpen()) {
+    navCloseOneLayer();
+    setTimeout(function () { if (navAnyLayerOpen()) syncNavHistory(); }, 0);
+    return;
+  }
+  /* 홈 탭 + 열린 화면 없음 → 종료 확인 */
+  const now = Date.now();
+  if (exitWarnUntil && now < exitWarnUntil) {
+    /* 2초 안의 두 번째 뒤로가기 — 가드를 다시 밀지 않고 브라우저가 앱을 떠나게 둔다 */
+    exitWarnUntil = 0;
+    clearTimeout(homeReguardTimer);
+    hideExitToast();
+    return;
+  }
+  exitWarnUntil = now + EXIT_WARN_MS;
+  showExitToast('한 번 더 누르면 종료돼요');
+  clearTimeout(homeReguardTimer);
+  homeReguardTimer = setTimeout(function () {
+    exitWarnUntil = 0;
+    if (currentTab === 'home' && !navAnyLayerOpen() && !navPushed && !navPendingBack) navPushGuard();
+  }, EXIT_WARN_MS);
+}
+
+/* 브라우저 정책상 history 가드는 사용자 입력 뒤에만 밀 수 있다 — 첫 pointerdown/click 에서 한 번 민다 */
+function armHomeExitGuard() {
+  if (homeGuardReady) return;
+  homeGuardReady = true;
+  if (!navAnyLayerOpen() && !navPushed && !navPendingBack) navPushGuard();
 }
 
 function skeleton() {
@@ -101,13 +156,13 @@ function skeleton() {
     '<div id="v4-app" class="v2-app v3-app" hidden>',
     '  <header class="v3-header" id="v3-header">',
     '    <div class="v3-header-row">',
-    '      <div class="v3-brand">',
-    '        <span class="v3-brand-paw" aria-hidden="true">' + PAW_SVG + '</span>',
-    '        <div class="v3-brand-text">',
-    '          <div class="v3-brand-name">내사바</div>',
-    '          <div class="v3-brand-sub">1보호소 · 김포 누산리</div>',
-    '        </div>',
-    '      </div>',
+    '      <button type="button" class="v3-brand" id="v3-brand-btn" aria-label="내사바 · 보호소 안내 보기" aria-haspopup="dialog">',
+    '        <img class="v3-brand-ico" src="./icons/icon-192.png" alt="" width="24" height="24" decoding="async">',
+    '        <span class="v3-brand-text">',
+    '          <span class="v3-brand-name">내사바</span>',
+    '          <span class="v3-brand-sub">1보호소 · 김포 누산리</span>',
+    '        </span>',
+    '      </button>',
     '      <button type="button" class="v3-btn v3-tone-mint v3-login-btn" id="v3-login-btn" aria-label="로그인 또는 내 정보">' +
            '<span class="v3-login-ico" aria-hidden="true">' + USER_SVG + '</span><span id="v3-login-label">로그인</span></button>',
     '    </div>',
@@ -146,6 +201,7 @@ export function initShell() {
   refs = {
     loading: $('v4-screen-loading'),
     app: $('v4-app'),
+    brandBtn: $('v3-brand-btn'),
     loginBtn: $('v3-login-btn'),
     loginLabel: $('v3-login-label'),
     reauth: $('v4-reauth'),
@@ -162,6 +218,7 @@ export function initShell() {
     if (!b) return;
     setTab(b.dataset.tab);
   });
+  if (refs.brandBtn) refs.brandBtn.addEventListener('click', function () { shelterInfo.open(); });
   refs.loginBtn.addEventListener('click', function () {
     if (currentState === 'LOGGED_IN') setTab('me');
     else if (currentState === 'NEEDS_REAUTH') loginView.open('login', { notice: '다시 로그인해 주세요.' });
@@ -173,11 +230,15 @@ export function initShell() {
 
   dogDetail.initDogDetail();
   postDetail.initPostDetail();
+  shelterInfo.initShelterInfo();
 
   /* 뒤로가기: 오버레이·미디어 보기가 열리고 닫힐 때마다 history 가드를 맞춘다 */
   overlayManager.setChangeListener(syncNavHistory);
   mediaViewer.setOnChange(syncNavHistory);
   window.addEventListener('popstate', onNavPopState);
+  /* 홈 종료 확인 가드는 첫 사용자 입력 뒤에만 밀 수 있다 */
+  window.addEventListener('pointerdown', armHomeExitGuard, { passive: true });
+  window.addEventListener('click', armHomeExitGuard, { passive: true });
 
   link.bindHandlers({
     setTab: setTab,
@@ -325,6 +386,8 @@ export function debugState() {
     online: currentCtx ? currentCtx.online : null,
     navPushed: navPushed,
     navPendingBack: navPendingBack,
+    homeGuardReady: homeGuardReady,
+    exitWarnUntil: exitWarnUntil,
   };
 }
 

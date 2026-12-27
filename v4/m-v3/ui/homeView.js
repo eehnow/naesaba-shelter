@@ -48,7 +48,7 @@ const HOME_HTML = [
 
   '<section class="v3-sec" aria-labelledby="v3-friends-title">',
   '  <div class="v3-sec-head">',
-  '    <h2 class="v3-sec-title" id="v3-friends-title">내사바 친구들</h2>',
+  '    <h2 class="v3-sec-title"><button type="button" class="v3-sec-title-btn" id="v3-friends-title" aria-label="내사바 친구들 · 아이들 탭으로 이동">내사바 친구들</button></h2>',
   '    <button type="button" class="v3-btn v3-tone-teal v3-btn-sm" id="v3-home-dogs-all">전체 피드 보기 →</button>',
   '  </div>',
   '  <div class="v3-home-feed" id="v3-home-feed"><p class="v3-slim-empty">아이 소식을 불러오는 중…</p></div>',
@@ -59,9 +59,9 @@ const HOME_HTML = [
   '  <p class="v3-official-lead">실제 입양과 후원은 보호소 공식 창구로 안내해요. 앱 안의 가상 아이템(황금 동전 등)은 실제 후원·입양과 무관한 <strong>비금전·비환불</strong> 게임 요소입니다.</p>',
   '  <dl class="v3-official-list">',
   '    <div><dt>보호소</dt><dd>내사랑바둑이 1보호소 · 김포시 양촌읍 누산리 1068-9</dd></div>',
-  '    <div><dt>전화</dt><dd><a href="tel:0226442545">02-2644-2545</a></dd></div>',
-  '    <div><dt>공식 카페</dt><dd><a href="https://cafe.naver.com/ilovedogbob" target="_blank" rel="noopener noreferrer">cafe.naver.com/ilovedogbob</a></dd></div>',
-  '    <div><dt>후원 계좌</dt><dd>신한 140-013-176391 (예금주 내사랑바둑이)</dd></div>',
+  '    <div><dt>전화</dt><dd><span class="v4-plain-url">02-2644-2545</span></dd></div>',
+  '    <div><dt>공식 카페</dt><dd><span class="v4-plain-url">cafe.naver.com/ilovedogbob</span></dd></div>',
+  '    <div><dt>후원 계좌</dt><dd><span class="v4-plain-url">신한 140-013-176391 (예금주 내사랑바둑이)</span></dd></div>',
   '  </dl>',
   '</section>',
 ].join('\n');
@@ -74,6 +74,7 @@ export function init(panelEl) {
     noticeText: root.querySelector('#v3-notice-text'),
     recent: root.querySelector('#v3-recent-list'),
     recentTitle: root.querySelector('#v3-recent-title'),
+    friendsTitle: root.querySelector('#v3-friends-title'),
     feed: root.querySelector('#v3-home-feed'),
     boardAll: root.querySelector('#v3-home-board-all'),
     dogsAll: root.querySelector('#v3-home-dogs-all'),
@@ -85,6 +86,8 @@ export function init(panelEl) {
   el.boardAll.addEventListener('click', function () { link.setTab('board'); });
   /* v4 수정: '게시판 최근 글' 제목을 눌러도 '전체 보기 →' 와 같이 게시판 탭으로 이동 */
   if (el.recentTitle) el.recentTitle.addEventListener('click', function () { link.setTab('board'); });
+  /* v4 수정: '내사바 친구들' 제목을 눌러도 '전체 피드 보기 →' 와 같이 아이들 탭으로 이동 */
+  if (el.friendsTitle) el.friendsTitle.addEventListener('click', function () { link.setTab('dogs'); });
   el.dogsAll.addEventListener('click', function () { link.setTab('dogs'); });
   el.recent.addEventListener('click', function (e) {
     const row = e.target.closest('[data-post-id]');

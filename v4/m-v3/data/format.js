@@ -241,13 +241,14 @@ export function parseImageField(v) {
   return out;
 }
 
-/* 글 본문: HTML 이스케이프 + 줄바꿈 유지(white-space:pre-wrap) + 링크만 <a> 로 */
+/* 글 본문: HTML 이스케이프 + 줄바꿈 유지(white-space:pre-wrap).
+   v4 수정: URL 은 눌러서 밖으로 나가지 못하게 클릭 불가한 선택 가능 글자(span.v4-plain-url)로만 보여 준다. */
 export function linkify(text) {
   const e = esc(text);
   return e.replace(/(https?:\/\/[^\s<]+)/g, function (m) {
     let u = m, tail = '';
     while (/[).,;!?]$/.test(u)) { tail = u.slice(-1) + tail; u = u.slice(0, -1); }
-    return '<a class="v2-link" href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + '</a>' + tail;
+    return '<span class="v4-plain-url">' + u + '</span>' + tail;
   });
 }
 

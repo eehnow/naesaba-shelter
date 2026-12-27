@@ -194,9 +194,9 @@ function profileHtml(d) {
       '<h3 class="v2-sub-title" id="v2-inquiry-title">입양 문의</h3>' +
       '<p class="v2-inquiry-text">실제 입양은 보호소 공식 창구로 문의해 주세요. 아이 이름과 방을 함께 알려 주시면 빨라요.</p>' +
       '<p class="v2-inquiry-ctx">문의할 아이: <strong>' + esc(name) + '</strong> · ' + esc(roomLabel(d.room_id)) + '</p>' +
-      '<div class="v2-inquiry-actions">' +
-        '<a class="v4-btn v4-btn-primary" href="tel:0226442545">전화 02-2644-2545</a>' +
-        '<a class="v4-btn" href="https://cafe.naver.com/ilovedogbob" target="_blank" rel="noopener noreferrer">공식 카페</a>' +
+      '<div class="v2-inquiry-actions v2-inquiry-plain">' +
+        '<p class="v2-inquiry-line"><span class="v2-inquiry-k">전화</span><span class="v4-plain-url">02-2644-2545</span></p>' +
+        '<p class="v2-inquiry-line"><span class="v2-inquiry-k">공식 카페</span><span class="v4-plain-url">cafe.naver.com/ilovedogbob</span></p>' +
       '</div>' +
     '</section>' +
   '</div>';

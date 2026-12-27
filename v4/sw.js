@@ -1,12 +1,12 @@
-/* 내사바 v4 전용 Service Worker — /naesaba-shelter/v4/ 만 담당한다. (5단계: 캐시 이름 naesaba-v4-v6 · 모듈 폴더 m-v3 · 카카오·구글 간편 로그인 PKCE)
-   - 캐시는 'naesaba-v4-v6' 하나뿐이다. 루트(main) SW 의 'naesaba-shell-*' 캐시와 완전히 분리된다.
+/* 내사바 v4 전용 Service Worker — /naesaba-shelter/v4/ 만 담당한다. (6단계: 캐시 이름 naesaba-v4-v7 · 헤더 보호소 안내 · 링크 차단 · 종료 확인 · PWA 상시 배너)
+   - 캐시는 'naesaba-v4-v7' 하나뿐이다. 루트(main) SW 의 'naesaba-shell-*' 캐시와 완전히 분리된다.
    - activate 에서 지우는 것은 'naesaba-v4-' 로 시작하는 옛 캐시(naesaba-v4-v1 등)뿐이다.
      main 캐시(naesaba-shell-*)·localStorage 는 절대 건드리지 않는다.
    - Supabase(co주소) REST/Auth/Storage 요청은 절대 가로채지도, 캐시에 넣지도 않는다(그대로 네트워크로 통과).
    - /v4/ 밖의 같은 출처 요청도 건드리지 않는다.
    - network-first: 온라인일 땐 항상 새 내용, 오프라인일 때만 캐시로 응답한다.
      (같은 출처 /v4/ 정적 셸·에셋·WebP 썸네일만 응답 후 캐시에 복사한다) */
-const CACHE = 'naesaba-v4-v6';
+const CACHE = 'naesaba-v4-v7';
 const CACHE_PREFIX = 'naesaba-v4-';
 const V4_BASE = new URL('./', self.location.href).pathname; /* '/naesaba-shelter/v4/' */
 const SUPABASE_HOST = /(^|\.)supabase\.co$/i;
@@ -43,6 +43,7 @@ const SHELL = [
   './m-v3/ui/cards.js',
   './m-v3/ui/feedCard.js',
   './m-v3/ui/shell.js',
+  './m-v3/ui/shelterInfo.js',
   './m-v3/ui/homeView.js',
   './m-v3/ui/dogsView.js',
   './m-v3/ui/dogDetail.js',

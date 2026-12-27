@@ -27,6 +27,7 @@ import * as dogDetail from './ui/dogDetail.js';
 import * as postDetail from './ui/postDetail.js';
 import * as mediaViewer from './ui/mediaViewer.js';
 import * as pwaInstall from './ui/pwaInstall.js';
+import * as shelterInfo from './ui/shelterInfo.js';
 
 const appEl = document.getElementById('app');
 const overlayRoot = document.getElementById('v4-overlay-root');
@@ -135,5 +136,6 @@ window.__NAESABA_V4__ = Object.freeze({
   postDetail: postDetail,
   mediaViewer: mediaViewer,
   pwaInstall: pwaInstall,
+  shelterInfo: shelterInfo,
   syncNavHistory: shell.syncNavHistory,
 });

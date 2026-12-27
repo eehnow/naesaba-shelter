@@ -230,18 +230,21 @@ function galleryHtml() {
     const cap = it.caption ? '<figcaption class="v2-gallery-cap">' + esc(it.caption) + '</figcaption>' : '';
     const alt = it.alt || ('사진 ' + (i + 1));
     if (it.instagram) {
+      /* v4 수정: 외부로 나가는 링크를 없애고 주소는 일반 글자(길게 눌러 복사)로만 보여 준다 */
+      const igUrl = it.href || '';
       return '<figure class="v2-gallery-item v2-gallery-ig"><button type="button" class="v4-gallery-btn" data-img-idx="' + i + '" aria-label="' + esc(alt) + ' 크게 보기">' +
           '<img src="' + esc(it.src) + '" alt="' + esc(alt) + '" loading="lazy" decoding="async" data-fallback="' + esc(it.fallback || '') + '"></button>' + cap +
-        '<figcaption class="v2-gallery-cap v2-gallery-go"><a class="v2-link" href="' + esc(it.href) + '" target="_blank" rel="noopener noreferrer">인스타그램에서 보기</a></figcaption></figure>';
+        (igUrl ? '<figcaption class="v2-gallery-cap v2-gallery-go"><span class="v4-plain-url">' + esc(igUrl) + '</span></figcaption>' : '') + '</figure>';
     }
     return '<figure class="v2-gallery-item"><button type="button" class="v4-gallery-btn" data-img-idx="' + i + '" aria-label="' + esc(alt) + ' 크게 보기">' +
         '<img src="' + esc(it.src) + '" alt="' + esc(alt) + '" loading="lazy" decoding="async" data-fallback="' + esc(it.fallback || '') + '"></button>' + cap + '</figure>';
   }).join('');
+  /* v4 수정: 링크 카드는 누를 수 없는 카드로 바꾸고 주소는 선택 가능한 일반 글자로만 적는다(복사 버튼 없음) */
   const linkCards = media.links.map(function (l) {
-    return '<a class="v2-gallery-item v2-gallery-linkcard" href="' + esc(l.href) + '" target="_blank" rel="noopener noreferrer">' +
+    return '<div class="v2-gallery-item v2-gallery-linkcard">' +
       '<span class="v2-gallery-link-title">' + esc(l.caption || l.url) + '</span>' +
-      '<span class="v2-gallery-link-url">' + esc(l.label) + ' · 열기</span>' +
-    '</a>';
+      '<span class="v2-gallery-link-url v4-plain-url">' + esc(l.href || l.url) + '</span>' +
+    '</div>';
   }).join('');
   return '<div class="v2-gallery" id="v2-post-gallery" aria-label="사진 ' + list.length + '장">' + parts + linkCards + '</div>';
 }
