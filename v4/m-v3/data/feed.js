@@ -12,18 +12,29 @@
        · 이번 화면(또는 이 기기)에서 사진을 올린 아이는 updated_at 보다 우선해 피드 맨 위로 올린다. */
 import * as authMachine from '../../m-v1/auth/authMachine.js';
 import { getSession } from '../../m-v1/auth/authService.js';
+import { SB_URL, SB_KEY } from '../../m-v1/config/env.js';
 import { sbGet, sbInsert, sbPost, sbDelete, sbRpc } from '../api.js';
 import { esc, nicknameOf, kstDateKey, hashStr, seededRandom, seededShuffle } from './format.js';
-import { dogPhotos, dogPhoto, dogHasPhoto } from './photoMap.js';
+import { dogPhotos, dogPhoto, dogHasPhoto, DB_PHOTO_SIGS } from './photoMap.js';
 
 const UK_KEY = 'naesaba_v4_uk';
 const UPLOAD_TS_KEY = 'naesaba_v4_photo_ts';   /* dogId → 사진을 올린 시각(ms). 이 기기에서 새로 올린 사진 순서를 기억 */
-const OVERRIDES = new Map();   /* dogId → [새로 올린 사진 dataURL …] (이번 화면에서 바로 보기 — 최신이 [0]) */
+const OVERRIDES = new Map();   /* dogId → [새로 올린 사진 URL/dataURL …] (이번 화면에서 바로 보기 — 최신이 [0]) */
 const UPLOAD_TS = new Map();   /* dogId → 이 기기에서 마지막으로 사진을 올린 시각(ms) */
 
-/* photoMap 정적 목록을 만들었을 때(2026-12-27) 이미 dogs.photos 에 들어 있던 사진 수.
-   이 수를 넘는 DB 사진은 목록 생성 뒤에 새로 올라온 사진이라 가장 최신으로 본다. (나머지 아이는 0장) */
-const DB_COUNT_AT_MAP = { d009: 2, d128: 1, d131: 1, x05: 1, x06: 1, x07: 1 };
+/* ---------- v4.14 사진 업로드: Supabase Storage 공개 버킷 'dog-photos' ----------
+   - 유저 업로드 사진: 긴 변 1080px · WebP 0.80 (미지원 브라우저는 JPEG 0.82) → toBlob()
+   - 경로: dog-photos/<dogId>/<ts>_<rand>.webp  (Cache-Control: public, max-age=31536000, immutable)
+   - 업로드 성공 → 공개 URL 을 naesaba_append_dog_photo(p_dog_id, p_photo) 로 dogs.photos 맨 앞에 추가
+   - 아직 버킷/RLS SQL 전이라 404·400·403 이면 즉시 기존 base64(긴 변 840px · WebP 0.75) → RPC 로 안전 폴백 */
+const STORAGE_BUCKET = 'dog-photos';
+const STORAGE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
+const PHOTO_EDGE = 1080;          /* 긴 변 1080px */
+const PHOTO_WEBP_Q = 0.80;        /* WebP 0.80 */
+const PHOTO_JPEG_Q = 0.82;        /* WebP 미지원 브라우저 */
+const FALLBACK_EDGE = 840;        /* Storage 실패 시 base64 폴백 — 840px WebP 0.75 */
+const FALLBACK_WEBP_Q = 0.75;
+const FALLBACK_JPEG_Q = 0.82;
 
 let uploadTsLoaded = false;
 function loadUploadTs() {
@@ -180,20 +191,41 @@ export function photoCountOf(dogId) { return photosOf(dogId).length; }
 export function hasPhoto(dogId) { return photosOf(dogId).length > 0; }
 export function coverPhoto(dogId) { return photosOf(dogId)[0] || dogPhoto(dogId) || ''; }
 
+/* 사진 하나의 중복 판정 키 — URL 은 주소 그대로, data URL 은 내용 지문(FNV 해시)으로 본다 */
+function photoKey(u) {
+  const s = String(u || '');
+  return s.indexOf('data:') === 0 ? ('h' + hashStr(s)) : s;
+}
+
 /* 상세 화면용 사진 목록 — 최신순.
-   · 이번 화면에서 올린 사진(최신 먼저) → 정적 목록 생성 뒤에 올라온 DB 사진(최신 먼저) → 정적 목록(최신 먼저)
-   · DB dogs.photos 는 RPC 가 끝에 append 하므로 오래된 것→새 것 순서다. */
+   v4.14 수리: 정적 목록(photoMap)과 DB 목록의 '개수·위치' 가정을 버리고 실제 URL·해시로 중복을 지운다.
+   · DB dogs.photos 는 RPC(naesaba_append_dog_photo)가 맨 앞에 넣는다 → DB 순서가 곧 최신순이다.
+     (예전에는 끝에 append 된다고 보고 slice(DB_COUNT_AT_MAP) 뒤집기를 했는데, 새 사진이 [0] 에 들어오면 가려졌다.)
+   · 정적 목록에 이미 들어 있는 사진(같은 URL · 미리 만들어 둔 base64 지문 DB_PHOTO_SIGS)은 건너뛰고,
+     목록 생성 뒤에 새로 들어온 사진을 DB 순서 그대로(최신이 [0]) 맨 앞에 둔다. */
 export function orderedPhotosForDetail(dogId, dbPhotos) {
   const id = String(dogId || '');
   const stat = staticPhotosNewestFirst(id);
   const db = (Array.isArray(dbPhotos) ? dbPhotos : []).filter(function (u) { return typeof u === 'string' && u; });
-  const known = DB_COUNT_AT_MAP[id] || 0;
-  const extra = (db.length > known ? db.slice(known) : []).reverse();   /* 목록 생성 뒤 새로 올라온 사진 — 최신이 먼저 */
   const out = [];
   const seen = Object.create(null);
-  function push(u) { if (!u || seen[u]) return; seen[u] = 1; out.push(u); }
+  function push(u) { const k = photoKey(u); if (!u || seen[k]) return; seen[k] = 1; out.push(u); }
+
+  /* 1) 이번 화면에서 올린 사진 (최신이 [0]) */
   uploadsOf(id).forEach(push);
-  extra.forEach(push);
+
+  /* 2) DB 사진 중 '정적 목록에 없는 새 사진' — 최신순(DB 순서 그대로) */
+  const statKeys = Object.create(null);
+  stat.forEach(function (u) { statKeys[photoKey(u)] = 1; });
+  const knownSigs = DB_PHOTO_SIGS[id] || [];
+  db.forEach(function (u) {
+    const k = photoKey(u);
+    if (statKeys[k]) return;
+    if (u.indexOf('data:') === 0 && knownSigs.indexOf(k) >= 0) return;
+    push(u);
+  });
+
+  /* 3) 정적 목록(최신 먼저) */
   stat.forEach(push);
   return out;
 }
@@ -228,59 +260,239 @@ export function pickTodayDogs(rows, dateKey, n) {
   return seededShuffle(photoDogs, rnd).slice(0, Math.min(want, photoDogs.length));
 }
 
-/* 사진 파일 → JPEG dataURL (긴 변 maxSide, 품질 q) */
-function resizeToDataUrl(file, maxSide, q) {
+/* ---------- 사진 변환 도우미 ---------- */
+let webpSupport = null;
+function supportsWebp() {
+  if (webpSupport !== null) return webpSupport;
+  try {
+    const c = document.createElement('canvas'); c.width = 1; c.height = 1;
+    webpSupport = c.toDataURL('image/webp').indexOf('data:image/webp') === 0;
+  } catch (e) { webpSupport = false; }
+  return webpSupport;
+}
+
+function loadPhotoImage(file) {
   return new Promise(function (resolve, reject) {
     const url = URL.createObjectURL(file);
     const img = new Image();
-    img.onload = function () {
-      try {
-        URL.revokeObjectURL(url);
-        let w = img.naturalWidth, h = img.naturalHeight;
-        const sc = Math.min(1, maxSide / Math.max(w, h));
-        w = Math.max(1, Math.round(w * sc)); h = Math.max(1, Math.round(h * sc));
-        const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-        const ctx = cv.getContext('2d');
-        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
-        ctx.drawImage(img, 0, 0, w, h);
-        resolve(cv.toDataURL('image/jpeg', q));
-      } catch (e) { reject(e); }
-    };
-    img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('image')); };
+    img.onload = function () { resolve({ img: img, url: url }); };
+    img.onerror = function () { try { URL.revokeObjectURL(url); } catch (e) {} reject(new Error('image')); };
     img.src = url;
   });
 }
 
-/* 사진 올리기: 로그인 필요. RPC 로 dogs.photos 에 추가하고, 이번 화면에 바로 반영한다. */
+/* 긴 변 maxSide 로 줄여 canvas 로 (흰 배경 합성 — 투명 PNG 도 깨지지 않게) */
+function drawScaled(img, maxSide) {
+  let w = img.naturalWidth || img.width || 1, h = img.naturalHeight || img.height || 1;
+  const sc = Math.min(1, maxSide / Math.max(w, h));
+  w = Math.max(1, Math.round(w * sc)); h = Math.max(1, Math.round(h * sc));
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(img, 0, 0, w, h);
+  return cv;
+}
+
+/* 1080px WebP 0.80 (미지원 시 JPEG 0.82) — Storage 업로드용 Blob */
+function encodePhotoBlob(file) {
+  return loadPhotoImage(file).then(function (o) {
+    const cv = drawScaled(o.img, PHOTO_EDGE);
+    try { URL.revokeObjectURL(o.url); } catch (e) { /* 무시 */ }
+    const webp = supportsWebp();
+    const type = webp ? 'image/webp' : 'image/jpeg';
+    const q = webp ? PHOTO_WEBP_Q : PHOTO_JPEG_Q;
+    return new Promise(function (resolve, reject) {
+      cv.toBlob(function (blob) {
+        if (!blob) { reject(new Error('blob')); return; }
+        resolve({ blob: blob, type: blob.type || type, ext: webp ? 'webp' : 'jpg', width: cv.width, height: cv.height });
+      }, type, q);
+    });
+  });
+}
+
+/* 폴백: 840px WebP 0.75 dataURL (미지원 시 JPEG 0.82) */
+function encodePhotoDataUrl(file) {
+  return loadPhotoImage(file).then(function (o) {
+    const cv = drawScaled(o.img, FALLBACK_EDGE);
+    try { URL.revokeObjectURL(o.url); } catch (e) { /* 무시 */ }
+    const webp = supportsWebp();
+    return cv.toDataURL(webp ? 'image/webp' : 'image/jpeg', webp ? FALLBACK_WEBP_Q : FALLBACK_JPEG_Q);
+  });
+}
+
+function fetchWithTimeout(url, opts, timeoutMs) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, timeoutMs);
+  return fetch(url, Object.assign({}, opts, { signal: ctrl.signal })).finally(function () { clearTimeout(timer); });
+}
+
+/* Supabase Storage 공개 버킷에 업로드 → 공개 URL 반환. 실패(404/400/403/네트워크)는 던져서 폴백하게 한다. */
+async function uploadPhotoToStorage(dogId, enc) {
+  const s = getSession();
+  const token = s && s.access_token;
+  if (!token) { const e = new Error('no_token'); e.code = 'no_token'; e.status = 401; throw e; }
+  const safeDog = String(dogId).replace(/[^A-Za-z0-9_-]/g, '') || 'dog';
+  const path = safeDog + '/' + Date.now() + '_' + Math.random().toString(36).slice(2, 8) + '.' + enc.ext;
+  let res;
+  try {
+    res = await fetchWithTimeout(SB_URL + '/storage/v1/object/' + STORAGE_BUCKET + '/' + path, {
+      method: 'POST',
+      headers: {
+        apikey: SB_KEY,
+        Authorization: 'Bearer ' + token,
+        'Content-Type': enc.type,
+        'Cache-Control': STORAGE_CACHE_CONTROL,
+        'x-upsert': 'false',
+      },
+      body: enc.blob,
+    }, 30000);
+  } catch (e) {
+    const err = new Error('storage_network'); err.code = 'storage'; err.status = 0; throw err;
+  }
+  if (!res.ok) {
+    const err = new Error('storage_' + res.status); err.code = 'storage'; err.status = res.status; throw err;
+  }
+  return SB_URL + '/storage/v1/object/public/' + STORAGE_BUCKET + '/' + path;
+}
+
+/* 사진 올리기: 로그인 필요.
+   1) 1080px WebP 0.80 Blob → Supabase Storage 업로드(성공 시 공개 URL)
+   2) Storage 가 아직 없으면(버킷/정책 SQL 전 404·400·403) base64 840px WebP 0.75 폴백
+   3) RPC naesaba_append_dog_photo 로 dogs.photos 맨 앞에 추가하고, 이번 화면에 바로 반영한다. */
 export async function uploadPhoto(dog, file) {
   if (!isLoggedIn()) return { ok: false, code: 'login' };
   if (!dog || !dog.id) return { ok: false, code: 'nodog' };
   if (!file || !file.type || file.type.indexOf('image/') !== 0) return { ok: false, code: 'notimage' };
-  const dataUrl = await resizeToDataUrl(file, 520, 0.62);
-  if (!dataUrl) return { ok: false, code: 'resize' };
-  const res = await sbRpc('naesaba_append_dog_photo', { p_dog_id: String(dog.id), p_photo: dataUrl });
-  if (!Array.isArray(res)) {
-    /* RPC 가 배열을 안 돌려줘도 요청이 200 이면 성공으로 본다 */
-    const arr = OVERRIDES.get(String(dog.id)) || [];
-    arr.unshift(dataUrl); OVERRIDES.set(String(dog.id), arr);
-    markPhotoUploaded(dog.id);
-    emit('photo:' + dog.id);
-    return { ok: true, dataUrl: dataUrl, photos: null };
+  const id = String(dog.id);
+  let photoUrl = '';
+  let mode = '';
+  let storageStatus = 0;
+  /* 1) Storage */
+  try {
+    const enc = await encodePhotoBlob(file);
+    try {
+      photoUrl = await uploadPhotoToStorage(id, enc);
+      mode = 'storage';
+    } catch (e1) { storageStatus = (e1 && e1.status) || -1; }
+  } catch (e2) { /* 이미지 디코드 실패 → 아래에서 한 번 더 시도 */ }
+  /* 2) 안전 폴백: base64 840px WebP 0.75 */
+  if (!photoUrl) {
+    try {
+      photoUrl = await encodePhotoDataUrl(file);
+      mode = 'base64';
+    } catch (e3) { return { ok: false, code: 'resize' }; }
   }
-  const arr = OVERRIDES.get(String(dog.id)) || [];
-  arr.unshift(dataUrl); OVERRIDES.set(String(dog.id), arr);
-  markPhotoUploaded(dog.id);
-  emit('photo:' + dog.id);
+  if (!photoUrl) return { ok: false, code: 'resize' };
+  /* 3) dogs.photos 맨 앞에 추가 (RPC — 새 사진이 항상 [0]) */
+  const res = await sbRpc('naesaba_append_dog_photo', { p_dog_id: id, p_photo: photoUrl });
+  const arr = OVERRIDES.get(id) || [];
+  arr.unshift(photoUrl); OVERRIDES.set(id, arr);
+  markPhotoUploaded(id);
+  emit('photo:' + id);
   /* 게시판에도 새 사진 소식 (best-effort — 실패해도 사진은 이미 올라갔다) */
   try {
     const who = nicknameOf(authMachine.getContext());
     await sbInsert('board_posts', {
       title: '사진 · ' + (dog.name || '아이') + ' 새 사진이 올라왔어요',
       body: '아이 피드에 새 사진이 올라왔어요!',
-      author: who, tag: '자유글', image_url: dataUrl,
+      author: who, tag: '자유글', image_url: photoUrl,
     });
   } catch (e) { /* 선택 사항 */ }
-  return { ok: true, dataUrl: dataUrl, photos: res };
+  return { ok: true, dataUrl: photoUrl, url: photoUrl, mode: mode, storageStatus: storageStatus, photos: Array.isArray(res) ? res : null };
+}
+
+/* ---------- 댓글 ♥(comment_likes) · 게시글 ♥(board_post_likes) ----------
+   - comment_likes 는 이미 라이브 DB 에 있는 공용 테이블(comment_type: 'dog' | 'board', comment_id, user_id).
+   - board_post_likes 는 v4.14 에서 새로 만드는 테이블(downloads/supabase_storage_dog_photos.sql).
+     아직 SQL 을 실행하지 않았으면 404 가 오지만 화면은 절대 깨지지 않는다(카운트 0 · 누르면 안내). */
+const CMT_LIKES = new Map();   /* 'type:commentId' → { n, uids: Set<userId> } — me 는 지금 로그인 uid 로 계산 */
+const POST_LIKES = new Map();  /* postId → { n, uids: Set<userId> } */
+
+function likeView(map, key, uid) {
+  const o = map.get(key);
+  if (!o) return { n: 0, me: false };
+  return { n: o.n || 0, me: !!(uid && o.uids && o.uids.has(uid)) };
+}
+function likeAdd(map, key, uid) {
+  const o = map.get(key) || { n: 0, uids: new Set() };
+  if (o.uids.has(uid)) return o;
+  o.uids.add(uid); o.n = (o.n || 0) + 1; map.set(key, o); return o;
+}
+function likeRemove(map, key, uid) {
+  const o = map.get(key);
+  if (!o || !o.uids.has(uid)) return o;
+  o.uids.delete(uid); o.n = Math.max(0, (o.n || 1) - 1); map.set(key, o); return o;
+}
+
+export function commentLikeOf(type, commentId) {
+  const key = String(type || '') + ':' + String(commentId || '');
+  return likeView(CMT_LIKES, key, currentUid());
+}
+
+export function postLikeOf(postId) {
+  return likeView(POST_LIKES, String(postId || ''), currentUid());
+}
+
+export async function toggleCommentLike(type, commentId) {
+  if (!isLoggedIn()) return { ok: false, code: 'login' };
+  const uid = currentUid();
+  const t = String(type || ''), cid = String(commentId || '');
+  if (!uid || !cid) return { ok: false, code: 'login' };
+  const key = t + ':' + cid;
+  const was = commentLikeOf(t, cid);
+  const next = was.me ? likeRemove(CMT_LIKES, key, uid) : likeAdd(CMT_LIKES, key, uid);
+  try {
+    if (!was.me) {
+      try {
+        await sbPost('comment_likes', { comment_type: t, comment_id: cid, user_id: uid }, { prefer: 'return=minimal' });
+      } catch (e) {
+        if (!e || e.status !== 409) throw e;
+      }
+    } else {
+      await sbDelete('comment_likes?comment_type=eq.' + encodeURIComponent(t) + '&comment_id=eq.' + encodeURIComponent(cid) + '&user_id=eq.' + encodeURIComponent(uid), { prefer: 'return=minimal' });
+    }
+    const v = commentLikeOf(t, cid);
+    return { ok: true, n: v.n, me: v.me };
+  } catch (e) {
+    if (was.me) likeAdd(CMT_LIKES, key, uid); else likeRemove(CMT_LIKES, key, uid);
+    return { ok: false, code: (e && (e.status === 404 || e.status === 400)) ? 'unavailable' : 'error', error: e };
+  }
+}
+
+export async function togglePostLike(postId) {
+  if (!isLoggedIn()) return { ok: false, code: 'login' };
+  const uid = currentUid();
+  const pid = String(postId || '');
+  if (!uid || !pid) return { ok: false, code: 'login' };
+  const was = postLikeOf(pid);
+  if (was.me) likeRemove(POST_LIKES, pid, uid); else likeAdd(POST_LIKES, pid, uid);
+  try {
+    if (!was.me) {
+      try {
+        await sbPost('board_post_likes', { post_id: pid, user_id: uid }, { prefer: 'return=minimal' });
+      } catch (e) {
+        if (!e || e.status !== 409) throw e;
+      }
+    } else {
+      await sbDelete('board_post_likes?post_id=eq.' + encodeURIComponent(pid) + '&user_id=eq.' + encodeURIComponent(uid), { prefer: 'return=minimal' });
+    }
+    const v = postLikeOf(pid);
+    return { ok: true, n: v.n, me: v.me };
+  } catch (e) {
+    if (was.me) likeAdd(POST_LIKES, pid, uid); else likeRemove(POST_LIKES, pid, uid);
+    return { ok: false, code: (e && (e.status === 404 || e.status === 400)) ? 'unavailable' : 'error', error: e };
+  }
+}
+
+/* 검색용 — 이미 불러온 아이 댓글 목록(메모리) */
+export function allComments() {
+  const out = [];
+  F.comments.forEach(function (arr, dogId) {
+    (arr || []).forEach(function (c) {
+      out.push({ id: c.id, dog_id: dogId || c.dog_id, author_name: c.author_name, content: c.content, created_at: c.created_at });
+    });
+  });
+  return out;
 }
 
 /* ---------- 서버에서 좋아요 · 댓글 한 번에 (가벼움: ~6 KB) ---------- */
@@ -293,9 +505,11 @@ export function load(force) {
   if (F.loading && !force) return F.loading;
   F.loading = (async function () {
     try {
-      const [lrows, crows] = await Promise.all([
+      const [lrows, crows, clrows, plrows] = await Promise.all([
         sbGet('dog_likes?select=dog_id,user_key&limit=5000', { timeoutMs: 12000 }),
         sbGet('dog_comments?select=id,dog_id,author_name,user_id,content,created_at&order=created_at.asc&limit=1000', { timeoutMs: 12000 }),
+        sbGet('comment_likes?select=comment_type,comment_id,user_id&limit=5000', { timeoutMs: 12000 }).catch(function () { return []; }),
+        sbGet('board_post_likes?select=post_id,user_id&limit=5000', { timeoutMs: 12000 }).catch(function () { return []; }),
       ]);
       const uk = userKey();
       const likes = new Map();
@@ -314,7 +528,25 @@ export function load(force) {
         a.push({ id: r.id, dog_id: r.dog_id, author_name: r.author_name, user_id: r.user_id, content: r.content, created_at: r.created_at });
         comments.set(k, a);
       });
+      const cmtLikes = new Map();
+      (Array.isArray(clrows) ? clrows : []).forEach(function (r) {
+        if (!r.comment_id) return;
+        const k = String(r.comment_type || '') + ':' + String(r.comment_id || '');
+        const o = cmtLikes.get(k) || { n: 0, uids: new Set() };
+        o.n++; if (r.user_id) o.uids.add(String(r.user_id));
+        cmtLikes.set(k, o);
+      });
+      const postLikes = new Map();
+      (Array.isArray(plrows) ? plrows : []).forEach(function (r) {
+        const k = String(r.post_id || '');
+        if (!k) return;
+        const o = postLikes.get(k) || { n: 0, uids: new Set() };
+        o.n++; if (r.user_id) o.uids.add(String(r.user_id));
+        postLikes.set(k, o);
+      });
       F.likes = likes; F.comments = comments;
+      CMT_LIKES.clear(); cmtLikes.forEach(function (o, k) { CMT_LIKES.set(k, o); });
+      POST_LIKES.clear(); postLikes.forEach(function (o, k) { POST_LIKES.set(k, o); });
       F.loaded = true; F.ts = Date.now(); F.error = '';
     } catch (e) {
       F.error = '좋아요·댓글을 불러오지 못했어요.';
@@ -328,7 +560,9 @@ export function load(force) {
 }
 
 export function debug() {
-  return { loaded: F.loaded, likes: F.likes.size, comments: F.comments.size, error: F.error, overrides: OVERRIDES.size, uploadTs: UPLOAD_TS.size };
+  return { loaded: F.loaded, likes: F.likes.size, comments: F.comments.size, error: F.error, overrides: OVERRIDES.size, uploadTs: UPLOAD_TS.size, commentLikes: CMT_LIKES.size, postLikes: POST_LIKES.size };
 }
+
+export function resetForTest() { /* 테스트에서 메모리 상태를 비울 때만 */ OVERRIDES.clear(); UPLOAD_TS.clear(); CMT_LIKES.clear(); POST_LIKES.clear(); F.loaded = false; F.ts = 0; }
 
 export { esc };

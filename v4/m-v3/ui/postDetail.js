@@ -15,6 +15,8 @@ import { getPostMedia, resolveTikTokThumb } from '../data/media.js';
 import { BACK_SVG } from './cards.js';
 import * as mediaViewer from './mediaViewer.js';
 import * as link from './link.js';
+import * as feed from '../data/feed.js';
+import { likeHeartSvg } from './heart.js';
 
 const EMPTY_MEDIA = { videos: [], images: [], links: [] };
 const PLAY_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg>';
@@ -40,6 +42,7 @@ let commentsError = '';
 let commentsSeq = 0;
 let posting = false;
 let composeErr = '';
+let likeBusy = false;   /* 게시글 ♥ 저장 중 */
 
 export function initPostDetail() {
   el = document.createElement('section');
@@ -116,6 +119,8 @@ export function initPostDetail() {
     const act = btn.dataset.action;
     if (act === 'login') { link.requestLogin({ type: 'post', id: currentId, notice: btn.dataset.notice || '' }); }
     else if (act === 'post-delete') { openDelConfirm(); }
+    else if (act === 'post-like') { onPostLikeClick(); }
+    else if (act === 'comment-like') { onCommentLikeClick(btn.getAttribute('data-cmt-id') || ''); }
     else if (act === 'detail-retry') { post = null; renderLoading(); loadDetail(); }
     else if (act === 'comments-retry') { loadComments(); }
     else if (act === 'comment-submit') { submitComment(); }
@@ -193,6 +198,8 @@ export function open(postId) {
   overlayManager.openOverlay('post');
   try { sheetEl.scrollTop = 0; } catch (e) { /* 무시 */ }
   loadComments();
+  /* 게시글·댓글 ♥ 카운트는 피드 캐시(feed.load) 에 있다 — 아직 없으면 한 번 불러온다 */
+  if (!feed.isLoaded()) feed.load().then(function () { if (post) { syncPostLikeBtn(); if (commentsState === 'ok') renderComments(); } }).catch(function () {});
   if (!post) loadDetail();
 }
 
@@ -413,6 +420,57 @@ function galleryHtml() {
   return '<div class="v2-gallery" id="v2-post-gallery" aria-label="사진 ' + list.length + '장">' + parts + linkCards + '</div>';
 }
 
+/* ---------- 게시글 ♥ · 댓글 ♥ (v4.14) ----------
+   - 게시글 ♥: board_post_likes (v4.14 신설 · 모든 게시글 — 자유글·공지·사진·영상 쓰임 없음)
+   - 댓글 ♥: comment_likes (comment_type = 'board') — 기존 라이브 공용 테이블
+   - 테이블이 아직 없으면(404) 화면은 그대로이고 누를 때만 안내한다. */
+function postLikeRowHtml(p) {
+  const pl = feed.postLikeOf(p.id);
+  return '<div class="v4-post-actions">' +
+    '<button type="button" class="v4-like-btn v4-like-post' + (pl.me ? ' is-on' : '') + '" data-action="post-like" aria-pressed="' + (pl.me ? 'true' : 'false') + '" aria-label="이 게시글 좋아요">' +
+      likeHeartSvg(16) + '<span>좋아요</span><b data-post-like-n>' + pl.n + '</b></button>' +
+  '</div>';
+}
+
+function syncPostLikeBtn() {
+  if (!post || !bodyEl) return;
+  const pl = feed.postLikeOf(post.id);
+  const btn = bodyEl.querySelector('[data-action="post-like"]');
+  if (!btn) return;
+  btn.classList.toggle('is-on', pl.me);
+  btn.setAttribute('aria-pressed', pl.me ? 'true' : 'false');
+  const n = btn.querySelector('[data-post-like-n]');
+  if (n) n.textContent = String(pl.n);
+}
+
+async function onPostLikeClick() {
+  if (!post || likeBusy) return;
+  if (authMachine.getState() !== 'LOGGED_IN') {
+    link.requestLogin({ type: 'post', id: currentId, notice: '로그인하면 게시글에 하트를 누를 수 있어요.' });
+    return;
+  }
+  likeBusy = true;
+  const id = String(post.id);
+  let res = null;
+  try { res = await feed.togglePostLike(id); } catch (e) { res = { ok: false, code: 'error' }; }
+  likeBusy = false;
+  if (!post || String(post.id) !== id) return;
+  syncPostLikeBtn();
+  if (res && res.ok) return;
+  showToast(res && res.code === 'unavailable' ? '게시글 좋아요를 준비 중이에요. 잠시 후 다시 시도해 주세요.' : '하트를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
+}
+
+async function onCommentLikeClick(cid) {
+  if (!cid) return;
+  if (authMachine.getState() !== 'LOGGED_IN') {
+    link.requestLogin({ type: 'post', id: currentId, notice: '로그인하면 댓글에 하트를 누를 수 있어요.' });
+    return;
+  }
+  const res = await feed.toggleCommentLike('board', cid);
+  if (res && res.ok) { renderComments(); return; }
+  showToast(res && res.code === 'unavailable' ? '댓글 좋아요를 준비 중이에요. 잠시 후 다시 시도해 주세요.' : '하트를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
+}
+
 function articleHtml(p) {
   const tc = tagClass(p.tag);
   const count = media.images.length;
@@ -421,6 +479,7 @@ function articleHtml(p) {
     '<span class="v2-tag v2-tag-' + tc + '">' + esc(p.tag || '소식') + '</span>' +
     '<h2 class="v2-post-heading" id="v2-post-title">' + esc(p.title || '') + '</h2>' +
     '<p class="v2-post-byline">' + esc(p.author || '내사바') + ' · ' + esc(fmtFull(p.created_at)) + '</p>' +
+    postLikeRowHtml(p) +
     videoCardsHtml() + galleryHtml() + countNote +
     '<div class="v2-post-body">' + linkify(p.body || '') + '</div>' +
   '</article>';
@@ -435,8 +494,11 @@ function commentsSectionHtml() {
   else if (!count) listHtml = '<p class="v2-comments-note v2-comments-empty">아직 댓글이 없어요. 첫 댓글을 남겨 보세요.</p>';
   else {
     listHtml = '<ul class="v2-comments-list">' + comments.map(function (c) {
+      const cl = c.id ? feed.commentLikeOf('board', c.id) : { n: 0, me: false };
       return '<li class="v2-comment">' +
-        '<div class="v2-comment-head"><strong class="v2-comment-author">' + esc(c.author || '익명') + '</strong><span class="v2-comment-time">' + esc(relTime(c.created_at)) + '</span></div>' +
+        '<div class="v2-comment-head"><strong class="v2-comment-author">' + esc(c.author || '익명') + '</strong><span class="v2-comment-time">' + esc(relTime(c.created_at)) + '</span>' +
+          (c.id ? '<button type="button" class="v4-like-btn v4-like-sm' + (cl.me ? ' is-on' : '') + '" data-action="comment-like" data-cmt-id="' + esc(c.id) + '" aria-pressed="' + (cl.me ? 'true' : 'false') + '" aria-label="댓글 좋아요">' + likeHeartSvg(16) + '<b>' + cl.n + '</b></button>' : '') +
+        '</div>' +
         '<p class="v2-comment-body">' + esc(c.body || '') + '</p>' +
       '</li>';
     }).join('') + '</ul>';
@@ -474,7 +536,15 @@ function commentsSectionHtml() {
 function renderComments() {
   if (!post) return;
   const sec = bodyEl.querySelector('#v2-post-comments');
-  if (sec) sec.outerHTML = commentsSectionHtml();
+  if (!sec) return;
+  /* 다시 그려도 쓰던 댓글·포커스는 그대로 */
+  const oldInp = sec.querySelector('#v2-post-comment-input');
+  const typed = oldInp ? oldInp.value : '';
+  const hadFocus = !!(oldInp && document.activeElement === oldInp);
+  sec.outerHTML = commentsSectionHtml();
+  const newInp = bodyEl.querySelector('#v2-post-comment-input');
+  if (newInp && typed) newInp.value = typed;
+  if (newInp && hadFocus) { try { newInp.focus({ preventScroll: true }); } catch (e) { /* 무시 */ } }
 }
 
 async function loadDetail() {
@@ -564,5 +634,5 @@ async function submitComment() {
 }
 
 export function debug() {
-  return { id: currentId, open: isOpen(), hasPost: !!post, author: post ? post.author : '', items: media.images.length, images: media.images.length, videos: media.videos.length, links: media.links.length, comments: comments.length, commentsState: commentsState, posting: posting, canDelete: currentDeleteAllowed(), hasDeleteBtn: !!(delBtn && !delBtn.hidden), deleting: deleting, confirmOpen: !!(delConfirmEl && !delConfirmEl.hidden) };
+  return { id: currentId, open: isOpen(), hasPost: !!post, author: post ? post.author : '', items: media.images.length, images: media.images.length, videos: media.videos.length, links: media.links.length, comments: comments.length, commentsState: commentsState, posting: posting, canDelete: currentDeleteAllowed(), hasDeleteBtn: !!(delBtn && !delBtn.hidden), deleting: deleting, confirmOpen: !!(delConfirmEl && !delConfirmEl.hidden), postLike: post ? feed.postLikeOf(post.id) : null, likeBusy: likeBusy };
 }

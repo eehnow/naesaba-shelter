@@ -1,6 +1,11 @@
 /* 내사바 v4 · m-v3 · 아이 사진 WebP 매니페스트 (자동 생성)
    - dogs.photos 공용 DB 사진(최신) → photos.js 시드 사진 순. 목록·피드는 이 WebP 썸네일만 불러온다.
-   - 사진이 있는 아이가 121마리, 없는 아이는 photoMap 에 키가 없다(피드 맨 아래로). */
+   - 사진이 있는 아이가 121마리, 없는 아이는 photoMap 에 키가 없다(피드 맨 아래로).
+   - v4.14: d009 '세모' 의 중복 사진 제거 — d_d009_0.webp(1079×1210 원본에서 만든 것) 와
+     d_d009_1.webp(803×900) 는 해상도만 다른 똑같은 사진이라 d_d009_0 한 장만 남겼다.
+   - DB_PHOTO_SIGS: 이 매니페스트를 만들 때 dogs.photos 에 이미 들어 있던 base64 사진의 지문(FNV-1a 해시).
+     feed.js 가 '정적 목록에 이미 있는 사진'과 '목록 생성 뒤 새로 들어온 사진'을 개수·위치 가정 없이
+     해시로 구분하는 데만 쓴다(새 사진은 [0] 에 들어오므로 정적 사진 다음에 숨기면 안 된다). */
 export const DOG_PHOTOS = {
   "d001": ["./assets/dogphotos/s_d001_0.webp"],
   "d002": ["./assets/dogphotos/s_d002_0.webp"],
@@ -9,7 +14,7 @@ export const DOG_PHOTOS = {
   "d006": ["./assets/dogphotos/s_d006_0.webp"],
   "d007": ["./assets/dogphotos/s_d007_0.webp"],
   "d008": ["./assets/dogphotos/s_d008_0.webp", "./assets/dogphotos/s_d008_1.webp"],
-  "d009": ["./assets/dogphotos/d_d009_0.webp", "./assets/dogphotos/d_d009_1.webp"],
+  "d009": ["./assets/dogphotos/d_d009_0.webp"],
   "d014": ["./assets/dogphotos/s_d014_0.webp"],
   "d015": ["./assets/dogphotos/s_d015_0.webp", "./assets/dogphotos/s_d015_1.webp"],
   "d017": ["./assets/dogphotos/s_d017_0.webp"],
@@ -123,6 +128,17 @@ export const DOG_PHOTOS = {
   "x05": ["./assets/dogphotos/d_x05_0.webp"],
   "x06": ["./assets/dogphotos/d_x06_0.webp"],
   "x07": ["./assets/dogphotos/d_x07_0.webp"],
+};
+/* 매니페스트 생성 시점(2026-12-27) dogs.photos 에 있던 base64 사진의 FNV-1a 지문 ('h' + hashStr)
+   - d009 의 지문 2개는 dogphotos 에 남긴 d_d009_0.webp(1079×1210 → 803×900) 와 지금은 뺀 d_d009_1(803×900) 에 해당한다.
+   - d009 에 나중에 새로 들어온 사진(293×520, dogs.photos[0])은 지문이 없으므로 '새 사진'으로 맨 앞에 보인다. */
+export const DB_PHOTO_SIGS = {
+  d009: ['h2141583071', 'h3184531090'],
+  d128: ['h2278699912'],
+  d131: ['h1096540379'],
+  x05: ['h3415056940'],
+  x06: ['h791286234'],
+  x07: ['h4136208643'],
 };
 export function dogPhotos(id) { var a = DOG_PHOTOS[String(id)]; return Array.isArray(a) ? a : []; }
 export function dogPhoto(id) { var a = dogPhotos(id); return a.length ? a[0] : ''; }

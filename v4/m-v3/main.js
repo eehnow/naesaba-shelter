@@ -28,6 +28,8 @@ import * as postDetail from './ui/postDetail.js';
 import * as mediaViewer from './ui/mediaViewer.js';
 import * as pwaInstall from './ui/pwaInstall.js';
 import * as shelterInfo from './ui/shelterInfo.js';
+import * as search from './ui/search.js';
+import * as keyboard from './ui/keyboard.js';
 
 const appEl = document.getElementById('app');
 const overlayRoot = document.getElementById('v4-overlay-root');
@@ -48,6 +50,7 @@ mediaViewer.initMediaViewer();
 shell.initShell();
 shell.bindViews({ home: homeView, dogs: dogsView, board: boardView, me: meView });
 pwaInstall.initPwaInstall();
+keyboard.initKeyboardFix();   /* v4.14(28번): 모바일 키보드에 댓글 입력칸이 가리지 않게 */
 
 /* auth 상태 구독 — 앱 전체에서 딱 1번만 등록한다. */
 let prevState = authMachine.getState();
@@ -137,5 +140,7 @@ window.__NAESABA_V4__ = Object.freeze({
   mediaViewer: mediaViewer,
   pwaInstall: pwaInstall,
   shelterInfo: shelterInfo,
+  search: search,
+  keyboard: keyboard,
   syncNavHistory: shell.syncNavHistory,
 });

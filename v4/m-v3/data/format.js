@@ -96,12 +96,13 @@ const RIGHT_IDS = seq('R-T', 1, 12).concat(seq('R-B', 1, 10), ['R-W'], BIGROOM_I
 export const YARD_IDS = ['yard', 'gani', 'gani2', '2-1', '2-2', '3-1', '3-2', '3-3', 'mungkeu'];
 
 /* v4.13: 아이들 탭 '방 배치별' — 11개 → 8개 통합
-   확정 순서: 방 전체 → 견사(좌) → 견사(우) → 쪼꼬미방 → 꼬물이방 → 고양이방 → 운동장 → 사무실
-   입양(adopted) · 별이 된 아이(star) · 병원·학원(away-*) 은 방 그룹 없음('none') — 상태 칩(전체 · 입양 간 아이)이 따로 고른다. */
-export const ROOM_FILTER_ORDER = ['left', 'right', 'jjokomi', 'kkomul', 'cat', 'yard', 'office'];
+   v4.14(26번): '상태별' 둘째 줄 삭제 → 1줄 9개 (+ 입양)
+   확정 순서: 방 전체 → 견사(좌) → 견사(우) → 쪼꼬미방 → 꼬물이방 → 고양이방 → 운동장 → 사무실 → 입양
+   입양(adopted) · 별이 된 아이(star) · 병원·학원(away-*) 은 방 그룹 없음('none'). */
+export const ROOM_FILTER_ORDER = ['left', 'right', 'jjokomi', 'kkomul', 'cat', 'yard', 'office', 'adopted'];
 export const ROOM_FILTER_LABELS = {
   all: '방 전체', left: '견사(좌)', right: '견사(우)', jjokomi: '쪼꼬미방', kkomul: '꼬물이방',
-  cat: '고양이방', yard: '운동장', office: '사무실',
+  cat: '고양이방', yard: '운동장', office: '사무실', adopted: '입양',
 };
 
 export function roomGroupKey(roomId) {

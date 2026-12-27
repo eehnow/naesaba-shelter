@@ -13,6 +13,8 @@ import { dogThumb } from '../data/thumbMap.js';
 import { BACK_SVG } from './cards.js';
 import * as link from './link.js';
 import * as feed from '../data/feed.js';
+import * as mediaViewer from './mediaViewer.js';
+import { likeHeartSvg } from './heart.js';
 
 const detailCache = new Map();
 let el = null;
@@ -56,7 +58,7 @@ export function initDogDetail() {
     el: el,
     dismissible: true,
     ttlMs: 10 * 60 * 1000,
-    onClose: function () { currentId = null; dog = null; comments = []; commentsState = 'idle'; posting = false; composeErr = ''; photoBusy = false; photoMsg = ''; clearTimeout(photoMsgTimer); photoMsgTimer = null; },
+    onClose: function () { try { mediaViewer.close(); } catch (e0) { /* 무시 */ } currentId = null; dog = null; comments = []; commentsState = 'idle'; posting = false; composeErr = ''; photoBusy = false; photoMsg = ''; clearTimeout(photoMsgTimer); photoMsgTimer = null; },
   });
 
   el.addEventListener('click', function (e) {
@@ -71,6 +73,8 @@ export function initDogDetail() {
     else if (act === 'comments-retry') { loadComments(); }
     else if (act === 'comment-submit') { submitComment(); }
     else if (act === 'photo-add') { requestPhotoAdd(); }
+    else if (act === 'photo-view') { openPhotoViewer(parseInt(btn.getAttribute('data-photo-idx'), 10) || 0); }
+    else if (act === 'comment-like') { onCommentLike(btn.getAttribute('data-cmt-id') || ''); }
   });
   el.addEventListener('change', function (e) {
     const inp = e.target;
@@ -106,6 +110,8 @@ export function open(dogId) {
   overlayManager.openOverlay('dog');
   try { sheetEl.scrollTop = 0; } catch (e) { /* 무시 */ }
   loadComments();
+  /* 댓글 ♥ 카운트(comment_likes)는 피드 캐시(feed.load) 에 있다 — 아직 없으면 한 번 불러온다 */
+  if (!feed.isLoaded()) feed.load().then(function () { if (dog && commentsState === 'ok') renderComments(); }).catch(function () {});
   if (!dog) loadDetail();
 }
 
@@ -149,8 +155,12 @@ function profileHtml(d) {
   /* v4.10: 최신 사진이 [0] — 이번 화면에서 올린 사진 → 목록 생성 뒤 DB 사진(최신 먼저) → photoMap WebP(최신 먼저) */
   const photoList = feed.orderedPhotosForDetail(d.id, photosOf(d));
   const heroSrc = photoList[0] || '';
+  /* v4.14(29번): 큰 사진·썸네일을 누르면 전체화면 미디어 뷰어(최신순 좌우 슬라이드) */
   const hero = heroSrc
-    ? '<div class="v2-dog-hero"><img class="v2-dog-hero-img" src="' + esc(heroSrc) + '" alt="' + esc(name) + ' 사진" decoding="async"></div>'
+    ? '<div class="v2-dog-hero"><button type="button" class="v2-dog-hero-btn" data-action="photo-view" data-photo-idx="0" aria-label="' + esc(name) + ' 사진 크게 보기 · 사진 ' + photoList.length + '장">' +
+        '<img class="v2-dog-hero-img" src="' + esc(heroSrc) + '" alt="' + esc(name) + ' 사진" decoding="async"></button>' +
+        '<span class="v2-dog-photo-n" aria-hidden="true">' + (photoList.length > 1 ? '1 / ' + photoList.length : '사진 크게 보기') + '</span>' +
+      '</div>'
     : '<div class="v2-dog-hero is-initial" style="background:' + tintOfDog(d.id) + '"><span class="v2-hero-initial" aria-hidden="true">' + esc(name.slice(0, 1)) + '</span></div>';
 
   /* 사진 올리기 + — v4.10: 아껴 둔 빨간 3D 버튼, 큰 사진 바로 아래 */
@@ -164,7 +174,8 @@ function profileHtml(d) {
   const extraThumbs = photoList.slice(1).filter(Boolean);
   if (extraThumbs.length) {
     const imgs = extraThumbs.map(function (t, i) {
-      return '<img class="v2-dog-strip-img" src="' + esc(t) + '" alt="' + esc(name) + ' 사진 ' + (i + 2) + '" loading="lazy" decoding="async">';
+      return '<button type="button" class="v2-dog-strip-btn" data-action="photo-view" data-photo-idx="' + (i + 1) + '" aria-label="' + esc(name) + ' 사진 ' + (i + 2) + ' 크게 보기">' +
+        '<img class="v2-dog-strip-img" src="' + esc(t) + '" alt="' + esc(name) + ' 사진 ' + (i + 2) + '" loading="lazy" decoding="async"></button>';
     }).join('');
     strip = '<div class="v2-dog-strip" aria-label="사진 더 보기">' + imgs + '</div>';
   }
@@ -231,6 +242,28 @@ function tintOfDog(id) {
   return tints[h % tints.length];
 }
 
+/* ---------- 사진 크게 보기 (v4.14 · 29번) — 최신순 배열 그대로 mediaViewer 로 ---------- */
+function openPhotoViewer(startIdx) {
+  if (!dog) return;
+  const list = feed.orderedPhotosForDetail(dog.id, photosOf(dog));
+  if (!list.length) return;
+  const nm = String(dog.name || '아이');
+  const items = list.map(function (u) { return { src: u, alt: nm + ' 사진', caption: nm }; });
+  mediaViewer.openImages(items, Math.min(Math.max(0, startIdx || 0), items.length - 1));
+}
+
+/* ---------- 댓글 ♥ (v4.14 · comment_likes · comment_type 'dog') ---------- */
+async function onCommentLike(cid) {
+  if (!cid) return;
+  if (authMachine.getState() !== 'LOGGED_IN') {
+    link.requestLogin({ type: 'dog', id: currentId, notice: '로그인하면 댓글에 하트를 누를 수 있어요.' });
+    return;
+  }
+  const res = await feed.toggleCommentLike('dog', cid);
+  if (res && res.ok) { renderComments(); return; }
+  showComposeErr(res && res.code === 'unavailable' ? '댓글 좋아요를 준비 중이에요. 잠시 후 다시 시도해 주세요.' : '하트를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
+}
+
 /* ---------- 사진 올리기 + (v4.10) ---------- */
 function syncPhotoBar() {
   if (!bodyEl) return;
@@ -280,9 +313,9 @@ async function uploadDetailPhoto(file) {
     if (res && res.ok) {
       ok = true; msg = '사진을 올렸어요';
       if (currentId === targetId && dog && String(dog.id) === targetId) {
-        /* DB dogs.photos 와 같이 끝에 append → 화면은 뒤집어(최신 먼저) 그리므로 맨 앞 사진이 된다 */
+        /* DB dogs.photos 와 같이 맨 앞에 넣는다 (RPC 가 맨 앞에 추가 → 최신이 [0]) */
         const list = photosOf(dog);
-        if (res.dataUrl && list.indexOf(res.dataUrl) === -1) list.push(res.dataUrl);
+        if (res.dataUrl && list.indexOf(res.dataUrl) === -1) list.unshift(res.dataUrl);
         dog.photos = list;
         detailCache.set(targetId, { dog: dog, ts: Date.now() });
       }
@@ -318,8 +351,11 @@ function commentsSectionHtml() {
   else {
     listHtml = '<ul class="v2-comments-list">' + comments.map(function (c) {
       const who = c.author_name || '익명';
+      const cl = c.id ? feed.commentLikeOf('dog', c.id) : { n: 0, me: false };
       return '<li class="v2-comment">' +
-        '<div class="v2-comment-head"><strong class="v2-comment-author">' + esc(who) + '</strong><span class="v2-comment-time">' + esc(relTime(c.created_at)) + '</span></div>' +
+        '<div class="v2-comment-head"><strong class="v2-comment-author">' + esc(who) + '</strong><span class="v2-comment-time">' + esc(relTime(c.created_at)) + '</span>' +
+          (c.id ? '<button type="button" class="v4-like-btn v4-like-sm' + (cl.me ? ' is-on' : '') + '" data-action="comment-like" data-cmt-id="' + esc(c.id) + '" aria-pressed="' + (cl.me ? 'true' : 'false') + '" aria-label="댓글 좋아요">' + likeHeartSvg(16) + '<b>' + cl.n + '</b></button>' : '') +
+        '</div>' +
         '<p class="v2-comment-body">' + esc(c.content || '') + '</p>' +
       '</li>';
     }).join('') + '</ul>';
@@ -357,7 +393,15 @@ function commentsSectionHtml() {
 function renderComments() {
   if (!dog) return;
   const sec = bodyEl.querySelector('#v2-dog-comments');
-  if (sec) sec.outerHTML = commentsSectionHtml();
+  if (!sec) return;
+  /* 다시 그려도 쓰던 댓글·포커스는 그대로 */
+  const oldInp = sec.querySelector('#v2-dog-comment-input');
+  const typed = oldInp ? oldInp.value : '';
+  const hadFocus = !!(oldInp && document.activeElement === oldInp);
+  sec.outerHTML = commentsSectionHtml();
+  const newInp = bodyEl.querySelector('#v2-dog-comment-input');
+  if (newInp && typed) newInp.value = typed;
+  if (newInp && hadFocus) { try { newInp.focus({ preventScroll: true }); } catch (e) { /* 무시 */ } }
 }
 
 async function loadDetail() {

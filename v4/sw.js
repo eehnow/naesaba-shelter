@@ -1,12 +1,12 @@
-/* 내사바 v4 전용 Service Worker — /naesaba-shelter/v4/ 만 담당한다. (v4.13: 캐시 이름 naesaba-v4-v13 · 아이들 탭 방 배치 8분류(방 전체·견사(좌)·견사(우)·쪼꼬미방·꼬물이방·고양이방·운동장·사무실) · 상태 칩 2개(전체·입양 간 아이) · 기본 전체=보호 중(입양·별이 된 아이 제외, 병원·학원 포함))
-   - 캐시는 'naesaba-v4-v13' 하나뿐이다. 루트(main) SW 의 'naesaba-shell-*' 캐시와 완전히 분리된다.
+/* 내사바 v4 전용 Service Worker — /naesaba-shelter/v4/ 만 담당한다. (v4.14: 캐시 이름 naesaba-v4-v14 · Supabase Storage 사진 전환 + 1080px WebP 0.80 화질 복구 + d009 중복 제거·새 사진 순서 수리 + 스토리 줄 0.2초 페이드 + 방 배치 9개 1줄(+입양) + 초성 통합 검색 + 키보드 가림 방지 + 사진 전체화면 슬라이드 + 게시글·댓글 좋아요 하트)
+   - 캐시는 'naesaba-v4-v14' 하나뿐이다. 루트(main) SW 의 'naesaba-shell-*' 캐시와 완전히 분리된다.
    - activate 에서 지우는 것은 'naesaba-v4-' 로 시작하는 옛 캐시(naesaba-v4-v1 등)뿐이다.
      main 캐시(naesaba-shell-*)·localStorage 는 절대 건드리지 않는다.
    - Supabase(co주소) REST/Auth/Storage 요청은 절대 가로채지도, 캐시에 넣지도 않는다(그대로 네트워크로 통과).
    - /v4/ 밖의 같은 출처 요청도 건드리지 않는다.
    - network-first: 온라인일 땐 항상 새 내용, 오프라인일 때만 캐시로 응답한다.
      (같은 출처 /v4/ 정적 셸·에셋·WebP 썸네일만 응답 후 캐시에 복사한다) */
-const CACHE = 'naesaba-v4-v13';
+const CACHE = 'naesaba-v4-v14';
 const CACHE_PREFIX = 'naesaba-v4-';
 const V4_BASE = new URL('./', self.location.href).pathname; /* '/naesaba-shelter/v4/' */
 const SUPABASE_HOST = /(^|\.)supabase\.co$/i;
@@ -39,7 +39,11 @@ const SHELL = [
   './m-v3/data/photoMap.js',
   './m-v3/data/feed.js',
   './m-v3/data/media.js',
+  './m-v3/data/search.js',
   './m-v3/ui/link.js',
+  './m-v3/ui/heart.js',
+  './m-v3/ui/keyboard.js',
+  './m-v3/ui/search.js',
   './m-v3/ui/cards.js',
   './m-v3/ui/feedCard.js',
   './m-v3/ui/shell.js',

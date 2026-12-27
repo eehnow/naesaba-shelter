@@ -11,6 +11,7 @@ import * as dogDetail from './dogDetail.js';
 import * as postDetail from './postDetail.js';
 import * as mediaViewer from './mediaViewer.js';
 import * as shelterInfo from './shelterInfo.js';
+import * as search from './search.js';
 import { todayLabel, relTime, fmtDateTime, nicknameOf, esc } from '../data/format.js';
 
 export const TABS = ['home', 'dogs', 'board', 'me'];
@@ -255,8 +256,11 @@ function skeleton() {
     '          <span class="v3-brand-sub">1보호소 · 김포 양촌읍</span>',
     '        </span>',
     '      </button>',
-    '      <button type="button" class="v3-btn v3-tone-mint v3-login-btn" id="v3-login-btn" aria-label="로그인 또는 내 정보">' +
+    '      <div class="v3-header-right">',
+    '        <button type="button" class="v3-search-btn" id="v3-search-btn" aria-label="검색" aria-haspopup="dialog">' + search.searchIconSvg() + '</button>',
+    '        <button type="button" class="v3-btn v3-tone-mint v3-login-btn" id="v3-login-btn" aria-label="로그인 또는 내 정보">' +
            '<span class="v3-login-ico" aria-hidden="true">' + USER_SVG + '</span><span id="v3-login-label">로그인</span></button>',
+    '      </div>',
     '    </div>',
     '    <div class="v3-stamp" id="v3-stamp">',
     '      <span id="v3-stamp-left" class="v3-stamp-left"></span>',
@@ -294,6 +298,7 @@ export function initShell() {
     loading: $('v4-screen-loading'),
     app: $('v4-app'),
     brandBtn: $('v3-brand-btn'),
+    searchBtn: $('v3-search-btn'),
     loginBtn: $('v3-login-btn'),
     loginLabel: $('v3-login-label'),
     reauth: $('v4-reauth'),
@@ -314,6 +319,8 @@ export function initShell() {
     setTab(name);
   });
   if (refs.brandBtn) refs.brandBtn.addEventListener('click', function () { shelterInfo.open(); });
+  /* v4.14(27번): 헤더 돋보기 — 앱 전체 통합 검색(아이들·게시글·댓글 · 초성 · 메모리 검색) */
+  if (refs.searchBtn) refs.searchBtn.addEventListener('click', function () { search.open(); });
   refs.loginBtn.addEventListener('click', function () {
     if (currentState === 'LOGGED_IN') setTab('me');
     else if (currentState === 'NEEDS_REAUTH') loginView.open('login', { notice: '다시 로그인해 주세요.' });
@@ -326,6 +333,7 @@ export function initShell() {
   dogDetail.initDogDetail();
   postDetail.initPostDetail();
   shelterInfo.initShelterInfo();
+  search.initSearch();
 
   /* 뒤로가기: 오버레이·미디어 보기가 열리고 닫힐 때마다 history 엔트리를 맞춘다 */
   navPos = navPosOf(history.state);   /* 새로고침으로 돌아왔으면 지금 서 있는 자리를 그대로 읽는다 */
