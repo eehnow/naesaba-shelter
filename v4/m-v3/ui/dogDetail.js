@@ -1,6 +1,6 @@
 /* 내사바 v4 · m-v2 · 아이 상세 오버레이
-   - 사진(원본 사진 1장 + 나머지는 썸네일) · 정보 · 담당 아이 지정 · 입양 문의 · 한마디(dog_comments)
-   - 담당 아이는 DB 스키마 변경 없이 로컬에만 저장한다: naesaba_v4_my_dog:<uid|guest>
+   - 사진(원본 사진 1장 + 나머지는 썸네일) · 정보 · 대부·대모 지정(성별에 맞춰 대부/대모/대부·대모) · 입양 문의 · 한마디(dog_comments)
+   - 대부·대모 중인 아이는 DB 스키마 변경 없이 로컬에만 저장한다: naesaba_v4_my_dog:<uid|guest> (키 이름 그대로)
        · owner 가 다르면 절대 읽지 않는다(guest 지정은 로그인 계정으로 넘어가지 않음)
    - 댓글은 LOGGED_IN 일 때만 보낸다. GUEST 에게는 깔끔한 로그인 안내를 보여 주고,
      로그인하면 보던 이 상세를 다시 열어 준다(shell.requestLogin). */
@@ -8,7 +8,7 @@ import * as overlayManager from '../../m-v1/ui/overlayManager.js';
 import * as authMachine from '../../m-v1/auth/authMachine.js';
 import * as store from '../data/store.js';
 import { sbGet, sbInsert } from '../api.js';
-import { esc, roomLabel, dogStatus, zoneLines, fmtFull, relTime, fmtDateTime, nicknameOf } from '../data/format.js';
+import { esc, roomLabel, dogStatus, zoneLines, fmtFull, relTime, fmtDateTime, nicknameOf, sponsorWordOf, dogSexRaw } from '../data/format.js';
 import { dogPhotos } from '../data/photoMap.js';
 import { dogThumb } from '../data/thumbMap.js';
 import { BACK_SVG } from './cards.js';
@@ -167,10 +167,13 @@ function profileHtml(d) {
   const mine = store.getMyDog(owner);
   const isMine = !!(mine && String(mine.dogId) === String(d.id));
   const loggedIn = authMachine.getState() === 'LOGGED_IN';
-  const btnLabel = isMine ? '담당 아이 해제' : (mine && String(mine.dogId) !== String(d.id) ? '담당 아이로 바꾸기' : '담당 아이 지정');
+  /* 성별에 맞는 표현: 수컷은 대부, 암컷은 대모, 모르면 대부·대모 */
+  const word = sponsorWordOf(d);
+  const mineWord = mine ? sponsorWordOf(store.peekDogLite(mine.dogId) || { sex: mine.sex }) : '대부·대모';
+  const btnLabel = isMine ? (word + ' 해제') : (mine && String(mine.dogId) !== String(d.id) ? (word + ' 아이로 바꾸기') : (word + ' 지정'));
   let mineHint;
-  if (isMine) mineHint = '지금 내 담당 아이예요. 내 정보에서 빠르게 볼 수 있어요.';
-  else if (mine) mineHint = '지금 담당 아이는 ' + mine.name + ' · 바꾸면 이 아이로 저장돼요.';
+  if (isMine) mineHint = '지금 내 ' + word + ' 중인 아이예요. 내 정보에서 빠르게 볼 수 있어요.';
+  else if (mine) mineHint = '지금 ' + mineWord + ' 중인 아이는 ' + mine.name + ' · 바꾸면 이 아이가 ' + word + ' 아이로 저장돼요.';
   else mineHint = '지정하면 내 정보에서 이 아이를 빠르게 볼 수 있어요.';
   if (!loggedIn) mineHint += ' 로그인 전에는 이 기기에만 저장돼요.';
   const msg = myMsg || '';
@@ -357,15 +360,16 @@ function toggleMyDog() {
   if (!dog) return;
   const owner = store.ownerKey();
   const mine = store.getMyDog(owner);
+  const w = sponsorWordOf(dog);
   if (mine && String(mine.dogId) === String(dog.id)) {
     store.clearMyDog(owner);
-    myMsg = '담당 아이에서 빼 두었어요.';
+    myMsg = w + ' 중인 아이에서 빼 두었어요.';
   } else if (mine) {
-    store.setMyDog({ id: dog.id, name: dog.name, room_id: dog.room_id }, owner);
-    myMsg = mine.name + ' → ' + dog.name + ' · 담당 아이를 바꿨어요.';
+    store.setMyDog({ id: dog.id, name: dog.name, room_id: dog.room_id, sex: dogSexRaw(dog) }, owner);
+    myMsg = mine.name + ' → ' + dog.name + ' · ' + w + ' 아이로 바꿨어요.';
   } else {
-    store.setMyDog({ id: dog.id, name: dog.name, room_id: dog.room_id }, owner);
-    myMsg = dog.name + ' · 담당 아이로 지정했어요.';
+    store.setMyDog({ id: dog.id, name: dog.name, room_id: dog.room_id, sex: dogSexRaw(dog) }, owner);
+    myMsg = dog.name + ' · ' + w + ' 지정했어요.';
   }
   renderAll();
 }

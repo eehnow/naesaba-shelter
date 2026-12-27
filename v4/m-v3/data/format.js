@@ -173,6 +173,39 @@ export function sexLabel(v) {
   return s;
 }
 
+/* ---------- 대부·대모 (성별에 맞는 후원 표현) ----------
+   - 수컷(남·수·수컷·M·male·boy) → '대부' / 암컷(여·암·암컷·F·female·girl) → '대모' / 모르면 '대부·대모'
+   - dogs.zone 의 sex(JSON) 또는 dog.sex · dog.gender 톤을 본다. */
+const SPONSOR_MALE = ['남', '남아', '남자', '수', '수컷', 'm', 'male', 'boy'];
+const SPONSOR_FEMALE = ['여', '여아', '여자', '암', '암컷', 'f', 'female', 'girl'];
+
+export function dogSexRaw(d) {
+  if (!d) return '';
+  if (typeof d === 'string') return d.trim();
+  const z = parseZone(d.zone);
+  const fromZone = z && (z.sex || z.gender);
+  return String(fromZone || d.sex || d.gender || '').trim();
+}
+
+/* 'male' | 'female' | '' (모름) */
+export function dogSponsorKind(d) {
+  const s = dogSexRaw(d).toLowerCase();
+  if (!s) return '';
+  if (SPONSOR_MALE.indexOf(s) >= 0) return 'male';
+  if (SPONSOR_FEMALE.indexOf(s) >= 0) return 'female';
+  /* '암컷(중성화)' 같은 복합 문구는 앞 단어로 판단한다 */
+  const head = s.split(/[\s(\/,]/)[0];
+  if (SPONSOR_MALE.indexOf(head) >= 0) return 'male';
+  if (SPONSOR_FEMALE.indexOf(head) >= 0) return 'female';
+  return '';
+}
+
+/* 아이나 기록의 성별에 따른 표현: '대부' | '대모' | '대부·대모' */
+export function sponsorWordOf(d) {
+  const k = dogSponsorKind(d);
+  return k === 'male' ? '대부' : k === 'female' ? '대모' : '대부·대모';
+}
+
 /* zone → ['암컷', '생후 3개월 (2026-12-20생)'] 같은 줄 목록 */
 export function zoneLines(zone) {
   const z = parseZone(zone);

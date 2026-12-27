@@ -8,24 +8,25 @@ import { esc } from '../data/format.js';
 import { BACK_SVG } from './cards.js';
 
 /* 확인 출처
-   - v4/m-v3/ui/homeView.js '공식 보호소 안내' (전화 02-2644-2545 · 신한 140-013-176391 예금주 내사랑바둑이 ·
-     1보호소 김포시 양촌읍 누산리 1068-9 · cafe.naver.com/ilovedogbob)
-   - 보호소 기록(2026-12-05 확인): 대표 정경순 · 사업자번호 844-80-00834 · 서울시 비영리민간단체 등록 제2161호 ·
-     사무실 서울 양천구 목동서로 35, 3층 301호 · 2보호소 김포시 양촌읍 양곡리 257-7 */
+   - v4/m-v3/ui/homeView.js '공식 보호소 안내' (전화 02-2644-2545 · 신한은행 100-025-864908 내사랑바둑이(정경순) ·
+     cafe.naver.com/ilovedogbob)
+   - 보호소 기록(2026-12-05 확인): 대표 정경순 · 사업자번호 844-80-00834 · 서울시 비영리민간단체 등록 제2161호
+   - v4 수정: 상세 주소(지번·층·호수)는 적지 않는다 — 넓은 지역명만 남긴다 */
 export const SHELTER_INFO = Object.freeze({
   name: '내사랑바둑이',
   kind: '비영리 민간 유기견 보호소',
-  shelter1: '김포시 양촌읍 누산리 1068-9',
-  shelter2: '김포시 양촌읍 양곡리 257-7',
-  office: '서울 양천구 목동서로 35, 3층 301호',
+  shelter1: '경기도 김포시 양촌읍',
+  shelter2: '경기도 김포시 양촌읍',
+  office: '서울특별시 양천구',
   ceo: '정경순',
   bizNo: '844-80-00834',
   registration: '서울시 비영리민간단체 등록 제2161호',
   phone: '02-2644-2545',
   cafe: 'cafe.naver.com/ilovedogbob',
-  bankName: '신한',
-  bankAccount: '140-013-176391',
-  bankHolder: '예금주 내사랑바둑이',
+  bankName: '신한은행',
+  bankAccount: '100-025-864908',
+  bankHolder: '내사랑바둑이(정경순)',
+  bankDisplay: '신한은행 100-025-864908 내사랑바둑이(정경순)',
 });
 
 let el = null;
@@ -39,10 +40,10 @@ function bodyHtml() {
     '    <img class="v4-shelter-ico" src="./icons/icon-192.png" alt="" width="52" height="52" decoding="async">',
     '    <div class="v4-shelter-headtext">',
     '      <h2 class="v4-shelter-title" id="v4-shelter-title">내사랑바둑이 1보호소</h2>',
-    '      <p class="v4-shelter-sub">' + esc(s.kind) + ' · 김포 누산리</p>',
+    '      <p class="v4-shelter-sub">' + esc(s.kind) + ' · 김포 양촌읍</p>',
     '    </div>',
     '  </div>',
-    '  <p class="v4-shelter-lead">' + esc(s.name) + '는 유기견을 보호하며 새 가족을 만나게 하는 ' + esc(s.kind) + '예요. 이 앱은 1보호소(김포 누산리) 아이들의 소식을 전해요.</p>',
+    '  <p class="v4-shelter-lead">' + esc(s.name) + '는 유기견을 보호하며 새 가족을 만나게 하는 ' + esc(s.kind) + '예요. 이 앱은 1보호소(경기도 김포시 양촌읍) 아이들의 소식을 전해요.</p>',
 
     '  <section class="v4-shelter-card" aria-labelledby="v4-shelter-info-h">',
     '    <h3 class="v4-shelter-h" id="v4-shelter-info-h">보호소 정보</h3>',
@@ -59,8 +60,7 @@ function bodyHtml() {
 
     '  <section class="v4-shelter-card v4-shelter-donate" aria-labelledby="v4-shelter-donate-h">',
     '    <h3 class="v4-shelter-h" id="v4-shelter-donate-h">후원 계좌</h3>',
-    '    <p class="v4-shelter-bank"><span class="v4-plain-url">' + esc(s.bankName) + ' ' + esc(s.bankAccount) + '</span></p>',
-    '    <p class="v4-shelter-holder">' + esc(s.bankHolder) + '</p>',
+    '    <p class="v4-shelter-bank"><span class="v4-plain-url">' + esc(s.bankName + ' ' + s.bankAccount + ' ' + s.bankHolder) + '</span></p>',
     '    <p class="v4-shelter-hint">계좌번호를 길게 눌러 복사할 수 있어요.</p>',
     '  </section>',
 

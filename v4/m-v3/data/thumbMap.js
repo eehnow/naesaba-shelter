@@ -96,6 +96,31 @@ export function postThumb(id) { var a = postThumbs(id); for (var i = 0; i < a.le
 /* 아이 id → 썸네일 경로 배열 */
 export function dogThumbs(id) { return clean(DOG_THUMBS[String(id)]); }
 export function dogThumb(id) { var a = dogThumbs(id); for (var i = 0; i < a.length; i++) if (a[i]) return a[i]; return ''; }
+/* 틱톡 영상 ID → 로컬 정적 WebP 썸네일 (0원 · TikTok 영상 페이지의 커버 이미지를 미리 내려받아 변환)
+   - 브라우저에서 oEmbed 로 실시간 요청하던 것을 대신한다(모바일에서 자주 막힘).
+   - 삭제·심사중·지역제한으로 커버를 못 받은 영상 3개는 일부러 비워 둔다(앱은 자리표시로 안전하게 표시).
+     7632974732761107730(삭제) · 7614890457234935058(작성자 심사중) · 7626342833779117319(지역 제한) */
+export const TIKTOK_THUMBS = {
+  "7640039674748226837": "./assets/thumbs/tt_7640039674748226837.webp",
+  "7696085830703598856": "./assets/thumbs/tt_7696085830703598856.webp",
+  "7387342032982773009": "./assets/thumbs/tt_7387342032982773009.webp",
+  "7611300808159743252": "./assets/thumbs/tt_7611300808159743252.webp",
+  "7620614220119280917": "./assets/thumbs/tt_7620614220119280917.webp",
+  "7609254512301198613": "./assets/thumbs/tt_7609254512301198613.webp",
+  "7614048462706871570": "./assets/thumbs/tt_7614048462706871570.webp",
+  "7612240132015492373": "./assets/thumbs/tt_7612240132015492373.webp",
+  "7711685411860483334": "./assets/thumbs/tt_7711685411860483334.webp",
+  "7703163509185498376": "./assets/thumbs/tt_7703163509185498376.webp",
+  "7696070851044658454": "./assets/thumbs/tt_7696070851044658454.webp",
+  "7721279737473256711": "./assets/thumbs/tt_7721279737473256711.webp",
+  "7561372216202464519": "./assets/thumbs/tt_7561372216202464519.webp",
+  "7720936483959459093": "./assets/thumbs/tt_7720936483959459093.webp",
+  "7578455349586447636": "./assets/thumbs/tt_7578455349586447636.webp",
+  "7575494971852098823": "./assets/thumbs/tt_7575494971852098823.webp",
+};
+export function tiktokThumb(id) { return TIKTOK_THUMBS[String(id || '')] || ''; }
+export function hasTiktokThumb(id) { return !!TIKTOK_THUMBS[String(id || '')]; }
+
 /* 원본 URL → 로컬 썸네일, 없으면 원본 URL 그대로 (안전 폴백) */
 export function thumbForUrl(url) { return URL_THUMBS[String(url)] || String(url || ''); }
 export function hasThumbForUrl(url) { return !!URL_THUMBS[String(url)]; }

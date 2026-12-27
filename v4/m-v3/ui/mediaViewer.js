@@ -17,6 +17,12 @@ let idx = 0;
 let onChange = null;
 let drag = null;
 let built = false;
+let ttUnmutePending = false;   /* 틱톡 플레이어는 자동재생하며 스스로 음소거(onMute)한다 → onPlayerReady 때 unMute 메시지 */
+
+function sendTtUnmute(win) {
+  if (!win) return;
+  try { win.postMessage({ type: 'unMute', value: null, 'x-tiktok-player': true }, '*'); } catch (e) { /* 무시 */ }
+}
 
 export function setOnChange(fn) { onChange = fn; }
 function notify() { if (onChange) { try { onChange(); } catch (e) {} } }
@@ -99,6 +105,24 @@ export function initMediaViewer() {
   }
   imgStage.addEventListener('pointerup', dragEnd);
   imgStage.addEventListener('pointercancel', dragEnd);
+
+  /* 틱톡 Embed Player(player/v1) 는 자동재생을 시작하면 스스로 음소거 상태가 된다.
+     플레이어가 보내는 onPlayerReady 메시지를 받은 뒤 unMute 를 보내 소리를 되살린다(사용자가 누른 탭 제스처 뒤). */
+  window.addEventListener('message', function (e) {
+    if (e.origin !== 'https://www.tiktok.com') return;
+    if (!isOpen() || mode !== 'videos') return;
+    const fr = vidStage.querySelector('iframe');
+    if (!fr || e.source !== fr.contentWindow) return;
+    let d = e.data;
+    if (typeof d === 'string') { try { d = JSON.parse(d); } catch (err) { return; } }
+    if (!d || d['x-tiktok-player'] !== true) return;
+    if (d.type === 'onPlayerReady' && ttUnmutePending) {
+      ttUnmutePending = false;
+      sendTtUnmute(fr.contentWindow);
+      setTimeout(function () { sendTtUnmute(fr.contentWindow); }, 400);
+      setTimeout(function () { sendTtUnmute(fr.contentWindow); }, 900);
+    }
+  });
 
   /* 키보드: Esc 닫기 · ←/→ 이전/다음 (아래 글 상세의 Esc 까지 함께 닫히지 않게 capture 에서 멈춘다) */
   document.addEventListener('keydown', function (e) {
@@ -183,16 +207,25 @@ function kindLabel(v) {
 }
 
 function videoSlideHtml(v) {
-  if (v.kind === 'yt' || v.kind === 'ig') {
-    const cls = v.kind === 'ig' || v.vertical ? 'is-v' : 'is-h';
-    const sb = v.kind === 'ig' ? ' sandbox="allow-scripts allow-same-origin allow-presentation"' : '';
-    return '<div class="v4-mv-frame ' + cls + '"><iframe src="' + esc(v.embed) + '" title="' + esc(kindLabel(v)) + ' 영상 재생"' + sb +
+  if (v.kind === 'yt') {
+    const cls = v.vertical ? 'is-v' : 'is-h';
+    /* autoplay=1 · playsinline=1 · enablejsapi=1 은 v.embed 에 이미 들어 있다.
+       이 함수는 클릭 핸들러 안에서 동기로 불린다 — iframe 을 바로 끼워야 사용자 제스처가 살아 남아 소리와 함께 자동재생된다. */
+    return '<div class="v4-mv-frame ' + cls + '"><iframe src="' + esc(v.embed) + '" title="' + esc(kindLabel(v)) + ' 영상 재생"' +
+      ' allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>';
+  }
+  if (v.kind === 'ig') {
+    /* 인스타 /reel/{code}/embed/ — ?autoplay=1 을 붙여 보지만, 인스타 임베드가 재생 버튼을 요구할 수 있다(플랫폼 제약) */
+    const igSrc = v.embed + (v.embed.indexOf('?') >= 0 ? '&' : '?') + 'autoplay=1';
+    return '<div class="v4-mv-frame is-v"><iframe src="' + esc(igSrc) + '" title="' + esc(kindLabel(v)) + ' 영상 재생"' +
+      ' sandbox="allow-scripts allow-same-origin allow-presentation"' +
       ' allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>';
   }
   if (v.kind === 'file') {
     return '<div class="v4-mv-frame is-h"><video src="' + esc(v.src) + '" controls playsinline autoplay preload="metadata"></video></div>';
   }
-  /* 틱톡: 숫자 영상 ID 가 있으면 embed/v2 iframe 으로 앱 안에서 재생, 없으면(짧은 링크) 미리보기 카드 + 주소는 클릭 불가 일반 글자로 */
+  /* 틱톡: 숫자 영상 ID 가 있으면 공식 Embed Player(player/v1 · autoplay=1) iframe 으로 앱 안에서 바로 재생,
+     없으면(짧은 링크) 미리보기 카드 + 주소는 클릭 불가 일반 글자로 */
   if (v.kind === 'tt' && v.embed) {
     return '<div class="v4-mv-frame is-v"><iframe src="' + esc(v.embed) + '" title="' + esc(kindLabel(v)) + ' 영상 재생"' +
       ' sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox allow-forms"' +
@@ -207,17 +240,19 @@ function videoSlideHtml(v) {
 function vidGo(i) {
   idx = clamp(i);
   const v = list[idx] || {};
+  ttUnmutePending = (v.kind === 'tt' && !!v.embed);
   vidStage.innerHTML = videoSlideHtml(v);
   posEl.textContent = (idx + 1) + ' / ' + list.length;
   prevBtn.disabled = idx <= 0;
   nextBtn.disabled = idx >= list.length - 1;
   titleEl.textContent = v.caption || (kindLabel(v) + ' ' + (idx + 1));
-  if (v.kind === 'tt' && !v.thumb && v.url) {
+  /* 매핑에 없는 틱톡은 oEmbed 썸네일을 한 번 시도한다(임베드 영상은 다시 그리지 않는다 — 자동재생 제스처 유지) */
+  if (v.kind === 'tt' && !v.thumb && !v.embed && v.url) {
     const token = idx;
     resolveTikTokThumb(v.url).then(function (t) {
       if (!t) return;
       v.thumb = t;
-      if (isOpen() && mode === 'videos' && idx === token && list[idx] === v) vidGo(idx);
+      if (isOpen() && mode === 'videos' && idx === token && list[idx] === v && !v.embed) vidGo(idx);
     });
   }
 }

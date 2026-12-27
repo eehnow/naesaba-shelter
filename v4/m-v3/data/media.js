@@ -5,7 +5,7 @@
    - 인스타그램은 shortcode 로 중복을 막는다(사진으로 이미 잡힌 글의 본문 링크를 다시 영상으로 만들지 않는다)
    getPostMedia(post) → { videos:[…], images:[…], links:[…] } */
 import { parseImageField } from './format.js';
-import { hasThumbForUrl, thumbForUrl } from './thumbMap.js';
+import { hasThumbForUrl, thumbForUrl, tiktokThumb } from './thumbMap.js';
 
 /* ---------- 유튜브 ---------- */
 export function ytIdFromUrl(u) {
@@ -22,7 +22,7 @@ export function ytThumbUrl(id, vertical) {
 }
 export function ytEmbedUrl(id) {
   return 'https://www.youtube.com/embed/' + encodeURIComponent(String(id || '')) +
-    '?autoplay=1&playsinline=1&rel=0&iv_load_policy=3&fs=0&modestbranding=1&controls=1';
+    '?autoplay=1&playsinline=1&rel=0&iv_load_policy=3&fs=0&modestbranding=1&controls=1&enablejsapi=1';
 }
 
 /* ---------- 인스타그램 ---------- */
@@ -34,11 +34,22 @@ function igMatch(u) {
 }
 export function instaCodeFromUrl(u) { const g = igMatch(u); return g ? g.code : ''; }
 export function instaKindFromUrl(u) { const g = igMatch(u); return g ? g.kind : ''; }
-export function instaEmbedUrl(code, kind) {
-  return 'https://www.instagram.com/' + (kind === 'p' ? 'p' : 'reel') + '/' + encodeURIComponent(String(code || '')) + '/embed/';
+/* 인스타그램은 /p/ 도 /reel/ 도 모두 릴스로 본다 — 항상 /reel/{code}/embed/ 로 재생 */
+export function instaEmbedUrl(code) {
+  return 'https://www.instagram.com/reel/' + encodeURIComponent(String(code || '')) + '/embed/';
 }
 export function instaThumbUrl(code) {
   return 'https://www.instagram.com/p/' + encodeURIComponent(String(code || '')) + '/media/?size=l';
+}
+/* 인스타 shortcode → 미리 받아 둔 로컬 WebP 썸네일(있으면). 없으면 빈 문자열 */
+function localIgThumb(code) {
+  const c = String(code || '');
+  if (!c) return '';
+  const mediaUrl = 'https://www.instagram.com/p/' + c + '/media/?size=l';
+  if (hasThumbForUrl(mediaUrl)) return thumbForUrl(mediaUrl);
+  const reelUrl = 'https://www.instagram.com/reel/' + c + '/media/?size=l';
+  if (hasThumbForUrl(reelUrl)) return thumbForUrl(reelUrl);
+  return '';
 }
 
 /* ---------- 틱톡 ---------- */
@@ -55,11 +66,13 @@ export function tiktokIsUrl(u) {
   if (!/tiktok\.com/i.test(u)) return false;
   return !!(tiktokIdFromUrl(u) || /tiktok\.com\/t\/[A-Za-z0-9]+/i.test(u) || /(?:vm|vt)\.tiktok\.com\//i.test(u));
 }
-/* 숫자 영상 ID 가 있을 때만 인앱 재생 주소를 만든다 (짧은 링크 vt./vm. 은 빈 문자열 → 외부 링크 폴백) */
+/* 숫자 영상 ID 가 있을 때만 인앱 재생 주소를 만든다 (짧은 링크 vt./vm. 은 빈 문자열 → 외부 링크 폴백)
+   - TikTok 공식 Embed Player(player/v1) 를 쓴다: autoplay=1 이 실제로 동작하고, embed/v2 는 자동재생이 없다.
+   - 플레이어가 자동재생 시 스스로 음소거(onMute)하므로 mediaViewer 가 onPlayerReady 때 unMute 메시지를 보낸다. */
 export function tiktokEmbedUrl(id) {
   const t = String(id || '').trim();
   if (!/^\d{6,}$/.test(t)) return '';
-  return 'https://www.tiktok.com/embed/v2/' + encodeURIComponent(t);
+  return 'https://www.tiktok.com/player/v1/' + encodeURIComponent(t) + '?autoplay=1&controls=1&description=0&music_info=0&rel=0';
 }
 
 const VIDEO_EXT = /\.(?:mp4|webm|mov|m4v)(?:[?#].*)?$/i;
@@ -158,21 +171,21 @@ export function getPostMedia(post) {
 
     const ig = igMatch(u);
     if (ig) {
-      if (seenIg[ig.code] === 'image') return;     /* image_url 의 같은 shortcode 사진이 이미 있으면 건너뛴다 */
-      /* 이미 영상으로 잡혀 있어도 addVideo 로 한 번 더 보낸다 — 비어 있던 캡션을 본문 번호 줄로 채운다 */
+      /* 사용자 확인: 인스타 모든 글이 릴스다. /p/ 링크도 /reel/{code}/embed/ 영상으로 낸다. */
       seenIg[ig.code] = 'video';
       addVideo({
-        kind: 'ig', id: ig.code, igKind: ig.kind,
+        kind: 'ig', id: ig.code, igKind: 'reel',
         url: 'https://www.instagram.com/' + ig.kind + '/' + ig.code + '/',
-        vertical: true, caption: caption, thumb: instaThumbUrl(ig.code), embed: instaEmbedUrl(ig.code, ig.kind),
-        photoLink: ig.kind === 'p' && !fromField,
+        vertical: true, caption: caption,
+        thumb: localIgThumb(ig.code) || instaThumbUrl(ig.code),
+        embed: instaEmbedUrl(ig.code),
       });
       return;
     }
 
     if (tiktokIsUrl(u)) {
       const tid = tiktokIdFromUrl(u) || '';
-      addVideo({ kind: 'tt', id: tid, url: u, vertical: true, caption: caption, thumb: '', embed: tiktokEmbedUrl(tid) });
+      addVideo({ kind: 'tt', id: tid, url: u, vertical: true, caption: caption, thumb: tiktokThumb(tid), embed: tiktokEmbedUrl(tid) });
       return;
     }
 
@@ -194,49 +207,41 @@ export function getPostMedia(post) {
     }
   }
 
-  /* 본문 URL 미리 읽기 — image_url 의 /p/{code}/media/ 사진보다 본문의 /reel/{code}/ 영상이 우선한다.
-     (인스타 릴스는 썸네일이 /p/{code}/media/?size=l 로 오기 때문에, 먼저 사진으로 잡으면 릴스를 통째로 놓친다) */
+  /* 본문 URL 미리 읽기 — shortcode → { url, caption } (본문의 /reel/·/reels/·/p/ 링크 전부) */
   const body = String((post && post.body) || '');
   const capMap = body ? bodyCaptionMap(body) : {};
-  const bodyReel = {};   /* shortcode → { url, caption } (본문에 있는 /reel/·/reels/ 링크) */
+  const bodyIg = {};   /* shortcode → { url, caption } */
   if (body) {
     extractLinks(body).forEach(function (u) {
       let x = u; while (/[.,!?)\]}]+$/.test(x)) x = x.slice(0, -1);
       const g = igMatch(x);
-      if (g && g.kind === 'reel' && !bodyReel[g.code]) {
-        bodyReel[g.code] = { url: x, caption: capMap[x] || capMap[u] || '' };
+      if (g && !bodyIg[g.code]) {
+        bodyIg[g.code] = { url: x, caption: capMap[x] || capMap[u] || '' };
       }
     });
   }
 
-  /* 1) image_url — v3.5 boardImageEntries 와 같은 순서(배열 → 항목별 url·caption) */
+  /* 1) image_url — v3.5 boardImageEntries 와 같은 순서(배열 → 항목별 url·caption)
+     사용자 확인: 인스타 모든 글이 릴스다 — /p/{code}/media/ 사진도 정적 사진으로 두지 않고
+     /reel/{code}/embed/ 영상 카드로 낸다(미리 받아 둔 로컬 WebP 를 포스터로). */
   const parsed = parseImageField(post && post.image_url);
   parsed.forEach(function (e) {
     if (!e || !e.url) return;
     if (e.type === 'image' && e.instagram) {
       const g = igMatch(e.url) || igMatch(e.href);
       const code = g ? g.code : '';
-      if (code && seenIg[code]) return;
-      /* 같은 shortcode 의 본문 /reel/ 링크가 있거나 사진 주소 자체가 /reel/ 이면 → 정적 사진 대신 릴스 영상(로컬 WebP 를 포스터로) */
-      const reel = (code && bodyReel[code]) ? bodyReel[code] : null;
-      if (reel || (g && g.kind === 'reel')) {
-        const localThumb = hasThumbForUrl(e.url) ? thumbForUrl(e.url) : '';
-        if (code) seenIg[code] = 'video';
-        addVideo({
-          kind: 'ig', id: code, igKind: 'reel',
-          url: reel ? reel.url : ('https://www.instagram.com/reel/' + code + '/'),
-          vertical: true,
-          caption: (reel && reel.caption) || e.caption || '',
-          thumb: localThumb || instaThumbUrl(code),
-          embed: instaEmbedUrl(code, 'reel'),
-        });
-        return;
-      }
-      if (code) seenIg[code] = 'image';
-      const local = hasThumbForUrl(e.url) ? thumbForUrl(e.url) : '';
-      const href = e.href || (code ? ('https://www.instagram.com/p/' + code + '/') : '');
-      if (local) addImage(local, e.url, e.caption || '', true, href, false);
-      else links.push({ url: e.url, href: href || e.url, label: '인스타그램', caption: e.caption || '인스타그램 게시물' });
+      if (!code) { addUrl(e.url, e.caption || '', true); return; }
+      const bref = bodyIg[code] || null;
+      seenIg[code] = 'video';
+      const localThumb = hasThumbForUrl(e.url) ? thumbForUrl(e.url) : localIgThumb(code);
+      addVideo({
+        kind: 'ig', id: code, igKind: 'reel',
+        url: bref ? bref.url : ('https://www.instagram.com/reel/' + code + '/'),
+        vertical: true,
+        caption: e.caption || (bref && bref.caption) || '',
+        thumb: localThumb || instaThumbUrl(code),
+        embed: instaEmbedUrl(code),
+      });
       return;
     }
     addUrl(e.url, e.caption || '', true);
@@ -253,7 +258,7 @@ export function getPostMedia(post) {
   return { videos: videos, images: images, links: links };
 }
 
-/* 틱톡 썸네일 — oEmbed 가 열려 있으면 받아 오고, 막혀 있으면 조용히 포기(자리표시 유지) */
+/* 틱톡 썸네일 폴백(매핑에 없는 영상만) — oEmbed 가 thumbnail_url 을 주면 받아 오고, 없으면 조용히 포기(자리표시 유지) */
 const ttThumbCache = {};
 export async function resolveTikTokThumb(url) {
   const u = String(url || '');

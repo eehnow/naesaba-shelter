@@ -58,10 +58,10 @@ const HOME_HTML = [
   '  <h2 class="v3-official-title" id="v3-official-title">공식 보호소 안내 · 입양과 후원</h2>',
   '  <p class="v3-official-lead">실제 입양과 후원은 보호소 공식 창구로 안내해요. 앱 안의 가상 아이템(황금 동전 등)은 실제 후원·입양과 무관한 <strong>비금전·비환불</strong> 게임 요소입니다.</p>',
   '  <dl class="v3-official-list">',
-  '    <div><dt>보호소</dt><dd>내사랑바둑이 1보호소 · 김포시 양촌읍 누산리 1068-9</dd></div>',
+  '    <div><dt>보호소</dt><dd>내사랑바둑이 1보호소 · 경기도 김포시 양촌읍</dd></div>',
   '    <div><dt>전화</dt><dd><span class="v4-plain-url">02-2644-2545</span></dd></div>',
   '    <div><dt>공식 카페</dt><dd><span class="v4-plain-url">cafe.naver.com/ilovedogbob</span></dd></div>',
-  '    <div><dt>후원 계좌</dt><dd><span class="v4-plain-url">신한 140-013-176391 (예금주 내사랑바둑이)</span></dd></div>',
+  '    <div><dt>후원 계좌</dt><dd><span class="v4-plain-url">신한은행 100-025-864908 내사랑바둑이(정경순)</span></dd></div>',
   '  </dl>',
   '</section>',
 ].join('\n');

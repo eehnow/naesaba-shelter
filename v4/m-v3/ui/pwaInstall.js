@@ -43,6 +43,21 @@ function isIOS() {
   return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && (navigator.maxTouchPoints || 0) > 1);
 }
 
+/* 맥 사파리(데스크톱) — Safari 이면서 Chrome·Chromium·Edg 가 아닌 UA (iOS 는 위에서 걸러진다) */
+function isMacSafari() {
+  if (isIOS()) return false;
+  const ua = navigator.userAgent || '';
+  if (!/Macintosh/.test(ua) || !/Safari\//.test(ua)) return false;
+  return !/Chrome|Chromium|CriOS|Edg|EdgiOS|OPR|Firefox|FxiOS/i.test(ua);
+}
+
+/* PC · 맥 크롬 또는 엣지 */
+function isDesktopChromium() {
+  if (isAndroid() || isIOS()) return false;
+  const ua = navigator.userAgent || '';
+  return /Chrome\/|Chromium\/|Edg\//i.test(ua);
+}
+
 export function inAppWebview() {
   const ua = navigator.userAgent || '';
   return /KAKAOTALK|NAVER|Instagram|FBAN|FBAV|FB_IAB|Line\/|Band\/|DaumApps|YouTube|musical_ly|BytedanceWebview|TikTok|;\s*wv\)/i.test(ua);
@@ -55,7 +70,9 @@ export function chromeIntentUrl() {
 }
 
 /* 안드로이드 인앱 웹뷰 — '추가' 대신 'Chrome으로 열기' 를 보여 준다 */
-function useChromeIntent() { return isAndroid() && inAppWebview(); }
+export function useChromeIntent() { return isAndroid() && inAppWebview(); }
+
+export function isInstalled() { return installed; }
 
 export function canPrompt() { return !!deferred; }
 
@@ -93,7 +110,7 @@ export async function promptInstall() {
   }
 }
 
-/* 네이티브 창이 없을 때(iOS 사파리·인앱 브라우저·PC) 손으로 추가하는 길 안내 */
+/* 네이티브 창이 없을 때(iOS 사파리·인앱 브라우저·PC·맥) 손으로 추가하는 길 안내 */
 export function guideText() {
   if (inAppWebview()) {
     return isIOS()
@@ -101,7 +118,11 @@ export function guideText() {
       : '오른쪽 위 ⋮ → 다른 브라우저로 열기';
   }
   if (isIOS()) return '사파리 아래 공유 버튼 → 홈 화면에 추가 → 추가';
-  /* 네이티브 설치 창이 없을 때의 짧고 솔직한 안내 한 줄 */
+  /* 맥 사파리(아이폰 아님) — 위 메뉴의 공유 버튼에서 Dock에 추가 */
+  if (isMacSafari()) return '위 메뉴 공유 버튼 → Dock에 추가';
+  /* PC · 맥 크롬 또는 엣지 — 주소창 오른쪽 끝 설치 아이콘(모니터) 클릭 */
+  if (isDesktopChromium()) return '주소창 오른쪽 끝 설치 아이콘(모니터) 클릭';
+  /* 안드로이드 크롬 등: 네이티브 설치 창이 없을 때의 짧고 솔직한 안내 한 줄 */
   return '⋮ → 홈 화면에 추가 (있으면 아이콘으로 열기)';
 }
 
@@ -166,7 +187,7 @@ function buildBanner() {
 }
 
 /* 웹뷰가 intent:// 를 막으면 잠시 뒤 한 줄 안내(오른쪽 위 ⋮ → 다른 브라우저로 열기)로 바꾼다 */
-function openInChrome() {
+export function openInChrome() {
   const intent = chromeIntentUrl();
   if (bannerEl) bannerEl.dataset.lastIntent = intent;
   let left = false;
@@ -227,5 +248,6 @@ export function debug() {
     intentUrl: chromeIntentUrl(),
     buttonText: addBtnEl ? addBtnEl.textContent : '',
     guide: !!(bannerEl && bannerEl.classList.contains('is-guide')),
+    guideLine: guideText(),
   };
 }

@@ -1,5 +1,5 @@
 /* 내사바 v4 · m-v3 · 앱 셸 (헤더 · 1줄 날짜/활동 스탬프 · 하단 텍스트 4탭 · 오버레이 연결)
-   - 헤더: 앱 아이콘(icon-192.png) + '내사바' / '1보호소 · 김포 누산리' — 누르면 보호소 안내 시트가 열린다
+   - 헤더: 앱 아이콘(icon-192.png) + '내사바' / '1보호소 · 김포 양촌읍' — 누르면 보호소 안내 시트가 열린다
    - 헤더 오른쪽 '로그인'(로그인하면 닉네임 → 내 정보)
    - 하단 탭: 홈(민트) · 아이들(크림옐로) · 게시판(피치) · 내 정보(화이트그레이) — 텍스트만, v3 입체 버튼
    - 인증 상태 구독은 main.js 에서 딱 1번만 한다. 이 모듈은 render(state, ctx) 로만 불린다. */
@@ -160,7 +160,7 @@ function skeleton() {
     '        <img class="v3-brand-ico" src="./icons/icon-192.png" alt="" width="24" height="24" decoding="async">',
     '        <span class="v3-brand-text">',
     '          <span class="v3-brand-name">내사바</span>',
-    '          <span class="v3-brand-sub">1보호소 · 김포 누산리</span>',
+    '          <span class="v3-brand-sub">1보호소 · 김포 양촌읍</span>',
     '        </span>',
     '      </button>',
     '      <button type="button" class="v3-btn v3-tone-mint v3-login-btn" id="v3-login-btn" aria-label="로그인 또는 내 정보">' +

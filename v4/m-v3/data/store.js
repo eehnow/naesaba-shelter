@@ -1,9 +1,9 @@
-/* 내사바 v4 · m-v2 · 공용 데이터 저장소 (읽기 전용 캐시 + 담당 아이 로컬 저장)
-   - 아이 명부(dogs)는 목록에 필요한 좁은 컬럼만 받는다: id,name,room_id,absent,updated_at
+/* 내사바 v4 · m-v2 · 공용 데이터 저장소 (읽기 전용 캐시 + 대부·대모 중인 아이 로컬 저장)
+   - 아이 명부(dogs)는 목록에 필요한 좁은 컬럼만 받는다: id,name,room_id,absent,updated_at,zone(성별 판단용)
      (photos · zone · memo 같은 무거운 컬럼은 상세를 열 때 그 아이 1명만 받는다)
    - 게시글 목록에도 image_url · body 는 절대 넣지 않는다(원본 이미지는 상세에서만).
    - LOGGED_IN 이면 1단계 cache.js 에도 좁은 목록을 저장한다(빈 결과로 기존 캐시를 덮지 않는 규칙 그대로).
-   - 저장소 키는 naesaba_v4_* 만 쓴다: 담당 아이 = 'naesaba_v4_my_dog:<uid|guest>' */
+   - 저장소 키는 naesaba_v4_* 만 쓴다: 대부·대모 중인 아이 = 'naesaba_v4_my_dog:<uid|guest>' (키 이름은 그대로 유지) */
 import * as authMachine from '../../m-v1/auth/authMachine.js';
 import * as authService from '../../m-v1/auth/authService.js';
 import * as cache from '../../m-v1/data/cache.js';
@@ -13,7 +13,7 @@ const MY_DOG_PREFIX = 'naesaba_v4_my_dog:';
 const DOGS_TTL = 45 * 1000;
 const NOTICES_TTL = 5 * 60 * 1000;
 
-export const DOGS_INDEX_PATH = 'dogs?select=id,name,room_id,absent,updated_at&order=id.asc';
+export const DOGS_INDEX_PATH = 'dogs?select=id,name,room_id,absent,updated_at,zone&order=id.asc';
 export const POSTS_META_PATH = 'board_posts?select=id,title,author,tag,created_at&order=created_at.desc,id.desc';
 
 const S = {
@@ -34,7 +34,7 @@ export function currentUid() {
 
 export function isLoggedIn() { return authMachine.getState() === 'LOGGED_IN'; }
 
-/* 담당 아이를 저장할 주인 키: 로그인했으면 uid, 아니면 'guest' (서로 절대 섞이지 않는다) */
+/* 대부·대모 중인 아이를 저장할 주인 키: 로그인했으면 uid, 아니면 'guest' (서로 절대 섞이지 않는다) */
 export function ownerKey() {
   return (isLoggedIn() && currentUid()) ? currentUid() : 'guest';
 }
@@ -188,7 +188,7 @@ export function getActivityTs() {
   return best;
 }
 
-/* ---------- 담당 아이 (naesaba_v4_my_dog:<uid|guest>) ---------- */
+/* ---------- 대부·대모 중인 아이 (naesaba_v4_my_dog:<uid|guest>) ---------- */
 export function getMyDog(owner) {
   const o = owner === undefined ? ownerKey() : String(owner || 'guest');
   try {
@@ -207,6 +207,7 @@ export function setMyDog(dog, owner) {
     dogId: String(dog.id),
     name: String(dog.name || ''),
     room: String(dog.room_id || ''),
+    sex: String(dog.sex || ''),
     at: new Date().toISOString(),
   };
   try { localStorage.setItem(MY_DOG_PREFIX + o, JSON.stringify(entry)); } catch (e) { /* 저장소 오류는 조용히 */ }

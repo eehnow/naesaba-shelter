@@ -1,7 +1,8 @@
 /* 내사바 v4 · m-v3 · 내 정보 탭
    - 바로가기(상점 · 도감 · 배치도) — v3 입체 버튼. 상점·도감은 3D 마당 안 v3 시트로, 배치도는 2단계 약탈자 지도 자리(지금은 2D 실측 도면 링크).
    - 1단계의 4상태 인증 UI: LOADING(부팅) / GUEST(로그인 버튼 1개) / LOGGED_IN / NEEDS_REAUTH(재로그인 배너는 셸 상단)
-   - 담당 아이 · 내 기록(로컬, uid별) · 오프라인 큐(uid 태깅) · 홈 화면에 추가(PWA) 안내 */
+   - 대부·대모 중인 아이(성별에 맞춰 대부/대모/대부·대모) · 내 기록(로컬, uid별)
+   - 전송 대기 중인 기록(오프라인 큐, 0건이면 카드 숨김) · 홈 화면에 추가(PWA, 이미 설치했거나 전체화면 모드면 카드 숨김) */
 import * as authService from '../../m-v1/auth/authService.js';
 import * as cache from '../../m-v1/data/cache.js';
 import * as syncQueue from '../../m-v1/data/syncQueue.js';
@@ -9,7 +10,7 @@ import * as loginView from '../../m-v1/ui/loginView.js';
 import * as store from '../data/store.js';
 import * as link from './link.js';
 import * as pwaInstall from './pwaInstall.js';
-import { esc, roomLabel, fmtDateTime, nicknameOf } from '../data/format.js';
+import { esc, roomLabel, fmtDateTime, nicknameOf, sponsorWordOf } from '../data/format.js';
 import { dogThumb } from '../data/thumbMap.js';
 import { dogPhoto } from '../data/photoMap.js';
 
@@ -41,7 +42,7 @@ function panelHtml() {
     '<section class="v3-card" id="v2-account-card" aria-labelledby="v2-account-title">',
     '  <div id="v2-me-guest" hidden>',
     '    <h2 class="v3-card-title" id="v2-account-title">로그인</h2>',
-    '    <p class="v3-card-desc">로그인하면 댓글과 사진 올리기, 담당 아이와 내 기록을 이어서 볼 수 있어요.</p>',
+    '    <p class="v3-card-desc">로그인하면 댓글과 사진 올리기, 대부·대모 중인 아이와 내 기록을 이어서 볼 수 있어요.</p>',
     '    <button type="button" id="v4-login-open" class="v3-btn v3-tone-teal v3-btn-big v3-btn-wide">로그인</button>',
     '  </div>',
     '  <div id="v2-me-user" hidden>',
@@ -61,9 +62,9 @@ function panelHtml() {
     '  </div>',
     '</section>',
 
-    /* ---------- 담당 아이 ---------- */
+    /* ---------- 대부·대모 중인 아이 ---------- */
     '<section class="v3-card" id="v2-my-dog-card" aria-labelledby="v2-my-dog-title">',
-    '  <h2 class="v3-card-title" id="v2-my-dog-title">담당 아이</h2>',
+    '  <h2 class="v3-card-title" id="v2-my-dog-title">대부·대모 중인 아이</h2>',
     '  <div id="v2-my-dog-body"></div>',
     '</section>',
 
@@ -80,23 +81,19 @@ function panelHtml() {
     '  <p class="v3-src" id="v4-rec-note" hidden>다시 로그인하면 기록을 이어서 남길 수 있어요.</p>',
     '</section>',
 
-    /* ---------- 오프라인 큐 ---------- */
-    '<section class="v3-card" id="v2-queue-card" aria-labelledby="v2-queue-title">',
-    '  <h2 class="v3-card-title" id="v2-queue-title">오프라인 큐 <span id="v4-queue-count" class="v4-num">0</span>건</h2>',
-    '  <p class="v3-src">내 계정 몫만 보내요. 로그인 상태와 계정 ID가 일치할 때만 전송합니다.</p>',
-    '  <button type="button" id="v4-flush" class="v3-btn v3-tone-mint">지금 동기화</button>',
+    /* ---------- 전송 대기 중인 기록 (0건이면 카드 숨김) ---------- */
+    '<section class="v3-card" id="v2-queue-card" aria-labelledby="v2-queue-title" hidden>',
+    '  <h2 class="v3-card-title" id="v2-queue-title">전송 대기 중인 기록 <span id="v4-queue-count" class="v4-num">0</span>건</h2>',
+    '  <p class="v3-src">인터넷이 연결되면 자동으로 보내요. 지금 바로 보내려면 아래 버튼을 눌러 주세요.</p>',
+    '  <button type="button" id="v4-flush" class="v3-btn v3-tone-mint">다시 보내기</button>',
     '  <p class="v3-src" id="v4-flush-msg" role="status"></p>',
     '</section>',
 
-    /* ---------- 홈 화면에 추가 ---------- */
+    /* ---------- 홈 화면에 추가 (설치 안 했을 때만 보이며 버튼은 항상 활성) ---------- */
     '<section class="v3-card" id="v2-pwa-card" aria-labelledby="v2-pwa-title">',
     '  <h2 class="v3-card-title" id="v2-pwa-title">홈 화면에 추가</h2>',
     '  <p class="v3-card-desc">내사바를 홈 화면에 추가하면 앱처럼 한 번에 열 수 있어요. 전체 화면으로 열립니다.</p>',
-    '  <button type="button" class="v3-btn v3-tone-teal" id="v2-install-btn" hidden>지금 설치</button>',
-    '  <div class="v3-pwa-guide">',
-    '    <p><strong>안드로이드(크롬)</strong> 오른쪽 위 점 3개 메뉴 → 홈 화면에 추가</p>',
-    '    <p><strong>아이폰(사파리)</strong> 아래 공유 버튼 → 홈 화면에 추가</p>',
-    '  </div>',
+    '  <button type="button" class="v3-btn v3-tone-teal" id="v2-install-btn">지금 설치</button>',
     '  <p class="v3-src" id="v2-install-state"></p>',
     '</section>',
   ].join('\n');
@@ -126,9 +123,12 @@ export function init(panelEl) {
     recInput: q('v4-rec-input'),
     recAdd: q('v4-rec-add'),
     recNote: q('v4-rec-note'),
+    queueCard: q('v2-queue-card'),
     queueCount: q('v4-queue-count'),
     flush: q('v4-flush'),
     flushMsg: q('v4-flush-msg'),
+    pwaCard: q('v2-pwa-card'),
+    myDogTitle: q('v2-my-dog-title'),
     installBtn: q('v2-install-btn'),
     installState: q('v2-install-state'),
   };
@@ -160,33 +160,52 @@ export function init(panelEl) {
     if (what === 'dogs' || what === 'posts') renderCounts();
     if (what === 'mydog') renderMyDog();
   });
-  /* v4 수정: beforeinstallprompt 는 pwaInstall 한 곳에서만 잡는다(홈 배너와 같은 설치 창을 쓴다) */
-  pwaInstall.onAvailable(function () { if (el && el.installBtn) el.installBtn.hidden = false; });
-  pwaInstall.onInstalled(function () {
-    if (el && el.installBtn) el.installBtn.hidden = true;
-    if (el && el.installState) el.installState.textContent = '홈 화면에 추가됐어요.';
-  });
-  if (el.installBtn) {
-    el.installBtn.addEventListener('click', function () {
-      pwaInstall.promptInstall().then(function (res) {
-        if (res === 'accepted' || res === 'dismissed' || res === 'error') { if (el.installBtn) el.installBtn.hidden = true; }
-      });
-    });
-  }
-  renderInstallState();
+  /* beforeinstallprompt 는 pwaInstall 한 곳에서만 잡는다(홈 배너와 같은 설치 창을 쓴다)
+     — 설치 창이 있든 없든 버튼은 항상 활성 상태로 두고, 탭하면 설치 창 · 크롬 intent · 기기별 안내 중 하나로 간다 */
+  pwaInstall.onAvailable(function () { updateInstallCard(); });
+  pwaInstall.onInstalled(function () { updateInstallCard(); });
+  if (el.installBtn) el.installBtn.addEventListener('click', onInstallButtonClick);
+  updateInstallCard();
   renderDynamic();
 }
 
-function renderInstallState() {
-  if (!el.installState) return;
-  let standalone = false;
-  try {
-    standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
-  } catch (e) { standalone = false; }
-  el.installState.textContent = standalone ? '지금 홈 화면(전체 화면) 모드로 열고 있어요.' : '';
+/* 이미 설치했거나 전체화면(standalone) 모드로 열고 있으면 '홈 화면에 추가' 카드를 통째로 숨긴다 */
+function updateInstallCard() {
+  if (!el || !el.pwaCard) return;
+  const hide = pwaInstall.isStandalone() || pwaInstall.isInstalled();
+  el.pwaCard.hidden = hide;
+  if (hide) return;
+  if (el.installBtn) {
+    el.installBtn.hidden = false;
+    el.installBtn.disabled = false;
+    el.installBtn.textContent = pwaInstall.useChromeIntent() ? 'Chrome으로 열기' : '지금 설치';
+  }
+}
+
+function setInstallState(msg) {
+  if (el && el.installState) el.installState.textContent = msg || '';
+}
+
+/* 탭: ① 안드로이드 인앱 웹뷰 → intent:// 로 크롬 열기 ② 설치 창 있음 → promptInstall()
+      ③ 없음 → 기기에 맞는 1~2줄 안내(guideText) */
+async function onInstallButtonClick() {
+  if (!el || !el.installBtn) return;
+  if (pwaInstall.useChromeIntent()) {
+    setInstallState('크롬으로 여는 중…');
+    pwaInstall.openInChrome();
+    return;
+  }
+  el.installBtn.disabled = true;
+  const res = await pwaInstall.promptInstall();
+  el.installBtn.disabled = false;
+  if (res === 'accepted') { updateInstallCard(); return; }
+  if (res === 'dismissed') { setInstallState('설치를 취소했어요. 필요할 때 다시 눌러 주세요.'); return; }
+  if (res === 'error') { setInstallState('설치 창을 열지 못했어요. ' + pwaInstall.guideText()); return; }
+  setInstallState(pwaInstall.guideText());
 }
 
 export function activate() {
+  updateInstallCard();
   renderDynamic();
   if (currentState === 'LOGGED_IN') {
     const uid = store.currentUid();
@@ -252,8 +271,10 @@ function renderDynamic() {
   });
   el.recEmpty.hidden = records.length > 0;
 
+  /* 전송 대기 중인 기록 — 0건이면 카드 자체를 숨긴다 */
   const qCount = uid ? syncQueue.countForUid(uid) : 0;
   el.queueCount.textContent = String(qCount);
+  if (el.queueCard) el.queueCard.hidden = qCount <= 0;
 
   renderMyDog();
   renderCounts();
@@ -278,16 +299,29 @@ function renderCounts() {
   }
 }
 
+function findDogRecord(dogId) {
+  const k = String(dogId || '');
+  const rows = store.peekDogsIndex();
+  if (Array.isArray(rows)) {
+    for (let i = 0; i < rows.length; i++) if (rows[i] && String(rows[i].id) === k) return rows[i];
+  }
+  return null;
+}
+
 function renderMyDog() {
   if (!el) return;
   const owner = store.ownerKey();
   const mine = store.getMyDog(owner);
   if (!mine) {
+    if (el.myDogTitle) el.myDogTitle.textContent = '대부·대모 중인 아이';
     el.myDogBody.innerHTML =
-      '<p class="v3-slim-empty">' + (owner === 'guest' ? '아직 담당 아이가 없어요. 로그인하면 계정에 담당 아이를 저장할 수 있어요.' : '아직 담당 아이가 없어요. 아이들 탭에서 마음에 드는 아이를 지정해 보세요.') + '</p>' +
+      '<p class="v3-slim-empty">' + (owner === 'guest' ? '아직 대부·대모 중인 아이가 없어요. 로그인하면 계정에 이어서 볼 수 있어요.' : '아직 대부·대모 중인 아이가 없어요. 아이들 탭에서 마음에 드는 아이를 대부·대모로 지정해 보세요.') + '</p>' +
       '<button type="button" class="v3-btn v3-tone-mint" data-goto-dogs>아이들 보러 가기</button>';
     return;
   }
+  /* 성별에 맞춰 제목: 대부 중인 아이 / 대모 중인 아이 / (모르면) 대부·대모 중인 아이 */
+  const word = sponsorWordOf(findDogRecord(mine.dogId) || { sex: mine.sex });
+  if (el.myDogTitle) el.myDogTitle.textContent = word + ' 중인 아이';
   const t = dogThumb(mine.dogId) || dogPhoto(mine.dogId);
   const thumb = t
     ? '<span class="v3-mydog-thumb"><img src="' + esc(t) + '" alt="" width="96" height="96" loading="lazy" decoding="async"></span>'
@@ -369,17 +403,17 @@ function onAddRecord(e) {
 }
 
 async function onFlushClick() {
-  if (currentState !== 'LOGGED_IN') { el.flushMsg.textContent = '다시 로그인하면 동기화할 수 있어요.'; return; }
+  if (currentState !== 'LOGGED_IN') { el.flushMsg.textContent = '다시 로그인하면 보낼 수 있어요.'; return; }
   el.flush.disabled = true;
   try {
     const res = await syncQueue.flush({ onSent: handleSent });
     renderDynamic();
-    if (res && res.sent > 0) el.flushMsg.textContent = res.sent + '건 동기화했어요.';
-    else if (res && res.reason === 'no_transport') el.flushMsg.textContent = '보낼 기록 ' + Math.max(0, res.left - (res.skippedOtherUid || 0)) + '건이 대기 중이에요. 기록은 이 기기에 안전하게 남아 있어요.';
+    if (res && res.sent > 0) el.flushMsg.textContent = res.sent + '건 보냈어요.';
+    else if (res && res.reason === 'no_transport') el.flushMsg.textContent = '아직 ' + Math.max(0, res.left - (res.skippedOtherUid || 0)) + '건이 남아 있어요. 기록은 이 기기에 안전하게 보관돼요.';
     else if (res && res.reason === 'empty') el.flushMsg.textContent = '보낼 기록이 없어요.';
     else if (res && res.reason === 'not_logged_in') el.flushMsg.textContent = '로그인 상태가 아니라 보내지 않았어요.';
-    else if (res && (res.reason === 'transport_failed' || res.reason === 'transport_error')) el.flushMsg.textContent = '전송하지 못했어요. 기록은 그대로 남아 있어요.';
-    else el.flushMsg.textContent = '대기 중이에요.';
+    else if (res && (res.reason === 'transport_failed' || res.reason === 'transport_error')) el.flushMsg.textContent = '보내지 못했어요. 기록은 그대로 남아 있어요.';
+    else el.flushMsg.textContent = '잠시 후 다시 시도해 주세요.';
   } finally { el.flush.disabled = currentState !== 'LOGGED_IN'; }
 }
 
