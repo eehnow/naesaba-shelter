@@ -4,8 +4,13 @@
             ③ 2×3 원본 v3.css 버튼 바로가기(산책시키기 · 상점 · 옷장 / 텃밭 · 희귀 도감 · 배치도)
             ④ 대부·대모 중인 아이 카드 + 심플 새로고침 / 로그아웃
    - v4.20: 금지 단어 사용자 노출 전면 삭제 · [여 | 남] 성별 토글 · 산책시키기 합병 + 배치도 바로 열기
-   - v4.21: 미니룸 사진 위 ✥ 버튼 제거(깔끔한 아치 사진) — 사진 위치 맞추기는 '아이 자세히'로 이동,
-             저장된 공유 크롭(dogCrop.js · naesaba_v4_dog_crop_v1)은 이 미니룸에도 그대로 적용된다.
+   - v4.21: 미니룸 사진 위 ✥ 버튼 제거(깔끔한 아치 사진) — 사진 위치 맞추기는 '아이 자세히'로 이동.
+             저장된 공유 크롭(dogCrop.js · naesaba_v4_dog_crop_v1)은 피드 카드 · 아이 자세히에 그대로 적용된다.
+   - v4.22: MY MINIROOM 강아지 사진(아치 크롭) → 2D 시안 스티커로 교체!
+             해당 아이에 매칭되는 2D 강아지 시안(v4/assets/pets2d · map2d_a_assets 동물 스티커 19종)이 있으면
+             아바타 옆 같은 바닥선에 나란히 표시하고, 없으면(대부·대모 없음 · 시안 없음 · 로드 실패) 빈 자리로 비워 둔다.
+             매칭 규칙은 world3d-v4 의 v35PetTypeFor 와 같다(3D 보호소에서 그 아이 옆에 서는 동물 체형 그대로 + 이름|방 해시).
+             ※ 아이들 탭 · 아이 자세히의 사진 위치 맞추기 크롭 기능은 그대로 둔다.
    - 뺀 것: 긴 UUID(계정 ID) · 보호소 전체 통계 · 낡은 '배치도 2단계' 문구 · 어색한 상단 상점/도감/배치도 칩 · 로컬 기록 카드
    - '내사바' 글씨 탭(보호소 안내 시트)은 그대로 둔다(shell.js).
    - 아바타: world3d-v4 가 저장한 아바타(gender/outfit · 로컬 + world3d_state) → 같은 그림체의 2D 스티커(assets/stickers2d).
@@ -51,6 +56,70 @@ const OUTFIT_NAMES = {
   overalls_tee: '멜빵바지+반팔티', shorts_tee: '반팔 티·반바지',
 };
 
+/* v4.22: MY MINIROOM 강아지 2D 시안 스티커 — v4/assets/pets2d (downloads/map2d_a_assets/stickers 동물 19종 → 200px WebP)
+   매칭은 world3d-v4 의 v35PetTypeFor(name, room_id) 와 1:1 같은 규칙(이름 키워드 → 없으면 name|room FNV-1a 해시). */
+const PET16_TYPES = ['mix_small', 'mix_small_prick', 'mix_med_floppy', 'mix_med_semiprick', 'mix_med_prick', 'mix_large_floppy',
+  'maltese', 'poodle', 'pome_spitz', 'papillon', 'welsh_corgi', 'dachshund', 'golden_retriever', 'husky_malamute', 'pyrenees_chow', 'cat_chubby'];
+const PET_STICKERS = {
+  cat_chubby: { file: 'pet_01_cat_chubby', size: 'cat' },
+  mix_small: { file: 'pet_02_mix_small', size: 'small' },
+  mix_med_floppy: { file: 'pet_03_mix_med_floppy', size: 'medium' },
+  mix_med_semiprick: { file: 'pet_04_mix_med_semiprick', size: 'medium' },
+  mix_large_floppy: { file: 'pet_05_mix_large_floppy', size: 'large' },
+  maltese: { file: 'pet_06_maltese', size: 'small' },
+  poodle: { file: 'pet_07_poodle', size: 'small_medium' },
+  pome_spitz: { file: 'pet_08_pome_spitz', size: 'small' },
+  papillon: { file: 'pet_09_papillon', size: 'small' },
+  welsh_corgi: { file: 'pet_10_welsh_corgi', size: 'small_medium' },
+  dachshund: { file: 'pet_11_dachshund', size: 'small_medium' },
+  golden_retriever: { file: 'pet_12_golden_retriever', size: 'large' },
+  husky_malamute: { file: 'pet_13_husky_malamute', size: 'large' },
+  pyrenees_chow: { file: 'pet_14_pyrenees_chow', size: 'large' },
+  mix_small_prick: { file: 'pet_15_mix_small_prick', size: 'small' },
+  mix_med_prick: { file: 'pet_16_mix_med_prick', size: 'medium' },
+  baekgu: { file: 'pet_17_baekgu', size: 'medium' },
+  cat_cheese: { file: 'pet_18_cat_cheese', size: 'cat' },
+  bichon: { file: 'pet_19_bichon', size: 'small' },
+};
+
+function petHash(s) {
+  let h = 2166136261;
+  const str = String(s || '');
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+
+/* world3d-v4 v35PetTypeFor 와 같은 순서·같은 해시 — 3D 보호소에서 그 아이 옆에 서는 동물 체형과 같은 2D 시안을 고른다 */
+export function petTypeFor(name, room) {
+  const nm = String(name || '');
+  const key = String(room || '');
+  if (key === 'cat') return 'cat_chubby';
+  if (nm.indexOf('세모') >= 0) return 'golden_retriever';
+  if (nm.indexOf('비숑') >= 0) return 'bichon';
+  if (nm.indexOf('푸들') >= 0) return 'poodle';
+  if (nm.indexOf('포메') >= 0) return 'pome_spitz';
+  if (nm.indexOf('코기') >= 0) return 'welsh_corgi';
+  if (nm.indexOf('말티') >= 0) return 'maltese';
+  if (nm.indexOf('닥스') >= 0) return 'dachshund';
+  if (nm.indexOf('허스키') >= 0) return 'husky_malamute';
+  if (nm.indexOf('백구') >= 0) return 'baekgu';
+  if (nm.indexOf('뭉크') >= 0) return 'pyrenees_chow';
+  if (nm.indexOf('냥') >= 0 || nm.indexOf('고등어') >= 0 || nm.indexOf('치즈') >= 0 || nm.indexOf('삼색') >= 0) return 'cat_chubby';
+  return PET16_TYPES[petHash(nm + '|' + key) % PET16_TYPES.length];
+}
+
+/* 매칭되는 2D 시안이 있으면 { type, size, src }, 없으면 null → 미니룸 강아지 자리를 비운다 */
+export function petStickerFor(dog) {
+  const d = dog || {};
+  const name = String(d.name === undefined || d.name === null ? '' : d.name).trim();
+  if (!name) return null;
+  const room = String(d.room || d.room_id || '').trim();
+  const type = petTypeFor(name, room);
+  const st = PET_STICKERS[type];
+  if (!st) return null;
+  return { type: type, size: st.size, src: './assets/pets2d/' + st.file + '.webp' };
+}
+
 /* 2×3 바로가기 — v3.css 원본 입체 버튼(.v3-short + .v3-tone-*).
    world3d-v4 가 주소(?open=)로 열어 주는 시트는 바로 이동, 아직 연결이 없는 시트는 친절한 안내 시트를 띄운다. */
 const SHORTCUTS = [
@@ -62,7 +131,6 @@ const SHORTCUTS = [
   { key: 'map', label: '배치도', tone: 'cream', action: 'map' },
 ];
 
-const PAW_SVG = '<svg viewBox="0 0 24 24" width="44" height="44" fill="currentColor" aria-hidden="true"><ellipse cx="6.2" cy="9.4" rx="2.1" ry="2.7" transform="rotate(-18 6.2 9.4)"/><ellipse cx="10.2" cy="5.9" rx="2.1" ry="2.8"/><ellipse cx="14.6" cy="6.1" rx="2.1" ry="2.8"/><ellipse cx="18.2" cy="9.9" rx="2.1" ry="2.7" transform="rotate(18 18.2 9.9)"/><path d="M12.3 11.2c-3.1 0-5.9 2.6-5.9 5.6 0 2 1.6 3.4 3.5 3.4 1.1 0 1.7-.5 2.4-.5s1.3.5 2.4.5c1.9 0 3.5-1.4 3.5-3.4 0-3-2.8-5.6-5.9-5.6Z"/></svg>';
 const MAP_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5 9 4.5l6 2 5-2v13l-5 2-6-2-5 2v-13Z"/><path d="M9 4.5v13M15 6.5v13"/></svg>';
 
 let root = null;
@@ -258,11 +326,10 @@ export function init(panelEl) {
   window.addEventListener('v4:data', function (e) {
     const what = e && e.detail && e.detail.what;
     if (what === 'posts' || what === 'dogs') { computeActivity(); renderActivity(); }
+    if (what === 'dogs') renderMiniDog();
     if (what === 'mydog') { renderMyDog(); renderMiniDog(); }
   });
-  window.addEventListener('storage', function (e) { if (!e || e.key === WORLD_ST_KEY || e.key === dogCrop.DOG_CROP_KEY || e.key === null) { refreshAvatar(); refreshWorldStats(); applyDogCrop(); } });
-  /* v4.21: 아이 자세히에서 사진 위치를 저장하면 미니룸 아치 사진도 바로 다시 맞춘다 */
-  window.addEventListener('v4:dogcrop', function () { if (el) applyDogCrop(); });
+  window.addEventListener('storage', function (e) { if (!e || e.key === WORLD_ST_KEY || e.key === null) { refreshAvatar(); refreshWorldStats(); } });
   window.addEventListener('focus', function () { refreshAvatar(); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) refreshAvatar(); });
   window.addEventListener('v4:feed', function () { if (el) { computeActivity(); renderActivity(); } });
@@ -345,14 +412,9 @@ function setGender(gender) {
   if (info.gender !== gender) showToast(gender === 'm' ? '남자 캐릭터로 바꿨어요' : '여자 캐릭터로 바꿨어요');
 }
 
-/* ---------- v4.21: 강아지 아치 사진 — 공유 크롭 저장소(naesaba_v4_dog_crop_v1) 값만 읽어 적용 ----------
-   ✥ 버튼·조정 바는 미니룸에서 전면 삭제. 사진 위치 맞추기는 '아이 자세히' 화면에서 한다. */
-function applyDogCrop() {
-  const img = (el && el.dog) ? el.dog.querySelector('.v4mr-dog.is-photo img') : null;
-  if (!img) return;
-  const mine = store.getMyDog(store.ownerKey());
-  dogCrop.applyCrop(img, dogCrop.getCrop(mine ? mine.dogId : ''));
-}
+/* ---------- v4.22: MY MINIROOM 강아지 — 실제 사진 아치 크롭 대신 2D 시안 스티커를 아바타 옆 같은 바닥선에 나란히
+   매칭되는 2D 시안이 없으면 빈 자리(깔끔한 미니룸 배경)로 비워 둔다.
+   ※ 아이 자세히의 사진 위치 맞추기 크롭(dogCrop.js)은 여기서 손대지 않는다. ---------- */
 
 /* ---------- 레벨 · 칭호 ---------- */
 const EXP_TABLE = (function () {
@@ -396,42 +458,41 @@ function renderMiniDog() {
   if (!el) return;
   const owner = store.ownerKey();
   const mine = store.getMyDog(owner);
-  const logged = currentState === 'LOGGED_IN' || currentState === 'NEEDS_REAUTH';
   if (!mine) {
-    el.dog.innerHTML =
-      '<div class="v4mr-dog is-empty" aria-hidden="true">' +
-        '<span class="v4mr-paw">' + PAW_SVG + '</span>' +
-        '<span class="v4mr-dog-ph">' + (logged ? '강아지 자리' : '로그인하면 채워져요') + '</span>' +
-      '</div>';
+    /* 대부·대모 중인 아이가 없으면 강아지 자리를 통째로 비운다(점선 발바닥 자리도 두지 않음) */
+    el.dog.innerHTML = '';
+    el.dog.hidden = true;
     el.dogLine.hidden = true;
     el.dogLine.innerHTML = '';
-    /* who 줄 제목은 renderWho 가 다시 그린다 */
     renderWho();
     return;
   }
-  const src = miniDogPhoto(mine.dogId);
   const nm = String(mine.name || mine.dogId || '아이');
-  if (src) {
-    /* v4.21: 사진 위를 가리던 ✥ 버튼 삭제 → 깔끔한 순수 아치 사진 (누르면 아이 자세히) */
+  const lite = store.peekDogLite(mine.dogId);
+  const room = String((lite && lite.room_id) || mine.room || '');
+  const st = petStickerFor({ name: nm, room: room });
+  if (st) {
+    el.dog.hidden = false;
     el.dog.innerHTML =
-      '<button type="button" class="v4mr-dog is-photo" data-mini-dog-id="' + esc(mine.dogId) + '" aria-label="' + esc(nm) + ' 자세히 보기">' +
-        '<img src="' + esc(src) + '" alt="' + esc(nm) + ' 사진" decoding="async" draggable="false">' +
+      '<button type="button" class="v4mr-dog is-pet" data-size="' + esc(st.size) + '" data-pet-type="' + esc(st.type) + '" data-mini-dog-id="' + esc(mine.dogId) + '" aria-label="' + esc(nm) + ' 2D 시안 · 자세히 보기">' +
+        '<img src="' + esc(st.src) + '" alt="' + esc(nm) + ' 2D 강아지 시안" decoding="async" draggable="false">' +
       '</button>';
+    const img = el.dog.querySelector('img');
+    if (img) img.addEventListener('error', function () {
+      /* 2D 시안을 불러오지 못하면 빈 자리로 비운다 */
+      if (el && el.dog) { el.dog.hidden = true; el.dog.innerHTML = ''; }
+    });
   } else {
-    el.dog.innerHTML =
-      '<button type="button" class="v4mr-dog is-empty" data-mini-dog-id="' + esc(mine.dogId) + '" aria-label="' + esc(nm) + ' 자세히 보기">' +
-        '<span class="v4mr-paw">' + PAW_SVG + '</span>' +
-        '<span class="v4mr-dog-ph">' + esc(nm) + '</span>' +
-      '</button>';
+    /* 매칭되는 2D 시안이 없으면 빈 자리로 비워 둔다 */
+    el.dog.innerHTML = '';
+    el.dog.hidden = true;
   }
-  /* 저장된 사진 위치·확대(object-position X/Y · scale) 적용 */
-  applyDogCrop();
   /* 강아지 이름 + 방 배지(누르면 배치도 그 칸으로) */
-  const dObj = { id: mine.dogId, name: nm, room_id: mine.room || '' };
+  const dObj = { id: mine.dogId, name: nm, room_id: room };
   el.dogLine.hidden = false;
   el.dogLine.innerHTML =
     '<button type="button" class="v4mr-dogname" id="v4mr-dogname" data-mini-dog-id="' + esc(mine.dogId) + '">' + esc(nm) + '</button>' +
-    (mine.room ? '<span class="v4mr-dogroom">' + feedCard.roomBadge(dObj) + '</span>' : '');
+    (room ? '<span class="v4mr-dogroom">' + feedCard.roomBadge(dObj) + '</span>' : '');
   renderWho();
 }
 
@@ -769,7 +830,8 @@ export function debug() {
     avatar: av, lv: exp.current().level || levelOf(), title: titleOf(),
     exp: exp.current().progress,
     expBar: el && el.expBox ? { hidden: el.expBox.hidden, width: el.expFill ? el.expFill.style.width : '', next: el.expNext ? el.expNext.textContent : '', pct: el.expPct ? el.expPct.textContent : '' } : null,
-    miniDog: el && el.dog ? { cls: el.dog.firstElementChild ? el.dog.firstElementChild.className : '', rect: el.dog.firstElementChild ? (function () { const r = el.dog.firstElementChild.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height) }; })() : null } : null,
+    miniDog: el && el.dog ? { hidden: el.dog.hidden, cls: el.dog.firstElementChild ? el.dog.firstElementChild.className : '', petType: el.dog.firstElementChild ? (el.dog.firstElementChild.getAttribute('data-pet-type') || '') : '', src: el.dog.querySelector('img') ? el.dog.querySelector('img').getAttribute('src') : '', imgLoaded: (function () { const im = el.dog.querySelector('img'); return !!(im && im.complete && im.naturalWidth > 0); })(), rect: el.dog.firstElementChild ? (function () { const r = el.dog.firstElementChild.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height) }; })() : null } : null,
+    petSticker: (function () { const mineDog = store.getMyDog(store.ownerKey()); if (!mineDog) return null; const lite = store.peekDogLite(mineDog.dogId); return petStickerFor({ name: mineDog.name || mineDog.dogId, room: (lite && lite.room_id) || mineDog.room || '' }); })(),
     avatarRect: el && el.avatar ? (function () { const r = el.avatar.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), h: Math.round(r.height) }; })() : null,
     shorts: el ? Array.prototype.map.call(root.querySelectorAll('.v4mr-shorts .v3-short'), function (b) { return b.textContent.trim(); }) : [],
     gender: el && el.gender ? { active: (function () { const b = el.gender.querySelector('[data-gender].is-on'); return b ? b.getAttribute('data-gender') : ''; })(), avatar: avatarInfo() } : null,

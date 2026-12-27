@@ -663,8 +663,11 @@ body {
   letter-spacing: -0.03em; color: var(--v3-ink); line-height: 1.3; word-break: keep-all;
 }
 .v4-exit-desc { margin: 0; font-size: 0.86rem; color: var(--v3-muted); line-height: 1.45; word-break: keep-all; }
+.v4-exit-note { margin: 6px 0 0; padding: 8px 10px; border-radius: 12px; background: #fff4e3; border: 1.5px solid #f1d39a; font-size: 0.8rem; font-weight: 700; color: #7a5510; line-height: 1.45; word-break: keep-all; }
+.v4-exit-note[hidden] { display: none; }
 .v4-exit-actions { display: flex; gap: 10px; width: 100%; margin-top: 14px; }
 .v4-exit-btn { flex: 1 1 0; min-height: 50px; }
+.v4-exit-btn:disabled { opacity: 0.55; }
 
 /* ======================================================================
    v4.14 — Storage 사진 · 초성 통합 검색 · 좋아요 하트 통일 · 9개 1줄 · 키보드 보정 · 라이트박스
@@ -941,6 +944,48 @@ body.v4-kb-open .v3-cmt-input { border-color: #9FE0CF; }
 }
 .v4map-top { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .v4map-now { font-size: 0.95rem; padding: 6px 12px; border-radius: 12px; }
+/* v4.22: 배치도 안 검색 돋보기(인라인 입력) · 아이 이름을 치면 그 아이의 방이 초록색으로 강조되고 바로 확대된다 */
+.v4map-search {
+  position: relative; flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px;
+  height: 40px; padding: 0 8px 0 11px; border-radius: 13px; border: 1.5px solid #d9ddd3; background: #fff;
+  box-shadow: inset 0 1px 2px rgba(30, 40, 30, 0.05);
+}
+.v4map-search:focus-within { border-color: #0e8577; box-shadow: 0 0 0 3px rgba(14, 133, 119, 0.14); }
+.v4map-search-ico { flex: none; display: inline-flex; color: #5f7a70; }
+.v4map-q {
+  flex: 1 1 auto; min-width: 0; height: 100%; margin: 0; padding: 0; border: 0; outline: 0; background: none;
+  font: inherit; font-size: 0.92rem; font-weight: 700; letter-spacing: -0.02em; color: #20362b;
+  appearance: none; -webkit-appearance: none;
+}
+.v4map-q::placeholder { color: #93a49b; font-weight: 600; }
+.v4map-q::-webkit-search-cancel-button, .v4map-q::-webkit-search-decoration { -webkit-appearance: none; display: none; }
+.v4map-qclear {
+  flex: none; appearance: none; width: 24px; height: 24px; margin: 0; padding: 0; border: 0; border-radius: 50%;
+  background: #eef3ee; color: #5f7a70; font: inherit; font-size: 1rem; font-weight: 800; line-height: 1; cursor: pointer;
+}
+.v4map-qclear[hidden] { display: none; }
+.v4map-qclear:active { background: #dfeae2; }
+.v4map-bar { flex: none; display: flex; align-items: center; gap: 6px; min-height: 30px; }
+.v4map-bar .v4map-now { flex: none; max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v4map-hits {
+  flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 5px; overflow-x: auto; padding: 1px 0;
+  scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+.v4map-hits[hidden] { display: none; }
+.v4map-hits::-webkit-scrollbar { display: none; }
+.v4map-hit {
+  appearance: none; flex: none; display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 10px; margin: 0;
+  border-radius: 999px; border: 1.5px solid #b5e0c6; background: #e4f6ec; color: #1b6e58;
+  font: inherit; font-size: 0.8rem; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap;
+  cursor: pointer; touch-action: manipulation;
+}
+.v4map-hit small { font-size: 0.7rem; font-weight: 700; color: #5f7a70; }
+.v4map-hit.is-on { background: #0e8577; border-color: #0b6c60; color: #fff; }
+.v4map-hit.is-on small { color: #d6f2e8; }
+.v4map-hit.is-off { border-color: #e3dfd5; background: #f6f3ec; color: #9a8f83; cursor: default; }
+.v4map-hit.is-off small { color: #a79c90; }
+.v4map-hit:active { transform: translateY(1px); }
+.v4map-hitmsg { flex: none; font-size: 0.78rem; font-weight: 700; color: #8a7f73; white-space: nowrap; }
 .v4map-view {
   position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden;
   border-radius: 18px; border: 1.5px solid var(--v3-line); background: #f6f2e9;
@@ -990,22 +1035,24 @@ body.v4-kb-open .v3-cmt-input { border-color: #9FE0CF; }
   user-select: none; -webkit-user-drag: none; pointer-events: none;
 }
 .v4mr-frame.is-guest .v4mr-avatar { opacity: 0.72; }
-.v4mr-dog { position: relative; z-index: 1; align-self: flex-end; display: block; margin-bottom: 2px; }
-.v4mr-dog.is-photo {
-  appearance: none; width: 132px; height: 132px; padding: 0; border: 4px solid #fff; border-radius: 18px;
-  overflow: hidden; background: #eef1e9; box-shadow: 0 4px 10px rgba(30, 50, 40, 0.18);
-  cursor: pointer; touch-action: manipulation;
+.v4mr-dog { position: relative; z-index: 1; align-self: flex-end; display: block; margin-bottom: 0; }
+.v4mr-dog[hidden] { display: none; }
+/* v4.22: MY MINIROOM 강아지 — 실제 사진 아치 크롭 대신 2D 시안 스티커(투명 WebP)를 아바타 옆 같은 바닥선에 나란히.
+   매칭되는 2D 시안이 없으면 이 요소를 hidden 으로 비워 둔다(깔끔한 미니룸 배경). */
+.v4mr-dog.is-pet {
+  appearance: none; display: flex; align-items: flex-end; justify-content: center;
+  padding: 0; margin: 0; border: 0; background: none; cursor: pointer; touch-action: manipulation;
 }
-.v4mr-dog.is-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.v4mr-dog.is-photo:active { transform: translateY(1px); }
-.v4mr-dog.is-empty {
-  appearance: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-  width: 122px; height: 122px; padding: 8px; border: 1.5px dashed #b9d6c3; border-radius: 18px;
-  background: rgba(255, 255, 255, 0.62); color: #8aa79a; font: inherit; cursor: default;
+.v4mr-dog.is-pet img {
+  display: block; height: 92px; width: auto; max-width: 132px; object-fit: contain;
+  filter: drop-shadow(0 4px 4px rgba(40, 60, 48, 0.18));
+  user-select: none; -webkit-user-drag: none; pointer-events: none;
 }
-button.v4mr-dog.is-empty { cursor: pointer; touch-action: manipulation; }
-.v4mr-paw { display: inline-flex; color: #c4d9cc; }
-.v4mr-dog-ph { font-size: 0.72rem; font-weight: 800; color: #7e978b; letter-spacing: -0.02em; }
+.v4mr-dog.is-pet[data-size="small"] img, .v4mr-dog.is-pet[data-size="cat"] img { height: 86px; }
+.v4mr-dog.is-pet[data-size="small_medium"] img { height: 92px; }
+.v4mr-dog.is-pet[data-size="medium"] img { height: 96px; }
+.v4mr-dog.is-pet[data-size="large"] img { height: 104px; }
+.v4mr-dog.is-pet:active { transform: translateY(1px); }
 .v4mr-who { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .v4mr-nick { font-size: 1.1rem; font-weight: 800; letter-spacing: -0.03em; color: #1f2c27; line-height: 1.2; }
 .v4mr-lv { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 999px; background: #0e8577; color: #fff; font-size: 0.78rem; font-weight: 800; letter-spacing: -0.01em; }
@@ -1086,7 +1133,7 @@ button.v4mr-dog.is-empty { cursor: pointer; touch-action: manipulation; }
 }
 .v3-lv-chip[hidden] { display: none; }
 
-/* ---------- 88번: 황금 반짝이 공유 버튼 (크림/황금 톤 · GPU transform/opacity 애니메이션) ---------- */
+/* ---------- 88번: 황금 공유 버튼 (크림/황금 톤) · v4.22: 번쩍임(쉬머·펄스·반짝 트윙클) 애니메이션만 전부 제거 ---------- */
 .v4-share-btn {
   position: relative; appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
   height: 42px; padding: 0 13px; flex: none; border-radius: 13px;
@@ -1094,30 +1141,15 @@ button.v4mr-dog.is-empty { cursor: pointer; touch-action: manipulation; }
   color: #64450a; font: inherit; font-weight: 800; font-size: 0.88rem; letter-spacing: -0.02em; white-space: nowrap;
   cursor: pointer; touch-action: manipulation; overflow: hidden; isolation: isolate;
   box-shadow: 0 2px 0 #c79a3a, 0 4px 10px rgba(214, 166, 58, 0.22);
-  transform-origin: center; will-change: transform;
+  transform-origin: center;
 }
-.v4-share-btn.is-gold { animation: v4ShareBeat 2.6s ease-in-out infinite; }
-.v4-share-btn::before {
-  content: ''; position: absolute; inset: -2px; z-index: -1; pointer-events: none;
-  background: linear-gradient(105deg, rgba(255, 255, 255, 0) 20%, rgba(255, 255, 255, 0.78) 45%, rgba(255, 255, 255, 0) 68%);
-  transform: translateX(-130%); will-change: transform;
-}
-.v4-share-btn.is-gold::before { animation: v4ShareShimmer 3.6s ease-in-out infinite; }
-.v4-share-btn:active { transform: translateY(1px) scale(0.985); animation: none; box-shadow: 0 1px 0 #c79a3a; }
+.v4-share-btn:active { transform: translateY(1px) scale(0.985); box-shadow: 0 1px 0 #c79a3a; }
 .v4-share-btn .v4-share-ico { display: inline-flex; flex: none; }
 .v4-share-btn .v4-spark { color: #b97f08; filter: drop-shadow(0 0 2px rgba(255, 214, 90, 0.9)); }
-.v4-share-btn .v4-spark-b { animation: v4SparkTwinkle 2s ease-in-out infinite; transform-origin: 19px 6px; }
 .v4-share-btn .v4-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .v4-share-btn.is-small { height: 42px; padding: 0 10px; gap: 4px; font-size: 0.82rem; border-radius: 13px; }
 .v4-share-btn.is-big { height: 46px; padding: 0 15px; font-size: 0.94rem; border-radius: 14px; }
 .v4-share-btn.is-mini { height: 32px; padding: 0 9px; gap: 3px; font-size: 0.74rem; border-radius: 10px; box-shadow: 0 1px 0 #c79a3a; }
-@keyframes v4ShareShimmer { 0%, 52% { transform: translateX(-130%); } 86%, 100% { transform: translateX(130%); } }
-@keyframes v4ShareBeat { 0%, 100% { transform: scale(1); } 7% { transform: scale(1.035); } 14% { transform: scale(0.996); } 21% { transform: scale(1.02); } 29% { transform: scale(1); } }
-@keyframes v4SparkTwinkle { 0%, 100% { opacity: 0.35; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1.12); } }
-@media (prefers-reduced-motion: reduce) {
-  .v4-share-btn.is-gold, .v4-share-btn.is-gold::before, .v4-share-btn .v4-spark-b { animation: none; }
-  .v4-share-btn::before { display: none; }
-}
 
 /* 피드 카드: 좋아요 · 댓글 · 공유 · 사진 올리기 + (한 줄에 들어가도록 간격만 살짝 조임) */
 .v3-ig-actions { gap: 4px; }
@@ -1265,14 +1297,6 @@ button.v4mr-dog.is-empty { cursor: pointer; touch-action: manipulation; }
 
 /* ---------- 내 정보 MY MINIROOM: 2D 강아지 같은 바닥선 + 리니지식 가로 EXP 게이지 ---------- */
 .v4mr-stage { gap: 18px; }
-.v4mr-dog.is-photo {
-  appearance: none; position: relative; width: 118px; height: 146px; padding: 0; margin-bottom: 0;
-  border: 0; border-radius: 50% 50% 44% 44% / 38% 38% 62% 62%; overflow: hidden;
-  background: transparent; box-shadow: 0 9px 8px -6px rgba(30, 50, 40, 0.34);
-  cursor: pointer; touch-action: manipulation; filter: drop-shadow(0 2px 2px rgba(30, 50, 40, 0.16));
-}
-.v4mr-dog.is-photo img { width: 100%; height: 100%; object-fit: cover; object-position: center 30%; display: block; }
-.v4mr-dog.is-photo:active { transform: translateY(1px); }
 .v4mr-exp { margin-top: 8px; padding: 0 2px; }
 .v4mr-exp[hidden] { display: none; }
 .v4mr-exp-track {

@@ -10,7 +10,10 @@ import * as overlayManager from '../../m-v1/ui/overlayManager.js';
 import { esc, roomLabel, dogMatchesStatus } from '../data/format.js';
 import * as store from '../data/store.js';
 import * as link from './link.js';
+import { searchAll } from '../data/search.js';
 import { BACK_SVG } from './cards.js';
+
+const SEARCH_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.4"/><path d="M15.6 15.6 20.5 20.5"/></svg>';
 
 export const MAP_W = 584;
 export const MAP_H = 442.5;
@@ -140,6 +143,12 @@ let nowEl = null;
 let allBtn = null;
 let labelsEl = null;
 let dogsEl = null;
+let qEl = null;          /* v4.22: 배치도 안 검색 입력 */
+let qClearEl = null;
+let hitsEl = null;
+let mapQuery = '';
+let mapHits = [];        /* [{ id, name, roomId, roomLabel, cellOk }] */
+let mapHitIdx = -1;
 let labelTimer = 0;
 let lastLabelKey = '';
 let currentRoom = '';
@@ -173,8 +182,16 @@ function build() {
       '</header>' +
       '<div class="v2-detail-body v4map-body">' +
         '<div class="v4map-top">' +
-          '<span class="v3-room-badge v4map-now" id="v4map-now">방</span>' +
+          '<div class="v4map-search" role="search">' +
+            '<span class="v4map-search-ico" aria-hidden="true">' + SEARCH_SVG + '</span>' +
+            '<input type="search" id="v4map-q" class="v4map-q" placeholder="아이 이름 검색 (초성 ㅅㅁ)" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="배치도에서 아이 이름 검색">' +
+            '<button type="button" class="v4map-qclear" id="v4map-q-clear" hidden aria-label="검색어 지우기">×</button>' +
+          '</div>' +
           '<button type="button" class="v3-btn v3-tone-gray v3-btn-sm" id="v4map-all">전체 보기</button>' +
+        '</div>' +
+        '<div class="v4map-bar">' +
+          '<span class="v3-room-badge v4map-now" id="v4map-now">방</span>' +
+          '<div class="v4map-hits" id="v4map-hits" aria-live="polite" aria-label="검색된 아이" hidden></div>' +
         '</div>' +
         '<div class="v4map-view" id="v4map-view" aria-label="배치도 — 확대·강조된 칸을 보여 줍니다">' +
           '<div class="v4map-world" id="v4map-world">' +
@@ -194,7 +211,7 @@ function build() {
         '</div>' +
         /* v4.20: 고른 칸 아이 이름 칩 — 탭하면 아이 자세히로 */
         '<div class="v4map-dogs" id="v4map-dogs" hidden></div>' +
-        '<p class="v4map-note" id="v4map-note">칸을 누르면 아이 이름이 보여요 · 이름을 누르면 아이 자세히로 가요.</p>' +
+        '<p class="v4map-note" id="v4map-note">돗보기로 아이 이름을 찾으면 그 방이 초록색으로 강조돼요 · 이름 칩을 누르면 아이 자세히로 가요.</p>' +
       '</div>' +
     '</div>';
 
@@ -209,6 +226,10 @@ function build() {
   dogsEl = el.querySelector('#v4map-dogs');
   zinBtn = el.querySelector('#v4map-zin');
   zoutBtn = el.querySelector('#v4map-zout');
+  qEl = el.querySelector('#v4map-q');
+  qClearEl = el.querySelector('#v4map-q-clear');
+  hitsEl = el.querySelector('#v4map-hits');
+  bindSearch();
   bindGestures();
 
   if (dogsEl) dogsEl.addEventListener('click', function (e) {
@@ -229,6 +250,7 @@ function build() {
       clearTimers(); currentRoom = ''; showAll = false; pointers.clear(); gesture = null;
       if (dogsEl) { dogsEl.hidden = true; dogsEl.innerHTML = ''; }
       if (labelsEl) labelsEl.innerHTML = '';
+      resetSearchState();
       lastLabelKey = '';
     },
   });
@@ -249,6 +271,131 @@ function build() {
   });
   window.addEventListener('resize', function () { if (isOpen()) layout(showAll); });
   window.addEventListener('orientationchange', function () { if (isOpen()) setTimeout(function () { layout(showAll); }, 120); });
+}
+
+/* ---------- v4.22: 배치도 안 검색 돋보기 — 아이 이름(초성 가능)을 찾으면 그 방(칸)을 초록색으로 강조하고 바로 확대 ---------- */
+function bindSearch() {
+  if (qEl && !qEl.__bound) {
+    qEl.__bound = true;
+    qEl.addEventListener('input', onMapQueryInput);
+    qEl.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); try { qEl.blur(); } catch (er) { /* 무시 */ } }
+    });
+  }
+  if (qClearEl && !qClearEl.__bound) {
+    qClearEl.__bound = true;
+    qClearEl.addEventListener('click', function () {
+      clearMapSearch();
+      try { qEl.focus({ preventScroll: true }); } catch (er) { /* 무시 */ }
+    });
+  }
+  if (hitsEl && !hitsEl.__bound) {
+    hitsEl.__bound = true;
+    hitsEl.addEventListener('click', function (e) {
+      const b = e.target.closest ? e.target.closest('[data-hit-idx]') : null;
+      if (!b) return;
+      const idx = Number(b.getAttribute('data-hit-idx'));
+      if (idx >= 0) focusHit(idx, true);
+    });
+  }
+}
+
+function resetSearchState() {
+  mapQuery = ''; mapHits = []; mapHitIdx = -1;
+  if (qEl) qEl.value = '';
+  if (qClearEl) qClearEl.hidden = true;
+  if (hitsEl) { hitsEl.hidden = true; hitsEl.innerHTML = ''; }
+}
+
+function onMapQueryInput() {
+  if (!qEl) return;
+  const raw = String(qEl.value || '');
+  const q = raw.trim();
+  if (qClearEl) qClearEl.hidden = !raw;
+  mapQuery = q;
+  if (!q) { mapHits = []; mapHitIdx = -1; renderHits(); clearSearchSelection(); return; }
+  let rows = store.peekDogsIndex();
+  if (!rows || !rows.length) {
+    /* 아이 명부가 아직 없으면 한 번 받아 다시 검색(읽기 1회) */
+    store.loadDogsIndex().then(function () {
+      if (!isOpen() || !qEl) return;
+      if (String(qEl.value || '').trim() !== q) return;
+      onMapQueryInput();
+    }).catch(function () { /* 명부가 없으면 검색 결과 없음으로 둔다 */ });
+    rows = rows || [];
+  }
+  const res = searchAll(q, { dogs: rows }).dogs || [];
+  mapHits = res.map(function (d) {
+    const rid = String(d.room_id || '').trim();
+    return {
+      id: String(d.id || ''), name: String(d.name || '아이'), roomId: rid,
+      roomLabel: rid ? roomLabel(rid) : '방 없음', cellOk: !!rid && CELL_BY_ID.has(rid),
+    };
+  });
+  let idx = -1;
+  for (let i = 0; i < mapHits.length; i++) { if (mapHits[i].cellOk) { idx = i; break; } }
+  mapHitIdx = idx;
+  if (idx >= 0) focusHit(idx, false);
+  else renderHits();
+}
+
+function renderHits() {
+  if (!hitsEl) return;
+  if (!mapQuery) { hitsEl.hidden = true; hitsEl.innerHTML = ''; return; }
+  hitsEl.hidden = false;
+  if (!mapHits.length) {
+    hitsEl.innerHTML = '<span class="v4map-hitmsg">‘' + esc(mapQuery) + '’에 맞는 아이가 없어요</span>';
+    return;
+  }
+  hitsEl.innerHTML = mapHits.map(function (h, i) {
+    if (!h.cellOk) {
+      return '<span class="v4map-hit is-off">' + esc(h.name) + '<small>' + esc(h.roomLabel) + ' · 배치도에 방 없음</small></span>';
+    }
+    const on = i === mapHitIdx;
+    const c = CELL_BY_ID.get(h.roomId);
+    return '<button type="button" class="v4map-hit' + (on ? ' is-on' : '') + '" data-hit-idx="' + i + '"' + (on ? ' aria-current="true"' : '') + '>' +
+      esc(h.name) + '<small>' + esc(shortRoomLabel(c)) + '</small></button>';
+  }).join('');
+}
+
+function focusHit(idx, fromTap) {
+  const h = mapHits[idx];
+  if (!h || !h.cellOk) return;
+  mapHitIdx = idx;
+  lastSearchedDogId = h.id;
+  showAll = false;                     /* 검색한 아이의 방으로 바로 확대 — 초록 강조가 화면에 바로 들어온다 */
+  if (allBtn) { allBtn.hidden = false; allBtn.textContent = '전체 보기'; }
+  selectRoom(h.roomId);
+  if (viewEl && worldEl) layout(false);
+  renderHits();
+  renderDogChips();
+  if (fromTap && hitsEl) {
+    try {
+      const on = hitsEl.querySelector('.v4map-hit.is-on');
+      if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    } catch (eS) { /* 무시 */ }
+  }
+}
+
+/* 검색어를 지우면 초록 강조·방 선택을 거두고 전체 배치도로 돌아간다 */
+function clearSearchSelection() {
+  lastSearchedDogId = '';
+  showAll = true;
+  if (allBtn) { allBtn.hidden = true; allBtn.textContent = '전체 보기'; }
+  currentRoom = '';
+  if (nowEl) nowEl.textContent = '1보호소 전체 배치도';
+  paintHighlight();
+  renderDogChips();
+  renderLabels();
+  if (viewEl && worldEl) layout(true);
+}
+
+function clearMapSearch() {
+  mapQuery = ''; mapHits = []; mapHitIdx = -1;
+  if (qEl) qEl.value = '';
+  if (qClearEl) qClearEl.hidden = true;
+  renderHits();
+  clearSearchSelection();
 }
 
 function clearTimers() {
@@ -629,6 +776,7 @@ export function open(roomId) {
   clearTimers();
   pointers.clear(); gesture = null;
   currentRoom = rid;
+  resetSearchState();
   /* v4.19 보충 지시: '2D 줌아웃' 스타일 — 처음엔 전체 배치도가 한눈에 보이게(강조된 견사 표시),
      거기서 핀치/더블탭으로 줌인·줌아웃 + 드래그 이동. '고른 칸 보기' 로 그 칸에 바로 확대도 가능. */
   showAll = true;
@@ -714,6 +862,14 @@ export function debug() {
     fullCellPx: FULL_CELL_PX,
     lastSearched: lastSearchedDogId,
     focusChip: dogsEl && dogsEl.querySelector('.v4map-dogchip.is-focus') ? dogsEl.querySelector('.v4map-dogchip.is-focus').textContent.trim() : '',
+    search: {
+      hasInput: !!qEl, query: mapQuery, hits: mapHits.length, hitIdx: mapHitIdx,
+      hitNames: mapHits.map(function (h) { return h.name; }),
+      hitRooms: mapHits.map(function (h) { return h.roomId; }),
+      activeHit: (mapHitIdx >= 0 && mapHits[mapHitIdx]) ? (mapHits[mapHitIdx].name + '@' + mapHits[mapHitIdx].roomId) : '',
+      hitsHidden: hitsEl ? hitsEl.hidden : null,
+      allBtnText: allBtn ? allBtn.textContent : '',
+    },
     cells: CELLS.length,
   };
 }

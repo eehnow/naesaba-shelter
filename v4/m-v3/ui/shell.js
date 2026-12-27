@@ -1,5 +1,5 @@
 /* 내사바 v4 · m-v3 · 앱 셸 (헤더 · 1줄 날짜/활동 스탬프 · 하단 텍스트 4탭 · 오버레이 연결)
-   - 헤더: 앱 아이콘(icon-192.png) + '내사바' / '1보호소 · 김포' (1줄 고정 · v4.20) — 누르면 보호소 안내 시트가 열린다
+   - 헤더: 앱 아이콘(icon-192.png) + '내사바' / '1보호소 · 누산리' (1줄 고정 · v4.20 → v4.22 문구 변경) — 누르면 보호소 안내 시트가 열린다
    - 헤더 오른쪽 '로그인'(로그인하면 닉네임 → 내 정보)
    - 하단 탭: 홈(민트) · 아이들(크림옐로) · 게시판(피치) · 내 정보(화이트그레이) — 텍스트만, v3 입체 버튼
    - 인증 상태 구독은 main.js 에서 딱 1번만 한다. 이 모듈은 render(state, ctx) 로만 불린다. */
@@ -70,6 +70,10 @@ let homeGuardReady = false; /* 첫 사용자 입력(click) 뒤에만 홈 가드�
 let exitSheetEl = null;
 let exitSheetOpen = false;
 let exitReturnFocus = null;
+/* v4.22: 종료 시도 상태 — 종료(confirm)를 누르면 window.close()/history.back() 를 시도하고,
+   브라우저 보안 정책으로 앱 밖으로 못 나가면 시트 안에 그 사실을 솔직히 안내한다(무한 재표시 없음). */
+let exitBusy = false;
+let exitLeft = false;
 /* v4.18(91번): 탭 → 홈 전환이 깜빡이며 아이들 탭으로 되돌아가던 버그 수정
    - 원인: 탭마다 history 엔트리가 URL 해시(#dogs …)를 물고 있는데, 홈으로 갈 때 history.go(-1) 로
      앞 엔트리(홈 가드, URL 은 #dogs)로 돌아가면 브라우저가 hashchange(#home→#dogs)를 쏘고,
@@ -115,7 +119,7 @@ function navPushTo(p) {
 }
 
 function navFlush() {
-  if (reconciling || exitSheetOpen || !refs) return;
+  if (reconciling || exitSheetOpen || exitBusy || !refs) return;
   const want = navLayerDepth() + 1;   /* 1 = 홈 가드 */
   if (want > navPos) {
     if (!homeGuardReady && want === 1) return;   /* 첫 사용자 입력(탭) 전에는 가드를 밀지 않는다 */
@@ -174,6 +178,7 @@ function buildExitSheet() {
     '  <p class="v4-exit-badge">내사바</p>',
     '  <h2 class="v4-exit-title" id="v4-exit-title">앱을 종료하시겠습니까?</h2>',
     '  <p class="v4-exit-desc" id="v4-exit-desc">한 번 더 뒤로 가기를 누르거나 <b>종료</b>를 누르면 앱을 나가요.</p>',
+    '  <p class="v4-exit-note" id="v4-exit-note" role="status" hidden></p>',
     '  <div class="v4-exit-actions">',
     '    <button type="button" class="v3-btn v3-tone-gray v3-btn-big v4-exit-btn" data-exit="cancel">취소</button>',
     '    <button type="button" class="v3-btn v3-tone-red v3-btn-big v4-exit-btn" data-exit="confirm">종료</button>',
@@ -194,10 +199,21 @@ function buildExitSheet() {
   return exitSheetEl;
 }
 
+function resetExitAttempt(el) {
+  exitBusy = false;
+  const note = (el || exitSheetEl) ? (el || exitSheetEl).querySelector('#v4-exit-note') : null;
+  if (note) { note.hidden = true; note.textContent = ''; }
+  const btns = (el || exitSheetEl) ? (el || exitSheetEl).querySelectorAll('[data-exit]') : [];
+  for (let i = 0; i < btns.length; i++) btns[i].disabled = false;
+}
+
 function openExitSheet() {
   if (exitSheetOpen) return;
   exitSheetOpen = true;
+  exitBusy = false;
+  exitLeft = false;
   const el = buildExitSheet();
+  resetExitAttempt(el);
   el.hidden = false;
   el.classList.add('is-open');
   el.setAttribute('aria-hidden', 'false');
@@ -219,22 +235,58 @@ function closeExitSheet() {
 }
 
 function cancelExit() {
-  if (!exitSheetOpen) return;
+  if (!exitSheetOpen || exitBusy) return;
   closeExitSheet();
   /* 이 탭은 사용자 입력(클릭)이다 — 홈 가드를 다시 밀어 다음 뒤로가기에 확인 시트가 또 뜨게 한다 */
   navFlush();
 }
 
+/* v4.22 수정 — '종료'를 눌러도 아무 일도 없던 버그:
+   · 예전에는 시트를 먼저 닫고(exitSheetOpen=false) history.back() · window.close() 만 불렀다.
+     이미 base(p=0)까지 내려온 뒤라 일반 탭에서는 history.back() 이 아무 데도 가지 않았고,
+     window.close() 는 브라우저가 막아 콘솔 경고만 남기고 끝났다. 시트만 사라져 '종료가 안 되는' 것처럼 보였다.
+   · 이제: ① 스크립트로 연 창(opener 있음)은 window.close() 로 바로 닫고
+           ② 홈 화면 앱(PWA)·이전 페이지가 있으면 history.back() 으로 앱 밖으로 나간다.
+           ③ 그래도 이 화면에 남으면 모바일 브라우저 보안 정책상 탭을 닫을 수 없다는 사실을 시트 안에 안내한다.
+   · 종료 시도 중에는 시트를 열어 둔 채(exitBusy) navFlush 를 막아, 가드가 다시 밀리며 모달이 무한히
+     반복되는 일을 막는다. */
 function confirmExit() {
-  if (!exitSheetOpen) return;
-  closeExitSheet();
-  /* 확인 시트는 base(p=0)에서 뜬다 — 여기서 한 번 더 뒤로 가면 브라우저가 앱을 닫는다 */
-  try { history.back(); } catch (e0) { /* 무시 */ }
-  /* base 에서 history.back() 이 안 먹는 일부 인앱 웹뷰용 보조 */
-  setTimeout(function () { try { window.close(); } catch (e1) { /* 무시 */ } }, 300);
+  if (!exitSheetOpen || exitBusy) return;
+  exitBusy = true;
+  exitLeft = false;
+  const el = exitSheetEl;
+  const note = el ? el.querySelector('#v4-exit-note') : null;
+  const btns = el ? el.querySelectorAll('[data-exit]') : [];
+  for (let i = 0; i < btns.length; i++) btns[i].disabled = true;
+  if (note) { note.hidden = true; note.textContent = ''; }
+
+  /* ① 스크립트로 연 창은 window.close() 가 바로 닫는다 (일반 탭에서는 브라우저가 막으므로 부르지 않는다) */
+  let canScriptClose = false;
+  try { canScriptClose = !!window.opener; } catch (e0) { canScriptClose = false; }
+  if (canScriptClose) {
+    try { window.close(); } catch (e1) { /* 무시 */ }
+    let alreadyClosed = false;
+    try { alreadyClosed = !!window.closed; } catch (e2) { alreadyClosed = false; }
+    if (alreadyClosed) return;
+  }
+
+  /* ② base(p=0) 위의 확인 시트 — 탭(사용자 제스처) 안에서 바로 history.back()
+        이전 페이지가 있으면 그 페이지로, 홈 화면에 추가한 앱(PWA)이면 홈 화면으로 빠져나간다 */
+  try { history.back(); } catch (e3) { /* 무시 */ }
+  /* ③ 앱 밖으로 나갔으면 문서가 내려가 이 타이머가 돌지 않는다. 그래도 남아 있으면 종료가 막힌 것 — 솔직히 안내 */
+  setTimeout(function () {
+    if (!exitSheetOpen || exitLeft || !exitBusy) return;
+    exitBusy = false;
+    for (let i = 0; i < btns.length; i++) btns[i].disabled = false;
+    if (note) {
+      note.hidden = false;
+      note.innerHTML = '이 브라우저는 앱이 탭을 직접 닫는 것을 막고 있어요.<br>휴대폰 홈 화면에 추가한 <b>앱(PWA)</b>이거나 뒤로 갈 화면이 있으면 종료되고, 일반 브라우저 탭이면 브라우저의 <b>탭 닫기</b>로 나가 주세요.';
+    }
+  }, 650);
 }
 
 function onNavPopState(ev) {
+  if (exitBusy || exitLeft) return;   /* v4.22: 종료 시도(history.back) 중 도착한 popstate 로 시트를 다시 열지 않는다 */
   const st = (ev && ev.state !== undefined) ? ev.state : history.state;
   hashSuppressUntil = Math.max(hashSuppressUntil, Date.now() + 400);   /* popstate 뒤따라오는 내부 hashchange 는 무시 */
   /* v4.15(38번): 브라우저가 주소 해시(#dogs …)로 새 엔트리를 만든 외부 이동 — 뒤로가기로 닫지 않고 그 탭으로 간다 */
@@ -305,7 +357,7 @@ function skeleton() {
     '        <button type="button" class="v3-brand-text-btn" id="v3-brand-btn" aria-label="내사바 · 보호소 안내 보기" aria-haspopup="dialog">',
     '          <span class="v3-brand-text">',
     '            <span class="v3-brand-name">내사바</span>',
-    '            <span class="v3-brand-sub">1보호소 · 김포</span>',
+    '            <span class="v3-brand-sub">1보호소 · 누산리</span>',
     '          </span>',
     '        </button>',
     '      </div>',
@@ -429,6 +481,14 @@ export function initShell() {
   overlayManager.setChangeListener(syncNavHistory);
   mediaViewer.setOnChange(syncNavHistory);
   window.addEventListener('popstate', onNavPopState);
+  /* v4.22: 종료 시도 중 앱 밖으로 나가는 순간(pagehide) / bfcache 로 되돌아온 순간(pageshow) 정리 */
+  window.addEventListener('pagehide', function () { exitLeft = true; });
+  window.addEventListener('pageshow', function () {
+    if (!exitLeft) return;
+    exitLeft = false;
+    if (exitSheetOpen) closeExitSheet();
+    if (exitSheetEl) resetExitAttempt(exitSheetEl);
+  });
   /* 홈 종료 확인 가드는 첫 사용자 입력 뒤에만 민다 — capture 로 먼저 받아
      손가락 탭(touch)에서도 '사용자 입력이 있는 엔트리'로 기록되게 한다(pointerdown 은 터치에서 입력 인정이 안 됨) */
   window.addEventListener('click', armHomeExitGuard, { capture: true, passive: true });
@@ -719,6 +779,8 @@ export function debugState() {
     ignorePop: ignorePop,
     homeGuardReady: homeGuardReady,
     exitSheetOpen: exitSheetOpen,
+    exitBusy: exitBusy,
+    exitNote: (exitSheetEl && exitSheetEl.querySelector('#v4-exit-note') && !exitSheetEl.querySelector('#v4-exit-note').hidden) ? exitSheetEl.querySelector('#v4-exit-note').textContent : '',
     retapCount: retapCount,
     lvChip: refs && refs.lvChip ? refs.lvChip.textContent : '',
     lvHidden: refs && refs.lvChip ? refs.lvChip.hidden : null,
