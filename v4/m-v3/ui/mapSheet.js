@@ -15,6 +15,8 @@ export const MAP_H = 442.5;
 const MAP_SVG = './assets/map2d/naesaba_2d_map.svg?v=18';
 const ZOOM_MIN = 1.35;
 const ZOOM_MAX = 8;
+const G_ZOOM_MIN = 1;       /* v4.19: 핀치 줌아웃은 전체 도면(맞춤)까지 */
+const G_ZOOM_MAX = 10;      /* v4.19: 핀치 줌인은 칸 하나가 화면을 채울 때까지 */
 
 /* layout.json cells (실측) — [id, 이름, 폴리곤 꼭짓점(0~584 × 0~442.5)] */
 const MAP_CELLS = [
@@ -128,6 +130,10 @@ let currentRoom = '';
 let showAll = false;
 let zoom = 1, tx = 0, ty = 0;
 let layoutTimers = [];
+/* v4.19 추가 지시: 손가락 핀치 줌 + 확대 후 자유 드래그 패닝 (+ 작은 − / + 버튼 · 휠 줌) */
+const pointers = new Map();
+let gesture = null;
+let zinBtn = null, zoutBtn = null;
 
 function build() {
   if (built) return;
@@ -159,6 +165,10 @@ function build() {
             '</svg>' +
           '</div>' +
           '<div class="v4map-tag" id="v4map-tag" hidden></div>' +
+          '<div class="v4map-zoombtns" aria-label="배치도 확대·축소">' +
+            '<button type="button" class="v4map-zbtn" id="v4map-zin" aria-label="확대">+</button>' +
+            '<button type="button" class="v4map-zbtn" id="v4map-zout" aria-label="축소">−</button>' +
+          '</div>' +
         '</div>' +
         '<p class="v4map-note" id="v4map-note">반짝이는 칸이 지금 고른 방이에요. 뒤로 가기를 누르면 보던 자리로 그대로 돌아가요.</p>' +
       '</div>' +
@@ -171,13 +181,16 @@ function build() {
   tagEl = el.querySelector('#v4map-tag');
   nowEl = el.querySelector('#v4map-now');
   allBtn = el.querySelector('#v4map-all');
+  zinBtn = el.querySelector('#v4map-zin');
+  zoutBtn = el.querySelector('#v4map-zout');
+  bindGestures();
 
   overlayManager.registerOverlay({
     id: 'map',
     el: el,
     dismissible: true,
     ttlMs: 15 * 60 * 1000,
-    onClose: function () { clearTimers(); currentRoom = ''; showAll = false; },
+    onClose: function () { clearTimers(); currentRoom = ''; showAll = false; pointers.clear(); gesture = null; },
   });
 
   el.addEventListener('click', function (e) {
@@ -189,6 +202,11 @@ function build() {
       layout(showAll);
     }
   });
+  el.addEventListener('click', function (e) {
+    if (!e.target.closest) return;
+    if (e.target.closest('#v4map-zin')) { zoomStep(1.5); e.preventDefault(); }
+    else if (e.target.closest('#v4map-zout')) { zoomStep(1 / 1.5); e.preventDefault(); }
+  });
   window.addEventListener('resize', function () { if (isOpen()) layout(showAll); });
   window.addEventListener('orientationchange', function () { if (isOpen()) setTimeout(function () { layout(showAll); }, 120); });
 }
@@ -199,47 +217,39 @@ function clearTimers() {
 }
 
 /* 보기 영역 안에 지도를 맞추고, 고른 칸이 보이도록 확대·이동한다 */
-function layout(overview) {
-  if (!viewEl || !worldEl) return;
+function metrics() {
   const vw = viewEl.clientWidth, vh = viewEl.clientHeight;
-  if (vw < 10 || vh < 10) return;
   const base = Math.min(vw / MAP_W, vh / MAP_H);
-  const w0 = MAP_W * base, h0 = MAP_H * base;
-  const c = CELL_BY_ID.get(currentRoom);
-  let z = 1;
-  if (c && !overview) {
-    const maxDim = Math.max(6, c.w, c.h);
-    const targetPx = Math.min(vw * 0.56, vh * 0.36);
-    z = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, targetPx / (maxDim * base)));
-  }
-  const sw = w0 * z, sh = h0 * z;
-  let nx, ny;
-  if (c && !overview) {
-    nx = vw / 2 - c.cx * base * z;
-    ny = vh / 2 - c.cy * base * z;
-  } else {
-    nx = (vw - sw) / 2;
-    ny = (vh - sh) / 2;
-  }
-  /* 도면 밖으로 너무 벗어나지 않게 (확대한 도면은 가장자리까지 끌어 볼 수 있게) */
-  if (sw > vw) nx = Math.max(vw - sw, Math.min(0, nx)); else nx = (vw - sw) / 2;
-  if (sh > vh) ny = Math.max(vh - sh, Math.min(0, ny)); else ny = (vh - sh) / 2;
+  return { vw: vw, vh: vh, base: base };
+}
+
+/* 현재 zoom·tx·ty 를 화면에 반영한다(확대·핀치·패닝·버튼 모두 이 함수 하나로) */
+function applyView(z, nx, ny) {
+  if (!viewEl || !worldEl) return;
+  const m = metrics();
+  if (m.vw < 10 || m.vh < 10) return;
+  const b = m.base;
+  z = Math.max(G_ZOOM_MIN, Math.min(G_ZOOM_MAX, z));
+  const sw = MAP_W * b * z, sh = MAP_H * b * z;
+  if (sw > m.vw) nx = Math.max(m.vw - sw, Math.min(0, nx)); else nx = (m.vw - sw) / 2;
+  if (sh > m.vh) ny = Math.max(m.vh - sh, Math.min(0, ny)); else ny = (m.vh - sh) / 2;
   zoom = z; tx = nx; ty = ny;
   worldEl.style.width = sw.toFixed(2) + 'px';
   worldEl.style.height = sh.toFixed(2) + 'px';
   worldEl.style.transform = 'translate3d(' + nx.toFixed(2) + 'px,' + ny.toFixed(2) + 'px,0)';
   /* 테두리 두께를 화면 픽셀 기준으로 유지 (SVG 좌표 = 지도 단위 1개 → base*z px) */
-  const pxPerUnit = base * z;
+  const pxPerUnit = b * z;
   if (polyEl) polyEl.style.strokeWidth = (4 / pxPerUnit).toFixed(3) + 'px';
   if (haloEl) haloEl.style.strokeWidth = (9 / pxPerUnit).toFixed(3) + 'px';
 
+  const c = CELL_BY_ID.get(currentRoom);
   if (c && tagEl) {
-    let lx = c.cx * base * z + nx;
-    const cellTop = c.y0 * base * z + ny;
+    let lx = c.cx * pxPerUnit + nx;
+    const cellTop = c.y0 * pxPerUnit + ny;
     let ly = cellTop - 8;
-    if (ly < 30) ly = c.y1 * base * z + ny + 26;
-    lx = Math.max(64, Math.min(vw - 64, lx));
-    ly = Math.max(22, Math.min(vh - 14, ly));
+    if (ly < 30) ly = c.y1 * pxPerUnit + ny + 26;
+    lx = Math.max(64, Math.min(m.vw - 64, lx));
+    ly = Math.max(22, Math.min(m.vh - 14, ly));
     tagEl.textContent = c.label;
     tagEl.hidden = false;
     tagEl.style.left = lx.toFixed(1) + 'px';
@@ -247,6 +257,134 @@ function layout(overview) {
   } else if (tagEl) {
     tagEl.hidden = true;
   }
+  if (zinBtn) zinBtn.disabled = zoom >= G_ZOOM_MAX - 0.001;
+  if (zoutBtn) zoutBtn.disabled = zoom <= G_ZOOM_MIN + 0.001;
+}
+
+function layout(overview) {
+  if (!viewEl || !worldEl) return;
+  const m = metrics();
+  if (m.vw < 10 || m.vh < 10) return;
+  const c = CELL_BY_ID.get(currentRoom);
+  let z = 1;
+  if (c && !overview) {
+    const maxDim = Math.max(6, c.w, c.h);
+    const targetPx = Math.min(m.vw * 0.56, m.vh * 0.36);
+    z = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, targetPx / (maxDim * m.base)));
+  }
+  let nx, ny;
+  if (c && !overview) {
+    nx = m.vw / 2 - c.cx * m.base * z;
+    ny = m.vh / 2 - c.cy * m.base * z;
+  } else {
+    nx = (m.vw - MAP_W * m.base * z) / 2;
+    ny = (m.vh - MAP_H * m.base * z) / 2;
+  }
+  applyView(z, nx, ny);
+}
+
+/* v4.19(추가 지시): 확대·축소 — 화면 가운데(또는 지정한 점)를 중심으로 비율만큼 */
+function zoomStep(factor, cx, cy) {
+  if (!viewEl) return;
+  const m = metrics();
+  const px = (cx === undefined || cx === null) ? m.vw / 2 : cx;
+  const py = (cy === undefined || cy === null) ? m.vh / 2 : cy;
+  const nz = Math.max(G_ZOOM_MIN, Math.min(G_ZOOM_MAX, zoom * factor));
+  if (Math.abs(nz - zoom) < 0.0001) return;
+  /* 화면의 그 점 아래에 있던 지도 좌표를 그대로 붙잡는다 */
+  const mapX = (px - tx) / (m.base * zoom);
+  const mapY = (py - ty) / (m.base * zoom);
+  applyView(nz, px - mapX * m.base * nz, py - mapY * m.base * nz);
+  if (showAll && zoom > 1.02) { /* 전체 보기를 누른 상태에서도 자유롭게 확대 */ }
+}
+
+function dist2(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+function mid2(a, b) { return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
+
+/* 손가락 1개 = 확대 후 드래그 패닝 · 손가락 2개 = 핀치 줌인/줌아웃 · 마우스 휠 = 줌 */
+function bindGestures() {
+  if (!viewEl || viewEl.__bound) return;
+  viewEl.__bound = true;
+  const local = function (e) { const r = viewEl.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  let lastTap = 0;            /* 더블탭 판정 — 핀치·드래그·멀티터치가 끼면 초기화 */
+  let skipTap = false;
+
+  viewEl.addEventListener('pointerdown', function (e) {
+    if (e.target.closest && e.target.closest('.v4map-zbtn')) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const p = local(e);
+    pointers.set(e.pointerId, p);
+    try { viewEl.setPointerCapture(e.pointerId); } catch (er) { /* 무시 */ }
+    if (pointers.size === 1) {
+      gesture = { mode: 'pan', pid: e.pointerId, sx: p.x, sy: p.y, tx0: tx, ty0: ty, moved: false };
+    } else if (pointers.size === 2) {
+      lastTap = 0;            /* 두 손가락 = 핀치 — 더블탭 아님 */
+      const pts = Array.from(pointers.values());
+      gesture = { mode: 'pinch', d0: Math.max(1, dist2(pts[0], pts[1])), z0: zoom, tx0: tx, ty0: ty, mid0: mid2(pts[0], pts[1]) };
+    }
+  });
+
+  viewEl.addEventListener('pointermove', function (e) {
+    if (!pointers.has(e.pointerId)) return;
+    const p = local(e);
+    pointers.set(e.pointerId, p);
+    if (!gesture) return;
+    const m = metrics();
+    if (gesture.mode === 'pan' && gesture.pid === e.pointerId) {
+      const dx = p.x - gesture.sx, dy = p.y - gesture.sy;
+      if (Math.abs(dx) > 2 || Math.abs(dy) > 2) { gesture.moved = true; lastTap = 0; }
+      /* 도면이 화면보다 넓거나 높을 때만 자유 이동 (양 끝은 applyView 가 막아 준다) */
+      applyView(zoom, gesture.tx0 + dx, gesture.ty0 + dy);
+    } else if (gesture.mode === 'pinch' && pointers.size >= 2) {
+      const pts = Array.from(pointers.values()).slice(0, 2);
+      const d = Math.max(1, dist2(pts[0], pts[1]));
+      const mid = mid2(pts[0], pts[1]);
+      const nz = Math.max(G_ZOOM_MIN, Math.min(G_ZOOM_MAX, gesture.z0 * (d / gesture.d0)));
+      /* 핀치 시작 때 가운데 아래에 있던 지도 좌표를 지금 가운데에 붙잡는다 */
+      const mapX = (gesture.mid0.x - gesture.tx0) / (m.base * gesture.z0);
+      const mapY = (gesture.mid0.y - gesture.ty0) / (m.base * gesture.z0);
+      applyView(nz, mid.x - mapX * m.base * nz, mid.y - mapY * m.base * nz);
+    }
+    if (e.cancelable) e.preventDefault();
+  }, { passive: false });
+
+  const endPointer = function (e) {
+    if (!pointers.has(e.pointerId)) return;
+    const multi = pointers.size >= 2 || (gesture && gesture.mode === 'pinch');
+    const moved = !!(gesture && gesture.moved);
+    pointers.delete(e.pointerId);
+    if (multi) { lastTap = 0; skipTap = true; }
+    else if (moved) { skipTap = true; }
+    if (pointers.size === 0) { gesture = null; return; }
+    if (pointers.size === 1) {
+      /* 두 손가락 중 하나만 남으면 남은 손가락으로 이어서 패닝 */
+      const rest = Array.from(pointers.entries())[0];
+      gesture = { mode: 'pan', pid: rest[0], sx: rest[1].x, sy: rest[1].y, tx0: tx, ty0: ty, moved: false };
+    }
+  };
+  viewEl.addEventListener('pointerup', endPointer);
+  viewEl.addEventListener('pointercancel', endPointer);
+
+  /* 마우스 휠(트랙패드 포함) — 커서 자리를 중심으로 확대·축소 */
+  viewEl.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    const p = local(e);
+    const factor = Math.exp(-e.deltaY * 0.0016);
+    zoomStep(factor, p.x, p.y);
+  }, { passive: false });
+
+  /* 더블탭 → 그 자리를 중심으로 한 단계 확대 (핀치·드래그 뒤에는 판정하지 않는다) */
+  viewEl.addEventListener('pointerup', function (e) {
+    if (e.pointerType === 'mouse') return;
+    if (skipTap) { skipTap = false; lastTap = 0; return; }
+    if (pointers.size > 0) return;
+    const now = Date.now();
+    if (now - lastTap < 320) {
+      const p = local(e);
+      zoomStep(zoom < 2.4 ? 2 : 1.6, p.x, p.y);
+      lastTap = 0;
+    } else lastTap = now;
+  });
 }
 
 /* 강조 폴리곤 — 칸 테두리(지도 자체의 진한 초록 선)와 겹쳐도 눈에 띄게 살짝 바깥으로 부풀려 + 흰 테두리 후광 */
@@ -273,11 +411,14 @@ export function open(roomId) {
   if (rid && !CELL_BY_ID.has(rid)) return false;   /* 방을 안 주면(견사·방 전체) 전체 배치도만 연다 */
   build();
   clearTimers();
+  pointers.clear(); gesture = null;
   currentRoom = rid;
-  showAll = !rid;
+  /* v4.19 보충 지시: '2D 줌아웃' 스타일 — 처음엔 전체 배치도가 한눈에 보이게(강조된 견사 표시),
+     거기서 핀치/더블탭으로 줌인·줌아웃 + 드래그 이동. '고른 칸 보기' 로 그 칸에 바로 확대도 가능. */
+  showAll = true;
   nowEl.textContent = rid ? roomLabel(rid) : '1보호소 전체 배치도';
   allBtn.hidden = !rid;
-  allBtn.textContent = '전체 보기';
+  allBtn.textContent = '고른 칸 보기';
   paintHighlight();
   overlayManager.openOverlay('map');
   /* 시트가 화면에 붙는 순간 바로 한 번 재고, 레이아웃이 늦게 잡히는 기기까지 2번 더 보정 */
@@ -314,6 +455,9 @@ export function debug() {
   return {
     open: isOpen(), roomId: currentRoom, label: c ? c.label : '',
     zoom: Math.round(zoom * 100) / 100, tx: Math.round(tx), ty: Math.round(ty),
+    zMin: G_ZOOM_MIN, zMax: G_ZOOM_MAX, pointers: pointers.size,
+    canPanX: !!(viewEl && worldEl && worldEl.getBoundingClientRect().width > viewEl.clientWidth + 1),
+    canPanY: !!(viewEl && worldEl && worldEl.getBoundingClientRect().height > viewEl.clientHeight + 1),
     showAll: showAll,
     polygon: polyEl ? (polyEl.getAttribute('points') || '') : '',
     tag: tagEl && !tagEl.hidden ? tagEl.textContent : '',

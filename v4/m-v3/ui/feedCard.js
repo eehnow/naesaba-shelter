@@ -48,7 +48,7 @@ export function feedCardHtml(d, opts) {
   /* v4.14(29번): 사진(큰 사진)을 누르면 아이 상세가 아니라 전체화면 미디어 뷰어(최신순 좌우 슬라이드)
      — 이름·프로필(헤더)을 누르면 그대로 아이 상세가 열린다. */
   const photoHtml = photos.length
-    ? '<div class="v3-ig-photo" data-feed-act="open-photo" data-dog-id="' + esc(id) + '" role="button" tabindex="0" aria-label="' + esc(name) + ' 사진 크게 보기">' +
+    ? '<div class="v3-ig-photo" data-feed-act="open-photo" data-dog-id="' + esc(id) + '" role="button" tabindex="0" aria-label="' + esc(name) + ' 자세히 보기">' +
         '<img src="' + esc(photos[idx]) + '" alt="' + esc(name) + ' 사진" loading="' + (o.eager ? 'eager' : 'lazy') + '" decoding="async" draggable="false">' +
         (photos.length > 1 ? '<span class="v3-ig-count">' + (idx + 1) + ' / ' + photos.length + '</span>' +
           '<button type="button" class="v3-ig-nav l" data-feed-act="prev" data-dog-id="' + esc(id) + '" aria-label="이전 사진">‹</button>' +
@@ -281,23 +281,11 @@ export function bindFeed(root, opts) {
       return;
     }
     if (act === 'open-photo') {
-      /* v4.16(56번): 방금 스와이프로 넘긴 뒤의 click 이면 크게보기를 열지 않는다 */
+      /* v4.16(56번): 방금 스와이프로 넘긴 뒤의 click 이면 상세를 열지 않는다 */
       if (Date.now() < SWIPE_BLOCK_CLICK_UNTIL) { e.preventDefault(); return; }
-      /* v4.14(29번): 피드 사진 탭 → 전체화면 뷰어 (최신순 배열 그대로, 지금 보던 사진부터)
-         v4.15(40번): 삭제 권한이 있는 사진(운영자 전체 · 본인 업로드)은 뷰어에서 바로 삭제 */
-      const photos = feed.photosOf(id);
-      if (!photos.length) { if (o.openDog) o.openDog(id); return; }
-      const card = root.querySelector('[data-card-id="' + cssEsc(id) + '"]');
-      const d = card && card.__dog ? card.__dog : null;
-      const nm = d && d.name ? String(d.name) : '';
-      const cur = Math.min(Math.max(0, PHOTO_IDX.get(id) || 0), photos.length - 1);
-      const items = photos.map(function (u) {
-        return { src: u, alt: (nm || '아이') + ' 사진', caption: nm, deletable: feed.canDeletePhoto(id, u) };
-      });
-      mediaViewer.openImages(items, cur, {
-        onDelete: function (item) { return feed.deletePhoto(id, item.src); },
-        share: { type: 'dog', id: id, name: nm || '아이', roomId: d && d.room_id ? d.room_id : '' },
-      });
+      /* v4.19 추가 지시(2026-12-28 00:46): 피드에서 아이 사진을 누르면 전체화면 뷰어가 아니라
+         '아이 자세히'(풀폭 매거진형 89번) 상세로 이동한다. 전체화면 확대는 상세 안의 큰 사진을 눌렀을 때만. */
+      if (o.openDog) o.openDog(id);
       return;
     }
     if (act === 'clike') {
@@ -502,7 +490,7 @@ export function bindFeed(root, opts) {
     if (!SWIPE || (e && e.pointerId !== SWIPE.pid)) return;
     const s = SWIPE; SWIPE = null;
     if (s.img) { s.img.style.transition = ''; s.img.style.transform = ''; }
-    if (!s.moved) return;                     /* 그냥 탭이면 사진 크게 보기 */
+    if (!s.moved) return;                     /* 그냥 탭이면 사진 영역의 click 이 아이 상세를 연다 */
     SWIPE_BLOCK_CLICK_UNTIL = Date.now() + 400;
     if (Math.abs(s.dx) >= SWIPE_MIN) stepPhoto(root, s.id, s.dx < 0 ? 1 : -1);
   }
