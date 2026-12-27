@@ -8,6 +8,7 @@ import { esc, roomLabel } from '../data/format.js';
 import * as mediaViewer from './mediaViewer.js';
 import * as mapSheet from './mapSheet.js';
 import { likeHeartSvg } from './heart.js';
+import * as share from './share.js';
 
 const OPEN_CMT = new Set();     /* 지금 펼쳐 둔 댓글 카드 */
 const CMT_ERR = new Map();      /* dogId → 오류 문구 */
@@ -84,6 +85,7 @@ export function feedCardHtml(d, opts) {
         (like.me ? HEART_ON : HEART) + '<span>좋아요</span><b data-like-n>' + like.n + '</b></button>' +
       '<button type="button" class="v3-pill v3-pill-cmt' + (open ? ' is-on' : '') + '" data-feed-act="comments" data-dog-id="' + esc(id) + '" aria-expanded="' + (open ? 'true' : 'false') + '" aria-label="댓글 보기">' +
         CMT_ICO + '<span>댓글</span><b data-cmt-n>' + cCount + '</b></button>' +
+      share.shareButtonHtml({ cls: 'is-gold is-small v3-ig-share', attrs: 'data-feed-act="share" data-dog-id="' + esc(id) + '"', label: '공유', size: 14 }) +
       '<span class="v3-ig-spacer"></span>' +
       /* v4.18(83번): 튀는 빨간 버튼 → 좋아요·댓글과 어울리는 부드러운 파스텔 피치(v3.css 원본 톤) */
       '<button type="button" class="v3-btn v3-tone-peach v3-btn-sm v3-ig-add" data-feed-act="photo" data-dog-id="' + esc(id) + '">사진 올리기 +</button>' +
@@ -270,6 +272,14 @@ export function bindFeed(root, opts) {
       if (o.openDog) o.openDog(id);
       return;
     }
+    if (act === 'share') {
+      /* v4.19(88번): 입양 홍보 공유 — 네이티브 공유창 → 미지원이면 링크 복사 + 토스트 */
+      e.preventDefault();
+      const card = root.querySelector('[data-card-id="' + cssEsc(id) + '"]');
+      const d = card && card.__dog ? card.__dog : null;
+      share.shareDog(id, d && d.name ? d.name : '아이', d && d.room_id ? d.room_id : '');
+      return;
+    }
     if (act === 'open-photo') {
       /* v4.16(56번): 방금 스와이프로 넘긴 뒤의 click 이면 크게보기를 열지 않는다 */
       if (Date.now() < SWIPE_BLOCK_CLICK_UNTIL) { e.preventDefault(); return; }
@@ -286,6 +296,7 @@ export function bindFeed(root, opts) {
       });
       mediaViewer.openImages(items, cur, {
         onDelete: function (item) { return feed.deletePhoto(id, item.src); },
+        share: { type: 'dog', id: id, name: nm || '아이', roomId: d && d.room_id ? d.room_id : '' },
       });
       return;
     }

@@ -31,6 +31,9 @@ import * as shelterInfo from './ui/shelterInfo.js';
 import * as search from './ui/search.js';
 import * as keyboard from './ui/keyboard.js';
 import * as mapSheet from './ui/mapSheet.js';
+import * as share from './ui/share.js';
+import * as notif from './ui/notif.js';
+import * as exp from './data/exp.js';
 
 const appEl = document.getElementById('app');
 const overlayRoot = document.getElementById('v4-overlay-root');
@@ -145,5 +148,8 @@ window.__NAESABA_V4__ = Object.freeze({
   search: search,
   keyboard: keyboard,
   mapSheet: mapSheet,
+  share: share,
+  notif: notif,
+  exp: exp,
   syncNavHistory: shell.syncNavHistory,
 });

@@ -4,6 +4,7 @@
 import { esc, roomLabel, dogStatus, relTime, tagClass, tagShort } from '../data/format.js';
 import { dogThumb, postThumb, postThumbs } from '../data/thumbMap.js';
 import { dogPhoto } from '../data/photoMap.js';
+import * as share from './share.js';
 
 const TINTS = ['#e3f4ee', '#fdeedd', '#e7eefb', '#f6e7f4', '#fbf3d5', '#e6f2f7', '#eef0e2'];
 
@@ -45,14 +46,17 @@ export function postCardHtml(p) {
   const thumbHtml = t
     ? '<span class="v2-post-thumb"><img src="' + esc(t) + '" alt="" width="132" height="132" loading="lazy" decoding="async">' + count + '</span>'
     : '<span class="v2-post-thumb is-tile v2-tile-' + tc + '"><span aria-hidden="true">' + esc(tagShort(tag)) + '</span></span>';
-  return '<button type="button" class="v2-post-card" data-post-id="' + esc(id) + '">' +
-    thumbHtml +
-    '<span class="v2-post-main">' +
-      '<span class="v2-post-top"><span class="v2-tag v2-tag-' + tc + '">' + esc(tag) + '</span><span class="v2-post-time">' + esc(relTime(p.created_at)) + '</span></span>' +
-      '<span class="v2-post-title">' + esc(p.title) + '</span>' +
-      '<span class="v2-post-meta">' + esc(p.author || '내사바') + '</span>' +
-    '</span>' +
-  '</button>';
+  return '<div class="v2-post-card" data-post-id="' + esc(id) + '">' +
+    '<button type="button" class="v2-post-open" data-post-open="' + esc(id) + '" aria-label="' + esc(String(p.title || '게시글')) + ' 열기">' +
+      thumbHtml +
+      '<span class="v2-post-main">' +
+        '<span class="v2-post-top"><span class="v2-tag v2-tag-' + tc + '">' + esc(tag) + '</span><span class="v2-post-time">' + esc(relTime(p.created_at)) + '</span></span>' +
+        '<span class="v2-post-title">' + esc(p.title) + '</span>' +
+        '<span class="v2-post-meta">' + esc(p.author || '내사바') + '</span>' +
+      '</span>' +
+    '</button>' +
+    share.shareButtonHtml({ cls: 'is-gold is-mini v2-post-share', attrs: 'data-post-share="' + esc(id) + '"', label: '공유', size: 14, aria: '게시글 공유' }) +
+  '</div>';
 }
 
 /* 상세 시트 공용 뒤로가기 화살표 (UI 이모지 대신 인라인 SVG) */

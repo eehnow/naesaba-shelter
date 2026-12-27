@@ -21,6 +21,7 @@ import { dogThumb } from '../data/thumbMap.js';
 import { dogPhoto } from '../data/photoMap.js';
 import * as link from './link.js';
 import * as feedCard from './feedCard.js';
+import * as exp from '../data/exp.js';
 
 const WORLD_ST_KEY = 'naesaba-v4-world-state';
 const AVATAR_OUTFITS = {
@@ -53,8 +54,8 @@ const SHORTCUTS = [
     title: '상점은 3D 마당 안에서 열려요', desc: '3D 마당에 들어간 뒤 오른쪽 메뉴(≡)에서 상점을 누르면 준비된 아이템을 볼 수 있어요.' },
   { key: 'wardrobe', label: '옷장', tone: 'gray', href: '../world3d-v4/?open=wardrobe', direct: false,
     title: '옷장은 3D 마당 안에서 열려요', desc: '3D 마당에 들어간 뒤 오른쪽 메뉴(≡)에서 옷장을 누르면 입고 있는 옷과 모자를 바꿀 수 있어요.' },
-  { key: 'garden', label: '식물 도감', tone: 'mint', href: '../world3d-v4/?open=garden', direct: false,
-    title: '식물 도감은 3D 마당 안에서 열려요', desc: '3D 마당에 들어간 뒤 오른쪽 메뉴(≡)에서 텃밭·식물 도감을 누르면 심은 화단과 도감을 볼 수 있어요.' },
+  { key: 'garden', label: '텃밭', tone: 'mint', href: '../world3d-v4/?open=garden', direct: false,
+    title: '텃밭은 3D 마당 안에서 열려요', desc: '3D 마당에 들어간 뒤 오른쪽 메뉴(≡)에서 텃밭을 누르면 심은 화단과 도감을 볼 수 있어요.' },
   { key: 'codex', label: '희귀 도감', tone: 'gold', href: '../world3d-v4/?open=pedia', direct: true },
   { key: 'rest', label: '산책·낮잠', tone: 'cream', href: '../world3d-v4/?open=walk', direct: false,
     title: '산책·낮잠은 3D 마당에서 해요', desc: '3D 마당에 들어가 아이와 함께 산책하고, 낮잠 자리를 눌러 낮잠을 재워 보세요.' },
@@ -105,6 +106,11 @@ function panelHtml() {
     '      <span class="v4mr-nick" id="v4mr-nick">로그인 전</span>',
     '      <span class="v4mr-lv" id="v4mr-lv" hidden>Lv.1</span>',
     '      <span class="v4mr-title" id="v4mr-title" hidden></span>',
+    '    </div>',
+    /* v4.19(90번 + 추가 지시): 리니지식 가로 EXP 게이지 — 다음 레벨까지 민트/에메랄드 막대기 */
+    '    <div class="v4mr-exp" id="v4mr-exp" hidden>',
+    '      <div class="v4mr-exp-track" role="progressbar" aria-label="다음 레벨까지 경험치" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="v4mr-exp-track"><span class="v4mr-exp-fill" id="v4mr-exp-fill"></span></div>',
+    '      <div class="v4mr-exp-meta"><span id="v4mr-exp-next">다음 레벨까지</span><span id="v4mr-exp-pct">0%</span></div>',
     '    </div>',
     '    <div class="v4mr-dogline" id="v4mr-dogline" hidden></div>',
     '  </div>',
@@ -165,6 +171,11 @@ export function init(panelEl) {
     nick: q('v4mr-nick'),
     lv: q('v4mr-lv'),
     title: q('v4mr-title'),
+    expBox: q('v4mr-exp'),
+    expTrack: q('v4mr-exp-track'),
+    expFill: q('v4mr-exp-fill'),
+    expNext: q('v4mr-exp-next'),
+    expPct: q('v4mr-exp-pct'),
     stPosts: q('v4mr-posts'),
     stComments: q('v4mr-comments'),
     stHearts: q('v4mr-hearts'),
@@ -236,6 +247,7 @@ export function init(panelEl) {
   window.addEventListener('focus', function () { refreshAvatar(); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) refreshAvatar(); });
   window.addEventListener('v4:feed', function () { if (el) { computeActivity(); renderActivity(); } });
+  window.addEventListener('v4:exp', function () { if (el) { renderWho(); } });
 
   renderDynamic();
 }
@@ -347,7 +359,7 @@ function renderMiniDog() {
         '<span class="v4mr-dog-ph">' + esc(nm) + '</span>' +
       '</button>';
   }
-  /* 강아지 이름 + 방 배지(누르면 2D 배치도 그 칸으로) */
+  /* 강아지 이름 + 방 배지(누르면 배치도 그 칸으로) */
   const dObj = { id: mine.dogId, name: nm, room_id: mine.room || '' };
   el.dogLine.hidden = false;
   el.dogLine.innerHTML =
@@ -364,14 +376,30 @@ function renderWho() {
     el.nick.textContent = currentState === 'NEEDS_REAUTH' ? '다시 로그인 필요' : '로그인 전';
     el.lv.hidden = true;
     el.title.hidden = true;
+    if (el.expBox) el.expBox.hidden = true;
     return;
   }
   el.nick.textContent = nicknameOf(currentCtx);
+  const cur = exp.current();
   el.lv.hidden = false;
-  el.lv.textContent = 'Lv.' + levelOf();
+  el.lv.textContent = 'Lv.' + (cur.level || levelOf());
   const t = titleOf();
   if (t) { el.title.hidden = false; el.title.textContent = '칭호 · ' + t; }
   else { el.title.hidden = true; el.title.textContent = ''; }
+  syncExpBar();
+}
+
+/* v4.19(90번): 리니지식 가로 EXP 게이지 — 다음 레벨까지 남은 양을 민트/에메랄드 막대로 한눈에 */
+function syncExpBar() {
+  if (!el || !el.expBox) return;
+  const logged = currentState === 'LOGGED_IN';
+  if (!logged) { el.expBox.hidden = true; return; }
+  const p = exp.progress();
+  el.expBox.hidden = false;
+  if (el.expFill) el.expFill.style.width = Math.max(0, Math.min(100, p.pct)) + '%';
+  if (el.expTrack) el.expTrack.setAttribute('aria-valuenow', String(p.pct));
+  if (el.expNext) el.expNext.textContent = p.nextAt === null ? '최고 레벨' : ('다음 레벨까지 ' + p.remain + ' EXP');
+  if (el.expPct) el.expPct.textContent = p.nextAt === null ? '' : (p.into + ' / ' + p.need + ' · ' + p.pct + '%');
 }
 
 /* ---------- 활동 요약 (경량 1회 조회 · 폴링 0회) ---------- */
@@ -661,7 +689,12 @@ export function debug() {
   return {
     state: currentState, loadedUid: actLoadedUid, pending: act.loading,
     owner: store.ownerKey(), myDog: store.getMyDog(),
-    avatar: av, lv: levelOf(), title: titleOf(),
+    avatar: av, lv: exp.current().level || levelOf(), title: titleOf(),
+    exp: exp.current().progress,
+    expBar: el && el.expBox ? { hidden: el.expBox.hidden, width: el.expFill ? el.expFill.style.width : '', next: el.expNext ? el.expNext.textContent : '', pct: el.expPct ? el.expPct.textContent : '' } : null,
+    miniDog: el && el.dog ? { cls: el.dog.firstElementChild ? el.dog.firstElementChild.className : '', rect: el.dog.firstElementChild ? (function () { const r = el.dog.firstElementChild.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height) }; })() : null } : null,
+    avatarRect: el && el.avatar ? (function () { const r = el.avatar.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), h: Math.round(r.height) }; })() : null,
+    shorts: el ? Array.prototype.map.call(root.querySelectorAll('.v4mr-shorts .v3-short'), function (b) { return b.textContent.trim(); }) : [],
     stats: { posts: act.posts, comments: act.comments, hearts: act.hearts, walks: act.walks, legend: act.legend },
     boardComments: act.boardComments ? act.boardComments.length : null,
     titles: act.titles,

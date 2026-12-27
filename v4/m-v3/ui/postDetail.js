@@ -17,6 +17,8 @@ import * as mediaViewer from './mediaViewer.js';
 import * as link from './link.js';
 import * as feed from '../data/feed.js';
 import { likeHeartSvg } from './heart.js';
+import * as share from './share.js';
+import * as exp from '../data/exp.js';
 
 const EMPTY_MEDIA = { videos: [], images: [], links: [] };
 const PLAY_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg>';
@@ -113,12 +115,18 @@ export function initPostDetail() {
     const vb = e.target.closest('[data-video-idx]');
     if (vb) { mediaViewer.openVideos(media.videos, parseInt(vb.getAttribute('data-video-idx'), 10) || 0); return; }
     const ib = e.target.closest('[data-img-idx]');
-    if (ib) { mediaViewer.openImages(media.images, parseInt(ib.getAttribute('data-img-idx'), 10) || 0); return; }
+    if (ib) {
+      mediaViewer.openImages(media.images, parseInt(ib.getAttribute('data-img-idx'), 10) || 0, {
+        share: { type: 'post', id: currentId, title: post ? post.title : '' },
+      });
+      return;
+    }
     const btn = e.target.closest('[data-action]');
     if (!btn) return;
     const act = btn.dataset.action;
     if (act === 'login') { link.requestLogin({ type: 'post', id: currentId, notice: btn.dataset.notice || '' }); }
     else if (act === 'post-delete') { openDelConfirm(); }
+    else if (act === 'post-share') { if (post) share.sharePost({ id: post.id, title: post.title }); }
     else if (act === 'post-like') { onPostLikeClick(); }
     else if (act === 'comment-like') { onCommentLikeClick(btn.getAttribute('data-cmt-id') || ''); }
     else if (act === 'detail-retry') { post = null; renderLoading(); loadDetail(); }
@@ -429,6 +437,8 @@ function postLikeRowHtml(p) {
   return '<div class="v4-post-actions">' +
     '<button type="button" class="v4-like-btn v4-like-post' + (pl.me ? ' is-on' : '') + '" data-action="post-like" aria-pressed="' + (pl.me ? 'true' : 'false') + '" aria-label="이 게시글 좋아요">' +
       likeHeartSvg(16) + '<span>좋아요</span><b data-post-like-n>' + pl.n + '</b></button>' +
+    '<span class="v4-post-actions-spacer"></span>' +
+    share.shareButtonHtml({ cls: 'is-gold v4-post-share', attrs: 'data-action="post-share"', label: '공유', size: 16, aria: '이 게시글 공유' }) +
   '</div>';
 }
 
@@ -631,6 +641,7 @@ async function submitComment() {
     comments.push({ id: row.id, post_id: row.post_id || post.id, author: row.author || who, body: row.body || text, created_at: row.created_at || new Date().toISOString() });
     commentsState = 'ok';
     posting = false; composeErr = '';
+    try { exp.award('comment', 'postc:' + post.id + ':' + String(row.id || Date.now())); } catch (eE) { /* 무시 */ }
     renderComments();
     const fresh = bodyEl.querySelector('#v2-post-comment-input');
     if (fresh) { fresh.value = ''; try { fresh.focus({ preventScroll: true }); } catch (e) {} }
@@ -644,5 +655,5 @@ async function submitComment() {
 }
 
 export function debug() {
-  return { id: currentId, open: isOpen(), hasPost: !!post, author: post ? post.author : '', items: media.images.length, images: media.images.length, videos: media.videos.length, links: media.links.length, comments: comments.length, commentsState: commentsState, posting: posting, canDelete: currentDeleteAllowed(), hasDeleteBtn: !!(delBtn && !delBtn.hidden), deleting: deleting, confirmOpen: !!(delConfirmEl && !delConfirmEl.hidden), postLike: post ? feed.postLikeOf(post.id) : null, likeBusy: likeBusy };
+  return { id: currentId, open: isOpen(), hasPost: !!post, author: post ? post.author : '', items: media.images.length, images: media.images.length, videos: media.videos.length, links: media.links.length, comments: comments.length, commentsState: commentsState, posting: posting, canDelete: currentDeleteAllowed(), hasDeleteBtn: !!(delBtn && !delBtn.hidden), deleting: deleting, confirmOpen: !!(delConfirmEl && !delConfirmEl.hidden), postLike: post ? feed.postLikeOf(post.id) : null, likeBusy: likeBusy, hasShare: !!(bodyEl && bodyEl.querySelector('[data-action="post-share"]')) };
 }

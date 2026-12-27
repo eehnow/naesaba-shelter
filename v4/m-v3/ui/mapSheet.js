@@ -142,7 +142,7 @@ function build() {
     '<div class="v2-detail-sheet v4map-sheet" role="document">' +
       '<header class="v2-detail-bar">' +
         '<button type="button" class="v2-icon-btn" data-close aria-label="닫기">' + BACK_SVG + '</button>' +
-        '<span class="v2-detail-bar-title" id="v4-map-title">2D 배치도</span>' +
+        '<span class="v2-detail-bar-title" id="v4-map-title">배치도</span>' +
         '<span class="v2-icon-spacer" aria-hidden="true"></span>' +
       '</header>' +
       '<div class="v2-detail-body v4map-body">' +
@@ -150,7 +150,7 @@ function build() {
           '<span class="v3-room-badge v4map-now" id="v4map-now">방</span>' +
           '<button type="button" class="v3-btn v3-tone-gray v3-btn-sm" id="v4map-all">전체 보기</button>' +
         '</div>' +
-        '<div class="v4map-view" id="v4map-view" aria-label="2D 배치도 — 확대·강조된 칸을 보여 줍니다">' +
+        '<div class="v4map-view" id="v4map-view" aria-label="배치도 — 확대·강조된 칸을 보여 줍니다">' +
           '<div class="v4map-world" id="v4map-world">' +
             '<img class="v4map-img" id="v4map-img" src="' + MAP_SVG + '" alt="내사바 1보호소 2D 실측 배치도" draggable="false" decoding="async">' +
             '<svg class="v4map-hl" id="v4map-hl" viewBox="0 0 ' + MAP_W + ' ' + MAP_H + '" preserveAspectRatio="none" aria-hidden="true" focusable="false">' +

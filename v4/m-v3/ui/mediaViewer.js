@@ -5,6 +5,7 @@
    - 열고 닫을 때마다 onChange(셸의 뒤로가기 history 가드) 를 부른다. */
 import { esc } from '../data/format.js';
 import { resolveTikTokThumb } from '../data/media.js';
+import * as share from './share.js';
 
 let root = null;
 let titleEl = null;
@@ -20,6 +21,8 @@ let built = false;
 let ttUnmutePending = false;   /* 틱톡 플레이어는 자동재생하며 스스로 음소거(onMute)한다 → onPlayerReady 때 unMute 메시지 */
 /* v4.15(40번): 전체화면 사진 보기에서 삭제 (운영자 전체 · 본인 업로드 사진만 — deletable=true 인 사진에만 버튼) */
 let delBtn = null;
+let shareBtn = null;
+let shareInfo = null;   /* v4.19(88번): 사진 전체화면 공유 — { type:'dog'|'post', id, name?, roomId?, title? } */
 let msgEl = null;
 let imgDeleteHandler = null;
 let delArmed = false;      /* 두 번 눌러야 삭제('삭제' → '정말 삭제?') */
@@ -51,6 +54,7 @@ export function initMediaViewer() {
     '<div class="v4-mv-top">',
     '  <span class="v4-mv-title" id="v4-mv-title"></span>',
     '  <span class="v4-mv-msg" id="v4-mv-msg" role="status" hidden></span>',
+    '  <button type="button" class="v4-share-btn is-gold is-small v4-mv-share" id="v4-mv-share" hidden>' + share.sparkleSvg(14) + '<span>공유</span></button>',
     '  <button type="button" class="v4-mv-del" id="v4-mv-del" hidden aria-label="이 사진 삭제">삭제</button>',
     '  <button type="button" class="v4-mv-close" data-mv-close aria-label="닫기">닫기</button>',
     '</div>',
@@ -72,10 +76,12 @@ export function initMediaViewer() {
   prevBtn = root.querySelector('#v4-mv-prev');
   nextBtn = root.querySelector('#v4-mv-next');
   delBtn = root.querySelector('#v4-mv-del');
+  shareBtn = root.querySelector('#v4-mv-share');
   msgEl = root.querySelector('#v4-mv-msg');
 
   root.addEventListener('click', function (e) {
     if (e.target.closest('[data-mv-close]')) { close(); return; }
+    if (e.target.closest('#v4-mv-share')) { doShareTap(); return; }
     if (e.target.closest('#v4-mv-del')) { onDeleteTap(); return; }
     if (e.target.closest('#v4-mv-prev')) { step(-1); return; }
     if (e.target.closest('#v4-mv-next')) { step(1); return; }
@@ -152,7 +158,9 @@ export function close() {
   if (!root || root.hidden) return;
   mode = null; list = []; idx = 0; drag = null;
   imgDeleteHandler = null; delArmed = false; delBusy = false;
+  shareInfo = null;
   clearTimeout(delTimer); delTimer = null; clearTimeout(msgTimer); msgTimer = null;
+  if (shareBtn) shareBtn.hidden = true;
   if (delBtn) { delBtn.hidden = true; delBtn.disabled = false; delBtn.textContent = '삭제'; delBtn.classList.remove('is-arm'); }
   if (msgEl) { msgEl.hidden = true; msgEl.textContent = ''; }
   root.hidden = true;
@@ -179,6 +187,7 @@ export function openImages(items, startIdx, opts) {
   idx = clamp(startIdx || 0);
   mode = 'images';
   imgDeleteHandler = (opts && typeof opts.onDelete === 'function') ? opts.onDelete : null;
+  shareInfo = (opts && opts.share && opts.share.id) ? opts.share : null;
   delArmed = false; delBusy = false; clearTimeout(delTimer);
   root.setAttribute('data-mode', 'images');
   vidStage.innerHTML = '';
@@ -208,6 +217,23 @@ function imgGo(i) {
   nextBtn.disabled = idx >= list.length - 1;
   titleEl.textContent = cur.caption || ('사진 ' + (idx + 1));
   syncDelBtn();
+  syncShareBtn();
+}
+
+/* v4.19(88번): 사진 전체화면 — 황금 반짝이 '공유' */
+function syncShareBtn() {
+  if (!shareBtn) return;
+  const show = mode === 'images' && !root.hidden && !!(shareInfo && shareInfo.id);
+  shareBtn.hidden = !show;
+  if (show) {
+    const isDog = shareInfo.type === 'dog';
+    shareBtn.setAttribute('aria-label', (isDog ? '입양 홍보 ' : '이 글 ') + '공유');
+  }
+}
+function doShareTap() {
+  if (!shareInfo || !shareInfo.id) return;
+  if (shareInfo.type === 'dog') share.shareDog(shareInfo.id, shareInfo.name || '아이', shareInfo.roomId || '');
+  else share.sharePost({ id: shareInfo.id, title: shareInfo.title || '내사바 소식' });
 }
 
 function syncDelBtn() {

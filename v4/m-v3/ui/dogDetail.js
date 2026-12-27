@@ -16,6 +16,8 @@ import * as feed from '../data/feed.js';
 import * as mediaViewer from './mediaViewer.js';
 import * as mapSheet from './mapSheet.js';
 import { likeHeartSvg } from './heart.js';
+import * as share from './share.js';
+import * as exp from '../data/exp.js';
 
 const detailCache = new Map();
 let el = null;
@@ -40,6 +42,14 @@ let photoDelUrl = '';
 let photoDelIdx = 0;
 let photoDelBusy = false;
 let photoDelErr = '';
+/* v4.19(89번): 풀폭 매거진형 — 상단 4:3 좌우 스와이프 사진 */
+let heroList = [];
+let heroIdx = 0;
+let heroDrag = null;
+let heroBlockClickUntil = 0;
+let likeBusy = false;
+const CMT_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5c0 3.6-3.6 6.5-8 6.5-1 0-2-.15-2.9-.42L4.5 19.5l1.1-3.3C4.6 15 4 13.3 4 11.5 4 7.9 7.6 5 12 5s8 2.9 8 6.5Z"/></svg>';
+const PIN_SVG = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s6.2-5.4 6.2-10.4A6.2 6.2 0 0 0 5.8 10.6C5.8 15.6 12 21 12 21Z"/><circle cx="12" cy="10.6" r="2.1"/></svg>';
 
 export function initDogDetail() {
   el = document.createElement('section');
@@ -53,7 +63,7 @@ export function initDogDetail() {
       '<header class="v2-detail-bar">' +
         '<button type="button" class="v2-icon-btn" data-close aria-label="닫기">' + BACK_SVG + '</button>' +
         '<span class="v2-detail-bar-title">아이 자세히</span>' +
-        '<span class="v2-icon-spacer" aria-hidden="true"></span>' +
+        '<span class="v2-mag-roomslot" id="v2-dog-roomslot"></span>' +
       '</header>' +
       '<div class="v2-detail-body" id="v2-dog-detail-body"></div>' +
     '</div>';
@@ -85,7 +95,7 @@ export function initDogDetail() {
     el: el,
     dismissible: true,
     ttlMs: 10 * 60 * 1000,
-    onClose: function () { try { mediaViewer.close(); } catch (e0) { /* 무시 */ } currentId = null; dog = null; comments = []; commentsState = 'idle'; posting = false; composeErr = ''; photoBusy = false; photoMsg = ''; clearTimeout(photoMsgTimer); photoMsgTimer = null; closePhotoDelConfirm(); },
+    onClose: function () { try { mediaViewer.close(); } catch (e0) { /* 무시 */ } currentId = null; dog = null; comments = []; commentsState = 'idle'; posting = false; composeErr = ''; photoBusy = false; photoMsg = ''; clearTimeout(photoMsgTimer); photoMsgTimer = null; closePhotoDelConfirm(); heroList = []; heroIdx = 0; heroDrag = null; likeBusy = false; },
   });
 
   el.addEventListener('click', function (e) {
@@ -98,10 +108,21 @@ export function initDogDetail() {
     }
     if (photoDelConfirmEl && !photoDelConfirmEl.hidden && e.target === photoDelConfirmEl) { closePhotoDelConfirm(); return; }
     if (e.target.closest('[data-close]')) { overlayManager.closeOverlay('dog', 'close_button'); return; }
+    /* v4.19(89번): 풀폭 사진 탭 → 전체화면 확대 (스와이프 직후의 click 은 무시) */
+    if (e.target.closest && e.target.closest('.v2-mag-hero') && !e.target.closest('button')) {
+      if (Date.now() < heroBlockClickUntil) return;
+      openPhotoViewer(heroIdx);
+      return;
+    }
     const btn = e.target.closest('[data-action]');
     if (!btn) return;
     const act = btn.dataset.action;
     if (act === 'mydog') { toggleMyDog(); }
+    else if (act === 'share') { requestShare(); }
+    else if (act === 'like') { toggleDogLike(); }
+    else if (act === 'comments') { jumpToComments(); }
+    else if (act === 'photo-prev') { stepHero(-1); }
+    else if (act === 'photo-next') { stepHero(1); }
     else if (act === 'login') { link.requestLogin({ type: 'dog', id: currentId, notice: btn.dataset.notice || '' }); }
     else if (act === 'detail-retry') { dog = null; renderLoading(); loadDetail(); }
     else if (act === 'comments-retry') { loadComments(); }
@@ -128,15 +149,57 @@ export function initDogDetail() {
     if (e.key === 'Escape' && photoDelConfirmEl && !photoDelConfirmEl.hidden) {
       e.preventDefault(); e.stopPropagation(); closePhotoDelConfirm(); return;
     }
+    const inHero = e.target && e.target.closest && e.target.closest('[data-mag-hero]');
+    if (inHero) {
+      if ((e.key === 'Enter' || e.key === ' ') && !e.target.closest('button')) { e.preventDefault(); openPhotoViewer(heroIdx); return; }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); stepHero(-1); return; }
+      if (e.key === 'ArrowRight') { e.preventDefault(); stepHero(1); return; }
+    }
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target && e.target.id === 'v2-dog-comment-input') {
       e.preventDefault();
       submitComment();
     }
   });
+  /* v4.19(89번): 상단 4:3 사진 좌우 터치 스와이프 */
+  el.addEventListener('pointerdown', function (e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const hero = e.target && e.target.closest ? e.target.closest('[data-mag-hero]') : null;
+    if (!hero) return;
+    if (e.target.closest('button')) return;
+    if (!heroList || heroList.length < 2) return;
+    heroDrag = { hero: hero, track: hero.querySelector('[data-mag-track]'), pid: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, axis: '', moved: false };
+    try { hero.setPointerCapture(e.pointerId); } catch (er) { /* 무시 */ }
+  });
+  el.addEventListener('pointermove', function (e) {
+    if (!heroDrag || e.pointerId !== heroDrag.pid) return;
+    const dx = e.clientX - heroDrag.x, dy = e.clientY - heroDrag.y;
+    if (!heroDrag.axis) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      heroDrag.axis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+    }
+    if (heroDrag.axis !== 'x') return;
+    heroDrag.dx = dx; heroDrag.moved = true;
+    if (heroDrag.track) {
+      heroDrag.track.style.transition = 'none';
+      heroDrag.track.style.transform = 'translateX(calc(' + (-heroIdx * 100) + '% + ' + dx + 'px))';
+    }
+  });
+  function heroDragEnd(e) {
+    if (!heroDrag || (e && e.pointerId !== heroDrag.pid)) return;
+    const s = heroDrag; heroDrag = null;
+    if (s.track) s.track.style.transition = '';
+    if (!s.moved) { applyHero(); return; }
+    heroBlockClickUntil = Date.now() + 380;
+    if (Math.abs(s.dx) >= 44) stepHero(s.dx < 0 ? 1 : -1);
+    else applyHero();
+  }
+  el.addEventListener('pointerup', heroDragEnd);
+  el.addEventListener('pointercancel', heroDragEnd);
   /* v4.15(40번): 피드 카드·전체화면 뷰어에서 사진이 지워지면 열려 있는 상세의 사진 목록도 바로 맞춘다 */
   window.addEventListener('v4:feed', function (e) {
     const what = e && e.detail && e.detail.what;
     if (!what || !currentId) return;
+    if (what === 'like:' + currentId) { syncMagCounts(); return; }
     if (what === 'photo-del:' + currentId || what === 'photo:' + currentId) {
       if (overlayManager.getStack().indexOf('dog') >= 0) loadDetail();
     }
@@ -150,6 +213,7 @@ export function open(dogId) {
   myMsg = ''; composeErr = ''; posting = false;
   photoBusy = false; photoMsg = ''; clearTimeout(photoMsgTimer); photoMsgTimer = null;
   comments = []; commentsState = 'loading'; commentsError = '';
+  heroIdx = 0; heroList = []; heroDrag = null; likeBusy = false;
   const hit = detailCache.get(id);
   dog = (hit && (Date.now() - hit.ts < 60000)) ? hit.dog : null;
   if (dog) renderAll(); else renderLoading();
@@ -190,7 +254,10 @@ function renderLoading() { bodyEl.innerHTML = loadingHtml(); }
 function renderAll() {
   if (!dog) return;
   const top = sheetEl ? sheetEl.scrollTop : 0;
+  heroList = heroPhotosOf(dog);
+  if (heroIdx >= heroList.length) heroIdx = 0; else if (heroIdx < 0) heroIdx = 0;
   bodyEl.innerHTML = profileHtml(dog) + commentsSectionHtml();
+  syncRoomChip(dog);
   if (sheetEl) { try { sheetEl.scrollTop = top; } catch (e) { /* 무시 */ } }
 }
 
@@ -204,93 +271,184 @@ function roomBadgeHtml(roomId) {
   return '<span class="v3-room-badge v4-room-jump">' + esc(r) + '</span>';
 }
 
-/* ---------- 프로필 ---------- */
+/* ---------- 프로필 (v4.19 · 89번 ② 풀폭 매거진형) ----------
+   상단 여백 없는 풀폭 4:3 좌우 스와이프 사진(1/N 배지 · 탭=전체화면 · 우상단 황금 공유 · 좌하단 이름+방 위치)
+   → 사진 바로 아래 좋아요(에메랄드 하트) · 댓글 · 입양 공유(황금) 1줄 → 댓글 섹션(첫 화면) → 하단 사진 올리기 + · 대부·대모.
+   상태(보호 중) · 기록 갱신 · 등록 번호 표(4줄)는 통째로 뺐다. 방 위치 칩(상단 바 우측)만 2D 배치도로 점프한다. */
+function heroPhotosOf(d) {
+  return feed.orderedPhotosForDetail(d.id, photosOf(d));
+}
+
+function roomChipHtml(roomId, extraCls) {
+  const rid = String(roomId || '').trim();
+  const r = roomLabel(rid);
+  const cls = 'v3-room-badge' + (extraCls ? ' ' + extraCls : '');
+  if (rid && mapSheet.hasCell(rid)) {
+    return '<button type="button" class="' + cls + ' is-map v4-room-jump" data-map-room="' + esc(rid) + '" aria-label="' + esc(r) + ' · 배치도에서 보기">' + PIN_SVG + '<span>' + esc(r) + '</span></button>';
+  }
+  return '<span class="' + cls + ' v4-room-jump">' + PIN_SVG + '<span>' + esc(r) + '</span></span>';
+}
+
+function syncRoomChip(d) {
+  const slot = el ? el.querySelector('#v2-dog-roomslot') : null;
+  if (!slot) return;
+  const d0 = d || dog;
+  slot.innerHTML = d0 ? roomChipHtml(d0.room_id, 'v2-mag-roomchip') : '';
+}
+
+function heroHtml(d, name, photoList) {
+  const room = roomLabel(d.room_id);
+  const shareBtn = share.shareButtonHtml({ cls: 'is-gold v2-mag-share', attrs: 'data-action="share"', label: '공유', size: 16, aria: name + ' 입양 홍보 공유' });
+  if (!photoList.length) {
+    return '<div class="v2-mag-hero is-initial" style="background:' + tintOfDog(d.id) + '" data-mag-hero role="button" tabindex="0" aria-label="' + esc(name) + ' · 아직 사진이 없어요">' +
+      '<span class="v2-hero-initial" aria-hidden="true">' + esc(name.slice(0, 1)) + '</span>' +
+      '<span class="v2-mag-shade" aria-hidden="true"></span>' +
+      '<div class="v2-mag-who"><strong class="v2-mag-name" id="v2-dog-title">' + esc(name) + '</strong><span class="v2-mag-room">' + esc(room) + '</span></div>' +
+      shareBtn +
+    '</div>';
+  }
+  const slides = photoList.map(function (src, i) {
+    return '<div class="v2-mag-slide" data-mag-slide="' + i + '">' +
+      '<img src="' + esc(src) + '" alt="' + esc(name) + ' 사진 ' + (i + 1) + '" draggable="false" decoding="async" loading="' + (i === 0 ? 'eager' : 'lazy') + '">' +
+    '</div>';
+  }).join('');
+  const dots = photoList.length > 1
+    ? '<span class="v2-mag-dots" aria-hidden="true">' + photoList.map(function (_, i) { return '<i class="' + (i === heroIdx ? 'on' : '') + '"></i>'; }).join('') + '</span>'
+    : '';
+  const nav = photoList.length > 1
+    ? '<button type="button" class="v2-mag-nav l" data-action="photo-prev" aria-label="이전 사진">‹</button>' +
+      '<button type="button" class="v2-mag-nav r" data-action="photo-next" aria-label="다음 사진">›</button>'
+    : '';
+  return '<div class="v2-mag-hero" data-mag-hero role="button" tabindex="0" aria-label="' + esc(name) + ' 사진 ' + (heroIdx + 1) + ' / ' + photoList.length + ' · 누르면 크게 보기 · 좌우로 넘겨 보세요">' +
+    '<div class="v2-mag-track" data-mag-track style="transform:translateX(' + (-heroIdx * 100) + '%)">' + slides + '</div>' +
+    '<span class="v2-mag-shade" aria-hidden="true"></span>' +
+    '<div class="v2-mag-who"><strong class="v2-mag-name" id="v2-dog-title">' + esc(name) + '</strong><span class="v2-mag-room">' + esc(room) + '</span></div>' +
+    shareBtn +
+    '<span class="v2-mag-count" data-mag-count>' + (heroIdx + 1) + ' / ' + photoList.length + '</span>' +
+    dots + nav +
+  '</div>';
+}
+
+function actionRowHtml(d) {
+  const like = feed.likeOf(d.id);
+  const cmtN = (commentsState === 'ok') ? comments.length : feed.commentCount(d.id);
+  return '<div class="v2-mag-actions">' +
+    '<button type="button" class="v4-like-btn v4-like-post v2-mag-like' + (like.me ? ' is-on' : '') + '" data-action="like" aria-pressed="' + (like.me ? 'true' : 'false') + '" aria-label="' + esc(String(d.name || '아이')) + ' 좋아요">' +
+      likeHeartSvg(18) + '<span>좋아요</span><b data-mag-like-n>' + like.n + '</b></button>' +
+    '<button type="button" class="v3-pill v3-pill-cmt v2-mag-cmt" data-action="comments" aria-label="댓글 보기">' +
+      CMT_ICON + '<span>댓글</span><b data-mag-cmt-n>' + cmtN + '</b></button>' +
+    share.shareButtonHtml({ cls: 'is-gold is-big v2-mag-share2', attrs: 'data-action="share"', label: '입양 공유', size: 17, aria: String(d.name || '아이') + ' 입양 홍보 공유' }) +
+  '</div>';
+}
+
 function profileHtml(d) {
   const name = String(d.name || '이름 없음');
-  const st = dogStatus(d);
-  /* v4.10: 최신 사진이 [0] — 이번 화면에서 올린 사진 → 목록 생성 뒤 DB 사진(최신 먼저) → photoMap WebP(최신 먼저) */
-  const photoList = feed.orderedPhotosForDetail(d.id, photosOf(d));
-  const heroSrc = photoList[0] || '';
-  /* v4.14(29번): 큰 사진·썸네일을 누르면 전체화면 미디어 뷰어(최신순 좌우 슬라이드) */
-  /* v4.15(40번): 삭제 버튼 — 운영자는 모든 사진, 일반 유저는 본인이 올린 사진에만 보인다 (교체 버튼 없음) */
-  const canDelHero = !!heroSrc && feed.canDeletePhoto(d.id, heroSrc);
-  const hero = heroSrc
-    ? '<div class="v2-dog-hero"><button type="button" class="v2-dog-hero-btn" data-action="photo-view" data-photo-idx="0" aria-label="' + esc(name) + ' 사진 크게 보기 · 사진 ' + photoList.length + '장">' +
-        '<img class="v2-dog-hero-img" src="' + esc(heroSrc) + '" alt="' + esc(name) + ' 사진" decoding="async"></button>' +
-        '<span class="v2-dog-photo-n" aria-hidden="true">' + (photoList.length > 1 ? '1 / ' + photoList.length : '사진 크게 보기') + '</span>' +
-        (canDelHero ? '<button type="button" class="v2-photo-del" data-action="photo-del" data-photo-idx="0" aria-label="' + esc(name) + ' 이 사진 삭제">삭제</button>' : '') +
-      '</div>'
-    : '<div class="v2-dog-hero is-initial" style="background:' + tintOfDog(d.id) + '"><span class="v2-hero-initial" aria-hidden="true">' + esc(name.slice(0, 1)) + '</span></div>';
-
-  /* 사진 올리기 + — v4.18(83번): 빨간 버튼 → 좋아요·댓글과 어울리는 부드러운 파스텔 피치 */
-  const photoBar = '<div class="v2-photo-bar">' +
-    '<button type="button" class="v3-btn v3-tone-peach v3-btn-big v2-photo-add" data-action="photo-add"' + (photoBusy ? ' disabled' : '') + '>' + (photoBusy ? '사진 올리는 중…' : '사진 올리기 +') + '</button>' +
-    '<input type="file" accept="image/*" class="v3-sr-input" data-detail-photo tabindex="-1" aria-hidden="true">' +
-    '<p class="v2-photo-msg" data-detail-photo-msg role="status"' + (photoMsg ? '' : ' hidden') + '>' + esc(photoMsg) + '</p>' +
+  return '<div class="v2-dog-profile v2-mag">' +
+    heroHtml(d, name, heroList) +
+    actionRowHtml(d) +
   '</div>';
+}
 
-  let strip = '';
-  const extraThumbs = photoList.slice(1).filter(Boolean);
-  if (extraThumbs.length) {
-    const imgs = extraThumbs.map(function (t, i) {
-      return '<button type="button" class="v2-dog-strip-btn" data-action="photo-view" data-photo-idx="' + (i + 1) + '" aria-label="' + esc(name) + ' 사진 ' + (i + 2) + ' 크게 보기">' +
-        '<img class="v2-dog-strip-img" src="' + esc(t) + '" alt="' + esc(name) + ' 사진 ' + (i + 2) + '" loading="lazy" decoding="async"></button>';
-    }).join('');
-    strip = '<div class="v2-dog-strip" aria-label="사진 더 보기">' + imgs + '</div>';
-  }
-
-  const rows = [];
-  rows.push({ k: '방', v: roomLabel(d.room_id), html: roomBadgeHtml(d.room_id) });
-  rows.push({ k: '상태', v: st.label });
-  zoneLines(d.zone).forEach(function (z) { rows.push(z); });
-  if (d.memo) rows.push({ k: '메모', v: String(d.memo) });
-  if (d.absent_note) rows.push({ k: '부재 메모', v: String(d.absent_note) });
-  if (d.updated_at) rows.push({ k: '기록 갱신', v: fmtDateTime(d.updated_at) + ' (' + relTime(d.updated_at) + ')' });
-  rows.push({ k: '등록 번호', v: String(d.id) });
-  const dl = rows.map(function (r) {
-    return '<div class="v2-detail-row"><dt>' + esc(r.k) + '</dt><dd>' + (r.html || esc(r.v)) + '</dd></div>';
-  }).join('');
-
+/* v4.19(89번): 하단 — 사진 올리기 +(파스텔 피치) · 대부·대모 */
+function bottomActionsHtml(d) {
   const owner = store.ownerKey();
   const mine = store.getMyDog(owner);
   const isMine = !!(mine && String(mine.dogId) === String(d.id));
   const loggedIn = authMachine.getState() === 'LOGGED_IN';
-  /* 성별에 맞는 표현: 수컷은 대부, 암컷은 대모, 모르면 대부·대모 */
   const word = sponsorWordOf(d);
   const mineWord = mine ? sponsorWordOf(store.peekDogLite(mine.dogId) || { sex: mine.sex }) : '대부·대모';
-  const btnLabel = isMine ? (word + ' 해제') : (mine && String(mine.dogId) !== String(d.id) ? (word + ' 아이로 바꾸기') : (word + ' 지정'));
+  let btnLabel;
+  if (isMine) btnLabel = word + ' 해제';
+  else if (mine && String(mine.dogId) !== String(d.id)) btnLabel = word + ' 바꾸기';
+  else btnLabel = '대부·대모';
   let mineHint;
   if (isMine) mineHint = '지금 내 ' + word + ' 중인 아이예요. 내 정보에서 빠르게 볼 수 있어요.';
   else if (mine) mineHint = '지금 ' + mineWord + ' 중인 아이는 ' + mine.name + ' · 바꾸면 이 아이가 ' + word + ' 아이로 저장돼요.';
   else mineHint = '지정하면 내 정보에서 이 아이를 빠르게 볼 수 있어요.';
   if (!loggedIn) mineHint += ' 로그인 전에는 이 기기에만 저장돼요.';
   const msg = myMsg || '';
+  return '<div class="v2-mag-bottom">' +
+    '<button type="button" class="v3-btn v3-tone-peach v3-btn-big v2-photo-add" data-action="photo-add"' + (photoBusy ? ' disabled' : '') + '>' + (photoBusy ? '사진 올리는 중…' : '사진 올리기 +') + '</button>' +
+    '<input type="file" accept="image/*" class="v3-sr-input" data-detail-photo tabindex="-1" aria-hidden="true">' +
+    '<button type="button" class="v3-btn v3-tone-teal v3-btn-big v2-mydog-btn" data-action="mydog" aria-pressed="' + (isMine ? 'true' : 'false') + '">' + esc(btnLabel) + '</button>' +
+  '</div>' +
+  '<p class="v2-photo-msg" data-detail-photo-msg role="status"' + (photoMsg ? '' : ' hidden') + '>' + esc(photoMsg) + '</p>' +
+  '<p class="v2-mydog-hint">' + esc(mineHint) + '</p>' +
+  (msg ? '<p class="v2-mydog-msg" role="status">' + esc(msg) + '</p>' : '');
+}
 
-  return '<div class="v2-dog-profile">' +
-    hero + photoBar + strip +
-    '<div class="v2-dog-title-row">' +
-      '<h2 class="v2-dog-title" id="v2-dog-title">' + esc(name) + '</h2>' +
-      '<span class="v2-status v2-status-' + st.tone + '">' + esc(st.label) + '</span>' +
+function inquiryHtml(d) {
+  const name = String(d.name || '이름 없음');
+  return '<section class="v2-inquiry v2-mag-inquiry" aria-labelledby="v2-inquiry-title">' +
+    '<h3 class="v2-sub-title" id="v2-inquiry-title">입양 문의</h3>' +
+    '<p class="v2-inquiry-text">실제 입양은 보호소 공식 창구로 문의해 주세요. 아이 이름과 방을 함께 알려 주시면 빨라요.</p>' +
+    '<p class="v2-inquiry-ctx">문의할 아이: <strong>' + esc(name) + '</strong> · ' + esc(roomLabel(d.room_id)) + '</p>' +
+    '<div class="v2-inquiry-actions v2-inquiry-plain">' +
+      '<p class="v2-inquiry-line"><span class="v2-inquiry-k">전화</span><span class="v4-plain-url">02-2644-2545</span></p>' +
+      '<p class="v2-inquiry-line"><span class="v2-inquiry-k">공식 카페</span><span class="v4-plain-url">cafe.naver.com/ilovedogbob</span></p>' +
     '</div>' +
-    '<p class="v2-dog-room-line">' + roomBadgeHtml(d.room_id) + '</p>' +
-    '<dl class="v2-detail-list">' + dl + '</dl>' +
+  '</section>';
+}
 
-    '<div class="v2-mydog">' +
-      '<button type="button" class="v4-btn ' + (isMine ? 'v4-btn-ghost' : 'v4-btn-primary') + ' v4-btn-big" data-action="mydog" aria-pressed="' + (isMine ? 'true' : 'false') + '">' + esc(btnLabel) + '</button>' +
-      '<p class="v2-mydog-hint">' + esc(mineHint) + '</p>' +
-      (msg ? '<p class="v2-mydog-msg" role="status">' + esc(msg) + '</p>' : '') +
-    '</div>' +
+/* 좋아요 · 댓글 숫자만 가볍게 맞춘다 */
+function syncMagCounts() {
+  if (!dog || !bodyEl) return;
+  const like = feed.likeOf(dog.id);
+  const btn = bodyEl.querySelector('[data-action="like"]');
+  if (btn) {
+    btn.classList.toggle('is-on', like.me);
+    btn.setAttribute('aria-pressed', like.me ? 'true' : 'false');
+    const n = btn.querySelector('[data-mag-like-n]');
+    if (n) n.textContent = String(like.n);
+  }
+  const cn = bodyEl.querySelector('[data-mag-cmt-n]');
+  if (cn) cn.textContent = String(commentsState === 'ok' ? comments.length : feed.commentCount(dog.id));
+  const cc = bodyEl.querySelector('#v2-dog-comments-count');
+  if (cc) cc.textContent = commentsState === 'ok' ? String(comments.length) : '';
+}
 
-    '<section class="v2-inquiry" aria-labelledby="v2-inquiry-title">' +
-      '<h3 class="v2-sub-title" id="v2-inquiry-title">입양 문의</h3>' +
-      '<p class="v2-inquiry-text">실제 입양은 보호소 공식 창구로 문의해 주세요. 아이 이름과 방을 함께 알려 주시면 빨라요.</p>' +
-      '<p class="v2-inquiry-ctx">문의할 아이: <strong>' + esc(name) + '</strong> · ' + esc(roomLabel(d.room_id)) + '</p>' +
-      '<div class="v2-inquiry-actions v2-inquiry-plain">' +
-        '<p class="v2-inquiry-line"><span class="v2-inquiry-k">전화</span><span class="v4-plain-url">02-2644-2545</span></p>' +
-        '<p class="v2-inquiry-line"><span class="v2-inquiry-k">공식 카페</span><span class="v4-plain-url">cafe.naver.com/ilovedogbob</span></p>' +
-      '</div>' +
-    '</section>' +
-  '</div>';
+function applyHero() {
+  if (!el) return;
+  const track = el.querySelector('[data-mag-track]');
+  if (track) { track.style.transition = ''; track.style.transform = 'translateX(' + (-heroIdx * 100) + '%)'; }
+  const c = el.querySelector('[data-mag-count]');
+  if (c) c.textContent = (heroIdx + 1) + ' / ' + Math.max(1, heroList.length);
+  const dots = el.querySelectorAll('.v2-mag-dots i');
+  Array.prototype.forEach.call(dots, function (dot, i) { dot.classList.toggle('on', i === heroIdx); });
+  const hero = el.querySelector('[data-mag-hero]');
+  if (hero) hero.setAttribute('aria-label', (dog ? String(dog.name || '아이') : '아이') + ' 사진 ' + (heroIdx + 1) + ' / ' + Math.max(1, heroList.length) + ' · 누르면 크게 보기 · 좌우로 넘겨 보세요');
+}
+
+function stepHero(dir) {
+  if (!heroList || heroList.length < 2) return false;
+  heroIdx = (heroIdx + dir + heroList.length) % heroList.length;
+  applyHero();
+  return true;
+}
+
+function requestShare() {
+  if (!dog) return;
+  share.shareDog(dog.id, dog.name || '아이', dog.room_id || '');
+}
+
+async function toggleDogLike() {
+  if (!dog || likeBusy) return;
+  likeBusy = true;
+  const id = String(dog.id);
+  try { await feed.toggleLike(id); } catch (e) { /* feed 가 원래 상태로 되돌린다 */ }
+  likeBusy = false;
+  if (!dog || String(dog.id) !== id) return;
+  syncMagCounts();
+}
+
+function jumpToComments() {
+  if (!bodyEl) return;
+  const sec = bodyEl.querySelector('#v2-dog-comments');
+  if (sec) { try { sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { try { sec.scrollIntoView(); } catch (e2) {} } }
+  setTimeout(function () {
+    const inp = bodyEl.querySelector('#v2-dog-comment-input');
+    if (inp) { try { inp.focus({ preventScroll: true }); } catch (e) {} }
+  }, 260);
 }
 
 function tintOfDog(id) {
@@ -312,6 +470,7 @@ function openPhotoViewer(startIdx) {
   const items = list.map(function (u) { return { src: u, alt: nm + ' 사진', caption: nm, deletable: feed.canDeletePhoto(id, u) }; });
   mediaViewer.openImages(items, Math.min(Math.max(0, startIdx || 0), items.length - 1), {
     onDelete: function (item) { return feed.deletePhoto(id, item.src); },
+    share: { type: 'dog', id: id, name: nm, roomId: dog.room_id || '' },
   });
 }
 
@@ -503,9 +662,12 @@ function commentsSectionHtml() {
     '</div>';
   }
 
-  return '<section class="v2-comments" id="v2-dog-comments" aria-labelledby="v2-dog-comments-title">' +
-    '<h3 class="v2-sub-title" id="v2-dog-comments-title">이 아이에게 한마디 <span class="v2-num" id="v2-dog-comments-count">' + (commentsState === 'ok' ? count : '') + '</span></h3>' +
-    listHtml + composer +
+  return '<section class="v2-comments v2-mag-comments" id="v2-dog-comments" aria-labelledby="v2-dog-comments-title">' +
+    '<h3 class="v2-sub-title v2-mag-cmt-title" id="v2-dog-comments-title">댓글 <span class="v2-num" id="v2-dog-comments-count">' + (commentsState === 'ok' ? count : '') + '</span>개</h3>' +
+    listHtml +
+    bottomActionsHtml(dog) +
+    composer +
+    inquiryHtml(dog) +
   '</section>';
 }
 
@@ -521,6 +683,7 @@ function renderComments() {
   const newInp = bodyEl.querySelector('#v2-dog-comment-input');
   if (newInp && typed) newInp.value = typed;
   if (newInp && hadFocus) { try { newInp.focus({ preventScroll: true }); } catch (e) { /* 무시 */ } }
+  syncMagCounts();
 }
 
 async function loadDetail() {
@@ -604,6 +767,7 @@ async function submitComment() {
     comments.push({ id: row.id, dog_id: row.dog_id || dog.id, author_name: row.author_name || who, user_id: row.user_id || uid, content: row.content || text, created_at: row.created_at || new Date().toISOString() });
     commentsState = 'ok';
     posting = false; composeErr = '';
+    try { exp.award('comment', 'dogc:' + dog.id + ':' + String(row.id || Date.now())); } catch (eE) { /* 무시 */ }
     renderComments();
     const fresh = bodyEl.querySelector('#v2-dog-comment-input');
     if (fresh) { fresh.value = ''; try { fresh.focus({ preventScroll: true }); } catch (e) {} }
@@ -636,5 +800,8 @@ function toggleMyDog() {
 
 export function debug() {
   return { id: currentId, open: isOpen(), dog: dog ? { id: dog.id, name: dog.name, roomId: dog.room_id } : null, comments: comments.length, commentsState: commentsState, posting: posting,
-    photoDelOpen: !!(photoDelConfirmEl && !photoDelConfirmEl.hidden), photoDelUrl: photoDelUrl ? photoDelUrl.slice(0, 80) : '' };
+    photoDelOpen: !!(photoDelConfirmEl && !photoDelConfirmEl.hidden), photoDelUrl: photoDelUrl ? photoDelUrl.slice(0, 80) : '',
+    heroIdx: heroIdx, heroCount: heroList.length, hasMagHero: !!(el && el.querySelector('[data-mag-hero]')), hasShare: !!(el && el.querySelector('[data-action="share"]')),
+    hasLike: !!(el && el.querySelector('[data-action="like"]')), hasRoomChip: !!(el && el.querySelector('#v2-dog-roomslot [data-map-room], #v2-dog-roomslot .v4-room-jump')),
+    hasDetailList: !!(el && el.querySelector('.v2-detail-list')), hasStrip: !!(el && el.querySelector('.v2-dog-strip')), like: dog ? feed.likeOf(dog.id) : null };
 }

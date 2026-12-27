@@ -8,6 +8,7 @@ import { sbGetPage } from '../api.js';
 import { esc, stripTitlePrefix } from '../data/format.js';
 import { postCardHtml } from './cards.js';
 import * as link from './link.js';
+import * as share from './share.js';
 
 const PAGE = 10;
 const KNOWN_TAGS = ['공지', '멍냥 신문', '카페 소식', '인스타', '유튜브', '틱톡', '자유글'];
@@ -65,6 +66,15 @@ export function init(panelEl) {
     if (b) link.openPost(b.dataset.postId);
   });
   el.posts.addEventListener('click', function (e) {
+    /* v4.19(88번): 게시글마다 황금 '공유' 버튼 — 글 열기보다 먼저 처리 */
+    const sh = e.target.closest('[data-post-share]');
+    if (sh) {
+      e.preventDefault(); e.stopPropagation();
+      const pid = sh.getAttribute('data-post-share') || '';
+      const hit = posts.filter(function (p) { return String(p.id) === String(pid); })[0];
+      share.sharePost({ id: pid, title: hit ? hit.title : '' });
+      return;
+    }
     const card = e.target.closest('[data-post-id]');
     if (card) link.openPost(card.dataset.postId);
   });

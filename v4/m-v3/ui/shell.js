@@ -12,6 +12,8 @@ import * as postDetail from './postDetail.js';
 import * as mediaViewer from './mediaViewer.js';
 import * as shelterInfo from './shelterInfo.js';
 import * as search from './search.js';
+import * as notif from './notif.js';
+import * as exp from '../data/exp.js';
 import { todayLabel, relTime, fmtDateTime, nicknameOf, esc } from '../data/format.js';
 
 export const TABS = ['home', 'dogs', 'board', 'me'];
@@ -29,6 +31,10 @@ const AVATAR_OUTFITS = {
 };
 
 const USER_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.4" r="3.6"/><path d="M5 20c.8-3.3 3.6-5.2 7-5.2s6.2 1.9 7 5.2"/></svg>';
+/* v4.19(90번) 미니멀 헤더 — 버튼 박스·테두리 없이 선 아이콘만(돋보기 → 종 → [Lv.N] 민트칩 + 닉네임) */
+const SEARCH_LINE_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.6"/><path d="M16 16l4.2 4.2"/></svg>';
+const BELL_LINE_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.2 16.2V11a5.8 5.8 0 0 1 11.6 0v5.2l1.6 2H4.6l1.6-2Z"/><path d="M10 20.2a2.2 2.2 0 0 0 4 0"/></svg>';
+let pendingDeep = null;   /* v4.19(88번): ?dog= / ?post= 공유 딥링크 — 로그인/게스트 복원이 끝나면 그 화면을 바로 연다 */
 
 let appEl = null;
 let built = false;
@@ -304,9 +310,10 @@ function skeleton() {
     '        </button>',
     '      </div>',
     '      <div class="v3-header-right">',
-    '        <button type="button" class="v3-search-btn" id="v3-search-btn" aria-label="검색" aria-haspopup="dialog">' + search.searchIconSvg() + '</button>',
-    '        <button type="button" class="v3-btn v3-tone-mint v3-login-btn" id="v3-login-btn" aria-label="로그인 또는 내 정보">' +
-           '<span class="v3-login-ico" aria-hidden="true">' + USER_SVG + '</span><span id="v3-login-label">로그인</span></button>',
+    '        <button type="button" class="v3-ico-btn" id="v3-search-btn" aria-label="검색" aria-haspopup="dialog">' + SEARCH_LINE_SVG + '</button>',
+    '        <button type="button" class="v3-ico-btn v3-bell-btn" id="v3-bell-btn" aria-label="알림" aria-haspopup="dialog" hidden>' + BELL_LINE_SVG + '<span class="v3-bell-dot" id="v3-bell-dot" hidden aria-hidden="true"></span></button>',
+    '        <button type="button" class="v3-user-btn" id="v3-login-btn" aria-label="로그인 또는 내 정보">' +
+           '<span class="v3-lv-chip" id="v3-lv-chip" hidden>Lv.1</span><span id="v3-login-label" class="v3-user-name">로그인</span></button>',
     '      </div>',
     '    </div>',
     '    <div class="v3-stamp" id="v3-stamp">',
@@ -348,6 +355,9 @@ export function initShell() {
     brandIcoBtn: $('v3-brand-ico-btn'),
     brandIco: $('v3-brand-ico'),
     searchBtn: $('v3-search-btn'),
+    bellBtn: $('v3-bell-btn'),
+    bellDot: $('v3-bell-dot'),
+    lvChip: $('v3-lv-chip'),
     loginBtn: $('v3-login-btn'),
     loginLabel: $('v3-login-label'),
     reauth: $('v4-reauth'),
@@ -393,6 +403,10 @@ export function initShell() {
   });
   /* v4.14(27번): 헤더 돋보기 — 앱 전체 통합 검색(아이들·게시글·댓글 · 초성 · 메모리 검색) */
   if (refs.searchBtn) refs.searchBtn.addEventListener('click', function () { search.open(); });
+  /* v4.19(90번): 알림 종 — 탭하면 유저용 알림 시트(폴링 0회 · 앱 열 때/복귀 때만 조회) */
+  if (refs.bellBtn) refs.bellBtn.addEventListener('click', function () { notif.open(); });
+  window.addEventListener('v4:exp', function () { syncHeaderLevel(); });
+  window.addEventListener('v4:notif', function (e) { syncBellDot(e && e.detail ? e.detail.unread : 0); });
   refs.loginBtn.addEventListener('click', function () {
     if (currentState === 'LOGGED_IN') setTab('me');
     else if (currentState === 'NEEDS_REAUTH') loginView.open('login', { notice: '다시 로그인해 주세요.' });
@@ -406,6 +420,7 @@ export function initShell() {
   postDetail.initPostDetail();
   shelterInfo.initShelterInfo();
   search.initSearch();
+  notif.initNotif();
 
   /* 뒤로가기: 오버레이·미디어 보기가 열리고 닫힐 때마다 history 엔트리를 맞춘다 */
   navPos = navPosOf(history.state);   /* 새로고침으로 돌아왔으면 지금 서 있는 자리를 그대로 읽는다 */
@@ -434,7 +449,7 @@ export function bindViews(v) {
   let q = null;
   try { q = new URLSearchParams(location.search); } catch (e) { q = null; }
   const qTab = (q && TABS.indexOf(q.get('tab')) >= 0) ? q.get('tab') : '';
-  const startTab = qTab || readHashTab() || readStoredTab() || 'home';
+  let startTab = qTab || readHashTab() || readStoredTab() || 'home';
   currentTab = startTab;
   /* v4.18(91번): 맨 처음 엔트리(base)에 v4 표식을 남긴다 — 상태가 null 인 엔트리를 '외부 해시 이동'으로
      오해해 뒤로가기(홈 종료 확인)가 엉뚝하게 타는 일을 막는다 */
@@ -443,10 +458,15 @@ export function bindViews(v) {
       history.replaceState({ v4: 1, k: 'b', p: 0, s: ++navSeq }, '');
     }
   } catch (eBase) { /* 무시 */ }
+  /* v4.19(88번): 공유 딥링크 — ?dog=d009 / ?post=<id> 는 그 아이·글을 바로 연다(비로그인도 열람).
+     ?tab=dogs&name=마송(3D 마당 '피드 보기')은 예전처럼 그 카드로 이동한다. */
+  const qDog = q ? String(q.get('dog') || '').trim() : '';
+  const qPost = q ? String(q.get('post') || '').trim() : '';
+  if (!qTab && qDog) startTab = 'dogs';
+  else if (!qTab && qPost) startTab = 'board';
   setTab(startTab);
-  if (q && q.get('dog') && views.dogs && typeof views.dogs.focusDog === 'function') {
-    try { views.dogs.focusDog(q.get('dog')); } catch (e) { /* 무시 */ }
-  }
+  if (!qTab && qDog) pendingDeep = { kind: 'dog', id: qDog };
+  else if (!qTab && qPost) pendingDeep = { kind: 'post', id: qPost };
   if (q && q.get('name') && views.dogs && typeof views.dogs.focusDogByName === 'function') {
     try { views.dogs.focusDogByName(q.get('name')); } catch (e) { /* 무시 */ }
   }
@@ -615,19 +635,24 @@ export function render(state, ctx) {
   if (state === 'LOADING') return;
   try { syncRoomStickyTop(); } catch (e0) {}
 
-  /* 헤더 로그인 버튼: 게스트=로그인 / 로그인=닉네임(내 정보) / 만료=다시 로그인 */
+  /* 헤더 로그인 버튼: 게스트=로그인 글씨 / 로그인=[Lv.N] 민트칩 + 닉네임 글씨(내 정보) / 만료=다시 로그인 */
   const logged = state === 'LOGGED_IN' || state === 'NEEDS_REAUTH';
   refs.loginBtn.classList.toggle('is-user', logged);
   if (state === 'LOGGED_IN') {
     const nick = nicknameOf(currentCtx);
     refs.loginLabel.textContent = nick.length > 7 ? nick.slice(0, 7) + '…' : nick;
+    exp.setFromProfile(currentCtx && currentCtx.profile ? currentCtx.profile : null);
   } else if (state === 'NEEDS_REAUTH') {
     refs.loginLabel.textContent = '다시 로그인';
   } else {
     refs.loginLabel.textContent = '로그인';
   }
+  syncHeaderLevel();
+  syncBellDot(0);
+  if (refs.bellBtn) refs.bellBtn.hidden = state !== 'LOGGED_IN';
   refs.reauth.hidden = state !== 'NEEDS_REAUTH';
   syncBrandAvatar();
+  notif.onAuth(state);
 
   for (let i = 0; i < TABS.length; i++) {
     const v = views[TABS[i]];
@@ -640,6 +665,16 @@ export function render(state, ctx) {
 
   if (!booted) { booted = true; setTab(currentTab); }
 
+  /* v4.19(88번): 공유 딥링크(?dog= / ?post=) — 로그인/게스트 상태가 정해진 뒤 바로 그 화면을 연다 */
+  if (pendingDeep && state !== 'LOADING') {
+    const deep = pendingDeep;
+    pendingDeep = null;
+    setTimeout(function () {
+      if (deep.kind === 'dog') dogDetail.open(deep.id);
+      else if (deep.kind === 'post') postDetail.open(deep.id);
+    }, 0);
+  }
+
   if (state === 'LOGGED_IN' && pendingReopen) {
     const p = pendingReopen;
     pendingReopen = null;
@@ -649,6 +684,20 @@ export function render(state, ctx) {
       else if (p.type === 'post') postDetail.open(p.id);
     }, 0);
   }
+}
+
+/* v4.19(90번): 헤더 [Lv.N] 민트칩 · 알림 빨간 점 */
+function syncHeaderLevel() {
+  if (!refs || !refs.lvChip) return;
+  if (currentState !== 'LOGGED_IN') { refs.lvChip.hidden = true; return; }
+  const lv = exp.current().level || 1;
+  refs.lvChip.hidden = false;
+  refs.lvChip.textContent = 'Lv.' + lv;
+}
+function syncBellDot(unread) {
+  if (!refs || !refs.bellDot) return;
+  refs.bellDot.hidden = !(unread > 0);
+  if (refs.bellBtn) refs.bellBtn.classList.toggle('has-new', unread > 0);
 }
 
 export function currentAuthState() { return currentState; }
@@ -669,6 +718,11 @@ export function debugState() {
     homeGuardReady: homeGuardReady,
     exitSheetOpen: exitSheetOpen,
     retapCount: retapCount,
+    lvChip: refs && refs.lvChip ? refs.lvChip.textContent : '',
+    lvHidden: refs && refs.lvChip ? refs.lvChip.hidden : null,
+    bellHidden: refs && refs.bellBtn ? refs.bellBtn.hidden : null,
+    bellDot: refs && refs.bellDot ? !refs.bellDot.hidden : null,
+    nickname: refs && refs.loginLabel ? refs.loginLabel.textContent : '',
   };
 }
 

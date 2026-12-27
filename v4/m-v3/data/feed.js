@@ -16,6 +16,7 @@ import { SB_URL, SB_KEY } from '../../m-v1/config/env.js';
 import { sbGet, sbInsert, sbPost, sbDelete, sbPatch, sbRpc } from '../api.js';
 import { esc, nicknameOf, kstDateKey, hashStr, seededRandom, seededShuffle } from './format.js';
 import { dogPhotos, dogPhoto, dogHasPhoto, DB_PHOTO_SIGS } from './photoMap.js';
+import * as exp from './exp.js';
 
 const UK_KEY = 'naesaba_v4_uk';
 const UPLOAD_TS_KEY = 'naesaba_v4_photo_ts';   /* dogId → 사진을 올린 시각(ms). 이 기기에서 새로 올린 사진 순서를 기억 */
@@ -130,6 +131,7 @@ export async function toggleLike(dogId) {
       } catch (e) {
         if (!e || e.status !== 409) throw e;
       }
+      rewardExp('like', 'doglike:' + id);
     } else {
       await sbDelete('dog_likes?dog_id=eq.' + encodeURIComponent(id) + '&user_key=eq.' + encodeURIComponent(userKey()), { allowPublic: true });
     }
@@ -140,6 +142,9 @@ export async function toggleLike(dogId) {
     throw e;
   }
 }
+
+/* v4.19(90번): 활동 성공 직후 호출하는 커뮤니티 EXP — 좋아요 +1 · 댓글 +2 · 사진 +3 (반복 어뷰징 차단은 exp.js) */
+function rewardExp(kind, key) { try { return exp.award(kind, key); } catch (e) { return 0; } }
 
 /* ---------- 댓글 ---------- */
 export function commentsOf(dogId) {
@@ -178,6 +183,7 @@ export async function addComment(dogId, text) {
   arr.push({ id: row.id, dog_id: row.dog_id || id, author_name: row.author_name || who, user_id: row.user_id || uid, content: row.content || body, created_at: row.created_at || new Date().toISOString() });
   F.comments.set(id, arr);
   emit('comment:' + id);
+  rewardExp('comment', 'dogc:' + id + ':' + String(arr[arr.length - 1].id || Date.now()));
   return { ok: true, row: arr[arr.length - 1] };
 }
 
@@ -466,6 +472,15 @@ function forgetMyPhoto(dogId, url) {
   if (!mine[id].length) delete mine[id];
   saveMyPhotos();
 }
+/* v4.19(90번): 내가 사진을 올린 아이 id 목록(이 기기 기록 · 알림 조회용) */
+export function myPhotoDogIds() {
+  const owner = myOwnerKey();
+  if (!owner) return [];
+  const db = loadMyPhotos();
+  const mine = db.owners[owner];
+  return (mine && typeof mine === 'object') ? Object.keys(mine).filter(function (k) { return Array.isArray(mine[k]) && mine[k].length > 0; }) : [];
+}
+
 export function isMyUploadedPhoto(dogId, url) {
   const owner = myOwnerKey(); const id = String(dogId || ''); const key = photoKey(url);
   if (!owner || !id || !key) return false;
@@ -754,6 +769,7 @@ export async function uploadPhoto(dog, file) {
   markPhotoUploaded(id);
   recordMyPhoto(id, photoUrl);   /* v4.15(40번): 본인이 올린 사진 — 나중에 본인만 삭제할 수 있게 기억 */
   emit('photo:' + id);
+  rewardExp('photo', 'photo:' + id + ':' + photoUrl.slice(-36));   /* v4.19(90번): 사진 올리기 +3 EXP */
   /* 게시판에도 새 사진 소식 (best-effort — 실패해도 사진은 이미 올라갔다) */
   try {
     const who = nicknameOf(authMachine.getContext());
@@ -817,6 +833,7 @@ export async function toggleCommentLike(type, commentId) {
       await sbDelete('comment_likes?comment_type=eq.' + encodeURIComponent(t) + '&comment_id=eq.' + encodeURIComponent(cid) + '&user_id=eq.' + encodeURIComponent(uid), { prefer: 'return=minimal' });
     }
     const v = commentLikeOf(t, cid);
+    if (v.me) rewardExp('like', 'clike:' + t + ':' + cid);
     return { ok: true, n: v.n, me: v.me };
   } catch (e) {
     if (was.me) likeAdd(CMT_LIKES, key, uid); else likeRemove(CMT_LIKES, key, uid);
@@ -842,6 +859,7 @@ export async function togglePostLike(postId) {
       await sbDelete('board_post_likes?post_id=eq.' + encodeURIComponent(pid) + '&user_id=eq.' + encodeURIComponent(uid), { prefer: 'return=minimal' });
     }
     const v = postLikeOf(pid);
+    if (v.me) rewardExp('like', 'plike:' + pid);
     return { ok: true, n: v.n, me: v.me };
   } catch (e) {
     if (was.me) likeAdd(POST_LIKES, pid, uid); else likeRemove(POST_LIKES, pid, uid);
