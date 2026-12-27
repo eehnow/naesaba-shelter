@@ -143,6 +143,10 @@ export function init(panelEl) {
       const id = what.slice(10);
       if (filter === 'nophoto') rebuild();
       else { feedCard.refreshCard(el.feed, id); renderChips(); renderStrip(); }
+    } else if (what === 'db-photos') {
+      /* v4.16(56번): DB 최신 사진 캐시 도착 — 카드·스토리·무사진 개수를 바로 맞춘다 */
+      if (filter === 'nophoto') rebuild();
+      else { refreshAllCards(); renderChips(); renderStrip(); }
     }
     if (searchQuery) renderSearch();
   });
@@ -219,6 +223,7 @@ export function activate() {
     if (store.peekDogsIndex()) { allDogs = store.peekDogsIndex(); loaded = true; rebuild(); }
     else loadAll();
     feed.load().then(function () { renderStrip(); refreshAllCards(); if (searchQuery) renderSearch(); });
+    feed.loadDbPhotos(false).catch(function () {});
     return;
   }
   renderStamp();
@@ -239,6 +244,7 @@ async function loadAll(force) {
     loaded = true;
     rebuild();
     feed.load(!!force).then(function () { renderStrip(); refreshAllCards(); if (searchQuery) renderSearch(); });
+    feed.loadDbPhotos(false).catch(function () {});
   } catch (e) {
     if (mySeq !== seq) return;
     if (!allDogs.length) {

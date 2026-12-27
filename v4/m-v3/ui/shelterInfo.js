@@ -52,7 +52,9 @@ function bodyHtml() {
     '      <div><dt>2보호소</dt><dd>' + esc(s.shelter2) + '</dd></div>',
     '      <div><dt>사무실</dt><dd>' + esc(s.office) + '</dd></div>',
     '      <div><dt>대표</dt><dd>' + esc(s.ceo) + '</dd></div>',
-    '      <div><dt>등록</dt><dd>' + esc(s.registration) + ' · 사업자번호 ' + esc(s.bizNo) + '</dd></div>',
+    '      <div><dt>등록</dt><dd>' + esc(s.registration) + '</dd></div>',
+    /* v4.16(55번): 사업자번호는 윗항목과 한 줄 띄워 따로 한 줄로 */
+    '      <div class="v4-shelter-biz"><dt>사업자번호</dt><dd>' + esc(s.bizNo) + '</dd></div>',
     '      <div><dt>전화</dt><dd><span class="v4-plain-url">' + esc(s.phone) + '</span></dd></div>',
     '      <div><dt>공식 카페</dt><dd><span class="v4-plain-url">' + esc(s.cafe) + '</span></dd></div>',
     '    </dl>',
@@ -60,7 +62,11 @@ function bodyHtml() {
 
     '  <section class="v4-shelter-card v4-shelter-donate" aria-labelledby="v4-shelter-donate-h">',
     '    <h3 class="v4-shelter-h" id="v4-shelter-donate-h">후원 계좌</h3>',
-    '    <p class="v4-shelter-bank"><span class="v4-plain-url">' + esc(s.bankName + ' ' + s.bankAccount + ' ' + s.bankHolder) + '</span></p>',
+    /* v4.16(55번): 계좌는 2줄 — 1줄 은행·계좌번호 / 2줄 예금주(내사랑바둑이(정경순) 단어 잘림 금지 · keep-all) */
+    '    <div class="v4-shelter-account">',
+    '      <p class="v4-shelter-bank"><span class="v4-plain-url">' + esc(s.bankName + ' ' + s.bankAccount) + '</span></p>',
+    '      <p class="v4-shelter-holder"><span class="v4-plain-url">' + esc(s.bankHolder) + '</span></p>',
+    '    </div>',
     '    <p class="v4-shelter-hint">계좌번호를 길게 눌러 복사할 수 있어요.</p>',
     '  </section>',
 

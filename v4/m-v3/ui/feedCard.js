@@ -184,7 +184,9 @@ export function refreshCard(root, dogId) {
     card.__photoSig = photoSig(id);
     const oldP = card.querySelector('.v3-ig-photo');
     if (oldP) {
-      const html = feedCardHtml(d, { showComments: false });
+      const oldImg = oldP.querySelector('img');
+      const wasEager = !!(oldImg && oldImg.getAttribute('loading') === 'eager');
+      const html = feedCardHtml(d, { showComments: false, eager: wasEager });
       const wrap = document.createElement('div'); wrap.innerHTML = html;
       const newP = wrap.querySelector('.v3-ig-photo');
       if (newP) oldP.replaceWith(newP);
@@ -195,6 +197,20 @@ export function refreshCard(root, dogId) {
   }
   const n = card.querySelector('[data-cmt-n]'); if (n) n.textContent = String(feed.commentCount(id));
 }
+
+/* v4.16(56번): 카드 사진 넘기기 — 다음/이전 버튼과 좌우 스와이프가 같은 함수를 쓴다 */
+function stepPhoto(root, dogId, dir) {
+  const id = String(dogId || '');
+  const n = feed.photoCountOf(id);
+  if (n < 2) return false;
+  const cur = Math.min(Math.max(0, PHOTO_IDX.get(id) || 0), n - 1);
+  PHOTO_IDX.set(id, (cur + dir + n) % n);
+  refreshCard(root, id);
+  return true;
+}
+let SWIPE = null;                 /* 지금 손가락으로 끌고 있는 카드 사진 */
+let SWIPE_BLOCK_CLICK_UNTIL = 0;  /* 스와이프 뒤 따라오는 click 으로 크게보기가 열리지 않게 */
+const SWIPE_MIN = 42;             /* 이만큼 이상 끌면 다음/이전 사진 */
 
 function photoSig(id) { return feed.photosOf(id).join('|') + '@' + (PHOTO_IDX.get(id) || 0); }
 function cssEsc(s) { return String(s).replace(/["\\]/g, '\\$&'); }
@@ -242,6 +258,8 @@ export function bindFeed(root, opts) {
       return;
     }
     if (act === 'open-photo') {
+      /* v4.16(56번): 방금 스와이프로 넘긴 뒤의 click 이면 크게보기를 열지 않는다 */
+      if (Date.now() < SWIPE_BLOCK_CLICK_UNTIL) { e.preventDefault(); return; }
       /* v4.14(29번): 피드 사진 탭 → 전체화면 뷰어 (최신순 배열 그대로, 지금 보던 사진부터)
          v4.15(40번): 삭제 권한이 있는 사진(운영자 전체 · 본인 업로드)은 뷰어에서 바로 삭제 */
       const photos = feed.photosOf(id);
@@ -280,11 +298,9 @@ export function bindFeed(root, opts) {
       return;
     }
     if (act === 'prev' || act === 'next') {
+      e.preventDefault();
       e.stopPropagation();
-      const n = feed.photoCountOf(id) || 1;
-      const cur = PHOTO_IDX.get(id) || 0;
-      PHOTO_IDX.set(id, (cur + (act === 'next' ? 1 : n - 1)) % n);
-      refreshCard(root, id);
+      stepPhoto(root, id, act === 'next' ? 1 : -1);
       return;
     }
     if (act === 'like') {
@@ -422,6 +438,50 @@ export function bindFeed(root, opts) {
     } else if (t.matches('[data-feed-act="open-photo"]') && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
       t.click();
+    } else if (t.matches('[data-feed-act="open-photo"]') && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+      /* v4.16(56번): 사진 영역에 포커스가 있으면 ←/→ 로도 넘긴다 */
+      e.preventDefault();
+      stepPhoto(root, t.getAttribute('data-dog-id') || '', e.key === 'ArrowRight' ? 1 : -1);
     }
   });
+
+  /* v4.16(56번): 카드 사진 좌우 터치 스와이프 — 손가락으로 끌면 사진이 따라 움직이고,
+     42px 넘게 넘기면 다음/이전 사진으로 바뀐다. 세로 스크롤(axis y)은 건드리지 않는다. */
+  root.addEventListener('pointerdown', function (e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest('button')) return;
+    const photo = t.closest('.v3-ig-photo');
+    if (!photo || photo.classList.contains('is-empty')) return;
+    const id = photo.getAttribute('data-dog-id') || '';
+    if (feed.photoCountOf(id) < 2) return;
+    SWIPE = { id: id, pid: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, axis: '', moved: false, photo: photo, img: photo.querySelector('img') };
+    try { photo.setPointerCapture(e.pointerId); } catch (er) { /* 무시 */ }
+  });
+  root.addEventListener('pointermove', function (e) {
+    if (!SWIPE || e.pointerId !== SWIPE.pid) return;
+    const dx = e.clientX - SWIPE.x, dy = e.clientY - SWIPE.y;
+    if (!SWIPE.axis) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      SWIPE.axis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+      if (SWIPE.axis !== 'x') return;
+    }
+    if (SWIPE.axis !== 'x') return;
+    SWIPE.dx = dx; SWIPE.moved = true;
+    if (SWIPE.img) {
+      SWIPE.img.style.transition = 'none';
+      SWIPE.img.style.transform = 'translateX(' + dx + 'px)';
+    }
+  });
+  function swipeEnd(e) {
+    if (!SWIPE || (e && e.pointerId !== SWIPE.pid)) return;
+    const s = SWIPE; SWIPE = null;
+    if (s.img) { s.img.style.transition = ''; s.img.style.transform = ''; }
+    if (!s.moved) return;                     /* 그냥 탭이면 사진 크게 보기 */
+    SWIPE_BLOCK_CLICK_UNTIL = Date.now() + 400;
+    if (Math.abs(s.dx) >= SWIPE_MIN) stepPhoto(root, s.id, s.dx < 0 ? 1 : -1);
+  }
+  root.addEventListener('pointerup', swipeEnd);
+  root.addEventListener('pointercancel', swipeEnd);
 }

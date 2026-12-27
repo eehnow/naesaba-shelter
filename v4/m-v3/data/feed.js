@@ -25,6 +25,12 @@ const HIDDEN_CFG_KEY = 'dog_photo_hidden';           /* app_config 키: 숨긴 �
 const HIDDEN_LOCAL_KEY = 'naesaba_v4_hidden_photos'; /* app_config 를 못 읽거나 못 쓸 때 이 기기 폴백 */
 const SESSION_SEED_KEY = 'naesaba_v4_shuffle_seed';  /* 30번: 아이들 탭 세션 단위 랜덤 셔플 시드 */
 const RECENT_MS = 48 * 3600 * 1000;                  /* 31번: 최근 48시간 새 사진 · 새 댓글 · 좋아요 */
+/* v4.16(56번): 정적 photoMap(2026-12-27 생성) 이후 dogs.photos 에 새로 들어온 사진.
+   홈·아이들 피드 카드에서도 방금 올린 사진이 정적 썸네일에 가리지 않고 맨 앞에 보이게,
+   DB 사진이 있는 아이(photos=neq.[]) 중 updated_at 이 이 시각 이후인 아이만 가볍게 받아 캐시한다.
+   (dogs.updated_at 은 naesaba_append_dog_photo 가 새 사진을 맨 앞에 넣을 때 갱신된다) */
+export const DB_PHOTO_SINCE = '2026-12-26T15:00:00.000Z';   /* = 2026-12-27 00:00 KST */
+const DB_PHOTOS = new Map();   /* dogId → dogs.photos 원본 배열(최신이 [0]) */
 const ADMIN_EMAILS = ['eehnoweel@gmail.com', 'luvdogtv@gmail.com'];   /* postDetail.isAdminCtx 와 같은 기준 */
 const ADMIN_NICKS = ['유기견tv', '유기견티비', 'luvdogtv', 'yugidogtv']; /* 예약어라 사칭 불가 — 운영자 닉네임 */
 const OVERRIDES = new Map();   /* dogId → [새로 올린 사진 URL/dataURL …] (이번 화면에서 바로 보기 — 최신이 [0]) */
@@ -196,8 +202,54 @@ export function staticPhotosNewestFirst(dogId) {
 }
 export function photosOf(dogId) {
   const id = String(dogId || '');
+  /* v4.16(56번): DB 에 새 사진이 있으면 상세와 똑같은 최신순 목록(orderedPhotosForDetail)을 쓴다
+     → 새 사진이 맨 앞, 정적 photoMap 사진은 중복 없이 뒤에. */
+  const db = DB_PHOTOS.get(id);
+  if (db && db.length) return orderedPhotosForDetail(id, db);
   return filterHidden(uploadsOf(id).concat(staticPhotosNewestFirst(id)));
 }
+
+/* ---------- v4.16(56번): DB dogs.photos 최신 사진 캐시 + 불러오기 ---------- */
+export function dbPhotosOf(dogId) { return DB_PHOTOS.get(String(dogId || '')) || []; }
+/* 사진 배열을 캐시에 넣는다. 바뀌었으면 true (opts.silent 가 아니면 화면에 알린다) */
+export function setDbPhotos(dogId, photos, opts) {
+  const id = String(dogId || '');
+  if (!id) return false;
+  const arr = parsePhotoArray(photos);
+  const prev = DB_PHOTOS.get(id) || [];
+  const same = arr.length === prev.length && arr.every(function (u, i) { return u === prev[i]; });
+  if (arr.length) DB_PHOTOS.set(id, arr); else DB_PHOTOS.delete(id);
+  if (!same && !(opts && opts.silent)) emit('db-photos');
+  return !same;
+}
+/* photos=neq.[] 로 DB 사진이 있는 아이만 골라(현재 9마리) 그중 12-27 이후 새 사진이 있는 아이의 photos 만 받는다(1회 · 최신순).
+   실패해도 화면은 정적 photoMap 그대로 동작한다. */
+let dbPhotosLoading = null;
+let dbPhotosLoaded = false;
+let dbPhotosError = '';
+export function loadDbPhotos(force) {
+  if (!force && dbPhotosLoaded) return Promise.resolve({ ok: true, cached: true, count: DB_PHOTOS.size });
+  if (dbPhotosLoading && !force) return dbPhotosLoading;
+  const job = (async function () {
+    try {
+      const path = 'dogs?select=id,photos&photos=neq.%5B%5D&updated_at=gte.' + encodeURIComponent(DB_PHOTO_SINCE) + '&order=updated_at.desc&limit=20';
+      const rows = await sbGet(path, { timeoutMs: 12000 });
+      if (!Array.isArray(rows)) throw new Error('bad_response');
+      rows.forEach(function (r) { if (r && r.id) setDbPhotos(r.id, r.photos, { silent: true }); });
+      dbPhotosLoaded = true; dbPhotosError = '';
+      emit('db-photos');
+      return { ok: true, count: DB_PHOTOS.size, ids: rows.map(function (r) { return r && r.id; }) };
+    } catch (e) {
+      dbPhotosError = 'db-photos';
+      return { ok: false, count: DB_PHOTOS.size, error: e };
+    } finally {
+      if (dbPhotosLoading === job) dbPhotosLoading = null;
+    }
+  })();
+  dbPhotosLoading = job;
+  return job;
+}
+export function dbPhotosDebug() { return { loaded: dbPhotosLoaded, count: DB_PHOTOS.size, ids: Array.from(DB_PHOTOS.keys()), error: dbPhotosError }; }
 function filterHidden(list) {
   if (!F.hidden.size) return list;
   return list.filter(function (u) { return !F.hidden.has(photoKey(u)); });
@@ -527,6 +579,13 @@ export async function deletePhoto(dogId, url) {
     }
   }
 
+  /* v4.16: DB 사진 캐시에서도 뺀다 — 삭제 직후 피드 카드·뷰어가 바로 반영 */
+  const dbCur = DB_PHOTOS.get(id);
+  if (dbCur) {
+    const dbNext = dbCur.filter(function (x) { return photoKey(x) !== key; });
+    if (dbNext.length) DB_PHOTOS.set(id, dbNext); else DB_PHOTOS.delete(id);
+  }
+
   /* 이번 화면 OVERRIDES 정리 */
   const ov = OVERRIDES.get(id);
   if (ov) {
@@ -689,6 +748,9 @@ export async function uploadPhoto(dog, file) {
   const res = await sbRpc('naesaba_append_dog_photo', { p_dog_id: id, p_photo: photoUrl });
   const arr = OVERRIDES.get(id) || [];
   arr.unshift(photoUrl); OVERRIDES.set(id, arr);
+  /* v4.16(56번): DB 사진 캐시에도 바로 반영 — 피드 카드·전체화면 뷰어가 새 사진 목록을 즉시 쓴다 */
+  if (Array.isArray(res) && res.some(function (u) { return u === photoUrl; })) setDbPhotos(id, res, { silent: true });
+  else setDbPhotos(id, [photoUrl].concat(DB_PHOTOS.get(id) || []), { silent: true });
   markPhotoUploaded(id);
   recordMyPhoto(id, photoUrl);   /* v4.15(40번): 본인이 올린 사진 — 나중에 본인만 삭제할 수 있게 기억 */
   emit('photo:' + id);
@@ -882,9 +944,9 @@ export function load(force) {
 
 export function debug() {
   return { loaded: F.loaded, likes: F.likes.size, comments: F.comments.size, error: F.error, overrides: OVERRIDES.size, uploadTs: UPLOAD_TS.size, commentLikes: CMT_LIKES.size, postLikes: POST_LIKES.size,
-    recentLikes: F.recentLikes.size, hidden: Array.from(F.hidden), hiddenLoaded: F.hiddenLoaded, admin: isAdmin() };
+    recentLikes: F.recentLikes.size, hidden: Array.from(F.hidden), hiddenLoaded: F.hiddenLoaded, admin: isAdmin(), dbPhotos: Array.from(DB_PHOTOS.keys()), dbPhotosLoaded: dbPhotosLoaded };
 }
 
-export function resetForTest() { /* 테스트에서 메모리 상태를 비울 때만 */ OVERRIDES.clear(); UPLOAD_TS.clear(); CMT_LIKES.clear(); POST_LIKES.clear(); F.recentLikes.clear(); F.hidden.clear(); F.loaded = false; F.ts = 0; }
+export function resetForTest() { /* 테스트에서 메모리 상태를 비울 때만 */ OVERRIDES.clear(); UPLOAD_TS.clear(); CMT_LIKES.clear(); POST_LIKES.clear(); F.recentLikes.clear(); F.hidden.clear(); F.loaded = false; F.ts = 0; DB_PHOTOS.clear(); dbPhotosLoaded = false; }
 
 export { esc };

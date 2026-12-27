@@ -146,6 +146,8 @@ async function loadAll() {
     store.loadNotices().then(function (arr) { notices = arr || []; renderNotice(); }).catch(function () {}),
     loadRecent(),
     feed.load().catch(function () {}),
+    /* v4.16(56번): DB dogs.photos 최신 사진(새로 올라온 사진)을 받아 피드 카드 맨 앞에 바로 반영 */
+    feed.loadDbPhotos().catch(function () {}),
   ];
   await Promise.allSettled(jobs);
   loading = false;
@@ -219,6 +221,11 @@ function onFeedEvent(e) {
   const what = e && e.detail && e.detail.what;
   if (!what) return;
   if (what === 'all') { refreshCards(); return; }
+  if (what === 'db-photos') {
+    /* v4.16(56번): DB 최신 사진 캐시가 도착하면 정렬·커버 사진·장수를 다시 맞춘다(보던 만큼은 유지) */
+    buildFeed(Math.max(HOME_FIRST, homeRendered));
+    return;
+  }
   if (what.indexOf('like:') === 0 || what.indexOf('comment:') === 0) {
     feedCard.refreshCard(el.feed, what.slice(what.indexOf(':') + 1));
     return;

@@ -522,6 +522,8 @@ async function loadDetail() {
     if (!d) { bodyEl.innerHTML = '<div class="v2-error-box"><p>이 아이의 정보를 찾지 못했어요.</p></div>'; return; }
     dog = d;
     detailCache.set(id, { dog: d, ts: Date.now() });
+    /* v4.16(56번): 상세에서 받은 dogs.photos 를 피드 카드 캐시에도 넣는다 — 상세·피드가 같은 최신순 목록을 쓴다 */
+    feed.setDbPhotos(id, photosOf(d));
     renderAll();
   } catch (e) {
     if (mySeq !== detailSeq || currentId !== id) return;
