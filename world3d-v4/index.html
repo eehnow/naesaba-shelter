@@ -355,7 +355,7 @@
   }
   /* v4.9: v3 원래 시트(#shop 상점 · #acct 내 정보 · #wardrobe 아바타 옷장 · #codex 도감)는 HUD 닉네임·동전 → 그대로 연다 */
   /* v4.9: v3 시트가 열려 있으면 아래쪽 3D 버튼(산책·채팅·회전)은 잠시 숨겨 시트 글씨를 가리지 않게 */
-  body.v4-v3sheet #v4-walk-btn, body.v4-v3sheet #v4-chat-btn, body.v4-v3sheet #v4-rot { opacity: 0; pointer-events: none; }
+  body.v4-v3sheet #v4botbar { visibility: hidden; opacity: 0; pointer-events: none; }
 
   /* 회전 래퍼 (CSS 가로 모드 폴백 때만 회전) */
   #v4rotwrap { position: fixed; inset: 0; z-index: 1; overflow: hidden; }
@@ -701,7 +701,7 @@
     height: 84vh; height: 84dvh; max-height: 84dvh; min-height: 80dvh; z-index: 56;
     border-radius: 22px 22px 0 0; padding: 10px 12px calc(14px + env(safe-area-inset-bottom)); overflow-y: auto; -webkit-overflow-scrolling: touch;
   }
-  body.v4-sheet-open #v4-walk-btn, body.v4-sheet-open #v4-chat-btn, body.v4-sheet-open #v4-rot, body.v4-sheet-open #v4propbar { display: none !important; }
+  body.v4-sheet-open #v4-walk-btn, body.v4-sheet-open #v4-chat-btn, body.v4-sheet-open #v4-rot { display: none !important; }
   body.v4-sheet-open #v4toast { bottom: calc(90px + env(safe-area-inset-bottom)); }
 
   /* 3) ≡ 메뉴 서랍 — 1줄 세로 목록 */
@@ -775,8 +775,10 @@
   .v4r-empty { font-size: 13px; color: #6b6259; padding: 12px 2px; }
 
   /* 6) 아이 인스타 피드 팝업 */
-  #v4feed { position: fixed; inset: 0; z-index: 62; display: none; align-items: center; justify-content: center; padding: 14px; background: rgba(12, 20, 16, 0.5); }
-  #v4feed.open { display: flex; }
+  #v4feed { position: fixed; inset: 0; z-index: 62; display: flex; align-items: center; justify-content: center; padding: 14px; background: rgba(12, 20, 16, 0.5); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.2s ease, visibility 0s linear 0.2s; }
+  #v4feed.open { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity 0.2s ease, visibility 0s linear 0s; }
+  #v4feed .v4f-card { opacity: 0; transition: opacity 0.2s ease; }
+  #v4feed.open .v4f-card { opacity: 1; }
   .v4f-card { width: min(94vw, 380px); max-height: 86vh; max-height: 86dvh; display: flex; flex-direction: column; border-radius: 22px; background: #fffdf7; box-shadow: 0 16px 44px rgba(10, 24, 18, 0.34); overflow: hidden; }
   .v4f-head { display: flex; align-items: center; gap: 8px; padding: 12px 12px 8px 14px; }
   .v4f-av { width: 38px; height: 38px; border-radius: 50%; background: #e4f6ec; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; flex: none; }
@@ -872,6 +874,92 @@
   #shop .w-close, #acct .w-close, #codex .w-close, #wardrobe .w-close { height: 36px; padding: 0 13px; border-radius: 12px; border: 1.5px solid #d5dedb; background: #f1f5f4; color: #46524d; font-size: 13px; font-weight: 800; }
   #codex-body .w-sec { font-size: 12.5px; font-weight: 800; color: #7a6a4e; margin: 10px 2px 5px; }
 
+  /* =====================================================================
+     v4.11 (2026-12-27) 대칭 HUD — 윗줄 [닉네임·Lv][🪙] …… [‹] / 아랫줄 엄지 1줄
+       · 좌하단 [회전] [2D] [♪]  · 우하단 [≡] [💬] [산책(빨간 핵심 버튼, 오른쪽 끝)]
+       · 모든 버튼 align-items:flex-end (최하단 선 정렬) · 톤앤매너 그대로 반투명 유리 34~36px
+     ===================================================================== */
+  #v4hud { justify-content: space-between; gap: 8px; padding: calc(6px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 0 calc(10px + env(safe-area-inset-left)); }
+  #v4hud .v4hud-left { flex: 1 1 auto; min-width: 0; max-width: none; gap: 6px; }
+  #v4hud #v4-who { flex: 0 1 auto; min-width: 0; }
+  #v4hud #v4-who-nick { max-width: none; overflow: visible; text-overflow: clip; }
+  .v4hud-right { flex: none; margin-left: auto; gap: 6px; }
+  #v4-exit { width: 38px; height: 38px; }
+
+  #v4botbar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 32;
+    display: flex; align-items: flex-end; justify-content: space-between; gap: 8px;
+    pointer-events: none;
+    padding: 0 calc(10px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));
+  }
+  .v4bb-left, .v4bb-right { display: flex; align-items: flex-end; gap: 6px; pointer-events: none; flex: none; }
+  .v4bb-left > *, .v4bb-right > * { pointer-events: auto; }
+  #v4botbar #v4-rot, #v4botbar #v4-2d-btn, #v4botbar #v4-chat-btn, #v4botbar #v4-walk-btn,
+  #v4botbar .v4-bgm, #v4botbar #v4-menu-btn { position: static; left: auto; right: auto; top: auto; bottom: auto; margin: 0; flex: none; }
+  #v4botbar #v4-rot { width: 36px; height: 36px; border: 1px solid rgba(255, 255, 255, 0.60); background: rgba(30, 38, 34, 0.30); }
+  #v4botbar #v4-rot i { width: 18px; height: 11px; border-width: 2px; }
+  #v4botbar #v4-2d-btn { height: 36px; padding: 0 13px; border-radius: 999px; font-size: 13px; border: 1px solid rgba(255, 255, 255, 0.52); background: rgba(30, 38, 34, 0.30); }
+  #v4botbar .v4-bgm-ico { width: 36px; height: 36px; }
+  #v4botbar #v4-menu-btn { width: 36px; height: 36px; border: 1px solid rgba(255, 255, 255, 0.52); background: rgba(30, 38, 34, 0.30); }
+  #v4botbar #v4-menu-btn svg { width: 18px; height: 18px; }
+  #v4botbar #v4-chat-btn { width: 38px; height: 38px; filter: drop-shadow(0 1px 3px rgba(10, 18, 12, 0.55)); }
+  #v4botbar #v4-chat-btn svg { width: 24px; height: 24px; }
+  #v4botbar #v4-walk-btn { height: 46px; padding: 0 16px; border-radius: 16px; font-size: 15px; }
+  /* ♪ 는 아랫줄에 있으니 슬라이더가 위로 열린다 */
+  .v4-bgm-pop { top: auto; bottom: calc(100% + 8px); transform: translate(-50%, 6px); }
+  .v4-bgm-pop.on { transform: translate(-50%, 0); }
+
+  /* 하단 토스트 한 줄 — 아랫줄 바 바로 위 (버튼과 절대 겹치지 않게) */
+  #v4toast { bottom: calc(62px + env(safe-area-inset-bottom)); z-index: 38; }
+  body.v4-sheet-open #v4toast, body.v4-v3sheet #v4toast { bottom: calc(90px + env(safe-area-inset-bottom)); }
+  /* 세로·가로 모두 같은 규칙 — 가로에서도 아랫줄 바 바로 위에 */
+  @media (orientation: landscape) {
+    #v4toast, #v4toast.on, #v4toast.tap { display: inline-flex !important; visibility: visible !important; bottom: calc(62px + env(safe-area-inset-bottom)) !important; }
+    #v4toast { opacity: 0 !important; pointer-events: none !important; }
+    #v4toast.on { opacity: 1 !important; }
+    #v4toast.tap { pointer-events: auto !important; }
+  }
+  body.v4-land #v4toast, body.v4-land #v4toast.on, body.v4-land #v4toast.tap { display: inline-flex !important; visibility: visible !important; bottom: calc(62px + env(safe-area-inset-bottom)) !important; }
+  body.v4-land #v4toast { opacity: 0 !important; pointer-events: none !important; }
+  body.v4-land #v4toast.on { opacity: 1 !important; }
+  body.v4-land #v4toast.tap { pointer-events: auto !important; }
+
+  /* 시트·모달·서랍·채팅 열리면 아랫줄 바 통째로 숨김 */
+  body.v4-sheet-open #v4botbar, body.v4-v3sheet #v4botbar { visibility: hidden; opacity: 0; pointer-events: none; }
+  body.v4-sheet-open #v4botbar *, body.v4-v3sheet #v4botbar * { pointer-events: none !important; }
+  /* 소품 편집 바(propbar)는 overlay 라서 v4-sheet-open 이 켜져도 반드시 보인다 */
+  body.v4-sheet-open #v4propbar, body.v4-v3sheet #v4propbar { display: flex !important; }
+  #v4propbar #v4prop-del { background: #c9402f; border-color: rgba(255, 255, 255, 0.42); }
+  #v4propbar #v4prop-del[hidden] { display: none !important; }
+
+  /* 가로·CSS 가로(v4-land) — 좌우 여백만 최소로 */
+  @media (orientation: landscape) {
+    #v4botbar { padding-left: calc(6px + min(env(safe-area-inset-left), 8px)); padding-right: calc(6px + min(env(safe-area-inset-right), 8px)); padding-bottom: calc(6px + min(env(safe-area-inset-bottom), 8px)); }
+  }
+  body.v4-land #v4botbar { padding-left: calc(6px + min(env(safe-area-inset-left), 8px)); padding-right: calc(6px + min(env(safe-area-inset-right), 8px)); padding-bottom: calc(6px + min(env(safe-area-inset-bottom), 8px)); }
+
+  /* ===== v4.11 2D 배치도 — 핀치 줌 + 드래그 이동 + 라이브 이름/방 번호 ===== */
+  #v42d .v42d-head { flex-wrap: wrap; gap: 6px; }
+  .v42d-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .v42d-chip { appearance: none; height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(30, 60, 45, 0.18); background: rgba(255, 255, 255, 0.6); color: #3f544a; font: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; touch-action: manipulation; }
+  .v42d-chip.on { background: #1e6e5a; border-color: #1e6e5a; color: #fff; }
+  .v42d-chip:active { transform: scale(0.96); }
+  #v42d .v42d-view { position: relative; background: #fbf9f4; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; display: block; }
+  #v42d .v42d-view.drag { cursor: grabbing; }
+  .v42d-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+  .v42d-img { width: 100%; height: 100%; display: block; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+  .v42d-labels { position: absolute; inset: 0; pointer-events: none; --inv: 1; }
+  .v42d-lb { position: absolute; transform: translate(-50%, -50%) scale(var(--inv, 1)); transform-origin: center center; display: flex; flex-direction: column; align-items: center; gap: 0; padding: 1px 5px 2px; border-radius: 7px; background: rgba(255, 253, 246, 0.86); border: 1px solid rgba(40, 70, 55, 0.18); box-shadow: 0 1px 3px rgba(20, 30, 24, 0.16); color: #20362b; font-size: 11px; font-weight: 800; line-height: 1.14; letter-spacing: -0.02em; white-space: nowrap; pointer-events: none; }
+  .v42d-lb .v42d-n { font-size: 10px; font-weight: 800; color: #1e6e5a; }
+  .v42d-lb .v42d-nm { font-size: 11px; font-weight: 800; color: #20362b; }
+  .v42d-lb.n-only .v42d-n { font-size: 11px; }
+  .v42d-lb.compact { flex-direction: row; gap: 3px; padding: 0 4px 1px; border-radius: 5px; background: rgba(255, 253, 246, 0.90); box-shadow: 0 1px 2px rgba(20, 30, 24, 0.14); }
+  .v42d-lb.compact .v42d-n { font-size: 9.5px; line-height: 1.15; }
+  .v42d-lb.compact .v42d-nm { font-size: 9.5px; line-height: 1.15; }
+  .v42d-lb.has-dogs { pointer-events: auto; cursor: pointer; }
+  .v42d-lb.has-dogs:active { background: #e4f6ec; }
+  #v42d .v4d-note { text-align: center; }
+
 </style>
 
 </head>
@@ -888,6 +976,23 @@
   <button type="button" id="v4-coin-btn" aria-label="상점 열기">
     <span class="v4coin" aria-hidden="true"><svg viewBox="0 0 20 20" width="15" height="15"><circle cx="10" cy="10" r="9" fill="#f3b23c" stroke="#c88a1e" stroke-width="1.4"/><circle cx="10" cy="10" r="5.4" fill="none" stroke="#e09a22" stroke-width="1.2"/><path d="M10 6.6v6.8M8.2 8.2h3.6M8.2 11.8h3.6" stroke="#8a5a00" stroke-width="1.2" stroke-linecap="round" fill="none"/></svg></span><span id="v4-coin-num">0</span>
   </button>
+  </div>
+  <div class="v4hud-right">
+    <button type="button" id="v4-exit" aria-label="나가기 · 홈으로"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+  </div>
+</div>
+<button type="button" id="v4toast" aria-live="polite"></button>
+<div id="v4propbar" role="group" aria-label="소품 편집" hidden>
+  <span class="v4pb-name" id="v4propbar-name">소품</span>
+  <button type="button" id="v4prop-rot" aria-label="90도 회전">90° 회전</button>
+  <button type="button" id="v4prop-store" aria-label="파란 창고에 넣기">창고에 넣기</button>
+  <button type="button" id="v4prop-del" aria-label="소품 삭제" hidden>삭제</button>
+  <button type="button" id="v4prop-done" aria-label="소품 편집 닫기">×</button>
+</div>
+<div id="v4botbar" role="toolbar" aria-label="게임 조작">
+  <div class="v4bb-left">
+<button type="button" id="v4-rot" aria-label="가로 세로 전환"><i aria-hidden="true"></i></button>
+    <button type="button" id="v4-2d-btn" aria-label="배치도 열기">2D</button>
   <div class="v4-bgm" id="v4-bgm-pill" role="group" aria-label="배경 음악">
     <button type="button" id="v4-bgm-toggle" class="v4-bgm-ico" aria-pressed="true" aria-expanded="false" aria-controls="v4-bgm-pop" aria-label="배경 음악 볼륨 열기">
       <svg class="v4-bgm-on" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>
@@ -902,22 +1007,12 @@
     </div>
   </div>
   </div>
-  <button type="button" id="v4-2d-btn" aria-label="2D 실측 도면으로 전환">2D</button>
-  <div class="v4hud-right">
-    <button type="button" id="v4-exit" aria-label="나가기 · 홈으로"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <div class="v4bb-right">
     <button type="button" id="v4-menu-btn" aria-label="메뉴 열기"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>
-  </div>
-</div>
-<button type="button" id="v4toast" aria-live="polite"></button>
-<div id="v4propbar" role="group" aria-label="소품 편집" hidden>
-  <span class="v4pb-name" id="v4propbar-name">소품</span>
-  <button type="button" id="v4prop-rot" aria-label="90도 회전">90° 회전</button>
-  <button type="button" id="v4prop-store" aria-label="파란 창고에 넣기">창고에 넣기</button>
-  <button type="button" id="v4prop-done" aria-label="소품 편집 닫기">×</button>
-</div>
-<button type="button" id="v4-rot" aria-label="가로 세로 전환"><i aria-hidden="true"></i></button>
 <button type="button" id="v4-chat-btn" aria-label="한마디 남기기"><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5c0 3.6-3.6 6.5-8 6.5-1 0-2-.15-2.9-.42L4.5 19.5l1.1-3.3C4.6 15 4 13.3 4 11.5 4 7.9 7.6 5 12 5s8 2.9 8 6.5Z"/></svg></button>
 <button type="button" id="v4-walk-btn" aria-pressed="false" aria-label="산책시키기">산책시키기</button>
+  </div>
+</div>
 <form id="v4-chatbar" hidden novalidate>
   <input id="v4-chat-input" type="text" maxlength="120" placeholder="한마디…" autocomplete="off" enterkeyhint="send" aria-label="한마디 입력">
   <button type="submit" aria-label="보내기"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
@@ -963,9 +1058,22 @@
   </div>
 </div>
 <div id="v42d" hidden>
-  <div class="v42d-head"><b id="v42d-title">2D 실측 도면</b><button type="button" class="v4d-close" id="v42d-close">닫기</button></div>
-  <div class="v42d-view"><img src="assets/naesaba_2d_map_labeled.svg" alt="내사바 2D 실측 도면"></div>
-  <p class="v4d-note" id="v42d-note">배치도는 2단계에서 실시간 약탈자 지도로 열려요 — 지금은 3D 와 같은 좌표의 2D 실측 도면을 보여 드려요.</p>
+  <div class="v42d-head">
+    <b id="v42d-title">배치도</b>
+    <div class="v42d-tools" role="tablist" aria-label="배치도 표시">
+      <button type="button" class="v42d-chip" data-maptog="name" role="tab" aria-selected="false">이름</button>
+      <button type="button" class="v42d-chip" data-maptog="num" role="tab" aria-selected="false">방 번호</button>
+      <button type="button" class="v42d-chip on" data-maptog="both" role="tab" aria-selected="true">둘 다</button>
+      <button type="button" class="v4d-close" id="v42d-close">닫기</button>
+    </div>
+  </div>
+  <div class="v42d-view" id="v42d-view" aria-label="2D 배치도 — 두 손가락으로 확대, 끌어서 이동">
+    <div class="v42d-world" id="v42d-world">
+      <img class="v42d-img" src="assets/naesaba_2d_map_labeled.svg" alt="내사바 1보호소 2D 실측 배치도" draggable="false">
+      <div class="v42d-labels" id="v42d-labels"></div>
+    </div>
+  </div>
+  <p class="v4d-note" id="v42d-note">두 손가락으로 확대 · 끌어서 이동 · 이름을 누르면 그 아이 피드가 열려요.</p>
 </div>
 
 
@@ -3881,7 +3989,7 @@
     /* v4: 세로(좁은 폭) 화면에서 마당·건물·길·아이들이 여유 있게 보이도록 기본 거리를 1.3~1.4배로 */
     try {
       var asp = (window.innerWidth || 1) / (window.innerHeight || 1);
-      if (asp < 0.9) d *= 0.76 + Math.min(0.16, (0.9 - asp) * 0.10);   // 세로 390×844 → 약 0.95배 (v3.6 기본보다 살짝 가깝게 — 마당·견사·아이들이 한눈에)
+      if (asp < 0.9) d *= 1.02 + Math.min(0.16, (0.9 - asp) * 0.16);   // v4.11: 세로 390×844 → 약 1.09배 넓게 (여유 있는 기본 뷰 · 과한 크롭 0)
     } catch (e0) {}
     return d;
   }
@@ -3973,10 +4081,10 @@
   //   · 좌우만 드래그로 살짝(±28°) 돌리고 손 떼면 정면(theta −8°)으로 고무줄 복귀
   //   · 핀치 줌 + 홈페이지 +/− 버튼 줌 고정 · 최대 줌아웃 = 울타리·밭까지 보호소 전체가 한 화면
   var CAM_VIEW_PHI = 50;          // 고정 틸트(도)
-  var CAM_ROT_LIM = 1.45;         // v3.6 (#6): 좌우 회전 한계 ±83° (모바일에서 더 넓게) · 손 떼면 정면 복귀
+  var CAM_ROT_LIM = Math.PI * 4;  // v4.11: 부드럽게 1~2바퀴(±720°)까지 돌린 뒤 손을 떼면 마그네틱으로 기본 각도 복귀
   var CAM_TILT_LIM = 0.40;        // v3.6 (#5): 위아래 틸트 잠금 해제 ±23° · 손 떼면 기준 50° 로 마그네틱 복귀
   // v3.7 (#59): test-v36 전용 '자유 카메라' — 기본 ON · 좌우 360° + 위아래 5°~88° 완전 자유 · 고무줄 복귀 0 · 초근접/전체 조망 줌
-  var FREE = { on: true };
+  var FREE = { on: false };   // v4.11: test-v36 자유 카메라(고무줄 0) 기본 OFF — v3.4 마그네틱 회전 기본
   var FREE_PITCH_MIN = 4, FREE_PITCH_MAX = 88, FREE_MIN_DIST = 0.35;
   function applyFreeCam(on, silent){
     FREE.on = !!on;
@@ -4018,7 +4126,7 @@
     cam.position.z = t.z + r * sp * Math.cos(th);
     cam.lookAt(t);
   }
-  var CAMROT = { delta: 0, dphi: 0, dragging: false, axis: null, pid: null, x0: 0, y0: 0, baseDelta: 0, baseDphi: 0, pts: 0 };
+  var CAMROT = { delta: 0, dphi: 0, dragging: false, axis: null, pid: null, x0: 0, y0: 0, baseDelta: 0, baseDphi: 0, pts: 0, vel: 0, moveT: 0, lastDelta: 0, tSince: 0 };
   function initCamRot(){
     var el = S.renderer.domElement;
     el.addEventListener('pointerdown', function(e){
@@ -4028,6 +4136,7 @@
       if (CAMROT.pts === 1){
         CAMROT.pid = e.pointerId; CAMROT.x0 = e.clientX; CAMROT.y0 = e.clientY;
         CAMROT.baseDelta = CAMROT.delta; CAMROT.baseDphi = CAMROT.dphi; CAMROT.dragging = false; CAMROT.axis = null;
+        CAMROT.vel = 0; CAMROT.moveT = 0; CAMROT.lastDelta = CAMROT.baseDelta; CAMROT.tSince = 0;
       } else { CAMROT.pid = null; CAMROT.dragging = false; CAMROT.axis = null; }        // 두 손가락(핀치)이면 회전 아님
     });
     el.addEventListener('pointermove', function(e){
@@ -4055,6 +4164,14 @@
       } else {
         var lim = ROTLOCK.on ? CAM_ROT_LIM : Math.PI * 2;
         var nd = Math.max(-lim, Math.min(lim, CAMROT.baseDelta - dx * CAM_ROT_K));   // v3.6 (14:20 지시): 오른쪽 슬라이드 → 오른쪽 보기 · 왼쪽 → 왼쪽 보기
+        // v4.11: 관성용 각속도(rad/s) 기록 — 손을 떼면 이 속도로 잠깐 더 돌다가 마그네틱 복귀
+        var nowM = performance.now();
+        if (CAMROT.moveT && nowM - CAMROT.moveT < 140){
+          var dtm = Math.max(6, nowM - CAMROT.moveT);
+          var vNow = (nd - CAMROT.lastDelta) / (dtm / 1000);
+          CAMROT.vel = Math.max(-12, Math.min(12, CAMROT.vel * 0.45 + vNow * 0.55));
+        }
+        CAMROT.moveT = nowM; CAMROT.lastDelta = nd;
         CAMROT.delta = nd; applyCamRot(nd, CAMROT.dphi);
       }
       try { e.preventDefault(); } catch (err) {}
@@ -4063,28 +4180,41 @@
       if (e.pointerId != null && CAMROT.pts > 0) CAMROT.pts--;
       if (CAMROT.pid === e.pointerId){
         CAMROT.pid = null;
-        if (CAMROT.dragging){ CAMROT.dragging = false; S.camDragging = false; }
-        CAMROT.lastT = performance.now(); CAMROT.relT = performance.now();   // v3.8 (#79): 유예 타이머 시작
+        if (CAMROT.dragging){
+          CAMROT.dragging = false; S.camDragging = false;
+          var nowU = performance.now();
+          if (nowU - (CAMROT.moveT || 0) > 130) CAMROT.vel = 0;   // 멈춰서 잡고 있다가 놓으면 관성 0
+          CAMROT.vel = Math.max(-12, Math.min(12, CAMROT.vel || 0));
+        }
+        CAMROT.tSince = 0;   // v4.11: 손 뗀 시점 — 관성(1.3초) 뒤 마그네틱 복귀 시작
       }
     }
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   }
-  // animate 에서 매 프레임: 손을 뗀 뒤 고무줄처럼 원래 정면 각도로 부드럽게 복귀
-  // v3.8 (#79): 유예 ~2초 후 느긋한 자석 복귀 — 최단 각도 경로 · 각속도 상한 55°/s · ease-out 1.1초 · #80 ON/OFF
+  // v4.11: v3.4 마그네틱(고무줄) 회전 + 관성 — 손으로 1~2바퀴(±720°)까지 부드럽게 돌리고,
+  //        손을 떼면 남은 관성으로 잠깐 더 돌다가 가장 가까운 기본 각도(2π 배수)로 자연스럽게 돌아온다.
   function updateCamRubber(dt){
-    if (FREE.on) return;   // 자유 카메라 ON = 자동 복귀 0%
-    if (CAMROT.dragging || !ROTLOCK.on || !V37_AUTORET.on) return;
-    if (CAMROT.delta === 0 && CAMROT.dphi === 0) return;
-    var nowT = performance.now();
-    if (nowT < (CAMROT.relT || 0) + 1950) return;   // 손 뗀 뒤 2초 유예 (연속 스와이프 중에는 안 튕김)
-    var rdt = CAMROT.lastT ? Math.min(0.1, (nowT - CAMROT.lastT) / 1000) : dt;
-    CAMROT.lastT = nowT;
-    if (Math.abs(CAMROT.delta) > Math.PI) CAMROT.delta -= Math.sign(CAMROT.delta) * Math.PI * 2;   // 최단 각도 경로
-    var mag = Math.hypot(CAMROT.delta, CAMROT.dphi);
-    if (mag < 0.004){ CAMROT.delta = 0; CAMROT.dphi = 0; applyCamRot(0, 0); return; }
-    var maxStep = deg(55) * rdt;                       // 각속도 상한 55°/s
-    var step = Math.min(mag, Math.min(maxStep, mag / 1.1 * rdt + 0.0006));
-    CAMROT.delta -= CAMROT.delta / mag * step; CAMROT.dphi -= CAMROT.dphi / mag * step;
+    if (FREE.on) return;   // 자유 카메라 ON = 고무줄 복귀 0%
+    if (CAMROT.dragging) return;
+    if (!ROTLOCK.on || !V37_AUTORET.on){ CAMROT.vel = 0; return; }
+    if (CAMROT.delta === 0 && CAMROT.dphi === 0 && Math.abs(CAMROT.vel || 0) < 0.02) return;
+    var rdt = Math.min(0.1, dt || 0.033);
+    if (rdt <= 0) return;
+    CAMROT.tSince = (CAMROT.tSince || 0) + rdt;   // v4.11: 손 뗀 뒤 흐른 시간 (프레임 dt 누적 · 테스트에서도 결정적)
+    // 1) 관성 — 손 뗀 뒤 남은 각속도로 이어서 돈다 (최대 1.3초)
+    if (Math.abs(CAMROT.vel) > 0.15 && CAMROT.tSince < 1.3){
+      CAMROT.delta = Math.max(-CAM_ROT_LIM, Math.min(CAM_ROT_LIM, CAMROT.delta + CAMROT.vel * rdt));
+      CAMROT.vel *= Math.exp(-rdt * 1.5);
+      applyCamRot(CAMROT.delta, CAMROT.dphi);
+      return;
+    }
+    CAMROT.vel = 0;
+    if (CAMROT.tSince < 0.26) return;   // 손 뗀 직후 아주 짧은 여유
+    // 2) 마그네틱 — 가장 가까운 기본 각도(2π 배수)로 최단 경로 복귀
+    if (CAMROT.delta > Math.PI) CAMROT.delta -= Math.PI * 2;
+    if (CAMROT.delta < -Math.PI) CAMROT.delta += Math.PI * 2;
+    var k = Math.exp(-rdt * 2.8);
+    CAMROT.delta *= k; CAMROT.dphi *= k;
     if (Math.abs(CAMROT.delta) < 0.004) CAMROT.delta = 0;
     if (Math.abs(CAMROT.dphi) < 0.004) CAMROT.dphi = 0;
     applyCamRot(CAMROT.delta, CAMROT.dphi);
@@ -4305,17 +4435,17 @@
     ch.current = next;
   }
   function applyMode(){
-    if (!S.human || !S.dog) return;
+    if (!S.human) return;
     var m = CLIP_MAP[S.mode] || CLIP_MAP.Idle;
     crossFadeTo(S.human, m.human, 0.24, false);
-    crossFadeTo(S.dog, m.dog, 0.24, false);
+    if (S.dog) crossFadeTo(S.dog, m.dog, 0.24, false);   // v4.11: 따라다니는 백구 삭제 — 동행견(ESCORT.guest)만
     applyTimescales();
   }
   function applyTimescales(){
-    if (!S.human || !S.dog) return;
+    if (!S.human) return;
     var strolling = S.strolling;
     if (S.human.actions['Walk']) S.human.actions['Walk'].setEffectiveTimeScale(strolling ? 1.12 : 1.35);   // v3.6: 새 Walk 0.70 s 클립 — 아장아장 보폭에 맞춤
-    if (S.dog.actions['Walk']) S.dog.actions['Walk'].setEffectiveTimeScale(strolling ? 1.55 : 1.0);
+    if (S.dog && S.dog.actions['Walk']) S.dog.actions['Walk'].setEffectiveTimeScale(strolling ? 1.55 : 1.0);
   }
   function setMode(mode){
     if (S.strolling) S.strolling = false;
@@ -4338,7 +4468,7 @@
     if (!S.strollEver){ S.strollEver = true; S.strollDist = v49LoopNearestS(S.human.root.position.x, S.human.root.position.z); }   // v4.9: 코스에 가장 가까운 자리에서 자연스럽게 합류
     S.strolling = true; S.strollBlend = 0; S.mode = 'Walk'; S.followActive = true;
     S.human.blendFrom = { x: S.human.root.position.x, z: S.human.root.position.z, yaw: S.human.root.rotation.y };
-    S.dog.blendFrom = { x: S.dog.root.position.x, z: S.dog.root.position.z, yaw: S.dog.root.rotation.y };
+    if (S.dog) S.dog.blendFrom = { x: S.dog.root.position.x, z: S.dog.root.position.z, yaw: S.dog.root.rotation.y };
     applyMode();
     updateUI();
   }
@@ -4463,7 +4593,7 @@
     // 동행 강아지(견사에서 데려온 아이) 또는 백구가 같은 길을 나란히 걷는다
     var gd = (typeof ESCORT !== 'undefined' && ESCORT.phase === 'stroll' && ESCORT.guest) ? ESCORT.guest : null;
     if (gd && gd.root){ gd.blendFrom = gd.blendFrom || { x: gd.root.position.x, z: gd.root.position.z, yaw: gd.root.rotation.y }; placeOnPath(gd, S.strollDist, -lane, 0.22, e); }
-    placeOnPath(S.dog, S.strollDist, lane, gd ? -0.42 : 0.30, e);
+    if (S.dog) placeOnPath(S.dog, S.strollDist, lane, gd ? -0.42 : 0.30, e);   // v4.11: 백구 없음 — 산책 동행견(ESCORT.guest)만 같은 길을 걷는다
     S.edgeDog = gd || null;
   }
 
@@ -5320,8 +5450,7 @@
       for (var i = 0; i < 10 && kd.length; i++) pool.push(kd[(Math.random() * kd.length) | 0]);
       pool.forEach(function(d){ if (d && d.name) out.push({ key: d.key, name: d.name }); });
     }
-    if (S.dog) out.push({ key: S.dog.key || 'baekgu', name: '백구' });
-    if (!out.length) out.push({ key: 'baekgu', name: '백구' });
+    if (!out.length) out.push({ key: 'semo', name: '세모' });
     return out;
   }
   function findDogByKey(key){
@@ -5469,6 +5598,7 @@
   }
   function v36StartPoopClean(po){
     if (!po || !po.alive) return;
+    try { v4Toast('똥을 치우는 중…', null, 1500, 'poopclean', true); } catch (eTp) {}   // v4.11: 치우는 중 피드백 즉시
     if (S.human){ var yy = Math.atan2(po.x - S.human.root.position.x, po.z - S.human.root.position.z); S.human.root.rotation.y = yy; }
     S.tapActive = false; S.tapTarget = null;
     if (S.mode !== 'Idle'){ S.mode = 'Idle'; applyMode(); updateUI(); }
@@ -6313,12 +6443,13 @@
       if (typeof v37GateUnder === 'function' && v37GateUnder(e.clientX, e.clientY)) return;   // 2026-12-26: 정문 위 터치는 정문 우선(소품이 가로채지 않게)
       var _pr0 = OP.props[k];
       if (_pr0 && _pr0.adminOnly && typeof adminAllowed === 'function' && !adminAllowed()) return;   // v3.7 (#49): 자연물·전설 식물은 운영자(admin)만 이동
-      OP.blockTapId = e.pointerId;          // 소품 조작 중에는 바닥 탭 이동 금지
+      /* v4.11: 짧은 탭은 바닥 이동(걸어가기) 우선 — blockTapId 는 0.5초 롱프레스(이동·편집 시작)에서만 세운다 */
       if (e.pointerType !== 'mouse'){ try { e.preventDefault(); } catch (_e) {} }   // v3.4: 모바일 스크롤·제스처 취소로 롱프레스가 끊기지 않게
       OP.pressKey = k; OP.pressId = e.pointerId; OP.pressX = e.clientX; OP.pressY = e.clientY; OP.pressT = performance.now(); OP.pressMoved = false;
       clearTimeout(OP.timer);
       OP.timer = setTimeout(function(){
         var pr = OP.props[k]; if (!pr || !OP.pressKey) return;
+        OP.blockTapId = OP.pressId;   // v4.11: 롱프레스(이동·편집 시작)일 때만 바닥 탭 이동을 막는다
         OP.drag = { key: k, id: e.pointerId, sx: pr.x, sz: pr.z, srot: pr.rotDeg, valid: true }; lastDragInfo = OP.drag;
         OP.pressMoved = true;
         if (S.controls) S.controls.enabled = false;   // 끄는 동안 카메라 회전·이동 정지
@@ -6382,9 +6513,7 @@
         var now = performance.now();
         setTimeout(function(){ OP.blockTapId = null; }, 60);
         if (!OP.pressMoved && now - OP.pressT < 500){
-          // v3.8 (#91/#92): 소품 짧은 1탭 = 후원 정보 표시 · v4 (2026-12-27): 같은 소품 더블탭 = 견사 가로 기준 90° 회전
-          try { v37ShowPropInfo(k); } catch (ePI) {}
-          try { v4PropTap(k); } catch (eTap) {}
+          /* v4.11: 일반 짧은 탭 = 토스트 0(무시 · 바닥 이동 우선) — 같은 소품 두 번 탭 회전 판정은 pickInteractive 의 v4PropTap 한 곳에서만 */
         }
       }
     }
@@ -6479,7 +6608,7 @@
     return !!(RIV36 && pipW(x, z, RIV36));
   }
   function startTapWalk(x, z, noMode){
-    if (!S.human || !S.dog || !CO) return null;
+    if (!S.human || !CO) return null;
     if (S.strolling) stopStroll(true);   // v3.5: 탭 이동은 산책 복귀 연출 없이 바로 전환
     var hw = CO.W / 2 - 0.6, hd = CO.D / 2 - 0.6;
     x = Math.max(-hw, Math.min(hw, x)); z = Math.max(-hd, Math.min(hd, z));
@@ -6582,7 +6711,7 @@
   }
   function updateTapWalk(dt){
     if (S.strolling) return;
-    if (!S.human || !S.dog || (!S.tapActive && !S.tapTarget)) return;
+    if (!S.human || (!S.tapActive && !S.tapTarget)) return;
     var H = S.human, D = S.dog, T = TAPMOVE;
     var hx0 = H.root.position.x, hz0 = H.root.position.z;
     var moving = false, jogging = false;
@@ -6649,12 +6778,13 @@
       cr.push({ x: hpx, z: hpz });
       if (cr.length > 90) cr.shift();
     }
-    // ── 백구: 사람 ↔ 강아지 상호 충돌 없음 · 발자취 큐를 순서대로 밟아 좁은 문틀도 줄줄이 통과 (v3.2) ──
+    // ── v4.11: 따라다니는 백구 인게임 완전 삭제 — S.dog 가 없으면 사람만 걷는다 ──
     var hx = Math.sin(H.root.rotation.y), hz = Math.cos(H.root.rotation.y);
+    var dogMoving = false, dogRun = false;
+    if (D) {
     var followX = H.root.position.x - hx * T.dogFollow + hz * T.dogSide;
     var followZ = H.root.position.z - hz * T.dogFollow - hx * T.dogSide;
     var ddH = Math.hypot(H.root.position.x - D.root.position.x, H.root.position.z - D.root.position.z);
-    var dogMoving = false, dogRun = false;
     if (D.catchUp){
       // 합류 트윈 진행
       var cp = D.catchUp; cp.t += dt;
@@ -6710,19 +6840,20 @@
       if (ddH > 2.5) D.lostT += (dogMoving ? 0 : dt);
       if (D.lostT > 2.0) dogCatchUp();
     }
+    }   // if (D)
     var hMoved = Math.hypot(H.root.position.x - hx0, H.root.position.z - hz0) > 1e-4;
     if (!window.__v36barPose) crossFadeTo(H, hMoved ? ((jogging && H.actions['Jog']) ? 'Jog' : 'Walk') : 'Idle', 0.2, false);   // v3.6: 새 아바타엔 Jog 클립 없음 → Walk
     // v3.6 (18:00): 새 아바타는 Jog 클립이 없으니 — 걷기 배속을 실제 이동 속도에 1:1 로 맞춘다 (발 미끄러짐 0)
     if (H.actions['Walk'] && !H.actions['Jog'] && !S.strolling){ var _ts = Math.max(0.85, Math.min(2.4, (S.tapHumanSpd || 0.64) / 0.50)); H.actions['Walk'].setEffectiveTimeScale(_ts); }
     if (H.actions['Jog']) H.actions['Jog'].setEffectiveTimeScale(1.0);
-    if (!D.trick && !D.catchUp){
+    if (D && !D.trick && !D.catchUp){
       crossFadeTo(D, dogMoving ? (dogRun ? 'Trot' : 'Walk') : 'Idle', 0.22, false);
       if (D.actions['Walk']) D.actions['Walk'].setEffectiveTimeScale(1.35);
       if (D.actions['Trot']) D.actions['Trot'].setEffectiveTimeScale(1.25);
     }
     if (!S.tapTarget){
       S.tapWait = (S.tapWait || 0) + dt;
-      if (!D.trick && dogMoving && S.tapWait < 2.5){ /* 백구가 아직 따라오는 중이면 잠시 tapActive 유지 (최대 2.5초) */ }
+      if (D && !D.trick && dogMoving && S.tapWait < 2.5){ /* 동행견이 아직 따라오는 중이면 잠시 tapActive 유지 (최대 2.5초) */ }
       else {
         S.tapActive = false; S.tapRoute = null; S.tapWait = 0;
         S.mode = 'Idle'; updateUI();
@@ -8086,6 +8217,36 @@
     wrap.scale.setScalar(s);
     return wrap;
   }
+  /* ---------- v4.11: 야외 강아지 NPC 옷 입히기 (럭키만 일단 제외) ----------
+     기존 assets/pet_items/*.glb 스킨드 액세서리를 NPC 의 같은 뼈대(Hips·Spine·Neck·Head…)에 그대로 바인딩 */
+  var V4_NPC_OUTFIT = { semo: ['bandana_yellow_dot'], mungkeu: ['scarf_wool_peach'], leo: ['collar_ribbon_mint'], jhope: ['collar_red_bell'], neo: ['bandana_yellow_dot'] };   // v4.11: 뼈(Neck)에 스킨 바인딩되는 목 액세서리만 — 머리 고정 오프셋(모자)은 NPC 체형에 안 맞아 제외
+  function v4NpcOutfit(item, n){
+    if (!n || n.key === 'lucky') return;   // 럭키(baekgu)는 일단 제외
+    var ids = V4_NPC_OUTFIT[n.key]; if (!ids || !ids.length || !item || !item.model) return;
+    var sk = null; item.model.traverse(function(o){ if (!sk && o.isSkinnedMesh) sk = o; });
+    if (!sk || !sk.skeleton) return;
+    /* v4.11: pet_items 액세서리 지오메트리는 원본 펫 체형 기준이라 NPC 뼈대에 스킨드로 묶으면 발밑으로 벗어난다
+       → NPC 의 Neck 뼈에 강체로 달고, 크기·위치는 NPC 홀더 스케일에 맞춰 목걸이/스카프처럼 보이게 */
+    var neckBone = null;
+    sk.skeleton.bones.forEach(function(b){ if (!neckBone && (b.name === 'Neck' || b.name === 'Neck1' || b.name === 'Head')) neckBone = b; });
+    if (!neckBone) return;
+    var scl = (item.model.scale ? item.model.scale.x : 1) || 1;
+    ids.forEach(function(id){
+      var meta = null; PET_ITEMS.forEach(function(it){ if (it.id === id) meta = it; }); if (!meta) return;
+      var apply = function(gltf){
+        if (!gltf || (item.npcOutfits && item.npcOutfits[id])) return;
+        var srcM = gltf.scene.getObjectByProperty('isSkinnedMesh', true) || gltf.scene.getObjectByProperty('isMesh', true); if (!srcM) return;
+        var mesh = new THREE.Mesh(srcM.geometry, srcM.material);
+        mesh.frustumCulled = false; mesh.castShadow = true; mesh.name = 'npcitem_' + id;
+        mesh.scale.setScalar(scl * 1.12);
+        mesh.position.set(0, -0.10 * scl, -0.24 * scl);
+        neckBone.add(mesh);
+        item.npcOutfits = item.npcOutfits || {}; item.npcOutfits[id] = mesh;
+      };
+      if (P2.itemTpl[id]) apply(P2.itemTpl[id]);
+      else v35LoadFile('assets/pet_items/' + id + '.glb', function(gltf){ P2.itemTpl[id] = P2.itemTpl[id] || gltf; apply(gltf); });
+    });
+  }
   function v35SetupRoster(){
     if (ROSTER.dogs.length) return;
     // ① 마당 야외 아이들 — v3.6: 16체형 리깅본 사용 · 품종/이로치 텍스처 v2
@@ -8120,6 +8281,7 @@
           // v3.8 (#84): 야외 NPC 는 지정 품종·무늬 그대로 (이로치 변종 랜덤 덮어쓰기 금지)
           try { v37ApplyNpcLook(n, src); } catch (eLook) {}
           try { v36BrightenAnimal(item.root, n.key === 'semo' ? 'semo' : (n.key === 'mungkeu' ? 'none' : (n.kind === 'cat' ? 'cat' : 'dog'))); } catch (eBr) {}
+          try { v4NpcOutfit(item, n); } catch (eNo) {}   // v4.11: 야외 NPC 옷 입히기 (럭키 제외)
         } else {
           var m = prepModel(gltf);
           var box = new THREE.Box3().setFromObject(m); var sz = box.getSize(new THREE.Vector3());
@@ -8271,8 +8433,8 @@
     var walking = S.strolling || (typeof ESCORT !== 'undefined' && ESCORT.phase && ESCORT.phase !== 'idle');
     if (!walking) return null;
     var k = (typeof ESCORT !== 'undefined' && ESCORT.k) ? ESCORT.k : null;
-    var g = (typeof ESCORT !== 'undefined' && ESCORT.guest) || S.strollGuest || S.edgeDog || S.dog;
-    var nm = (g && g.name) ? g.name : (k && k.names && k.names[0]) ? k.names[0] : '백구';
+    var g = (typeof ESCORT !== 'undefined' && ESCORT.guest) || S.strollGuest || S.edgeDog || null;
+    var nm = (g && g.name) ? g.name : (k && k.names && k.names[0]) ? k.names[0] : '아이';
     var room = k ? String(k.full || k.id) : '';
     var ph = (typeof ESCORT !== 'undefined' && ESCORT.phase) || '';
     var tail = ph === 'go' ? ' 데리러 가는 중' : ph === 'back' ? ' 데려다주는 중' : ph === 'out' ? ' 나오는 중' : ' 산책 중';
@@ -8323,14 +8485,24 @@
     S.scene.add(mesh); LEASH.mesh = mesh;
   }
   function v35LeashEnds(){
-    // v3.8 (#66): 동반견 대상 통일 (S.edgeDog || S.strollGuest || S.dog) — 손↔목 거리 실측
-    var H = S.human, D = (typeof ESCORT !== 'undefined' && ESCORT.phase === 'stroll' && ESCORT.guest) || S.edgeDog || S.strollGuest || S.dog; if (!H || !D) return false;   // v3.8 (#66): 산책 동행견 = ESCORT.guest 우선
+    // v4.11: 백구 삭제 — 목줄은 '실제로 산책 데려 나온 그 강아지'(ESCORT.guest / S.edgeDog / S.strollGuest) 한 마리에만
+    var H = S.human, D = (typeof ESCORT !== 'undefined' && ESCORT.phase === 'stroll' && ESCORT.guest) || S.strollGuest || S.edgeDog || null;
+    if (!H || !D || !D.root) return false;
     var hand = H.handBone || (H.handBone = (typeof v36HandBone === 'function' ? v36HandBone('R') : null) || (H.model ? H.model.getObjectByName('RightHand') : null));
-    if (hand){ hand.getWorldPosition(_lA); _lA.y -= 0.015; }
+    if (hand){ H.root.updateMatrixWorld(true); hand.getWorldPosition(_lA); _lA.y -= 0.015; }
     else _lA.set(H.root.position.x + Math.sin(H.root.rotation.y) * 0.2 + Math.cos(H.root.rotation.y) * 0.16, 0.40, H.root.position.z + Math.cos(H.root.rotation.y) * 0.2 - Math.sin(H.root.rotation.y) * 0.16);
-    var neck = D.neckBone || (D.model ? (D.neckBone = D.model.getObjectByName('Neck') || D.model.getObjectByName('Head')) : null);
-    if (neck){ neck.getWorldPosition(_lB); _lB.y += 0.035; }
-    else _lB.set(D.root.position.x, D.root.position.y + 0.34, D.root.position.z);
+    var neck = D.neckBone || (D.model ? (D.neckBone = D.model.getObjectByName('Neck') || D.model.getObjectByName('Neck1') || D.model.getObjectByName('Head')) : null);
+    if (neck){
+      try { D.root.updateMatrixWorld(true); } catch (eMM) {}
+      neck.getWorldPosition(_lB); _lB.y += 0.03;
+    } else {
+      var bh = (D.height || 0.45);
+      _lB.set(D.root.position.x, D.root.position.y + bh * 0.78, D.root.position.z);   // v4.11: 목/가슴 높이 정확히 (머리 윗점 아님)
+    }
+    V37LEASH.target = (D.name || D.key || 'guest');
+    V37LEASH.bpos = [+_lB.x.toFixed(2), +_lB.y.toFixed(2), +_lB.z.toFixed(2)];
+    V37LEASH.hpos = [+_lA.x.toFixed(2), +_lA.y.toFixed(2), +_lA.z.toFixed(2)];
+    V37LEASH.bone = neck ? (neck.name || 'bone') : 'fallback';
     return true;
   }
   function v35UpdateLeash(dt){
@@ -8338,7 +8510,7 @@
     if (!LEASH.mesh) return;
     // v3.8 (#66): 산책 동행견(ESCORT.guest) 우선 — 동행 중 목줄 상시 표시(깜빡임 0%) · 손↔목 거리 최대 0.60 wu 고정
     var _escOn = (typeof ESCORT !== 'undefined' && ESCORT.phase === 'stroll' && ESCORT.guest);
-    var D = _escOn || S.dog;
+    var D = _escOn || S.strollGuest || S.edgeDog || null;   // v4.11: 백구 삭제 — 목줄 대상은 산책 데려 나온 그 아이뿐
     var esc = !!_escOn;
     var show = !!(S.human && D && (S.strolling || esc) && !(D.trick && D.trick.name));
     if (show){ if (!v35LeashEnds()) show = false; }
@@ -9161,7 +9333,7 @@
     var type = L[V36BAR.di][0];
     var url = type === 'baekgu' ? 'assets/baekgu_rigged_v5.glb' : v35TypeUrl(type);   // v3.8: 대소문자 오타 수정 (견사 근처에서 비-백구 종 오류)
     loadGLB(url).then(function(gltf){
-      if (!S.dog) return;
+      if (!S.dog){ toast('따라다니는 백구 기능은 삭제됐어요'); return; }
       var prev = S.dog, o = prev.root, cfg = { x: o.position.x, z: o.position.z, rotY: o.rotation.y, dogGrade: prev.root.children[0] && prev.root.children[0].__dogGrade ? true : true };
       var ch = setupChar(gltf, { x: o.position.x, z: o.position.z, rotY: o.rotation.y, dogGrade: true }, v37DogH(type === 'baekgu' ? 'baekgu' : type), false);   // v3.8 (#102)
       ch.key = prev.key; ch.npc = prev.npc; ch.inside = prev.inside;
@@ -9527,7 +9699,7 @@
       if (dd < bd){ bd = dd; best = d; }
     };
     ROSTER.npcs.forEach(consider);
-    consider(S.dog);
+    if (S.dog) consider(S.dog);
     if (ESCORT && ESCORT.phase && ESCORT.phase !== 'idle' && ESCORT.guest) consider(ESCORT.guest);
     return best;
   }
@@ -9779,7 +9951,7 @@
     var toMap = function(x, z){ return [ +(x * CO.ws + CO.cx).toFixed(1), +(z * CO.ws + CO.cy).toFixed(1) ]; };
     var out = { t: 'w3d:pos', human: S.human ? toMap(S.human.root.position.x, S.human.root.position.z) : null, dogs: [], legends: [], walking: !!(S.strolling || S.mode === 'Walk' || S.tapActive) };
     var addDog = function(d, walk){ if (d && d.root) out.dogs.push({ name: d.name || '백구', x: toMap(d.root.position.x, d.root.position.z), walking: !!walk }); };
-    if (S.strolling){ addDog(S.edgeDog || S.strollGuest || S.dog, true); if (S.dog && (S.edgeDog || S.strollGuest) !== S.dog) addDog(S.dog, true); }
+    if (S.strolling){ addDog(S.edgeDog || S.strollGuest, true); }
     else addDog(S.dog, S.mode === 'Walk' || S.tapActive);
     try { (PLANTS && PLANTS.legends || []).forEach(function(r){ out.legends.push({ key: r.key, name: v35PlantLabel(r.key), x: toMap(r.x, r.z) }); }); } catch (eL) {}
     return out;
@@ -9885,7 +10057,8 @@
     list: {
       f: [
         ['hoodie_skyblue', '하늘색 후드티', '기본', 'f11_hoodie_skyblue'],
-        ['coverall', '다크 방진복', '희귀', 'f07_coverall']
+        ['coverall', '다크 방진복', '희귀', 'f07_coverall'],
+        ['volunteer_vest', '봉사조끼', '일반', 'f12_volunteer_vest_mixamo_pbr_lite']   // v4.11: 여 봉사조끼 v3 (a3d48e9 · AC 매트·뽀송 보정본 1.98MB)
       ],
       m: [
         ['hoodie_skyblue', '하늘색 후드티', '기본', 'm01_hoodie_skyblue'],
@@ -9906,7 +10079,7 @@
   function v37HeroUrl(g, id){ return 'assets/hero_v37/' + v37HeroFile(g, id) + '.glb'; }
   /* 2026-12-26: 하늘색 후드티 여·남 2벌만 교체(293,012 B · 291,448 B) — ASSET_V(3.6.0) 가 그대로라 브라우저가 예전 캐시를 보여 주던 문제.
      이 두 파일의 요청 URL 에만 ?v=261226c 를 붙인다(나머지 hero_v37 22벌은 기존 ?v=3.6.0 유지 — 재다운로드 최소화). */
-  var V37_GLB_VER = { f11_hoodie_skyblue: '261226i', m01_hoodie_skyblue: '261226c' };
+  var V37_GLB_VER = { f11_hoodie_skyblue: '261226i', m01_hoodie_skyblue: '261226c', f12_volunteer_vest_mixamo_pbr_lite: '261227a' };
   function v37HeroVer(g, id){ return V37_GLB_VER[v37HeroFile(g, id)] || ASSET_V; }
   function v37LoadHero(g, id){ return loadGLB(v37HeroUrl(g, id), v37HeroVer(g, id)); }
   function v37HeroHas(g, id){ var L = v37HeroList(g); for (var i = 0; i < L.length; i++) if (L[i][0] === id) return true; return false; }
@@ -9958,7 +10131,7 @@
     lb.innerHTML = '';
     v37HeroList(V37.gender).forEach(function(p){
       var b = document.createElement('button'); b.type = 'button'; b.className = 'w-item';
-      var artId = ({ hoodie_skyblue: 'cloth_old_hoodie', coverall: 'outfit_suit', overalls_tee: 'cloth_maid_apron', shorts_tee: 'outfit_tshirt' })[p[0]] || 'outfit_tshirt';
+      var artId = ({ hoodie_skyblue: 'cloth_old_hoodie', coverall: 'outfit_suit', overalls_tee: 'cloth_maid_apron', shorts_tee: 'outfit_tshirt', volunteer_vest: 'outfit_vest' })[p[0]] || 'outfit_tshirt';
       b.innerHTML = '<img src="' + v4ArtUrl(artId) + '" alt="" loading="lazy"><span>' + escAttr(p[1] + (p[2] === '일반' ? '' : ' · ' + p[2])) + '</span>';   // #86 노란 우비 등 등급 표기
       b.setAttribute('data-v37o', p[0]); b.setAttribute('data-v37g', V37.gender);
       b.addEventListener('click', function(){ v37ApplyHero(null, p[0]); });
@@ -10298,7 +10471,7 @@
         toast('수확 완료! +10 코인 · +5 경험치' + (sp ? ' · ' + v35PlantLabel(sp) : ''));
         showBubble('human', '수확 완료!', 1800, 'happy');
         sparkleAt(slot.x, 0.28, slot.z);
-        try { v37BarkFor(nearestDogTo(slot.x, slot.z) || S.dog); } catch (eB) {}   // #간식·보상 시 로우파이 울음
+        try { var _nbk = nearestDogTo(slot.x, slot.z); if (_nbk) v37BarkFor(_nbk); } catch (eB) {}   // #간식·보상 시 로우파이 울음
       }
       return;
     }
@@ -10504,7 +10677,7 @@
   }
 
   // ---------- #66 목줄 실측 최대 거리 (손↔목 수평) ----------
-  var V37LEASH = { d: 0, max: 0 };
+  var V37LEASH = { d: 0, max: 0, target: null, bpos: null, hpos: null, bone: null };
 
   // ---------- #83 말풍선: 실제 3D 메시 머리 상단 월드 좌표 ----------
   var _v37TopCache = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
@@ -11264,6 +11437,7 @@
   }
   function v4PropEntry(pr){
     var e = { x: Math.round(pr.x * 1000) / 1000, z: Math.round(pr.z * 1000) / 1000, stored: pr.stored ? 1 : 0, t: pr.t || 0 };
+    if (pr.deleted) e.d = 1;   // v4.11: 운영자 영구 삭제(기록은 log 에 보존)
     if (v4IsGridRot(pr.rotDeg)){ e.rot = v4RelDegOf(pr.rotDeg); e.g = 1; }   // rot = 견사 가로 기준 0/90/180/270
     else e.rot = Math.round(pr.rotDeg * 10) / 10;
     return e;
@@ -11280,13 +11454,14 @@
     if (e.g === 1 && isFinite(e.rot)) pr.rotDeg = v4AbsOf(+e.rot);
     else if (isFinite(e.rot)) pr.rotDeg = +e.rot;
     else if (isFinite(e.rotY)) pr.rotDeg = +e.rotY;
-    pr.stored = !!e.stored;
+    pr.deleted = !!e.d;
+    pr.stored = !!e.stored || pr.deleted;
     pr.t = +e.t || 0;
     if (pr.mesh){
       pr.mesh.position.set(pr.x, pr.mesh.position.y, pr.z);
       pr.mesh.rotation.y = deg(pr.rotDeg);
     }
-    v4PropVis(pr, !pr.stored);
+    v4PropVis(pr, !pr.stored && !pr.deleted);
     try { v36SyncHit(pr); } catch (e1) {}
     rebuildPropColliders();
     return true;
@@ -11307,6 +11482,12 @@
       var eb = b[k], ea = out[k];
       if (!ea || ((eb && eb.t) || 0) > ((ea && ea.t) || 0)) out[k] = eb;
     }
+    return out;
+  }
+  function v4LogMerge(a, b){
+    var out = { deleted: {} };
+    function pull(x){ if (x && x.deleted) for (var k in x.deleted){ if (!Object.prototype.hasOwnProperty.call(x.deleted, k)) continue; var e = x.deleted[k]; var o = out.deleted[k]; if (!o || ((e && e.at) || 0) > ((o && o.at) || 0)) out.deleted[k] = e; } }
+    pull(a); pull(b);
     return out;
   }
   function v4PropsApplyMap(map){
@@ -11348,9 +11529,12 @@
     sbReq('GET', 'app_config', 'select=value&key=eq.' + V4_PS_KEY + '&limit=1', null, null).then(function(rows){
       var rv = (Array.isArray(rows) && rows[0]) ? rows[0].value : null;
       if (typeof rv === 'string'){ try { rv = JSON.parse(rv); } catch (e0) { rv = null; } }
-      var remote = (rv && rv.props && typeof rv.props === 'object') ? rv.props : {};
+      var rvObj = (rv && typeof rv === 'object') ? rv : {};
+      var remote = (rvObj.props && typeof rvObj.props === 'object') ? rvObj.props : {};
       var merged = v4PropsMerge(remote, local);   // 다른 사람이 먼저 바꾼 것 보존 (t 최신 승)
-      return sbPost('app_config', 'on_conflict=key', { key: V4_PS_KEY, value: { v: 1, props: merged }, updated_at: new Date().toISOString() }, 'resolution=merge-duplicates,return=minimal').then(function(){
+      var mergedLog = v4LogMerge(rvObj.log, V4PS.log);   // v4.11: 삭제된 오브제의 후원 기록(log) 보존
+      if (mergedLog.deleted && Object.keys(mergedLog.deleted).length) V4PS.log = mergedLog;
+      return sbPost('app_config', 'on_conflict=key', { key: V4_PS_KEY, value: { v: 1, props: merged, log: mergedLog }, updated_at: new Date().toISOString() }, 'resolution=merge-duplicates,return=minimal').then(function(){
         V4PS.shared = v4PropsMerge(V4PS.shared || {}, merged);
         V4PS.loaded = true; V4PS.pushBusy = false; V4PS.dirty = false; V4PS.lastPush = Date.now();
         try { w3pOK('w3dprops'); } catch (e1) {}
@@ -11368,7 +11552,9 @@
       V4PS.pullBusy = false;
       var rv = (Array.isArray(rows) && rows[0]) ? rows[0].value : null;
       if (typeof rv === 'string'){ try { rv = JSON.parse(rv); } catch (e0) { rv = null; } }
-      var remote = (rv && rv.props && typeof rv.props === 'object') ? rv.props : null;
+      var rvObj = (rv && typeof rv === 'object') ? rv : {};
+      if (rvObj.log && rvObj.log.deleted) V4PS.log = v4LogMerge(V4PS.log, rvObj.log);
+      var remote = (rvObj.props && typeof rvObj.props === 'object') ? rvObj.props : null;
       if (!remote) return;
       V4PS.shared = v4PropsMerge(V4PS.shared || {}, remote);
       V4PS.loaded = true;
@@ -11446,8 +11632,7 @@
       return true;
     }
     V4PROP.lastKey = k; V4PROP.lastT = nowP;
-    v4Toast(v37PropInfoText(k), null, 2600, 'prop:' + k);   // 첫 탭 = 후원 한 줄 안내 (기존 그대로 · 지연 0)
-    return false;
+    return false;   // v4.11: 일반 짧은 탭 = 토스트 0(무시) · 바닥 이동 우선! 후원 토스트는 0.5초 롱프레스(이동·편집 시작)에만
   }
 
   /* ---------- ② 미니 액션 바 (0.5초 롱프레스 = 이동 중 · 놓은 뒤 6초) ---------- */
@@ -11455,6 +11640,9 @@
     var bar = v4Dom('v4propbar'); if (!bar || !pr) return;
     V4PROP.sel = pr;
     var nm = v4Dom('v4propbar-name'); if (nm) nm.textContent = v37PropName(pr.key);
+    var delB = v4Dom('v4prop-del');
+    var admB = false; try { admB = (typeof adminAllowed === 'function' && adminAllowed()); } catch (eAdm) {}
+    if (delB){ delB.hidden = !admB; delB.disabled = !admB; delB.style.display = admB ? '' : 'none'; }   // v4.11: 삭제 버튼은 운영자(유기견 TV)에게만
     bar.hidden = false;
     try { bar.offsetWidth; } catch (e0) {}
     bar.classList.add('on');
@@ -11470,7 +11658,7 @@
   }
   function v4PropStore(key){
     var pr = (key && typeof key === 'object') ? key : OP.props[key];
-    if (!pr || !pr.mesh || pr.stored) return false;
+    if (!pr || !pr.mesh || pr.stored || pr.deleted) return false;
     if (OP.drag && OP.drag.key === pr.key){ OP.drag = null; if (S.controls) S.controls.enabled = true; }
     OP.pressKey = null; clearTimeout(OP.timer);
     setTimeout(function(){ OP.blockTapId = null; }, 30);
@@ -11487,7 +11675,7 @@
   }
   function v4StoredList(){
     var out = [];
-    for (var i = 0; i < OP_PROPS.length; i++){ var k = OP_PROPS[i], pr = OP.props[k]; if (pr && pr.stored) out.push(k); }
+    for (var i = 0; i < OP_PROPS.length; i++){ var k = OP_PROPS[i], pr = OP.props[k]; if (pr && pr.stored && !pr.deleted) out.push(k); }
     return out;
   }
   function v4ShedInfo(){
@@ -11501,40 +11689,65 @@
     V4SHED.info = { x: wDoor.x, z: wDoor.z, ox: wOut.x, oz: wOut.z, cx: ctr.x, cz: ctr.z };
     return V4SHED.info;
   }
-  function v4FindOutSpot(key){
-    var inf = v4ShedInfo(); if (!inf) return null;
-    var cand = [], r, a;
-    for (r = 0.55; r <= 3.3; r += 0.16){
-      var lats = [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2, 1.6, -1.6];
-      for (a = 0; a < lats.length; a++){
-        var l = lats[a];
-        cand.push({ x: inf.x + inf.ox * r - inf.oz * l, z: inf.z + inf.oz * r + inf.ox * l, d: r + Math.abs(l) * 0.6 });
-      }
-    }
-    for (r = 1.15; r <= 3.2; r += 0.2){
-      for (a = 0; a < 16; a++){
-        var an = a / 16 * Math.PI * 2;
-        cand.push({ x: inf.cx + Math.cos(an) * r, z: inf.cz + Math.sin(an) * r, d: 1.6 + r });
-      }
+  /* v4.11: 창고에서 꺼내는 자리 = 운동장 쪽 안 가려지는 고정 빈 자리 1곳 (다른 오브제와 겹치면 살짝 옆으로) */
+  var V4OUTSPOT = { anchor: { x: 2.55, z: 1.45 }, base: null };
+  function v4OutSpotOK(key, x, z, srOverride){
+    var hw = CO.W / 2 - 0.8, hd = CO.D / 2 - 0.8;
+    if (Math.abs(x) > hw || Math.abs(z) > hd) return false;
+    if (typeof FENCE_POLY !== 'undefined' && FENCE_POLY && !pipW(x, z, FENCE_POLY)) return false;
+    try { if (v36InRiver(x, z)) return false; } catch (e0) {}
+    if (NAV.ready && !(navFree(x, z) && navReachable(x, z))) return false;
+    try {
+      if (srOverride != null){
+        // v4.11: 고정 자리 기준 — 가장 큰 소품(반지름 0.44)도 겹치지 않게 넉넉한 여유로 미리 검사
+        if (v36DropBad('__base__', x, z)) return false;
+        for (var i = 0; i < OP_PROPS.length; i++){
+          var k2 = OP_PROPS[i], pr2 = OP.props[k2];
+          if (!pr2 || !pr2.mesh || pr2.stored || pr2.deleted || pr2.legend || pr2.adminOnly) continue;
+          var b2 = new THREE.Box3().setFromObject(pr2.mesh), s2 = b2.getSize(new THREE.Vector3());
+          var r2 = Math.max(0.10, Math.min(0.44, Math.max(s2.x, s2.z) * 0.46));
+          if (Math.hypot(x - pr2.x, z - pr2.z) < (srOverride + r2 + 0.30)) return false;
+        }
+      } else if (v36DropBad(key, x, z)) return false;
+    } catch (e1) { return false; }
+    return true;
+  }
+  function v4FixedOutBase(){
+    if (V4OUTSPOT.base) return V4OUTSPOT.base;
+    var A = V4OUTSPOT.anchor;
+    var cand = [{ x: A.x, z: A.z, d: 0 }];
+    for (var r = 0.3; r <= 1.8; r += 0.3){
+      for (var a = 0; a < 12; a++){ var an = a / 12 * Math.PI * 2; cand.push({ x: A.x + Math.cos(an) * r, z: A.z + Math.sin(an) * r, d: r }); }
     }
     cand.sort(function(p, q){ return p.d - q.d; });
-    var hw = CO.W / 2 - 0.8, hd = CO.D / 2 - 0.8;
     for (var i = 0; i < cand.length; i++){
       var c = cand[i];
-      if (Math.abs(c.x) > hw || Math.abs(c.z) > hd) continue;
-      if (typeof FENCE_POLY !== 'undefined' && FENCE_POLY && !pipW(c.x, c.z, FENCE_POLY)) continue;
-      try { if (v36InRiver(c.x, c.z)) continue; } catch (e0) {}
-      if (NAV.ready && !(navFree(c.x, c.z) && navReachable(c.x, c.z))) continue;
-      if (v36DropBad(key, c.x, c.z)) continue;
-      return { x: Math.round(c.x * 1000) / 1000, z: Math.round(c.z * 1000) / 1000 };
+      if (!v4OutSpotOK('__base__', c.x, c.z, 0.44)) continue;
+      V4OUTSPOT.base = { x: Math.round(c.x * 1000) / 1000, z: Math.round(c.z * 1000) / 1000 };
+      return V4OUTSPOT.base;
+    }
+    V4OUTSPOT.base = { x: A.x, z: A.z };
+    return V4OUTSPOT.base;
+  }
+  function v4FindOutSpot(key){
+    if (!CO) return null;
+    var base = v4FixedOutBase();
+    if (v4OutSpotOK(key, base.x, base.z)) return { x: base.x, z: base.z };
+    for (var ring = 1; ring <= 8; ring++){
+      var r = ring * 0.36;
+      for (var a = 0; a < 12; a++){
+        var an = a / 12 * Math.PI * 2;
+        var x = base.x + Math.cos(an) * r, z = base.z + Math.sin(an) * r;
+        if (v4OutSpotOK(key, x, z)) return { x: Math.round(x * 1000) / 1000, z: Math.round(z * 1000) / 1000 };
+      }
     }
     return null;
   }
   function v4PropOut(key){
-    var pr = OP.props[key]; if (!pr || !pr.mesh || !pr.stored) return false;
+    var pr = OP.props[key]; if (!pr || !pr.mesh || !pr.stored || pr.deleted) return false;
     var spot = v4FindOutSpot(key); if (!spot) return false;
     pr.x = spot.x; pr.z = spot.z;
-    pr.stored = false; pr.t = Date.now();
+    pr.stored = false; pr.deleted = false; pr.t = Date.now();
     pr.mesh.position.set(pr.x, pr.mesh.position.y, pr.z);
     pr.mesh.rotation.y = deg(pr.rotDeg);
     v4PropVis(pr, true);
@@ -11547,17 +11760,48 @@
   }
   function v4OpenWarehouse(errMsg){
     var list = v4StoredList(), html = '';
+    var adm = false; try { adm = (typeof adminAllowed === 'function' && adminAllowed()); } catch (eA) {}
     if (errMsg) html += '<p class="v4s-sub v4wh-err">' + escAttr(errMsg) + '</p>';
     if (!list.length){
       html += '<p class="v4s-empty">파란 창고가 비어 있어요.<br>마당에서 소품을 <b>0.5초 길게 누르면</b> 「창고에 넣기」 버튼이 나와요.</p>';
     } else {
-      html += '<p class="v4s-sub">보관 중인 소품 <b>' + list.length + '개</b> · 「꺼내기」를 누르면 파란 창고 문 앞에 놓여요.</p><div class="v4wh-list">';
+      html += '<p class="v4s-sub">보관 중인 소품 <b>' + list.length + '개</b> · 「꺼내기」를 누르면 운동장 쪽 빈 자리에 놓여요.</p><div class="v4wh-list">';
       html += list.map(function(k){
-        return '<div class="v4wh-row"><b>' + escAttr(v37PropName(k)) + '</b><span>' + v4RelDegOf(OP.props[k].rotDeg) + '°</span><button type="button" class="v4s-chip" data-wh="' + escAttr(k) + '">꺼내기</button></div>';
+        return '<div class="v4wh-row"><b>' + escAttr(v37PropName(k)) + '</b><span>' + v4RelDegOf(OP.props[k].rotDeg) + '°</span><button type="button" class="v4s-chip" data-wh="' + escAttr(k) + '">꺼내기</button>' +
+          (adm ? '<button type="button" class="v4s-chip v4wh-del" data-whdel="' + escAttr(k) + '" style="background:#fbe9e6;border-color:#e2a69c;color:#a33424">삭제</button>' : '') + '</div>';
       }).join('');
       html += '</div>';
+      if (adm){ var dl = []; for (var dk in (V4PS.log && V4PS.log.deleted || {})){ if (Object.prototype.hasOwnProperty.call(V4PS.log.deleted, dk)) dl.push(dk); } if (dl.length) html += '<p class="v4sheetnote">삭제 기록 ' + dl.length + '건은 후원·날짜 기록만 보존 중이에요.</p>'; }
     }
     v4OpenSheet('파란 창고', html);
+  }
+  /* v4.11: 오브제 영구 삭제 — 운영자(admin · 유기견 TV) 전용. 마당·창고에서 사라지고 후원자·날짜 기록만 world3d_props.log 에 보존 */
+  function v4PropDelete(key){
+    var pr = (key && typeof key === 'object') ? key : OP.props[key];
+    if (!pr || !pr.mesh || pr.deleted) return false;
+    if (typeof adminAllowed !== 'function' || !adminAllowed()) return false;
+    var k = pr.key;
+    var donor = ''; try { donor = v4PropDonorOf(k); } catch (e0) {}
+    var nm = v37PropName(k);
+    var nowD = Date.now();
+    var e = v4PropEntry(pr); e.stored = 1; e.d = 1; e.t = nowD;
+    pr.deleted = true; pr.stored = true; pr.t = nowD;
+    pr.x = Math.round(pr.x * 1000) / 1000; pr.z = Math.round(pr.z * 1000) / 1000;
+    var rotRel = v4RelDegOf(pr.rotDeg);
+    v4PropVis(pr, false);
+    try { v36DropMark(pr, null); } catch (e1) {}
+    try { v37RotHide(); } catch (e2) {}
+    if (OP.drag && OP.drag.key === k){ OP.drag = null; if (S.controls) S.controls.enabled = true; }
+    OP.pressKey = null; clearTimeout(OP.timer);
+    try {
+      var rec = {}; rec[k] = { at: nowD, by: (NET && NET.profile && NET.profile.nickname) || '운영자', name: nm, donor: donor, x: pr.x, z: pr.z, rot: rotRel, grade: (typeof v37GradeOf === 'function' ? v37GradeOf(k) : ''), memory: '후원 기록 보존' };
+      V4PS.log = v4LogMerge(V4PS.log, { deleted: rec });
+    } catch (e3) {}
+    v4PropSave(k);   // v36PropsSync + opSave + 공용 app_config push (1.2초 디바운스 · log 포함)
+    if (NAV.ready) navBuild();
+    v4PropBarHide();
+    v4Toast(nm + ' 삭제했어요 · 후원 기록은 창고 기록에 남아 있어요', null, 2600, 'del:' + k);
+    return true;
   }
   function v4SetupShedPick(){
     if (!P2.hitMat || !S.objects || !S.objects.blueShed || typeof THREE === 'undefined') return false;
@@ -11661,14 +11905,16 @@
   function v4GoHome(){ location.href = '../v4/'; }
   function v4GoFeedByName(name){
     var n = String(name || '').trim();
-    if (!n){ location.href = '../v4/?tab=dogs'; return; }
-    location.href = '../v4/?tab=dogs&name=' + encodeURIComponent(n);
+    if (!n) return false;
+    try { if (v4FeedOpenByName(n)) return true; } catch (e0) {}
+    try { v4DogsLoad(true).then(function(){ try { v4FeedOpenByName(n); } catch (e1) {} }); } catch (e2) {}
+    return true;
   }
 
   function v4HideToast(){
     var t = v4Dom('v4toast'); if (!t) return;
     t.classList.remove('on', 'tap');
-    t.onclick = null; t.__fn = null;
+    t.onclick = null; t.__fn = null; t.__ng = false; t.__t0 = 0;
     V4.toastKey = '';
   }
   /* v4 수정(2026-12-27): 가로 전체화면(CSS 가로 폴백 · 실제 가로 화면)에서는 불릿 토스트를 아예 띄우지 않는다 */
@@ -11677,16 +11923,25 @@
     try { if (window.matchMedia && window.matchMedia('(orientation: landscape)').matches) return true; } catch (e1) {}
     return false;
   }
-  function v4Toast(text, onTap, ms, key){
+  /* v4.11: 토스트 클릭 0.25초 오터치 방지 — 탭 이동용 토스트에만. 똥 반응 토스트(noGuard)는 지연 0으로 즉시 반응 */
+  var V4TOAST_GUARD_MS = 250;
+  function v4Toast(text, onTap, ms, key, noGuard){
     var t = v4Dom('v4toast'); if (!t) return;
-    if (v4LandscapeNow()){ v4HideToast(); return; }
     if (ms === undefined || ms === null) ms = 2500;
-    t.textContent = String(text === undefined || text === null ? '' : text);
+    var txt = String(text === undefined || text === null ? '' : text);
+    var changed = (t.textContent !== txt) || !t.classList.contains('on');
+    if (changed) t.__t0 = performance.now();
+    t.__ng = !!noGuard;
+    t.textContent = txt;
     t.classList.add('on');
     if (onTap){
       t.classList.add('tap');
       t.__fn = onTap;
-      t.onclick = function(ev){ ev.preventDefault(); ev.stopPropagation(); var f = t.__fn; v4HideToast(); if (f){ try { f(); } catch (e) {} } };
+      t.onclick = function(ev){
+        ev.preventDefault(); ev.stopPropagation();
+        if (!t.__ng && performance.now() - (t.__t0 || 0) < V4TOAST_GUARD_MS) return;   // 뜨자마자 0.25초 — 오터치 무시
+        var f = t.__fn; v4HideToast(); if (f){ try { f(); } catch (e) {} }
+      };
     } else {
       t.classList.remove('tap'); t.__fn = null; t.onclick = null;
     }
@@ -11897,16 +12152,188 @@
   }
   function v4OpenPedia(tries){ v4OpenCodex(tries); }   // v4.9: v3 도감(#codex) 그대로 연다
 
-  /* ---------- 2D 전환 (2D 실측 도면) ---------- */
-  function v4Open2D(title, note){
-    var el = v4Dom('v42d'); if (!el) return;
-    if (title) v4Dom('v42d-title').textContent = title;
-    if (note) v4Dom('v42d-note').textContent = note;
-    el.hidden = false;
-    v4OvlAdd('2d');
-    v4SyncSheetBody();
+  /* ---------- v4.11: 2D 배치도 — 제목 '배치도' · 핀치 줌/드래그 이동 · 라이브 DB 이름/방 번호 토글 ---------- */
+  var V4MAP = { open: false, scale: 1, min: 1, max: 5, tx: 0, ty: 0, w0: 0, h0: 0, mode: 'both', ptrs: {}, drag: null, pinch: null, lastFull: null, vw: 0, vh: 0 };
+  var V4MAP_ASPECT = 584 / 442.5;
+  function v4MapLabels(){
+    var box = v4Dom('v42d-labels'); if (!box) return;
+    if (!L || !L.cells){ box.innerHTML = ''; return; }
+    var rows = V4DOGS.rows || [];
+    var byRoom = {};
+    rows.forEach(function(d){ var r = String(d.room || ''); if (!r) return; (byRoom[r] = byRoom[r] || []).push(d); });
+    var full = V4MAP.scale >= 1.8, mode = V4MAP.mode || 'both';
+    var h = '';
+    L.cells.forEach(function(c){
+      var ds = byRoom[c.id] || [];
+      var has = ds.length > 0;
+      if (!has && mode !== 'num') return;
+      var showNum = (mode === 'num' || mode === 'both');
+      var showNm = (mode === 'name' || mode === 'both') && has;
+      if (!showNum && !showNm) return;
+      var numTxt = (c.label || c.id);
+      var namesTxt = '';
+      if (showNm){
+        if (full){
+          var nm = ds.slice(0, 6).map(function(d){ return d.name || '아이'; });
+          namesTxt = nm.join(', ') + (ds.length > 6 ? ' 외 ' + (ds.length - 6) : '');
+        } else {
+          namesTxt = (ds[0].name || '아이') + (ds.length > 1 ? ' 외 ' + (ds.length - 1) : '');
+        }
+      }
+      var xp = (c.center[0] / 584 * 100).toFixed(3), yp = (c.center[1] / 442.5 * 100).toFixed(3);
+      h += '<div class="v42d-lb' + (has ? ' has-dogs' : ' n-only') + (full ? '' : ' compact') + '" data-mroom="' + escAttr(c.id) + '" data-n="' + ds.length + '" style="left:' + xp + '%;top:' + yp + '%">' +
+           (showNum ? '<span class="v42d-n">' + escAttr(numTxt) + '</span>' : '') +
+           (showNm ? '<span class="v42d-nm">' + escAttr(namesTxt) + '</span>' : '') + '</div>';
+    });
+    box.innerHTML = h;
+    v4MapCrowdSoon();
   }
-  function v4Close2D(){ var el = v4Dom('v42d'); if (el) el.hidden = true; v4OvlDrop('2d'); }
+  /* v4.11: 라벨 겹침 정리 — 아이 많은 칸 우선으로 빈 곳에만 보이고, 확대하면 더 많이 보인다 */
+  function v4MapCrowd(){
+    var box = v4Dom('v42d-labels'); if (!box) return;
+    var els = box.children; if (!els || !els.length) return;
+    var pri = [];
+    for (var i = 0; i < els.length; i++){ var e = els[i]; pri.push({ el: e, n: +e.getAttribute('data-n') || 0, i: i }); }
+    pri.sort(function(a, b){ return (b.n - a.n) || (a.i - b.i); });
+    var placed = [];
+    for (var j = 0; j < pri.length; j++){
+      var el = pri[j].el; el.style.visibility = 'visible';
+      var r = el.getBoundingClientRect();
+      if (r.width < 1) continue;
+      var hit = false;
+      for (var k = 0; k < placed.length; k++){ var p = placed[k]; if (r.left < p.r + 1 && r.right > p.l - 1 && r.top < p.b + 1 && r.bottom > p.t - 1){ hit = true; break; } }
+      if (hit) el.style.visibility = 'hidden'; else placed.push({ l: r.left, r: r.right, t: r.top, b: r.bottom });
+    }
+    V4MAP.shown = placed.length;
+  }
+  function v4MapCrowdSoon(){ if (V4MAP.crowdT) return; V4MAP.crowdT = requestAnimationFrame(function(){ V4MAP.crowdT = 0; try { v4MapCrowd(); } catch (e) {} }); }
+  function v4MapApply(){
+    var w = v4Dom('v42d-world'), view = v4Dom('v42d-view'), lbs = v4Dom('v42d-labels');
+    if (!w || !view) return;
+    var vw = view.clientWidth, vh = view.clientHeight; if (vw < 10 || vh < 10) return;
+    var w0 = Math.min(vw, vh * V4MAP_ASPECT), h0 = w0 / V4MAP_ASPECT;
+    if (!V4MAP.w0 || Math.abs(V4MAP.w0 - w0) > 0.5 || Math.abs(V4MAP.vw - vw) > 0.5 || Math.abs(V4MAP.vh - vh) > 0.5){
+      V4MAP.w0 = w0; V4MAP.h0 = h0; V4MAP.vw = vw; V4MAP.vh = vh;
+      w.style.width = w0 + 'px'; w.style.height = h0 + 'px';
+      if (V4MAP.scale <= 1.001){ V4MAP.tx = 0; V4MAP.ty = 0; }
+    }
+    var s = V4MAP.scale, sw = V4MAP.w0 * s, sh = V4MAP.h0 * s;
+    var maxTx = Math.max(0, (sw - vw) / 2), maxTy = Math.max(0, (sh - vh) / 2);
+    V4MAP.tx = Math.max(-maxTx, Math.min(maxTx, V4MAP.tx));
+    V4MAP.ty = Math.max(-maxTy, Math.min(maxTy, V4MAP.ty));
+    var ox = (vw - V4MAP.w0) / 2 + V4MAP.tx, oy = (vh - V4MAP.h0) / 2 + V4MAP.ty;
+    w.style.transform = 'translate3d(' + ox.toFixed(2) + 'px,' + oy.toFixed(2) + 'px,0) scale(' + s + ')';
+    if (lbs) lbs.style.setProperty('--inv', String((1 / s).toFixed(4)));
+    var full = s >= 1.8;
+    if (full !== V4MAP.lastFull){ V4MAP.lastFull = full; v4MapLabels(); }
+    else v4MapCrowdSoon();
+  }
+  function v4MapRender(){
+    try { v4MapLabels(); } catch (e0) {}
+    if (!V4DOGS.rows || !V4DOGS.rows.length || Date.now() - V4DOGS.ts > 120000){
+      try { v4DogsLoad(true).then(function(){ if (V4MAP.open) try { v4MapLabels(); } catch (e1) {} }); } catch (e2) {}
+    }
+  }
+  function v4MapBind(){
+    var view = v4Dom('v42d-view'); if (!view || view.__mb) return; view.__mb = true;
+    function pos(e){ var r = view.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+    view.addEventListener('pointerdown', function(e){
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      try { view.setPointerCapture(e.pointerId); } catch (er) {}
+      V4MAP.ptrs[e.pointerId] = pos(e);
+      var ids = Object.keys(V4MAP.ptrs);
+      if (ids.length === 1){
+        var p = V4MAP.ptrs[ids[0]];
+        V4MAP.drag = { id: +ids[0], x: p.x, y: p.y, tx: V4MAP.tx, ty: V4MAP.ty, moved: false };
+        V4MAP.pinch = null;
+      } else if (ids.length >= 2){
+        var a = V4MAP.ptrs[ids[0]], b = V4MAP.ptrs[ids[1]];
+        var d = Math.hypot(a.x - b.x, a.y - b.y) || 1, mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+        var vw = view.clientWidth, vh = view.clientHeight;
+        var cx = (mx - (vw - V4MAP.w0) / 2 - V4MAP.tx) / V4MAP.scale;
+        var cy = (my - (vh - V4MAP.h0) / 2 - V4MAP.ty) / V4MAP.scale;
+        V4MAP.pinch = { d: d, s: V4MAP.scale, cx: cx, cy: cy };
+        V4MAP.drag = null;
+      }
+      view.classList.add('drag');
+      try { e.preventDefault(); } catch (er2) {}
+    });
+    view.addEventListener('pointermove', function(e){
+      if (!V4MAP.ptrs[e.pointerId]) return;
+      V4MAP.ptrs[e.pointerId] = pos(e);
+      var ids = Object.keys(V4MAP.ptrs);
+      if (ids.length >= 2 && V4MAP.pinch){
+        var a = V4MAP.ptrs[ids[0]], b = V4MAP.ptrs[ids[1]];
+        var d = Math.hypot(a.x - b.x, a.y - b.y) || 1, mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+        var vw = view.clientWidth, vh = view.clientHeight;
+        var s1 = Math.max(V4MAP.min, Math.min(V4MAP.max, V4MAP.pinch.s * d / V4MAP.pinch.d));
+        V4MAP.scale = s1;
+        V4MAP.tx = (mx - (vw - V4MAP.w0) / 2) - s1 * V4MAP.pinch.cx;
+        V4MAP.ty = (my - (vh - V4MAP.h0) / 2) - s1 * V4MAP.pinch.cy;
+        v4MapApply();
+      } else if (V4MAP.drag && V4MAP.drag.id === e.pointerId){
+        var p = V4MAP.ptrs[e.pointerId];
+        var ddx = p.x - V4MAP.drag.x, ddy = p.y - V4MAP.drag.y;
+        if (Math.hypot(ddx, ddy) > 4) V4MAP.drag.moved = true;
+        V4MAP.tx = V4MAP.drag.tx + ddx; V4MAP.ty = V4MAP.drag.ty + ddy;
+        v4MapApply();
+      }
+    });
+    function up(e){
+      if (!V4MAP.ptrs[e.pointerId]) return;
+      delete V4MAP.ptrs[e.pointerId];
+      var ids = Object.keys(V4MAP.ptrs);
+      if (ids.length === 1){
+        var p = V4MAP.ptrs[ids[0]];
+        V4MAP.drag = { id: +ids[0], x: p.x, y: p.y, tx: V4MAP.tx, ty: V4MAP.ty, moved: true };
+        V4MAP.pinch = null;
+      } else if (!ids.length){ V4MAP.drag = null; V4MAP.pinch = null; view.classList.remove('drag'); }
+    }
+    view.addEventListener('pointerup', up); view.addEventListener('pointercancel', up); view.addEventListener('lostpointercapture', up);
+    view.addEventListener('wheel', function(e){
+      try { e.preventDefault(); } catch (er) {}
+      var p = pos(e);
+      var next = V4MAP.scale * (e.deltaY < 0 ? 1.18 : 1 / 1.18);
+      var vw = view.clientWidth, vh = view.clientHeight;
+      var cx = (p.x - (vw - V4MAP.w0) / 2 - V4MAP.tx) / V4MAP.scale;
+      var cy = (p.y - (vh - V4MAP.h0) / 2 - V4MAP.ty) / V4MAP.scale;
+      var s1 = Math.max(V4MAP.min, Math.min(V4MAP.max, next));
+      V4MAP.scale = s1;
+      V4MAP.tx = (p.x - (vw - V4MAP.w0) / 2) - s1 * cx;
+      V4MAP.ty = (p.y - (vh - V4MAP.h0) / 2) - s1 * cy;
+      v4MapApply();
+    }, { passive: false });
+    window.addEventListener('resize', function(){ if (V4MAP.open) setTimeout(function(){ try { v4MapApply(); } catch (e) {} }, 60); });
+  }
+  function v4MapMode(m){
+    V4MAP.mode = (m === 'name' || m === 'num' || m === 'both') ? m : 'both';
+    V4MAP.lastFull = null;
+    var el = v4Dom('v42d'); if (el){
+      var bs = el.querySelectorAll('[data-maptog]');
+      for (var i = 0; i < bs.length; i++){ var on = bs[i].getAttribute('data-maptog') === V4MAP.mode; bs[i].classList.toggle('on', on); bs[i].setAttribute('aria-selected', on ? 'true' : 'false'); }
+    }
+    v4MapLabels();
+  }
+  function v4MapReset(){ V4MAP.scale = 1; V4MAP.tx = 0; V4MAP.ty = 0; V4MAP.lastFull = null; v4MapApply(); }
+  function v4Open2D(){
+    var el = v4Dom('v42d'); if (!el) return;
+    V4MAP.open = true; V4MAP.w0 = 0; V4MAP.vw = 0; V4MAP.ptrs = {}; V4MAP.drag = null; V4MAP.pinch = null;
+    var ti = v4Dom('v42d-title'); if (ti) ti.textContent = '배치도';
+    el.hidden = false;
+    v4OvlAdd('2d'); v4SyncSheetBody();
+    try { v4MapBind(); } catch (e0) {}
+    try { v4MapMode(V4MAP.mode || 'both'); } catch (e1) {}
+    V4MAP.scale = 1; V4MAP.tx = 0; V4MAP.ty = 0; V4MAP.lastFull = null;
+    try { v4MapApply(); } catch (e2) {}
+    requestAnimationFrame(function(){ try { v4MapApply(); } catch (e) {} });
+    setTimeout(function(){ try { v4MapApply(); } catch (e) {} }, 80);
+    try { v4MapRender(); } catch (e3) {}
+  }
+  function v4Close2D(){
+    var el = v4Dom('v42d'); if (el) el.hidden = true;
+    V4MAP.open = false; V4MAP.ptrs = {}; V4MAP.drag = null; V4MAP.pinch = null;
+    v4OvlDrop('2d');
+  }
 
   /* ---------- 채팅: 우하단 아이콘 → 아래 가장자리 한 줄 입력 바 ---------- */
   function v4ChatToggle(open){
@@ -11980,13 +12407,19 @@
     if (dd > 0.62){
       S.pendingDog = { dog: d, until: performance.now() + 9000 };
       startTapWalk(d.root.position.x - dx / dd * 0.42, d.root.position.z - dz / dd * 0.42, true);
+      if (d.npc){
+        /* v4.11: NPC 를 멀리서 탭 → 걸어가는 동안 즉시 하단 토스트 1줄 · 도착했을 때 중복 재등장 0 (lastNear 로 잠금) */
+        var nmN = d.name || '아이';
+        V4.lastNear = 'dog:' + (d.key || nmN);
+        v4Toast(nmN + ' · 피드 보기 ›', function(){ v4GoFeedByName(nmN); }, 2800, 'dog:' + (d.key || nmN));
+      }
     } else petDog(d);
   }
   function v4TapPoop(po){
     if (!po || !po.alive || !S.human) return;
     var pdd = Math.hypot(S.human.root.position.x - po.x, S.human.root.position.z - po.z);
     if (pdd < 0.46) v36StartPoopClean(po);
-    else { S.pendingPoop = po; startTapWalk(po.x, po.z, true); }   // 안내 없이 바로 걸어가 치운다
+    else { S.pendingPoop = po; v4Toast('똥을 치우러 가요 ›', null, 2500, 'poopgo', true); startTapWalk(po.x, po.z, true); }   // v4.11: 탭 즉시 하단 토스트(지연 0)
   }
   function v4PlotInfo(slot){
     var rec = v36RecOf(slot), day = v36DayOf(rec);
@@ -12072,9 +12505,10 @@
       }
     }
 
-    /* 소품 1탭 → 후원 한 줄 안내 · 같은 소품 더블탭 → 견사 가로 기준 90° 회전 (0/90/180/270) — opUp 탭 분기와 같은 헬퍼 */
-    try { var ok = (typeof opHit === 'function') ? opHit(cx, cy) : null; if (ok){ v4PropTap(ok); return true; } } catch (eOp) {}
-    if (shedSeen){ v4OpenWarehouse(); return true; }   // v4: 파란 창고 1탭 = 보관 소품 꺼내기
+    /* v4.11: 소품 짧은 1탭 = 토스트 0(무시 · 바닥 이동 우선!) · 같은 소품 두 번 탭일 때만 90° 회전 */
+    try { var ok = (typeof opHit === 'function') ? opHit(cx, cy) : null; if (ok && v4PropTap(ok)) return true; } catch (eOp) {}
+    /* v4.11: 파란 창고 탭 = 하단 연한 텍스트 토스트 1줄 → 그 토스트를 탭하면 창고 시트가 열린다 */
+    if (shedSeen){ var nStored = v4StoredList().length; v4Toast('파란 창고 · 보관 중인 소품 ' + nStored + '개 ›', function(){ v4OpenWarehouse(); }, 2800, 'shed'); return true; }
     return false;   // 여기까지 없으면 → endPointer 가 y=0 평면 바닥 지점으로 바로 걸어간다
   };
 
@@ -12181,7 +12615,7 @@
       var b = e.target.closest ? e.target.closest('[data-v4d]') : null; if (!b) return;
       var act = b.getAttribute('data-v4d');
       if (act === 'roster'){ v4CloseDrawer(); v4OpenRoster(); }
-      else if (act === 'map'){ v4CloseDrawer(); v4Open2D('배치도 · 2D 실측 도면', '배치도는 2단계에서 실시간 약탈자 지도로 열려요 — 지금은 3D 와 같은 좌표의 2D 실측 도면을 보여 드려요.'); }
+      else if (act === 'map'){ v4CloseDrawer(); v4Open2D(); }
       else if (act === 'shop'){ v4CloseDrawer(); v4OpenShop(); }
       else if (act === 'pedia'){ v4CloseDrawer(); v4OpenCodex(0); }
       else if (act === 'walk'){ v4CloseDrawer(); v4WalkToggle(); }
@@ -12203,6 +12637,8 @@
     });
     var sbody = v4Dom('v4s-body');
     if (sbody) sbody.addEventListener('click', function(e){
+      var wdl = e.target.closest ? e.target.closest('[data-whdel]') : null;   // v4.11: 운영자 전용 영구 삭제
+      if (wdl){ var wdk = wdl.getAttribute('data-whdel'); if (v4PropDelete(wdk)) v4OpenWarehouse(); else v4Toast('운영자만 삭제할 수 있어요', null, 1800, 'deladm'); return; }
       var wb = e.target.closest ? e.target.closest('[data-wh]') : null;   // v4: 파란 창고 → 꺼내기
       if (wb){
         var wk = wb.getAttribute('data-wh');
@@ -12216,13 +12652,25 @@
     /* v4 (2026-12-27): 0.5초 롱프레스 미니 액션 바 — [90° 회전] [창고에 넣기] [×] */
     var prbRot = v4Dom('v4prop-rot'); if (prbRot) prbRot.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); if (V4PROP.sel) v4PropRot(V4PROP.sel); });
     var prbSt = v4Dom('v4prop-store'); if (prbSt) prbSt.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); if (V4PROP.sel) v4PropStore(V4PROP.sel); });
+    var prbDel = v4Dom('v4prop-del'); if (prbDel) prbDel.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); if (V4PROP.sel) v4PropDelete(V4PROP.sel); });
     var prbDn = v4Dom('v4prop-done'); if (prbDn) prbDn.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); v4PropBarHide(); });
     var c2 = v4Dom('v42d-close'); if (c2) c2.addEventListener('click', v4Close2D);
+    var m2dEl = v4Dom('v42d');
+    if (m2dEl) m2dEl.addEventListener('click', function(e){
+      var tg = e.target && e.target.closest ? e.target.closest('[data-maptog]') : null;
+      if (tg){ v4MapMode(tg.getAttribute('data-maptog')); return; }
+      var lb = e.target && e.target.closest ? e.target.closest('.v42d-lb.has-dogs') : null;
+      if (lb){
+        var rid = lb.getAttribute('data-mroom'), rows = V4DOGS.rows || [], hit = null;
+        for (var i = 0; i < rows.length; i++) if (rows[i].room === rid){ hit = rows[i]; break; }
+        if (hit) v4FeedOpenByName(hit.name);
+      }
+    });
     var rt = v4Dom('v4-rot'); if (rt) rt.addEventListener('click', v4Rotate);
     var cb = v4Dom('v4-chat-btn'); if (cb) cb.addEventListener('click', function(){ v4ChatToggle(); });
     var ccls = v4Dom('v4-chat-close'); if (ccls) ccls.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); v4ChatToggle(false); });
     var wbtn = v4Dom('v4-walk-btn'); if (wbtn) wbtn.addEventListener('click', function(){ v4WalkToggle(); v4SyncWalkBtn(); });
-    var b2d = v4Dom('v4-2d-btn'); if (b2d) b2d.addEventListener('click', function(){ v4Open2D('2D 전환 · 2D 실측 도면', '3D 마당과 같은 좌표의 2D 실측 도면이에요.'); });
+    var b2d = v4Dom('v4-2d-btn'); if (b2d) b2d.addEventListener('click', function(){ v4Open2D(); });
     /* v4.9: ♪ 원형 버튼 = 탭 → 세로 볼륨 슬라이더 펼침 · 팝 안의 음소거 버튼 = 켜기/끄기 · 바깥 탭/3.5초 유휴 → 자동 접힘 */
     var bgt = v4Dom('v4-bgm-toggle'); if (bgt) bgt.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); v4BgmPopOpen(); });
     var bgmMute = v4Dom('v4-bgm-mute'); if (bgmMute) bgmMute.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); v4BgmToggle(); v4BgmPopBump(); });
@@ -12261,9 +12709,9 @@
       var op = Q.get('open');
       if (op){
         setTimeout(function(){
-          if (op === 'shop') v4OpenShop();
-          else if (op === 'pedia') v4OpenCodex(0);
-          else if (op === 'map2d') v4Open2D('배치도 · 2D 실측 도면', '배치도는 2단계에서 실시간 약탈자 지도로 열려요 — 지금은 3D 와 같은 좌표의 2D 실측 도면을 보여 드려요.');
+          /* v4.11: ?open=shop 자동 오픈 폐지 — 게임 들어가자마자 상점 시트가 올라오면 안 된다 (🪙 동전 또는 내 정보를 눌렀을 때만) */
+          if (op === 'pedia') v4OpenCodex(0);
+          else if (op === 'map2d') v4Open2D();
         }, 1500);
       }
     } catch (eQ) {}
@@ -12319,7 +12767,7 @@
        · 돌아오면 그대로 이어서 · 안드로이드가 탭을 새로고침해도 세션 저장소의 같은 상태로 복원
        · 저장: 사람 자리·방향 · 카메라 각도/거리/타깃 · 시간대 · 산책/에스코트 단계 · 열려 있던 상점·내 정보·도감·옷장·명단·메뉴·채팅·♪팝
      ============================================================ */
-  var V4RES = { key: 'naesaba_v4_w3d_state', v: 49, ttl: 6 * 3600 * 1000, lastSaved: null, lastRestored: null };
+  var V4RES = { key: 'naesaba_v4_w3d_state', v: 50, ttl: 30 * 60 * 1000, lastSaved: null, lastRestored: null };
   function v4ReadOpen(){
     try {
       var ids = ['shop', 'acct', 'codex', 'wardrobe'];
@@ -12394,22 +12842,8 @@
       } else if (st.stroll){
         try { startStrollPlain(); } catch (eSt) {}
       }
-      // 6) 열려 있던 화면 (상점 · 내 정보 · 도감 · 옷장 · 명단/창고 시트 · 메뉴 · 채팅 · ♪팝)
-      var op = st.open || '';
-      setTimeout(function(){
-        try {
-          if (op === 'shop') v4OpenShop();
-          else if (op === 'acct') v4OpenMe();
-          else if (op === 'codex') v4OpenCodex(0);
-          else if (op === 'wardrobe'){ v4CloseV3Sheets(''); toggleWardrobe(true); }
-          else if (op === 'roster') v4OpenRoster();
-          else if (op === 'shed') v4OpenWarehouse();
-          if (st.drawer) v4OpenDrawer(true);
-          if (st.chat) v4ChatToggle(true);
-          if (st.bgm) v4BgmPopOpen(true);
-        } catch (eO) {}
-      }, 260);
-      V4RES.lastRestored = { at: Date.now(), from: st.ts, hx: st.hx, hz: st.hz, open: op, esc: st.esc ? st.esc.ph : null, stroll: !!st.stroll };
+      // 6) v4.11: 열려 있던 시트·서랍은 복원하지 않는다 (첫 진입·복귀 모두 닫힌 상태로 시작 — 상점 시트는 🪙 동전을 눌렀을 때만)
+      V4RES.lastRestored = { at: Date.now(), from: st.ts, hx: st.hx, hz: st.hz, open: '', esc: st.esc ? st.esc.ph : null, stroll: !!st.stroll };
       return true;
     } catch (e) { return false; }
   }
@@ -12718,17 +13152,31 @@
       try { attMark(); } catch (eA) {}
       try { renderAcct(); } catch (eR) {}
       if (!silent){
-        V4LOT.tab = 'scratch';
-        v4LotteryOpen();
-        setTimeout(function(){ try { v4LotOpenScratch(grade, { title: grade === 'gold' ? '오늘의 황금 복권이 도착했어요' : '오늘의 복권이 도착했어요' }); } catch (eS) {} }, 30);
+        /* v4.11: 첫 진입 시 하단 시트 자동 노출 0 — 복권은 주머니에 담아 두고 하단 토스트로만 알린다 (메뉴 › 복권 · 출석) */
+        try { v4Toast((grade === 'gold' ? '오늘의 황금 복권' : '오늘의 복권') + '이 주머니에 담겼어요 — 메뉴 › 복권 · 출석', null, 3200, 'dailygift'); } catch (eTo) {}
       }
       return true;
     } catch (e) { return false; }
   }
 
-  /* ---------- 3) 명단 (라이브 Supabase dogs) + 인스타 피드 팝업 ---------- */
-  var V4_ROOM_ORDER = ['L', 'R', 'jjokomi', 'kkomul', 'office', 'cat', 'gani', 'yard', 'mungkeu', 'ext2', 'ext3', 'away', 'star', 'adopted'];
-  var V4_ROOM_LABEL = { L: '좌측 견사', R: '우측 견사', jjokomi: '쪼꼬미방', kkomul: '꼬물이방', office: '사무실', cat: '묘사', gani: '간이견사', yard: '마당', mungkeu: '뭉크방', ext2: '외부 2칸', ext3: '외부 3칸', away: '외출 · 부재중', star: '별이 된 아이', adopted: '입양간 아이', etc: '기타' };
+  /* ---------- 3) 명단 (라이브 Supabase dogs · v4.13과 100% 동일한 8분류 · 2상태) + 인스타 피드 팝업 ---------- */
+  /* 방 배치별 확정 8개 순서: 방 전체 → 견사(좌) → 견사(우) → 쪼꼬미방 → 꼬물이방 → 고양이방 → 운동장 → 사무실
+       · 견사(좌) = L-* + 좌측 복도(창고 통로 L-W · L-C) / 견사(우) = R-* + 우측 복도(R-W · R-C) + 큰방(R-B11 · R-B12)
+       · 운동장 = yard + 간이견사(gani·gani2) + 외부 2·3칸(2-1~3-3) + 뭉크방(mungkeu) + 야외 NPC 전부
+       · 상태는 '전체'(보호 중: 입양 adopted · 별 star 만 제외, 병원·학원 away-*·부재 아이는 그대로 노출) · '입양 간 아이'(room_id adopted) 2개만 */
+  var V4_ROOM_GROUPS = [
+    { k: 'all', t: '방 전체' },
+    { k: 'left', t: '견사(좌)' },
+    { k: 'right', t: '견사(우)' },
+    { k: 'jjokomi', t: '쪼꼬미방' },
+    { k: 'kkomul', t: '꼬물이방' },
+    { k: 'cat', t: '고양이방' },
+    { k: 'yard', t: '운동장' },
+    { k: 'office', t: '사무실' }
+  ];
+  var V4_ROOM_LABEL = { all: '방 전체', left: '견사(좌)', right: '견사(우)', jjokomi: '쪼꼬미방', kkomul: '꼬물이방', cat: '고양이방', yard: '운동장', office: '사무실', away: '외출 · 병원', star: '별이 된 아이', adopted: '입양 간 아이', none: '기타' };
+  var V4_YARD_IDS = ['yard', 'gani', 'gani2', '2-1', '2-2', '3-1', '3-2', '3-3', 'mungkeu'];
+  var V4_ROOM_SUB = { gani: '간이견사 1', gani2: '간이견사 2', mungkeu: '뭉크방', '2-1': '외부 2칸 1번', '2-2': '외부 2칸 2번', '3-1': '외부 3칸 1번', '3-2': '외부 3칸 2번', '3-3': '외부 3칸 3번', yard: '운동장' };
   function v4KennelNum(room){
     var m = /^([LR])-([TB])(\d+)$/.exec(room); if (!m) return 999;
     var n = +m[3], base = m[2] === 'T' ? n : (m[1] === 'L' ? 13 + n : 12 + n);
@@ -12741,24 +13189,25 @@
     return base + '번';
   }
   function v4RoomGroup(roomId){
-    var r = String(roomId || '');
-    if (/^L-/.test(r)) return { g: 'L', sub: v4KennelSub(r), status: 'protected', sort: v4KennelNum(r) };
-    if (/^R-/.test(r)) return { g: 'R', sub: v4KennelSub(r), status: 'protected', sort: v4KennelNum(r) };
-    if (r === 'jjokomi') return { g: 'jjokomi', sub: '', status: 'protected', sort: 0 };
-    if (r === 'kkomul') return { g: 'kkomul', sub: '', status: 'protected', sort: 0 };
-    if (r === 'office') return { g: 'office', sub: '', status: 'protected', sort: 0 };
-    if (r === 'cat') return { g: 'cat', sub: '', status: 'protected', sort: 0 };
-    if (r === 'gani' || r === 'gani2') return { g: 'gani', sub: r === 'gani' ? '간이 1' : '간이 2', status: 'protected', sort: 0 };
-    if (r === 'yard') return { g: 'yard', sub: '', status: 'protected', sort: 0 };
-    if (r === 'mungkeu') return { g: 'mungkeu', sub: '', status: 'protected', sort: 0 };
-    if (r === '2-1' || r === '2-2') return { g: 'ext2', sub: r, status: 'protected', sort: 0 };
-    if (r === '3-1' || r === '3-2' || r === '3-3') return { g: 'ext3', sub: r, status: 'protected', sort: 0 };
+    var r = String(roomId || '').trim();
+    if (!r) return { g: 'office', sub: '', status: 'protected', sort: 0 };
+    if (r.indexOf('L-') === 0) return { g: 'left', sub: v4KennelSub(r), status: 'protected', sort: v4KennelNum(r) };
+    if (r.indexOf('R-') === 0 || r === 'R-B11' || r === 'R-B12') return { g: 'right', sub: v4KennelSub(r), status: 'protected', sort: v4KennelNum(r) };
+    if (r === 'jjokomi' || r === 'kkomul' || r === 'cat' || r === 'office') return { g: r, sub: '', status: 'protected', sort: 0 };
+    if (V4_YARD_IDS.indexOf(r) >= 0) return { g: 'yard', sub: V4_ROOM_SUB[r] || '', status: 'protected', sort: (r === 'yard' ? 0 : 10 + V4_YARD_IDS.indexOf(r)) };
     if (/^away-/.test(r)) return { g: 'away', sub: '', status: 'away', sort: 0 };
     if (r === 'star') return { g: 'star', sub: '', status: 'star', sort: 0 };
     if (r === 'adopted') return { g: 'adopted', sub: '', status: 'adopted', sort: 0 };
-    return { g: 'etc', sub: '', status: 'protected', sort: 0 };
+    return { g: 'none', sub: '', status: 'protected', sort: 0 };
   }
-  var V4DOGS = { rows: null, ts: 0, busy: false, key: 'naesaba_v410_dogs_live', filter: 'all' };
+  function v4DogStatusKey(d){
+    var r = String((d && d.room) || '');
+    if (r === 'adopted') return 'adopted';
+    if (r === 'star') return 'star';
+    if (/^away-/.test(r)) return 'away';
+    return 'protected';
+  }
+  var V4DOGS = { rows: null, ts: 0, busy: false, key: 'naesaba_v410_dogs_live', status: 'all', room: 'all', filter: 'all' };
   function v4DogsCacheLoad(){
     try { var c = JSON.parse(localStorage.getItem(V4DOGS.key) || 'null'); if (c && Array.isArray(c.rows) && c.rows.length){ V4DOGS.rows = c.rows; V4DOGS.ts = c.ts || 0; return true; } } catch (e) {}
     return false;
@@ -12785,17 +13234,29 @@
     Object.keys(ROSTER.kennels).forEach(function(room){ if (byRoom[room] && byRoom[room].length) ROSTER.kennels[room].names = byRoom[room].slice(); });
   }
   function v4DogById(id){ var r = V4DOGS.rows || []; for (var i = 0; i < r.length; i++) if (r[i].id === id) return r[i]; return null; }
+  function v4DogByName(name){ var n = String(name || '').trim(); var r = V4DOGS.rows || []; for (var i = 0; i < r.length; i++) if (r[i].name === n) return r[i]; return null; }
   function v4OpenRoster(){
     if (!V4DOGS.rows) { try { v4DogsCacheLoad(); } catch (e0) {} }
     var rows = V4DOGS.rows || [];
     var total = rows.length;
-    var f = V4DOGS.filter || 'all';
-    var cnt = { all: total, protected: 0, adopted: 0, star: 0, away: 0 };
-    rows.forEach(function(d){ var st = v4RoomGroup(d.room).status; cnt[st] = (cnt[st] || 0) + 1; });
-    var html = '<div class="v4r-tabs" role="tablist">' +
-      [['all', '전체 ' + total], ['protected', '보호중 ' + cnt.protected], ['adopted', '입양 ' + cnt.adopted], ['star', '별 ' + cnt.star]].map(function(x){
-        return '<button type="button" class="v4r-chip' + (f === x[0] ? ' on' : '') + '" data-rtab="' + x[0] + '">' + x[1] + '</button>';
+    var status = (V4DOGS.status === 'adopted') ? 'adopted' : 'all';
+    var room = V4DOGS.room || 'all';
+    if (status === 'adopted') room = 'all';
+    var active = rows.filter(function(d){ return status === 'adopted' ? String(d.room) === 'adopted' : (String(d.room) !== 'adopted' && String(d.room) !== 'star'); });
+    var nAdopted = rows.filter(function(d){ return String(d.room) === 'adopted'; }).length;
+    var cntRoom = {};
+    active.forEach(function(d){ var g = v4RoomGroup(d.room).g; if (g !== 'none' && g !== 'away') cntRoom[g] = (cntRoom[g] || 0) + 1; });
+    if (status === 'all'){ try { var _dn = {}; rows.forEach(function(d){ if (d.name) _dn[d.name] = true; }); (ROSTER.npcs || []).forEach(function(n){ if (n && n.name && !_dn[n.name]){ _dn[n.name] = true; cntRoom.yard = (cntRoom.yard || 0) + 1; } }); } catch (eNy) {} }   // 운동장 = yard + 간이견사 + 외부 2·3칸 + 뭉크방 + 야외 NPC
+    var html = '<div class="v4r-tabs" role="tablist" aria-label="상태별">' +
+      [['all', '전체', active.length], ['adopted', '입양 간 아이', nAdopted]].map(function(x){
+        return '<button type="button" class="v4r-chip' + (status === x[0] ? ' on' : '') + '" data-rstat="' + x[0] + '">' + x[1] + ' ' + x[2] + '</button>';
       }).join('') + '</div>';
+    if (status !== 'adopted'){
+      html += '<div class="v4r-tabs v4r-rooms" role="tablist" aria-label="방 배치별">' + V4_ROOM_GROUPS.map(function(x){
+        var n = x.k === 'all' ? active.length : (cntRoom[x.k] || 0);
+        return '<button type="button" class="v4r-chip v4r-room' + (room === x.k ? ' on' : '') + '" data-rroom="' + x.k + '">' + x.t + ' ' + n + '</button>';
+      }).join('') + '</div>';
+    }
     if (!rows.length){
       html += '<div class="v4r-empty">라이브 명단을 불러오는 중이에요…</div>';
       V4.sheetKind = 'roster';
@@ -12804,24 +13265,46 @@
       return;
     }
     html += '<p class="v4s-sub">이름을 누르면 그 아이 쪽으로 걸어가며 인스타 피드가 열려요.</p>';
-    var groups = {};
-    rows.forEach(function(d){
-      var info = v4RoomGroup(d.room);
-      if (f !== 'all' && info.status !== f) return;
-      if (!groups[info.g]) groups[info.g] = [];
-      groups[info.g].push({ d: d, info: info });
-    });
-    V4_ROOM_ORDER.concat(['etc']).forEach(function(gk){
-      var arr = groups[gk]; if (!arr || !arr.length) return;
-      arr.sort(function(a, b){ return (a.info.sort - b.info.sort) || String(a.d.name).localeCompare(String(b.d.name), 'ko'); });
-      html += '<div class="v4r-gh">' + escAttr(V4_ROOM_LABEL[gk] || '기타') + ' <span>' + arr.length + '마리</span></div><div class="v4r-grid">';
-      arr.forEach(function(x){
-        var st = x.info.status;
-        var sub = x.info.sub || (st === 'adopted' ? '입양' : st === 'star' ? '별' : st === 'away' ? (x.d.note || '외출') : '');
-        html += '<button type="button" class="v4r-dog st-' + st + '" data-dog-id="' + escAttr(x.d.id) + '"><b>' + escAttr(x.d.name || '이름 없음') + '</b><span>' + escAttr(sub) + '</span></button>';
+    var sections = [];
+    if (status === 'adopted'){
+      if (active.length) sections.push({ label: '입양 간 아이', items: active.map(function(d){ return { d: d, info: v4RoomGroup(d.room) }; }) });
+    } else {
+      var keys = (room === 'all') ? ['left', 'right', 'jjokomi', 'kkomul', 'cat', 'yard', 'office'] : [room];
+      var groups = {};
+      active.forEach(function(d){ var info = v4RoomGroup(d.room); if (info.g !== 'left' && info.g !== 'right' && info.g !== 'jjokomi' && info.g !== 'kkomul' && info.g !== 'cat' && info.g !== 'yard' && info.g !== 'office') return; (groups[info.g] = groups[info.g] || []).push({ d: d, info: info }); });
+      if (room !== 'all') groups = groups;
+      var dbNames = {}; rows.forEach(function(d){ if (d.name) dbNames[d.name] = true; });
+      keys.forEach(function(gk){
+        var arr = (groups[gk] || []).slice();
+        if (gk === 'yard'){
+          try {
+            (ROSTER.npcs || []).forEach(function(n){
+              if (!n || !n.name || dbNames[n.name]) return;
+              dbNames[n.name] = true;
+              arr.push({ d: { id: '', name: n.name, room: 'yard', npc: true }, info: { g: 'yard', sub: '운동장', status: 'protected', sort: 90 }, npc: true });
+            });
+          } catch (eN) {}
+        }
+        if (!arr.length) return;
+        arr.sort(function(a, b){ return (a.info.sort - b.info.sort) || String(a.d.name).localeCompare(String(b.d.name), 'ko'); });
+        sections.push({ label: V4_ROOM_LABEL[gk] || gk, items: arr });
+      });
+      if (room === 'all'){
+        var awayArr = active.filter(function(d){ return v4RoomGroup(d.room).g === 'away'; }).map(function(d){ return { d: d, info: v4RoomGroup(d.room) }; });
+        if (awayArr.length) sections.push({ label: V4_ROOM_LABEL.away, items: awayArr });
+      }
+    }
+    sections.forEach(function(sec){
+      html += '<div class="v4r-gh">' + escAttr(sec.label) + ' <span>' + sec.items.length + '마리</span></div><div class="v4r-grid">';
+      sec.items.forEach(function(x){
+        var st = x.info.status === 'away' ? 'away' : (x.info.status === 'adopted' ? 'adopted' : 'protected');
+        var sub = x.info.sub || (st === 'away' ? (x.d.note || '외출') : '');
+        var attr = (x.npc || !x.d.id) ? (' data-npc-name="' + escAttr(x.d.name) + '"') : (' data-dog-id="' + escAttr(x.d.id) + '"');
+        html += '<button type="button" class="v4r-dog st-' + st + '"' + attr + '><b>' + escAttr(x.d.name || '이름 없음') + '</b><span>' + escAttr(sub) + '</span></button>';
       });
       html += '</div>';
     });
+    if (!sections.length) html += '<div class="v4r-empty">' + (status === 'adopted' ? '아직 입양 간 아이가 없어요.' : (room === 'all' ? '아직 등록된 아이가 없어요.' : '이 방에는 아직 아이가 없어요.')) + '</div>';
     V4.sheetKind = 'roster';
     v4OpenSheet('명단 · ' + total + '마리', html);
   }
@@ -12836,7 +13319,7 @@
       }
     } catch (e) {}
     try {
-      if (room === 'yard' && ROSTER && ROSTER.npcs){
+      if (ROSTER && ROSTER.npcs){
         for (var i = 0; i < ROSTER.npcs.length; i++){
           var n = ROSTER.npcs[i];
           if (n.name === d.name && n.root){
@@ -12859,8 +13342,9 @@
     var nameEl = v4Dom('v4f-name'), roomEl = v4Dom('v4f-room'), av = v4Dom('v4f-av'), media = v4Dom('v4f-media'), cap = v4Dom('v4f-cap'), tags = v4Dom('v4f-tags'), more = v4Dom('v4f-more');
     if (!nameEl) return;
     nameEl.textContent = dog.name || '아이';
-    var statusTxt = info.status === 'adopted' ? '입양간 아이' : info.status === 'star' ? '별이 된 아이' : info.status === 'away' ? ('외출 · ' + (dog.note || '부재중')) : '보호중';
-    roomEl.textContent = (V4_ROOM_LABEL[info.g] || '보호소') + (info.sub ? ' ' + info.sub : '') + ' · ' + statusTxt;
+    var statusTxt = info.status === 'adopted' ? '입양 간 아이' : info.status === 'star' ? '별이 된 아이' : '보호 중';
+    var roomTxt = info.g === 'away' ? (dog.note || '외출 · 부재중') : ((V4_ROOM_LABEL[info.g] || '보호소') + (info.sub ? ' ' + info.sub : ''));
+    roomEl.textContent = roomTxt + ' · ' + statusTxt;
     var ph = V4FEED.photos;
     var src = ph.length ? ph[V4FEED.idx] : '';
     if (src){
@@ -12874,15 +13358,27 @@
     cap.textContent = dog.gift ? (dog.gift + ' — ' + (dog.name || '')) : ((dog.name || '아이') + '는 내사랑바둑이 1보호소에서 가족을 기다리고 있어요.');
     tags.innerHTML = ['#' + (dog.name || '아이'), '#' + (V4_ROOM_LABEL[info.g] || '보호소'), '#' + statusTxt.replace(/\s/g, '')].map(function(t){ return '<span class="v4f-tag">' + escAttr(t) + '</span>'; }).join('');
     if (more) more.setAttribute('href', '../v4/?tab=dogs&name=' + encodeURIComponent(dog.name || ''));
-    var go = v4Dom('v4f-go'); if (go) go.textContent = (info.status === 'protected' ? '이 아이에게 걸어가기' : '지금 마당에 없어요');
+    var go = v4Dom('v4f-go'); if (go) go.textContent = (info.status === 'protected' || info.status === 'away') ? '이 아이에게 걸어가기' : '지금 마당에 없어요';
   }
-  function v4FeedOpen(id){
-    var d = v4DogById(id); if (!d) return;
-    V4FEED.id = id; V4FEED.dog = d; V4FEED.photos = v4FeedPhotos(id); V4FEED.idx = 0;
+  function v4FeedShow(d, id){
+    V4FEED.id = id || d.id || '';
+    V4FEED.dog = d; V4FEED.photos = d.id ? v4FeedPhotos(d.id) : []; V4FEED.idx = 0;
     v4FeedRender();
     var el = v4Dom('v4feed'); if (!el) return;
     el.classList.add('open'); el.setAttribute('aria-hidden', 'false');
     v4OvlAdd('feed');
+  }
+  function v4FeedOpen(id){
+    var d = v4DogById(id); if (!d) return false;
+    v4FeedShow(d, id);
+    return true;
+  }
+  function v4FeedOpenByName(name){
+    var n = String(name || '').trim(); if (!n) return false;
+    var rows = V4DOGS.rows || [];
+    for (var i = 0; i < rows.length; i++) if (rows[i].name === n){ v4FeedOpen(rows[i].id); return true; }
+    v4FeedShow({ id: '', name: n, room: 'yard', absent: false, note: '', gift: '' }, '');
+    return true;
   }
   function v4FeedClose(){
     var el = v4Dom('v4feed'); if (!el) return;
@@ -12894,6 +13390,21 @@
     v4CloseSheet();
     try { v4WalkToDog(d); } catch (e) {}
     v4FeedOpen(id);
+  }
+  function v4RosterPickNpc(name){
+    var n = String(name || '').trim(); if (!n) return;
+    v4CloseSheet();
+    try {
+      (ROSTER.npcs || []).forEach(function(x){
+        if (x && x.name === n && x.root && S.human){
+          var px = x.root.position.x, pz = x.root.position.z + 0.55;
+          var si = NAV.ready ? navNearestFree(px, pz, 26, true) : -1;
+          if (si >= 0){ var sc = navCellXZ(si); px = sc.x; pz = sc.z; }
+          startTapWalk(px, pz, true);
+        }
+      });
+    } catch (e) {}
+    v4FeedOpenByName(n);
   }
 
   /* ---------- 4) 텃밭 가기 (캐릭터가 텃밭 앞으로 걸어가 + 하단 토스트) ---------- */
@@ -12930,7 +13441,9 @@
       try { donor = V37DONOR[h % V37DONOR.length]; } catch (e1) { donor = ''; }
     }
     if (!donor) donor = '내사바';
-    return donor + ' 님이 후원한 ' + nm;
+    var when = '';
+    try { var hh = 0; for (var j = 0; j < k.length; j++) hh = (hh * 31 + k.charCodeAt(j)) >>> 0; var mm = 11 + (hh % 2), dd = 1 + ((hh >> 3) % 28); when = ' · ' + mm + '월 ' + (dd < 10 ? '0' : '') + dd + '일 후원'; } catch (e2) {}
+    return donor + ' 님이 후원한 ' + nm + when;
   }
   var v4PropDonorMap = {};
 
@@ -12974,10 +13487,16 @@
       if (a === 'gogarden'){ v4LotteryClose(); try { v4GoGarden(); } catch (eG) {} return; }
       return;
     }
+    var rs = t.closest('[data-rstat]');
+    if (rs){ V4DOGS.status = (rs.getAttribute('data-rstat') === 'adopted') ? 'adopted' : 'all'; V4DOGS.filter = V4DOGS.status; if (V4DOGS.status === 'adopted') V4DOGS.room = 'all'; v4OpenRoster(); return; }
+    var rr = t.closest('[data-rroom]');
+    if (rr){ V4DOGS.room = rr.getAttribute('data-rroom') || 'all'; V4DOGS.status = 'all'; V4DOGS.filter = 'all'; v4OpenRoster(); return; }
     var rt = t.closest('[data-rtab]');
-    if (rt){ V4DOGS.filter = rt.getAttribute('data-rtab') || 'all'; v4OpenRoster(); return; }
+    if (rt){ V4DOGS.status = (rt.getAttribute('data-rtab') === 'adopted') ? 'adopted' : 'all'; V4DOGS.filter = V4DOGS.status; V4DOGS.room = 'all'; v4OpenRoster(); return; }
     var dg = t.closest('[data-dog-id]');
     if (dg){ v4RosterPick(dg.getAttribute('data-dog-id')); return; }
+    var dnp = t.closest('[data-npc-name]');
+    if (dnp){ v4RosterPickNpc(dnp.getAttribute('data-npc-name')); return; }
     var fb = t.closest('[data-feed]');
     if (fb){
       if (V4FEED.photos.length > 1){
@@ -13063,15 +13582,20 @@
   try {
     document.addEventListener('visibilitychange', function(){
       if (document.hidden){
-        // v4.9: 나갈 때 — 하던 자리 저장 + rAF 완전 정지 (배터리·발열 절약)
+        // v4.9: 백그라운드로 나갈 때 — 하던 자리 저장 + rAF 완전 정지 (배터리·발열 절약)
         try { v4SaveState(); } catch (eS0) {}
         if (V36LOOP.raf){ try { cancelAnimationFrame(V36LOOP.raf); } catch (eCA) {} V36LOOP.raf = 0; }
         V36LOOP.running = false;
         return;
       }
+      // v4.11: 백그라운드에서 돌아오면 화면·시점 그대로 유지 — 저장본은 지워 앱을 완전히 껐다 켤 때(콜드 스타트)는 기본 뷰로 시작
+      try { v4ClearState(); } catch (eC0) {}
       if (S.ready && !V36LOOP.running){ V36LOOP.last = 0; try { S.clock.getDelta(); } catch (eC) {} V36LOOP.raf = requestAnimationFrame(animate); }
     });
-    window.addEventListener('pagehide', function(){ try { v4SaveState(); } catch (eP0) {} });
+    window.addEventListener('pagehide', function(){
+      // v4.11: pagehide 가 보일 때(앱을 직접 닫음)면 콜드 스타트 → 저장본 삭제 / 숨겨진 채 넘어갈 때만 백그라운드 복귀용 저장
+      try { if (document.hidden) v4SaveState(); else v4ClearState(); } catch (eP0) {}
+    });
     window.addEventListener('pageshow', function(){
       if (S.ready && !V36LOOP.running && !document.hidden){ V36LOOP.last = 0; try { S.clock.getDelta(); } catch (eP1) {} V36LOOP.raf = requestAnimationFrame(animate); }
     });
@@ -13147,11 +13671,10 @@
       ]).then(function(res){
         // v3.5: 테스트용 야외 고정 백구·황구·흑구 제거 — 사람 + 동행 백구 1마리만 로드, 나머지 실제 보호소 아이들은 로스터(v35SetupRoster)
         var hc = { x: wx(350), z: wz(262), rotY: deg(22), brighten: true };
-        var dc = { x: wx(366), z: wz(250), rotY: deg(-24), dogGrade: true };
         S.human = setupChar(res[0], hc, HUMAN_H, false);   // v3.8 (#89/#102): 확정 히어로 2.70등신(1.80 → HUMAN_H 0.80 wu · posed 실측 정규화)
-        S.dog = setupChar(res[1], dc, v37DogH('baekgu'), false); S.dog.key = 'baekgu';   // v3.8 (#67/#102): 백구 = 중형견 82% 실측 스케일
-        if (typeof V35_BAEKGU !== 'undefined') V35_BAEKGU = res[1];
-        S.dogs = [S.dog];
+        if (typeof V35_BAEKGU !== 'undefined') V35_BAEKGU = res[1];   // 백구 GLB 는 야외 NPC 럭키 모델로만 사용 (v4.11)
+        /* v4.11: 내 아바타를 따라다니는 고정 백구(펫 기능) 인게임 완전 삭제 */
+        S.dog = null; S.dogs = [];
         setStep('소품·옷장 불러오는 중...');
         return loadPhase2Assets();
       }).then(function(){
@@ -13169,7 +13692,7 @@
         setCamera(startView, true);
         updateCameraLimits(S.fitRef);
         S.camerasReady = true;
-        try { applyFreeCam(true, true); } catch (eFree) {}   // v3.7 (#59): test-v36 기본 = 자유 카메라 ON
+        try { applyFreeCam(false, true); } catch (eFree) {}   // v4.11: 자유 카메라 OFF · v3.4 마그네틱(고무줄) 회전 관성 기본 ON
         if (Q.get('stroll') === '1') startStroll();
 
         S.ready = true;
@@ -13206,7 +13729,8 @@
           fitDist: fitDist,
           toggleFreeCam: toggleFreeCam,
           freeCam: function(on){ return applyFreeCam(on !== false, true); },
-          freeCamState: function(){ return { free: FREE.on, delta: CAMROT.delta, dphi: CAMROT.dphi, min: S.controls ? S.controls.minDistance : null, max: S.controls ? S.controls.maxDistance : null, pos: S.camera ? [S.camera.position.x, S.camera.position.y, S.camera.position.z] : null, target: S.controls ? [S.controls.target.x, S.controls.target.y, S.controls.target.z] : null }; },
+          camTick: function(dt){ updateCamRubber(dt || 0.05); return { delta: CAMROT.delta, dphi: CAMROT.dphi, vel: CAMROT.vel || 0, tSince: CAMROT.tSince || 0 }; },
+          freeCamState: function(){ return { free: FREE.on, delta: CAMROT.delta, dphi: CAMROT.dphi, vel: CAMROT.vel || 0, tSince: CAMROT.tSince || 0, rotLock: ROTLOCK.on, limit: CAM_ROT_LIM, dragging: CAMROT.dragging, autoRet: V37_AUTORET.on, min: S.controls ? S.controls.minDistance : null, max: S.controls ? S.controls.maxDistance : null, pos: S.camera ? [S.camera.position.x, S.camera.position.y, S.camera.position.z] : null, target: S.controls ? [S.controls.target.x, S.controls.target.y, S.controls.target.z] : null }; },
           renderNow: function(){ S.controls.update(); S.renderer.render(S.scene, S.camera); },
           // ---- v3.1 (2단계) 체험판 API (검수·테스트용) ----
           followOn: function(on){ S.followOn = on !== false; S.followActive = on !== false; },
@@ -13231,31 +13755,53 @@
           bgmState: function(){ var a = P2.bgm.audio; return a ? { on: P2.bgm.on, paused: a.paused, currentTime: a.currentTime, duration: a.duration, volume: a.volume, muted: a.muted, src: a.src, readyState: a.readyState, error: a.error ? a.error.code : null } : null; },
           /* v4 수정(2026-12-27) 검수용 — BGM 알약 · 토스트 가로 숨김 · 회전 상태 */
           v4BgmPill: function(){ var w = document.getElementById('v4-bgm-pill'), r = document.getElementById('v4-bgm-range'); return w ? { off: w.classList.contains('is-off'), value: r ? r.value : null, on: !!(P2 && P2.bgm && P2.bgm.on), vol: P2 && P2.bgm ? P2.bgm.vol : null } : null; },
-          v4ToastState: function(){ var t = document.getElementById('v4toast'); if (!t) return null; var cs = window.getComputedStyle ? getComputedStyle(t) : null; return { cls: t.className, text: t.textContent, display: cs ? cs.display : null, visibility: cs ? cs.visibility : null }; },
+          v4ToastState: function(){ var t = document.getElementById('v4toast'); if (!t) return null; var cs = window.getComputedStyle ? getComputedStyle(t) : null; return { cls: t.className, text: t.textContent, display: cs ? cs.display : null, visibility: cs ? cs.visibility : null, t0: t.__t0 || 0, ng: !!t.__ng, guardMs: V4TOAST_GUARD_MS }; },
           v4ToastInvoke: function(txt){ v4Toast(txt || '테스트', null, 4000, 'qa'); return true; },
+          v4ToastDo: function(txt, fn, ms, key, noGuard){ v4Toast(txt || '테스트', fn || null, ms || 4000, key || 'qa', !!noGuard); return window.__world.v4ToastState(); },
+          npcOutfits: function(){ return (ROSTER.npcs || []).map(function(n){ var o = n.npcOutfits || {}; return { key: n.key, name: n.name, outfits: Object.keys(o), items: Object.keys(o).map(function(k){ var m = o[k]; return { id: k, vis: !!(m && m.visible), parent: !!(m && m.parent), verts: m && m.geometry && m.geometry.attributes && m.geometry.attributes.position ? m.geometry.attributes.position.count : 0 }; }) }; }); },
+          npcPosOf: function(key){ for (var i = 0; i < (ROSTER.npcs || []).length; i++){ var n = ROSTER.npcs[i]; if (n.key === key) return { x: +n.root.position.x.toFixed(2), z: +n.root.position.z.toFixed(2), h: +n.height.toFixed(2) }; } return null; },
+          dogExists: function(){ return { hasDog: !!S.dog, dogs: (S.dogs || []).length, dogKey: S.dog ? S.dog.key : null }; },
           v4RotateState: function(){ return { busy: !!V4.rot.busy, land: document.body.classList.contains('v4-land'), port: document.body.classList.contains('v4-port'), full: !!document.fullscreenElement, w: window.innerWidth, h: window.innerHeight, fsCalls: V4.fsCalls }; },
           v4Rotate: v4Rotate,
           /* v4.9 검수용 — 상단 1줄 HUD · ♪ 세로 슬라이더 · v3 화면 연결 · 통로 코스 · 산책 보상 · 백그라운드 복귀 */
           v4Hud: function(){
-            var ids = ['v4-who', 'v4-coin-btn', 'v4-bgm-toggle', 'v4-2d-btn', 'v4-exit', 'v4-menu-btn'];
+            var top = ['v4-who', 'v4-coin-btn', 'v4-exit'];
+            var bot = ['v4-rot', 'v4-2d-btn', 'v4-bgm-toggle', 'v4-menu-btn', 'v4-chat-btn', 'v4-walk-btn'];
+            var ids = top.concat(bot);
             var r = {};
             ids.forEach(function(id){ var el = document.getElementById(id); if (!el) return; var b = el.getBoundingClientRect(); r[id] = { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height), r: Math.round(b.right), b: Math.round(b.bottom) }; });
             function ov(a, b){ if (!r[a] || !r[b]) return false; return !(r[a].r <= r[b].x || r[b].r <= r[a].x || r[a].b <= r[b].y || r[b].b <= r[a].y); }
-            var pairs = [['v4-who', 'v4-coin-btn'], ['v4-coin-btn', 'v4-bgm-toggle'], ['v4-bgm-toggle', 'v4-2d-btn'], ['v4-2d-btn', 'v4-exit'], ['v4-exit', 'v4-menu-btn'], ['v4-who', 'v4-2d-btn'], ['v4-bgm-toggle', 'v4-exit']];
-            var over = []; pairs.forEach(function(p){ if (ov(p[0], p[1])) over.push(p[0] + 'x' + p[1]); });
+            var over = [];
+            top.forEach(function(a, i){ top.forEach(function(c, j){ if (j > i && ov(a, c)) over.push(a + 'x' + c); }); });
+            bot.forEach(function(a, i){ bot.forEach(function(c, j){ if (j > i && ov(a, c)) over.push(a + 'x' + c); }); });
             var rot = document.body.classList.contains('v4-land') || document.body.classList.contains('v4-port');
-            var tops = ['v4-who', 'v4-coin-btn', 'v4-bgm-toggle'].map(function(id){ return r[id] ? (rot ? Math.round(r[id].x + r[id].w / 2) : Math.round(r[id].y + r[id].h / 2)) : 0; });
+            var tops = ['v4-who', 'v4-coin-btn', 'v4-exit'].map(function(id){ return r[id] ? (rot ? Math.round(r[id].x + r[id].w / 2) : Math.round(r[id].y + r[id].h / 2)) : 0; });
             var oneRow = (Math.max.apply(null, tops) - Math.min.apply(null, tops)) <= 2;
+            var bots = bot.map(function(id){ return r[id] ? r[id].b : 0; });
+            var botBottomAligned = (Math.max.apply(null, bots) - Math.min.apply(null, bots)) <= 2;
+            var tw = window.innerWidth, th = window.innerHeight;
+            var bb = document.getElementById('v4botbar');
+            var bcs = bb ? getComputedStyle(bb) : null;
             var pop = document.getElementById('v4-bgm-pop');
             var pr = (pop && !pop.hidden) ? pop.getBoundingClientRect() : null;
             var rg = document.getElementById('v4-bgm-range');
             var rr = rg ? rg.getBoundingClientRect() : null;
-            return { rects: r, overlaps: over, oneRow: oneRow, bgmOpen: !!V4.bgmOpen, bgmPop: pr ? { x: Math.round(pr.left), y: Math.round(pr.top), w: Math.round(pr.width), h: Math.round(pr.height), r: Math.round(pr.right), b: Math.round(pr.bottom) } : null, bgmRange: rr ? { x: Math.round(rr.left), y: Math.round(rr.top), w: Math.round(rr.width), h: Math.round(rr.height) } : null, bgmIco: r['v4-bgm-toggle'] || null };
+            var toast = document.getElementById('v4toast');
+            var tr = toast ? toast.getBoundingClientRect() : null;
+            return { rects: r, overlaps: over, oneRow: oneRow, botBottomAligned: botBottomAligned, botRow: bots,
+              botbarVisible: bcs ? (bcs.visibility !== 'hidden' && bcs.display !== 'none' && +bcs.opacity > 0.05) : null,
+              walkRightEnd: r['v4-walk-btn'] ? (r['v4-walk-btn'].r >= (tw - 30)) : null,
+              walkBottom: r['v4-walk-btn'] ? (th - r['v4-walk-btn'].b) : null,
+              toastBottomGap: (tr && r['v4-walk-btn']) ? Math.round(r['v4-walk-btn'].y - tr.b) : null,
+              bgmOpen: !!V4.bgmOpen,
+              bgmPop: pr ? { x: Math.round(pr.left), y: Math.round(pr.top), w: Math.round(pr.width), h: Math.round(pr.height), r: Math.round(pr.right), b: Math.round(pr.bottom) } : null,
+              bgmRange: rr ? { x: Math.round(rr.left), y: Math.round(rr.top), w: Math.round(rr.width), h: Math.round(rr.height) } : null,
+              bgmIco: r['v4-bgm-toggle'] || null };
           },
           v4BgmPopState: function(){ return { open: !!V4.bgmOpen, on: !!(P2 && P2.bgm && P2.bgm.on), vol: P2 && P2.bgm ? P2.bgm.vol : null }; },
           v4OpenMe: v4OpenMe, v4OpenShop: v4OpenShop, v4OpenCodex: v4OpenCodex,
           v4OpenRoster: v4OpenRoster, v4LotteryOpen: v4LotteryOpen, v4LotteryClose: v4LotteryClose, v4GoGarden: v4GoGarden,
-          v4RosterState: function(){ var o = {}; (V4DOGS.rows || []).forEach(function(d){ var g = v4RoomGroup(d.room).g; o[g] = (o[g] || 0) + 1; }); return { n: (V4DOGS.rows || []).length, filter: V4DOGS.filter, groups: o }; },
+          v4RosterState: function(){ var o = {}; (V4DOGS.rows || []).forEach(function(d){ var g = v4RoomGroup(d.room).g; o[g] = (o[g] || 0) + 1; }); return { n: (V4DOGS.rows || []).length, status: V4DOGS.status, room: V4DOGS.room, filter: V4DOGS.filter, groups: o }; },
           v4FeedState: function(){ return { open: !!(v4Dom('v4feed') && v4Dom('v4feed').classList.contains('open')), id: V4FEED.id, photos: V4FEED.photos.length, idx: V4FEED.idx, name: (v4Dom('v4f-name') || {}).textContent, room: (v4Dom('v4f-room') || {}).textContent }; },
           v4SeedState: function(){ return { seeds: v4Seeds(), coins: P2.coin }; },
           v4GiveSeedTest: function(n){ return v4GiveSeed(n); },
@@ -13268,7 +13814,12 @@
           v4PropDonor: function(k){ return v4PropDonorOf(k); },
           v4RiverPt: function(){ try { var rp = L.river.polygon; var cx = 0, cy = 0; rp.forEach(function(p){ cx += p[0]; cy += p[1]; }); cx /= rp.length; cy /= rp.length; return [wx(cx), wz(cy)]; } catch (e) { return null; } },
           v4DogsLoad: v4DogsLoad,
-          v4FeedOpen: v4FeedOpen, v4FeedClose: v4FeedClose,
+          v4FeedOpen: v4FeedOpen, v4FeedClose: v4FeedClose, v4FeedOpenByName: v4FeedOpenByName, v4RosterPickNpc: v4RosterPickNpc,
+          v42d: {
+            open: v4Open2D, close: v4Close2D, mode: v4MapMode, reset: v4MapReset,
+            state: function(){ var v = v4Dom('v42d-view'), w = v4Dom('v42d-world'); var vr = v ? v.getBoundingClientRect() : null, wr = w ? w.getBoundingClientRect() : null; return { open: !!V4MAP.open, hidden: !!(v4Dom('v42d') && v4Dom('v42d').hidden), title: (v4Dom('v42d-title') || {}).textContent, mode: V4MAP.mode, scale: V4MAP.scale, tx: V4MAP.tx, ty: V4MAP.ty, w0: V4MAP.w0, h0: V4MAP.h0, view: vr ? { x: vr.x, y: vr.y, w: vr.width, h: vr.height } : null, world: wr ? { x: wr.x, y: wr.y, w: wr.width, h: wr.height } : null, labels: document.querySelectorAll('#v42d-labels .v42d-lb').length, labelsShown: V4MAP.shown || 0, labelsWithDogs: document.querySelectorAll('#v42d-labels .v42d-lb.has-dogs').length, labelSample: [].slice.call(document.querySelectorAll('#v42d-labels .v42d-lb.has-dogs')).slice(0, 3).map(function(x){ return x.textContent; }) }; },
+            labels: function(){ return [].slice.call(document.querySelectorAll('#v42d-labels .v42d-lb.has-dogs')).map(function(x){ return { room: x.getAttribute('data-mroom'), text: x.textContent }; }); }
+          },
           v4LotOpenScratch: v4LotOpenScratch, v4LotRoll: function(n){ var o = { coin: 0, seed: 0, item: 0 }; for (var i = 0; i < n; i++){ o[v4RollPrize('normal').kind]++; } return o; }, v4LotRollGold: function(n){ var o = { coin: 0, item: 0 }; for (var i = 0; i < n; i++){ o[v4RollPrize('gold').kind]++; } return o; }, v4LotClaimMs: v4LotClaimMs,
           v4IdleTest: function(){ V36_TOOL.anim = null; V36_TOOL.nextIdle = 0; v4IdleMotion(performance.now()); return window.__world.v4ToolState(); },
           v4DbgRiver: function(){ var rr = COLL.segs.filter(function(s){ return s.tag === 'river'; }); return { segs: COLL.segs.length, river: rr.length, sample: rr.slice(0,2), R: COLL.R }; },
@@ -13297,7 +13848,7 @@
             walkReward: function(){ return { lastReward: V4WALK.lastReward, rewarded: V4WALK.rewarded }; }
           },
           v4res: {
-            save: v4SaveState, clear: v4ClearState, restore: v4RestoreState,
+            save: v4SaveState, clear: v4ClearState, restore: v4RestoreState, ttl: V4RES.ttl,
             saved: function(){ return V4RES.lastSaved; },
             restored: function(){ return V4RES.lastRestored; },
             raw: function(){ try { return sessionStorage.getItem(V4RES.key); } catch (e) { return null; } },
@@ -13351,6 +13902,15 @@
           tapKennel: function(id){ var k = ROSTER.kennels[id]; if (!k) return false; v35PickKennel(k); return true; },
           closeKennelCard: function(){ ROSTER.pinKey = null; ROSTER.pinUntil = 0; ROSTER.muteUntil = performance.now() + 3000; },
           startEscortWalk: function(id){ return v35EscortStart(id || null); },
+          leashTestGo: function(id){
+            // 검수용: 데리러 걷는 길·나오는 길을 건너뛰고 곧바로 산책(목줄) 상태로
+            var ok = v35EscortStart(id || null); if (!ok) return { ok: false, phase: ESCORT.phase };
+            if (ESCORT.phase === 'go') v35EscortBringOut();
+            var path = ESCORT.path || []; var total = 0; for (var i = 0; i < path.length - 1; i++) total += Math.hypot(path[i + 1].x - path[i].x, path[i + 1].z - path[i].z);
+            ESCORT.t = total + 0.01; ESCORT.waitOut = 0; try { S.tapActive = false; S.tapTarget = null; } catch (e0) {}
+            try { v35UpdateEscort(0.001); } catch (e1) {}
+            return { ok: true, phase: ESCORT.phase, guest: ESCORT.guest ? (ESCORT.guest.name || ESCORT.guest.key) : null, guestKey: ESCORT.guest ? ESCORT.guest.key : null, pathLen: path.length, total: +total.toFixed(2), height: ESCORT.guest ? ESCORT.guest.height : null };
+          },
           stopEscortWalk: function(){ return v35EscortReturn(); },
           escortState: function(){ return { phase: ESCORT.phase, kennel: ESCORT.k ? ESCORT.k.id : null, guest: ESCORT.guest ? ESCORT.guest.name : null, strolling: !!S.strolling, pathLen: ESCORT.path ? ESCORT.path.length : 0, t: ESCORT.t || 0, waitOut: ESCORT.waitOut || 0, stand: ESCORT.k ? v49KennelStand(ESCORT.k) : null, guestPos: ESCORT.guest && ESCORT.guest.root ? [+ESCORT.guest.root.position.x.toFixed(2), +ESCORT.guest.root.position.z.toFixed(2)] : null }; },
           leashState: function(){ return { visible: !!LEASH.visible, meshVisible: !!(LEASH.mesh && LEASH.mesh.visible), frames: LEASH.visibleFrames, points: LEASH.mesh ? LEASH.mesh.geometry.attributes.position.count : 0 }; },
@@ -13395,7 +13955,7 @@
               opMini: { rot: !!document.getElementById('opRotBtn').classList.contains('on'), dup: !!document.getElementById('opDupBtn').classList.contains('on'), del: !!document.getElementById('opDelBtn').classList.contains('on'), deg: (document.getElementById('opRotDeg') || {}).textContent || '' },
               npcs: ROSTER.npcs.map(function(n){ return { key: n.key, name: n.name, h: +((n.height || 0)).toFixed(3), type: n.type, x: +n.root.position.x.toFixed(2), z: +n.root.position.z.toFixed(2) }; }),
               bubbleAnchors: (function(){ var o = {}; var keys = ['human', 'guest']; ROSTER.dogs.slice(0, 12).forEach(function(d){ keys.push(d.key); }); keys.forEach(function(k){ var a = bubbleAnchor(k); o[k] = a ? [+a.x.toFixed(2), +a.y.toFixed(2), +a.z.toFixed(2)] : null; }); return o; })(),
-              leash: { visible: LEASH.visible, meshVisible: LEASH.mesh ? LEASH.mesh.visible : false, d: +V37LEASH.d.toFixed(3), max: +V37LEASH.max.toFixed(3), info: V37LEASH.info || null },
+              leash: { visible: LEASH.visible, meshVisible: LEASH.mesh ? LEASH.mesh.visible : false, d: +V37LEASH.d.toFixed(3), max: +V37LEASH.max.toFixed(3), info: V37LEASH.info || null, target: V37LEASH.target || null, bpos: V37LEASH.bpos || null, hpos: V37LEASH.hpos || null, bone: V37LEASH.bone || null },
               props: OP_PROPS.length, gearDefaults: { autoRet: V37_AUTORET.on, txt: V37_TXT.size }
             };
           },
@@ -13421,7 +13981,14 @@
             shedInfo: function(){ return v4ShedInfo(); },
             flash: function(){ return { prop: V4FL.prop ? V4FL.prop.uuid : null, ring: !!(V4FL.ring && V4FL.ring.visible), raf: !!V4FL.raf }; },
             cancelDrag: function(){ return v4CancelDrag(); },
-            openWarehouse: function(){ v4OpenWarehouse(); return true; }
+            openWarehouse: function(){ v4OpenWarehouse(); return true; },
+            del: function(k){ return v4PropDelete(k); },
+            deleted: function(){ var o = {}; for (var i = 0; i < OP_PROPS.length; i++){ var p = OP.props[OP_PROPS[i]]; if (p && p.deleted) o[p.key] = 1; } return o; },
+            log: function(){ return V4PS.log; },
+            outAnchor: function(){ return V4OUTSPOT.anchor; },
+            outBase: function(){ return v4FixedOutBase(); },
+            isAdmin: function(){ try { return !!(typeof adminAllowed === 'function' && adminAllowed()); } catch (e) { return false; } },
+            donorText: function(k){ return v4PropDonorOf(k); }
           },
           v37TestBar: function(on){ return v37TestBarSetOpen(on === undefined ? !V36TEST.open : on); },
           v37PropInfo: function(key){ v37ShowPropInfo(key); return (document.getElementById('roomBar')||{}).innerText||''; },
@@ -13475,16 +14042,16 @@
           phase2: P2, ward: WARD, coll: COLL,
           get info(){
             return {
-              humanH: S.human.height, dogH: S.dog.height,
-              humanRawH: S.human.rawH, dogRawH: S.dog.rawH, dogRawLen: S.dog.rawLen,
-              dogVisH: S.dog.height, dogLen: S.dog.rawLen * S.dog.root.scale.x, dogScale: S.dog.root.scale.x,
+              humanH: S.human.height, dogH: S.dog ? S.dog.height : 0,
+              humanRawH: S.human.rawH, dogRawH: S.dog ? S.dog.rawH : 0, dogRawLen: S.dog ? S.dog.rawLen : 0,
+              dogVisH: S.dog ? S.dog.height : 0, dogLen: S.dog ? S.dog.rawLen * S.dog.root.scale.x : 0, dogScale: S.dog ? S.dog.root.scale.x : 0,
               humanScale: S.human.root.scale.x, doorH: DOOR_H, m2w: M2W,
-              humanAnims: Object.keys(S.human.actions), dogAnims: Object.keys(S.dog.actions),
+              humanAnims: Object.keys(S.human.actions), dogAnims: S.dog ? Object.keys(S.dog.actions) : [],
               rooms: S.objects.rooms.length, cages: S.objects.cages.length,
               sheds: S.objects.sheds.length, lamps: S.objects.lamps.length, windows: S.objects.windows.length,
               pools: S.glow.pools.length, emis: S.glow.emis.length, points: S.glow.points.length,
               coord: CO, time: S.time, view: S.viewKey, fit: S.fitRef,
-              dogRatio: S.dog.height / S.human.height,
+              dogRatio: S.dog ? (S.dog.height / S.human.height) : 0,
               tapTarget: S.tapTarget, tapActive: !!S.tapActive,
               humanPos: S.human ? [S.human.root.position.x, S.human.root.position.z] : null,
               dogPos: S.dog ? [S.dog.root.position.x, S.dog.root.position.z] : null,
@@ -13507,7 +14074,7 @@
         };
         window.__ready = true;
         postReady();   // 2026-12-25: embed 부모에게 준비 완료 알림
-        try { v4RestoreState(); } catch (eRes) {}   // v4.9: 백그라운드/새로고침 복귀 — 하던 자리 그대로
+        try { v4RestoreState(); } catch (eRes) {}   // v4.11: 백그라운드 복귀(숨김 중 탭 재시작) 때만 복원 · 콜드 스타트는 저장본이 없어 기본 뷰(setCamera home)로 시작
       });
     }).catch(function(err){
       console.error('3D world failed', err);
