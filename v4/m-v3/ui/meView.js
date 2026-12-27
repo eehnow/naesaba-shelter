@@ -161,7 +161,7 @@ export function init(panelEl) {
     if (what === 'mydog') renderMyDog();
   });
   /* beforeinstallprompt 는 pwaInstall 한 곳에서만 잡는다(홈 배너와 같은 설치 창을 쓴다)
-     — 설치 창이 있든 없든 버튼은 항상 활성 상태로 두고, 탭하면 설치 창 · 크롬 intent · 기기별 안내 중 하나로 간다 */
+     — 설치 창이 있든 없든 버튼은 항상 활성 상태로 두고, 탭하면 설치 창 · 브라우저로 열기(카카오톡 스킴·안내 시트) · 기기별 안내 중 하나로 간다 */
   pwaInstall.onAvailable(function () { updateInstallCard(); });
   pwaInstall.onInstalled(function () { updateInstallCard(); });
   if (el.installBtn) el.installBtn.addEventListener('click', onInstallButtonClick);
@@ -178,7 +178,7 @@ function updateInstallCard() {
   if (el.installBtn) {
     el.installBtn.hidden = false;
     el.installBtn.disabled = false;
-    el.installBtn.textContent = pwaInstall.useChromeIntent() ? 'Chrome으로 열기' : '지금 설치';
+    el.installBtn.textContent = pwaInstall.useBrowserOpen() ? '브라우저로 열기' : '지금 설치';
   }
 }
 
@@ -186,13 +186,13 @@ function setInstallState(msg) {
   if (el && el.installState) el.installState.textContent = msg || '';
 }
 
-/* 탭: ① 안드로이드 인앱 웹뷰 → intent:// 로 크롬 열기 ② 설치 창 있음 → promptInstall()
-      ③ 없음 → 기기에 맞는 1~2줄 안내(guideText) */
+/* 탭: ① 안드로이드 인앱 웹뷰 → 브라우저로 열기(카카오톡 스킴 또는 안내 시트, 절대 다른 앱으로 튀지 않음)
+      ② 설치 창 있음 → promptInstall() ③ 없음 → 기기에 맞는 1~2줄 안내(guideText) */
 async function onInstallButtonClick() {
   if (!el || !el.installBtn) return;
-  if (pwaInstall.useChromeIntent()) {
-    setInstallState('크롬으로 여는 중…');
-    pwaInstall.openInChrome();
+  if (pwaInstall.useBrowserOpen()) {
+    setInstallState(pwaInstall.isKakaoTalk() ? '브라우저로 여는 중…' : '');
+    pwaInstall.openInBrowser();
     return;
   }
   el.installBtn.disabled = true;
