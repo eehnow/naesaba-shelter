@@ -313,6 +313,11 @@ export function nicknameOf(ctx) {
   const u = ctx && ctx.user;
   const meta = (u && u.user_metadata) || {};
   if (meta.nickname) return String(meta.nickname);
+  /* 카카오·구글 간편 로그인 사용자의 provider 프로필 이름 */
+  if (meta.name) return String(meta.name);
+  if (meta.full_name) return String(meta.full_name);
+  if (meta.user_name) return String(meta.user_name);
+  if (meta.preferred_username) return String(meta.preferred_username);
   if (meta.login_id) return String(meta.login_id);
   const email = String((u && u.email) || '');
   if (email) {

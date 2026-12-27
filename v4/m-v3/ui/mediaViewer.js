@@ -192,7 +192,12 @@ function videoSlideHtml(v) {
   if (v.kind === 'file') {
     return '<div class="v4-mv-frame is-h"><video src="' + esc(v.src) + '" controls playsinline autoplay preload="metadata"></video></div>';
   }
-  /* 틱톡: v3.5 와 같이 iframe 대신 미리보기 카드 + 새 창 버튼 */
+  /* 틱톡: 숫자 영상 ID 가 있으면 embed/v2 iframe 으로 앱 안에서 재생, 없으면(짧은 링크) 미리보기 카드 + 새 창 버튼 */
+  if (v.kind === 'tt' && v.embed) {
+    return '<div class="v4-mv-frame is-v"><iframe src="' + esc(v.embed) + '" title="' + esc(kindLabel(v)) + ' 영상 재생"' +
+      ' sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox allow-forms"' +
+      ' allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>';
+  }
   const th = v.thumb ? '<img class="v4-mv-tt-th" src="' + esc(v.thumb) + '" alt="틱톡 영상 미리보기" draggable="false">' : '';
   return '<div class="v4-mv-tt">' + th +
     '<p class="v4-mv-tt-cap">' + esc(v.caption || '틱톡 영상') + '</p>' +

@@ -69,6 +69,11 @@ window.addEventListener('online', function () {
 /* 세션 복원 시작: LOADING → (복원 완료) → GUEST | LOGGED_IN | NEEDS_REAUTH */
 authService.initAuth().then(function () {
   meView.refreshDynamic();
+  /* 카카오·구글 간편 로그인에서 오류로 돌아왔으면 로그인 창을 바로 열어 이유를 보여 준다 */
+  var oauthNotice = authService.peekOAuthNotice();
+  if (oauthNotice && authMachine.getState() !== authMachine.AUTH_STATES.LOGGED_IN) {
+    loginView.open('login', { notice: authService.consumeOAuthNotice() });
+  }
 });
 
 function registerServiceWorker() {

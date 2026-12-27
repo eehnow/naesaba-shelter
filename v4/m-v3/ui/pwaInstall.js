@@ -94,8 +94,8 @@ export function guideText() {
       : '오른쪽 위 메뉴 → 다른 브라우저로 열기 → 브라우저 메뉴 → 홈 화면에 추가';
   }
   if (isIOS) return '사파리 아래 공유 버튼 → 홈 화면에 추가 → 추가';
-  if (/Android/i.test(ua)) return '크롬 오른쪽 위 ⋮ 메뉴 → 홈 화면에 추가 (또는 앱 설치)';
-  return '주소창 오른쪽 설치 아이콘 또는 브라우저 메뉴 → 페이지를 앱으로 설치';
+  /* 네이티브 설치 창이 없을 때의 짧고 솔직한 안내 한 줄 */
+  return '⋮ → 홈 화면에 추가 (있으면 아이콘으로 열기)';
 }
 
 function showBanner() {
@@ -155,6 +155,10 @@ export function initPwaInstall() {
   window.addEventListener('beforeinstallprompt', function (e) {
     try { e.preventDefault(); } catch (err) { /* 무시 */ }
     deferred = e;
+    /* 늦게 도착한 설치 신호 — 안내 모드였으면 빠져나와 '추가' 버튼을 되살린다 */
+    if (bannerEl) bannerEl.classList.remove('is-guide');
+    if (addBtnEl) addBtnEl.hidden = false;
+    if (subEl) subEl.textContent = '앱처럼 한 번에 열려요';
     availableCbs.forEach(function (fn) { try { fn(); } catch (err2) {} });
     showBanner();
   });

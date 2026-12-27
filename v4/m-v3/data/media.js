@@ -55,6 +55,12 @@ export function tiktokIsUrl(u) {
   if (!/tiktok\.com/i.test(u)) return false;
   return !!(tiktokIdFromUrl(u) || /tiktok\.com\/t\/[A-Za-z0-9]+/i.test(u) || /(?:vm|vt)\.tiktok\.com\//i.test(u));
 }
+/* 숫자 영상 ID 가 있을 때만 인앱 재생 주소를 만든다 (짧은 링크 vt./vm. 은 빈 문자열 → 외부 링크 폴백) */
+export function tiktokEmbedUrl(id) {
+  const t = String(id || '').trim();
+  if (!/^\d{6,}$/.test(t)) return '';
+  return 'https://www.tiktok.com/embed/v2/' + encodeURIComponent(t);
+}
 
 const VIDEO_EXT = /\.(?:mp4|webm|mov|m4v)(?:[?#].*)?$/i;
 const IMAGE_EXT = /\.(?:jpe?g|png|gif|webp|avif|bmp)(?:[?#].*)?$/i;
@@ -152,7 +158,8 @@ export function getPostMedia(post) {
 
     const ig = igMatch(u);
     if (ig) {
-      if (seenIg[ig.code]) return;             /* image_url 의 같은 shortcode 사진이 이미 있으면 건너뛴다 */
+      if (seenIg[ig.code] === 'image') return;     /* image_url 의 같은 shortcode 사진이 이미 있으면 건너뛴다 */
+      /* 이미 영상으로 잡혀 있어도 addVideo 로 한 번 더 보낸다 — 비어 있던 캡션을 본문 번호 줄로 채운다 */
       seenIg[ig.code] = 'video';
       addVideo({
         kind: 'ig', id: ig.code, igKind: ig.kind,
@@ -164,7 +171,8 @@ export function getPostMedia(post) {
     }
 
     if (tiktokIsUrl(u)) {
-      addVideo({ kind: 'tt', id: tiktokIdFromUrl(u) || '', url: u, vertical: true, caption: caption, thumb: '' });
+      const tid = tiktokIdFromUrl(u) || '';
+      addVideo({ kind: 'tt', id: tid, url: u, vertical: true, caption: caption, thumb: '', embed: tiktokEmbedUrl(tid) });
       return;
     }
 
@@ -186,6 +194,21 @@ export function getPostMedia(post) {
     }
   }
 
+  /* 본문 URL 미리 읽기 — image_url 의 /p/{code}/media/ 사진보다 본문의 /reel/{code}/ 영상이 우선한다.
+     (인스타 릴스는 썸네일이 /p/{code}/media/?size=l 로 오기 때문에, 먼저 사진으로 잡으면 릴스를 통째로 놓친다) */
+  const body = String((post && post.body) || '');
+  const capMap = body ? bodyCaptionMap(body) : {};
+  const bodyReel = {};   /* shortcode → { url, caption } (본문에 있는 /reel/·/reels/ 링크) */
+  if (body) {
+    extractLinks(body).forEach(function (u) {
+      let x = u; while (/[.,!?)\]}]+$/.test(x)) x = x.slice(0, -1);
+      const g = igMatch(x);
+      if (g && g.kind === 'reel' && !bodyReel[g.code]) {
+        bodyReel[g.code] = { url: x, caption: capMap[x] || capMap[u] || '' };
+      }
+    });
+  }
+
   /* 1) image_url — v3.5 boardImageEntries 와 같은 순서(배열 → 항목별 url·caption) */
   const parsed = parseImageField(post && post.image_url);
   parsed.forEach(function (e) {
@@ -194,6 +217,21 @@ export function getPostMedia(post) {
       const g = igMatch(e.url) || igMatch(e.href);
       const code = g ? g.code : '';
       if (code && seenIg[code]) return;
+      /* 같은 shortcode 의 본문 /reel/ 링크가 있거나 사진 주소 자체가 /reel/ 이면 → 정적 사진 대신 릴스 영상(로컬 WebP 를 포스터로) */
+      const reel = (code && bodyReel[code]) ? bodyReel[code] : null;
+      if (reel || (g && g.kind === 'reel')) {
+        const localThumb = hasThumbForUrl(e.url) ? thumbForUrl(e.url) : '';
+        if (code) seenIg[code] = 'video';
+        addVideo({
+          kind: 'ig', id: code, igKind: 'reel',
+          url: reel ? reel.url : ('https://www.instagram.com/reel/' + code + '/'),
+          vertical: true,
+          caption: (reel && reel.caption) || e.caption || '',
+          thumb: localThumb || instaThumbUrl(code),
+          embed: instaEmbedUrl(code, 'reel'),
+        });
+        return;
+      }
       if (code) seenIg[code] = 'image';
       const local = hasThumbForUrl(e.url) ? thumbForUrl(e.url) : '';
       const href = e.href || (code ? ('https://www.instagram.com/p/' + code + '/') : '');
@@ -205,9 +243,7 @@ export function getPostMedia(post) {
   });
 
   /* 2) 본문 URL — 캡션은 위 번호 줄에서 가져온다 */
-  const body = String((post && post.body) || '');
   if (body) {
-    const capMap = bodyCaptionMap(body);
     extractLinks(body).forEach(function (u) {
       let x = u; while (/[.,!?)\]}]+$/.test(x)) x = x.slice(0, -1);
       addUrl(x, capMap[x] || capMap[u] || '', false);

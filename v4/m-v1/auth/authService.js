@@ -6,7 +6,7 @@
    - 로그인 · 가입 · 세션 복원 · 토큰 자동 갱신(60초 틱 + online/포커스/가시성)을 맡는다.
    - 저장소 키는 v4 전용(V4_SESS_KEY)만 쓴다. 비밀번호는 어떤 저장소에도 남기지 않는다.
    - 전역 이벤트·타이머 등록은 initialized 가드로 딱 1번만 한다. */
-import { SB_URL, SB_KEY, V4_SESS_KEY, V4_SESS_BAK_KEY, LOGIN_EMAIL_DOMAIN } from '../config/env.js';
+import { SB_URL, SB_KEY, V4_SESS_KEY, V4_SESS_BAK_KEY, LOGIN_EMAIL_DOMAIN, V4_BASE_PATH } from '../config/env.js';
 import { AUTH_STATES, getState, getContext, transition, patchContext } from './authMachine.js';
 import * as cache from '../data/cache.js';
 
@@ -21,6 +21,15 @@ let initPromise = null;
 let refreshing = null;
 let authBusy = false;
 let autoTimer = null;
+
+/* 간편 로그인 (카카오·구글 OAuth PKCE) 상태 */
+const OAUTH_PKCE_KEY = 'naesaba_v4_oauth_pkce';
+const OAUTH_PKCE_MAX_AGE_MS = 15 * 60 * 1000;
+const OAUTH_SETTINGS_TTL_MS = 60 * 1000;
+const OAUTH_PROVIDERS = ['kakao', 'google'];
+let oauthSettings = { ok: false, kakao: null, google: null, checkedAt: 0 };
+let oauthPendingNotice = '';
+let oauthStarting = false;
 
 /* ---------- 작은 유틸 ---------- */
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -312,6 +321,9 @@ export async function refreshProfile(uid) {
 
 /* ---------- 세션 복원 (부팅, LOADING → GUEST | LOGGED_IN | NEEDS_REAUTH) ---------- */
 async function restoreSession() {
+  /* 카카오·구글 간편 로그인에서 돌아온 주소(?code= / #access_token= / ?error=)를 먼저 마무리한다 */
+  let oauthRes = { handled: false };
+  try { oauthRes = await handleOAuthRedirect(); } catch (e) { oauthRes = { handled: false }; }
   const stored = loadStoredSession();
   if (!stored) {
     transition(AUTH_STATES.GUEST, { session: null, user: null, profile: null }, 'no_session');
@@ -344,10 +356,17 @@ async function restoreSession() {
     user: s.user || null,
     profile: prof,
     online: (typeof navigator !== 'undefined') ? navigator.onLine !== false : true,
-  }, 'restore');
+  }, (oauthRes && oauthRes.ok) ? 'oauth_login' : 'restore');
 
   const uid2 = uidOfSession(s);
-  if (uid2) refreshProfile(uid2); /* 뒤에서 비동기 갱신 — 실패해도 로그아웃 없음 */
+  if (uid2) {
+    /* 뒤에서 비동기 갱신 — 실패해도 로그아웃 없음.
+       방금 간편 로그인으로 들어온 새 계정이면 프로필 행이 없을 수 있어 한 번 만들어 준다(기존 계정·기존 행은 건드리지 않음). */
+    refreshProfile(uid2).then(function () {
+      if (oauthRes && oauthRes.ok) return ensureOAuthProfile(uid2, s, oauthRes.provider);
+      return null;
+    }).catch(function () {});
+  }
 }
 
 /* ---------- 전역 리스너 (딱 1번) ---------- */
@@ -552,6 +571,317 @@ export async function signOut() {
     patchContext({ session: null, user: null, profile: null }, 'explicit_signout');
   }
   /* 프로필·기록 캐시와 uid 태깅된 오프라인 큐는 지우지 않는다 — 같은 uid 로 다시 로그인하면 이어 쓴다. */
+}
+
+/* ======================================================================
+   간편 로그인 — 카카오·구글 OAuth (PKCE)
+   - 제공자가 켜져 있는지 /auth/v1/settings 로 먼저 확인한다(꺼져 있으면 이동하지 않고 not_enabled).
+   - 돌아온 ?code= 는 /auth/v1/token?grant_type=pkce 로 세션 교환 → 기존 세션 저장소(V4_SESS_KEY)에 저장.
+   - 아이디+비밀번호 계정과 같은 세션 구조를 쓰므로 로그인 상태는 언제나 하나다.
+   - 주소창에는 code·토큰을 남기지 않는다(history.replaceState).
+   ====================================================================== */
+const OAUTH_ERROR_TEXT_DEFAULT = '간편 로그인을 마치지 못했어요. 잠시 후 다시 시도해 주세요.';
+
+function bytesToBase64Url(input) {
+  const u = (input instanceof Uint8Array) ? input : new Uint8Array(input);
+  let bin = '';
+  for (let i = 0; i < u.length; i++) bin += String.fromCharCode(u[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function makePkce() {
+  if (typeof crypto === 'undefined' || !crypto.getRandomValues || !crypto.subtle || typeof TextEncoder === 'undefined') {
+    throw new Error('unsupported');
+  }
+  const rnd = new Uint8Array(48);
+  crypto.getRandomValues(rnd);
+  const verifier = bytesToBase64Url(rnd);
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  return { verifier: verifier, challenge: bytesToBase64Url(digest) };
+}
+
+function loadPkce() {
+  try {
+    const p = JSON.parse(localStorage.getItem(OAUTH_PKCE_KEY) || 'null');
+    return (p && p.verifier) ? p : null;
+  } catch (e) { return null; }
+}
+function savePkce(o) {
+  try { localStorage.setItem(OAUTH_PKCE_KEY, JSON.stringify(o)); } catch (e) {}
+}
+function clearPkce() {
+  try { localStorage.removeItem(OAUTH_PKCE_KEY); } catch (e) {}
+}
+
+function oauthRedirectTo() {
+  try {
+    const u = new URL('./', location.href);
+    if (/\/v4\/$/.test(u.pathname)) return u.origin + u.pathname;
+    return u.origin + V4_BASE_PATH;
+  } catch (e) { return V4_BASE_PATH; }
+}
+
+function userProviderOf(s) {
+  const u = s && s.user;
+  if (!u) return '';
+  const am = u.app_metadata || {};
+  if (am.provider) return String(am.provider);
+  if (Array.isArray(u.identities) && u.identities[0] && u.identities[0].provider) return String(u.identities[0].provider);
+  const um = u.user_metadata || {};
+  if (um.provider) return String(um.provider);
+  return '';
+}
+
+function oauthNoticeForError(code, desc) {
+  const c = String(code || '').toLowerCase();
+  const d = String(desc || '').toLowerCase();
+  const both = c + ' ' + d;
+  if (c === 'access_denied' || d.indexOf('access_denied') >= 0 || d.indexOf('denied') >= 0 || d.indexOf('cancel') >= 0) {
+    return '로그인이 취소됐어요.';
+  }
+  if (c === 'provider_disabled' || both.indexOf('not enabled') >= 0 || both.indexOf('unsupported provider') >= 0) {
+    return '간편 로그인이 아직 준비 중이에요. 아이디로 로그인해 주세요.';
+  }
+  if (both.indexOf('email_exists') >= 0 || both.indexOf('identity_already_exists') >= 0 || both.indexOf('already') >= 0) {
+    return '이미 같은 정보로 가입된 계정이 있어요. 아이디로 로그인하거나 관리자에게 말씀해 주세요.';
+  }
+  if (both.indexOf('timeout') >= 0 || both.indexOf('network') >= 0) return '인터넷 연결을 확인해 주세요.';
+  return OAUTH_ERROR_TEXT_DEFAULT;
+}
+
+const OAUTH_QUERY_KEYS = ['code', 'state', 'error', 'error_code', 'error_description'];
+
+/* 주소창에서 OAuth 흔적(code·토큰·오류)만 지운다. ?tab= 같은 다른 파라미터는 유지한다. */
+function cleanOAuthUrl() {
+  try {
+    if (!history || !history.replaceState) return;
+    const u = new URL(location.href);
+    OAUTH_QUERY_KEYS.forEach(function (k) { u.searchParams.delete(k); });
+    let hash = u.hash || '';
+    if (hash && hash !== '#') {
+      const hp = new URLSearchParams(hash.slice(1));
+      ['access_token', 'refresh_token', 'token_type', 'expires_in', 'expires_at', 'provider_token', 'provider_refresh_token', 'error', 'error_code', 'error_description', 'state', 'code'].forEach(function (k) { hp.delete(k); });
+      const rest = hp.toString();
+      hash = rest ? ('#' + rest) : '';
+    }
+    const qs = u.searchParams.toString();
+    history.replaceState(history.state, '', u.pathname + (qs ? ('?' + qs) : '') + hash);
+  } catch (e) {}
+}
+
+/* 부팅 때 한 번 — 간편 로그인에서 돌아온 주소를 세션으로 바꾼다.
+   반환: { handled:boolean, ok?:boolean, provider?:string, code?:string } */
+async function handleOAuthRedirect() {
+  if (typeof location === 'undefined' || typeof URLSearchParams === 'undefined') return { handled: false };
+  let q;
+  try { q = new URLSearchParams(location.search || ''); } catch (e) { q = new URLSearchParams(); }
+  let hq;
+  try { hq = new URLSearchParams(String(location.hash || '').replace(/^#/, '')); } catch (e) { hq = new URLSearchParams(); }
+
+  /* 오래된 PKCE 흔적은 버린다 */
+  const oldPkce = loadPkce();
+  if (oldPkce && (Date.now() - (Number(oldPkce.at) || 0)) > OAUTH_PKCE_MAX_AGE_MS) clearPkce();
+
+  const errCode = String(q.get('error_code') || q.get('error') || hq.get('error_code') || hq.get('error') || '');
+  const errDesc = String(q.get('error_description') || hq.get('error_description') || '');
+  if (errCode || errDesc) {
+    oauthPendingNotice = oauthNoticeForError(errCode, errDesc);
+    clearPkce();
+    cleanOAuthUrl();
+    return { handled: true, ok: false, code: errCode || 'error' };
+  }
+
+  /* implicit 흐름(#access_token=...)으로 돌아온 경우 (공급자·브라우저 설정 대비) */
+  const hashAccess = hq.get('access_token');
+  if (hashAccess) {
+    const expIn = Number(hq.get('expires_in')) || 3600;
+    const s0 = normalizeSession({
+      access_token: hashAccess,
+      refresh_token: hq.get('refresh_token') || '',
+      token_type: hq.get('token_type') || 'bearer',
+      expires_in: expIn,
+      expires_at: Math.floor(Date.now() / 1000) + expIn,
+    });
+    const prov = userProviderOf(s0);
+    clearPkce();
+    cleanOAuthUrl();
+    if (!s0.user || !s0.user.id) {
+      oauthPendingNotice = OAUTH_ERROR_TEXT_DEFAULT;
+      return { handled: true, ok: false, code: 'invalid_token' };
+    }
+    delete s0.reauthRequired;
+    saveStoredSession(s0);
+    return { handled: true, ok: true, provider: prov };
+  }
+
+  const code = q.get('code');
+  if (!code) return { handled: false };
+
+  const pkce = loadPkce();
+  if (!pkce || !pkce.verifier) {
+    oauthPendingNotice = '로그인 정보가 만료됐어요. 다시 시도해 주세요.';
+    cleanOAuthUrl();
+    return { handled: true, ok: false, code: 'no_verifier' };
+  }
+
+  let res;
+  try {
+    res = await fetchWithTimeout(SB_URL + '/auth/v1/token?grant_type=pkce', {
+      method: 'POST',
+      headers: { apikey: SB_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ auth_code: code, code_verifier: pkce.verifier }),
+    }, AUTH_FETCH_TIMEOUT_MS);
+  } catch (e) {
+    oauthPendingNotice = '인터넷 연결을 확인해 주세요.';
+    cleanOAuthUrl();
+    return { handled: true, ok: false, code: 'network' };
+  }
+  let j = null;
+  try { j = await res.json(); } catch (e) {}
+  if (!res.ok || !j || !j.access_token) {
+    const ec = String((j && (j.error_code || j.error || j.code || j.msg || j.error_description)) || '');
+    oauthPendingNotice = oauthNoticeForError(ec, String((j && (j.error_description || j.msg || j.message)) || ''));
+    clearPkce();
+    cleanOAuthUrl();
+    return { handled: true, ok: false, code: 'exchange_failed' };
+  }
+
+  const s = normalizeSession(j);
+  if (!j.user) {
+    /* 토큰 응답에 user 가 없으면 /auth/v1/user 로 한 번 채운다 */
+    try {
+      const ures = await fetchWithTimeout(SB_URL + '/auth/v1/user', {
+        headers: { apikey: SB_KEY, Authorization: 'Bearer ' + s.access_token },
+      }, PROFILE_TIMEOUT_MS);
+      if (ures.ok) {
+        const uj = await ures.json();
+        if (uj && uj.id) s.user = uj;
+      }
+    } catch (e) {}
+  }
+  const provider = String(pkce.provider || userProviderOf(s) || '');
+  clearPkce();
+  cleanOAuthUrl();
+  if (!s.user || !s.user.id) {
+    oauthPendingNotice = OAUTH_ERROR_TEXT_DEFAULT;
+    return { handled: true, ok: false, code: 'invalid_token' };
+  }
+  delete s.reauthRequired;
+  saveStoredSession(s);
+  return { handled: true, ok: true, provider: provider };
+}
+
+/* 제공자 설정 확인(읽기 전용 · 비밀 없음) — 카카오·구글 OAuth 가 켜져 있는지 */
+export async function checkOAuthProviders(opts) {
+  const o = opts || {};
+  const now = Date.now();
+  if (!o.force && oauthSettings.checkedAt && (now - oauthSettings.checkedAt) < OAUTH_SETTINGS_TTL_MS) return oauthSettings;
+  let res;
+  try {
+    res = await fetchWithTimeout(SB_URL + '/auth/v1/settings', {
+      method: 'GET',
+      headers: { apikey: SB_KEY, Accept: 'application/json' },
+    }, PROFILE_TIMEOUT_MS);
+  } catch (e) {
+    return oauthSettings.checkedAt ? oauthSettings : { ok: false, kakao: null, google: null, checkedAt: 0 };
+  }
+  let j = null;
+  try { j = await res.json(); } catch (e) {}
+  if (!res.ok || !j || !j.external) {
+    return oauthSettings.checkedAt ? oauthSettings : { ok: false, kakao: null, google: null, checkedAt: 0 };
+  }
+  oauthSettings = {
+    ok: true,
+    kakao: j.external.kakao === true,
+    google: j.external.google === true,
+    checkedAt: Date.now(),
+  };
+  return oauthSettings;
+}
+
+export function getOAuthProviderState() { return oauthSettings; }
+export function peekOAuthNotice() { return oauthPendingNotice; }
+export function consumeOAuthNotice() { const n = oauthPendingNotice; oauthPendingNotice = ''; return n; }
+
+/* 간편 로그인 시작 — 꺼져 있는 제공자면 이동하지 않고 not_enabled 를 돌려준다 */
+export async function startOAuth(provider) {
+  const p = String(provider || '').toLowerCase();
+  if (OAUTH_PROVIDERS.indexOf(p) < 0) return { ok: false, code: 'bad_provider', provider: p };
+  if (oauthStarting) return { ok: false, code: 'busy', provider: p };
+  oauthStarting = true;
+  try {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return { ok: false, code: 'offline', provider: p };
+    const settings = await checkOAuthProviders({ force: true });
+    if (!settings || !settings.ok) return { ok: false, code: 'network', provider: p };
+    if (!settings[p]) return { ok: false, code: 'not_enabled', provider: p };
+    let pkce;
+    try { pkce = await makePkce(); } catch (e) { return { ok: false, code: 'unsupported', provider: p }; }
+    const redirectTo = oauthRedirectTo();
+    savePkce({ verifier: pkce.verifier, provider: p, redirectTo: redirectTo, at: Date.now() });
+    const url = SB_URL + '/auth/v1/authorize'
+      + '?provider=' + encodeURIComponent(p)
+      + '&code_challenge=' + encodeURIComponent(pkce.challenge)
+      + '&code_challenge_method=s256'
+      + '&redirect_to=' + encodeURIComponent(redirectTo);
+    try { window.location.assign(url); } catch (e) { return { ok: false, code: 'failed', provider: p }; }
+    return { ok: true, provider: p, url: url, redirectTo: redirectTo };
+  } finally {
+    oauthStarting = false;
+  }
+}
+
+/* 간편 로그인으로 처음 들어온 계정의 프로필 행을 한 번 만들어 준다(이미 있으면 아무것도 하지 않음) */
+async function ensureOAuthProfile(uid, session, provider) {
+  if (!uid || getProfile()) return;
+  const s = getSession();
+  if (!s || !s.access_token) return;
+  const user = (session && session.user) || {};
+  const meta = user.user_metadata || {};
+  const prov = String(provider || userProviderOf(session) || '');
+  let nick = loginIdNorm(meta.nickname || meta.name || meta.full_name || meta.user_name || meta.preferred_username || '').slice(0, 20);
+  if (!nick) {
+    const local = String(user.email || '').split('@')[0];
+    nick = loginIdNorm(local).slice(0, 20);
+  }
+  if (!nick) nick = (prov === 'google' ? '구글' : prov === 'kakao' ? '카카오' : '회원') + String(uid).slice(0, 4);
+  if (isReservedName(nick)) nick = (nick.slice(0, 15) + '_' + String(uid).slice(0, 4)).slice(0, 20);
+  let taken = false;
+  try {
+    const rows = await sbGet('public_profiles?select=id&nickname=eq.' + encodeURIComponent(nick) + '&limit=1', { timeoutMs: PROFILE_TIMEOUT_MS });
+    if (Array.isArray(rows) && rows[0] && String(rows[0].id) !== String(uid)) taken = true;
+  } catch (e) { /* 확인 실패 시 그대로 시도 */ }
+  if (taken) nick = (nick.slice(0, 15) + '_' + String(uid).slice(0, 4)).slice(0, 20);
+  const now = new Date().toISOString();
+  const row = {
+    id: uid,
+    nickname: nick,
+    email: String(user.email || ''),
+    provider: prov,
+    nickname_changed_at: now,
+    updated_at: now,
+    exp: 0,
+    level: 1,
+    avatar_base: 'girl',
+  };
+  try {
+    const res = await fetchWithTimeout(SB_URL + '/rest/v1/profiles?on_conflict=id', {
+      method: 'POST',
+      headers: {
+        apikey: SB_KEY,
+        Authorization: 'Bearer ' + s.access_token,
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=merge-duplicates,return=representation',
+      },
+      body: JSON.stringify(row),
+    }, 12000);
+    if (!res.ok) return;
+    let saved = null;
+    try { saved = await res.json(); } catch (e) {}
+    const savedRow = (Array.isArray(saved) && saved[0]) ? saved[0] : (saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : null);
+    const rec = Object.assign({}, row, savedRow || {});
+    cache.saveProfile(uid, rec);
+    patchContext({ profile: rec }, 'oauth_profile_created');
+  } catch (e) { /* 프로필 생성 실패는 로그인 유지에 영향 없음 */ }
 }
 
 /* ---------- 인증된 REST GET ---------- */
