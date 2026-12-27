@@ -91,6 +91,15 @@ export function initPostDetail() {
       submitComment();
     }
   });
+  /* 쇼츠 세로 썸네일이 아주 작게(120×90 플레이스홀더) 오면 가로 썸네일(hqdefault)로 한 번 바꿔 준다 */
+  el.addEventListener('load', function (e) {
+    const img = e.target;
+    if (!img || img.tagName !== 'IMG' || !img.getAttribute) return;
+    if (img.getAttribute('data-vthumb') === '1' && img.getAttribute('data-vkind') === 'yt' && img.getAttribute('data-vert') === '1' && img.getAttribute('data-fb') !== '1' && img.naturalWidth && img.naturalWidth < 320) {
+      img.setAttribute('data-fb', '1');
+      img.src = 'https://img.youtube.com/vi/' + encodeURIComponent(img.getAttribute('data-vid')) + '/hqdefault.jpg';
+    }
+  }, true);
   /* 사진이 깨지면(원격 차단·만료) 로컬 썸네일로 한 번 폴백, 그것도 없으면 안내 문구로 바꾼다. */
   el.addEventListener('error', function (e) {
     const img = e.target;
