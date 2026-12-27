@@ -10718,7 +10718,7 @@ cat:[
       var artId = ({ hoodie_skyblue: 'cloth_old_hoodie', coverall: 'outfit_suit', overalls_tee: 'cloth_maid_apron', shorts_tee: 'outfit_tshirt', volunteer_vest: 'outfit_vest' })[p[0]] || 'outfit_tshirt';
       /* v4.16 (44번): 실제 GLB 옷 시안(성별별 바스트)과 1:1 매칭 — 없으면 기존 아트로 폴백 */
       var _bustG = { f: { coverall: 1, hoodie_skyblue: 1, volunteer_vest: 1 }, m: { coverall: 1, hoodie_skyblue: 1, overalls_tee: 1, shorts_tee: 1 } };
-      var _imgSrc = 'thumbs/' + V37.gender + '_' + p[0] + '.webp?v=t1';   /* world3d-test: 24벌 썸네일 (2D A포즈 · 기존 6벌 3D 정면) */
+      var _imgSrc = 'thumbs/' + V37.gender + '_' + p[0] + '.webp?v=p24';   /* world3d-test: 24벌 썸네일 (2D A포즈 · 기존 6벌 3D 정면) */
       b.innerHTML = '<img src="' + _imgSrc + '" alt="" loading="lazy"><span>' + escAttr(p[1] + (p[2] === '일반' ? '' : ' · ' + p[2])) + '</span>';   // #86 노란 우비 등 등급 표기
       b.setAttribute('data-v37o', p[0]); b.setAttribute('data-v37g', V37.gender);
       b.addEventListener('click', function(){ v37ApplyHero(null, p[0]); });
@@ -10769,16 +10769,18 @@ cat:[
   }
 
   // ---------- world3d-test: 황금 망토 (f_cape · m_cape · Spine2 고정 · 세로 드레이프 주름 + 매트 골드) ----------
-  var VCAPE = { on: true, group: null };
+  var VCAPE = { on: true, group: null, spark: null, dotTex: null };
   function vCapeMat(vc){
-    return new THREE.MeshStandardMaterial({ color: 0xC6911F, metalness: 0.12, roughness: 0.70, emissive: new THREE.Color(0x2a1b00), emissiveIntensity: 0.14, side: THREE.DoubleSide, vertexColors: !!vc });
+    /* 67번: 매트 골드 유지 + 은은한 황금빛 emissive 광택(전설 느낌) */
+    return new THREE.MeshStandardMaterial({ color: 0xC6911F, metalness: 0.14, roughness: 0.68, emissive: new THREE.Color(0x6a4206), emissiveIntensity: 0.26, side: THREE.DoubleSide, vertexColors: !!vc });
   }
   function vCapeRemove(){
     if (VCAPE.group){
       if (VCAPE.group.parent) VCAPE.group.parent.remove(VCAPE.group);
-      VCAPE.group.traverse(function(o){ if (o.isMesh){ try { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); } catch (e) {} } });
+      VCAPE.group.traverse(function(o){ if (o.isMesh || o.isPoints){ try { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); } catch (e) {} } });
       VCAPE.group = null;
     }
+    VCAPE.spark = null;
   }
   function vCapeAdd(){
     vCapeRemove();
@@ -10794,16 +10796,29 @@ cat:[
     var pNeck = new THREE.Vector3(); neck.getWorldPosition(pNeck);
     var pHips = new THREE.Vector3(); hips.getWorldPosition(pHips);
     var pSpine = new THREE.Vector3(); bone.getWorldPosition(pSpine);
-    var cx = pSpine.x, cz = pSpine.z;
-    var yTop = pNeck.y - 0.012 * sc;
+    var cx = pSpine.x, cz = pSpine.z;            // 아래쪽(등) 중심
+    var nx = pNeck.x, nz = pNeck.z;              // 67번: 위쪽(목) 중심 — 목·어깨 살 틈 최소화 밀착
+    var yTop = pNeck.y + 0.020 * sc;             // 67번: 넥라인을 머리카락 끝(어깨선)에 딱 맞닿게 올림
     var yBot = pHips.y - 0.125 * sc;
     var Lc = yTop - yBot;
+    /* 67번: 망토가 향할 '등 뒤' 방향을 양팔 뼈 실측으로 계산 — f_cape 180° 앞뒤 반전 자동 교정(여·남 공통) */
+    var laB = model.getObjectByName('mixamorigLeftArm') || model.getObjectByName('mixamorig:LeftArm');
+    var raB = model.getObjectByName('mixamorigRightArm') || model.getObjectByName('mixamorig:RightArm');
+    var phi = 0, fwdX = 0, fwdZ = 1;
+    if (laB && raB){
+      var pLa = new THREE.Vector3(), pRa = new THREE.Vector3();
+      laB.getWorldPosition(pLa); raB.getWorldPosition(pRa);
+      var lx = pLa.x - pRa.x, lz = pLa.z - pRa.z, ll = Math.hypot(lx, lz) || 1;
+      lx /= ll; lz /= ll;
+      phi = Math.atan2(lz, lx);                  // θ=0(등 뒤) 회전각 — 등 뒤 방향 = (lz, -lx)
+      fwdX = -lz; fwdZ = lx;                     // 정면 = left × up
+    }
 
-    /* 반지름 프로파일 [v, m] : 목에서 어깨(상완)를 타고 내려와 벨처럼 살짝 퍼짐 */
-    var RPROF = [[0.00, 0.100], [0.025, 0.170], [0.055, 0.234], [0.09, 0.272], [0.14, 0.298], [0.22, 0.316],
+    /* 반지름 프로파일 [v, m] : 목에서 어깨(상완)를 타고 내려와 벨처럼 살짝 퍼짐 — 67번 목 밀착 */
+    var RPROF = [[0.00, 0.079], [0.020, 0.158], [0.050, 0.230], [0.09, 0.272], [0.14, 0.298], [0.22, 0.316],
                  [0.33, 0.332], [0.45, 0.352], [0.60, 0.374], [0.76, 0.394], [0.89, 0.410], [1.00, 0.426]];
     /* 좌우 감싸는 반각 [v, rad] : 목에선 좁고, 어깨에서 팔 윗부분까지 감싸고, 아래로 갈수록 말굽형 */
-    var TPROF = [[0.00, 0.55], [0.03, 1.00], [0.06, 1.30], [0.10, 1.50], [0.16, 1.66], [0.26, 1.80], [0.42, 1.90],
+    var TPROF = [[0.00, 0.80], [0.03, 1.06], [0.06, 1.32], [0.10, 1.50], [0.16, 1.66], [0.26, 1.80], [0.42, 1.90],
                  [0.62, 1.97], [0.82, 2.02], [1.00, 2.06]];
     function prof(table, v){
       if (v <= table[0][0]) return table[0][1];
@@ -10835,8 +10850,10 @@ cat:[
         var pleat = 0.68 * Math.sin(th * 5.2 + 0.30 + 0.45 * v) + 0.32 * Math.sin(th * 8.8 + 1.55 - 0.30 * v);
         var amp = (0.004 + 0.060 * Math.pow(v, 1.12)) * sc;
         var rr = r0 + pleat * amp;
-        var x = cx + rr * Math.sin(th);
-        var z = cz - rr * Math.cos(th);
+        var mv = Math.min(1, v / 0.22); mv = mv * mv * (3 - 2 * mv);   // 67번: 목 중심 → 등(Spine) 중심으로 부드럽게 이동
+        var bxc = nx + (cx - nx) * mv, bzc = nz + (cz - nz) * mv;
+        var x = bxc + rr * Math.sin(th + phi);
+        var z = bzc - rr * Math.cos(th + phi);
         var yy = y;
         yy -= 0.020 * sc * Math.cos(th * 0.85) * v * v;
         yy += 0.008 * sc * pleat * v * v;
@@ -10865,18 +10882,42 @@ cat:[
     var sheet = new THREE.Mesh(geo, mat); sheet.name = 'capeSheet'; sheet.frustumCulled = false; sheet.castShadow = false; sheet.receiveShadow = false;
     grp.add(sheet);
 
-    var bandGeo = new THREE.TorusGeometry(0.103 * sc, 0.013 * sc, 10, 30);
+    var bandGeo = new THREE.TorusGeometry(0.083 * sc, 0.012 * sc, 10, 30);
     var band = new THREE.Mesh(bandGeo, matTrim);
     band.rotation.x = Math.PI / 2;
-    band.position.set(cx, yTop - 0.002 * sc, cz);
+    band.position.set(nx, yTop - 0.004 * sc, nz);
     band.castShadow = false; band.receiveShadow = false;
     grp.add(band);
 
-    var claspGeo = new THREE.SphereGeometry(0.026 * sc, 18, 14);
+    var claspGeo = new THREE.SphereGeometry(0.024 * sc, 18, 14);
     var clasp = new THREE.Mesh(claspGeo, matTrim);
-    clasp.position.set(cx, yTop - 0.012 * sc, cz + 0.104 * sc);
+    clasp.position.set(nx + fwdX * 0.086 * sc, yTop - 0.012 * sc, nz + fwdZ * 0.086 * sc);
     clasp.castShadow = false; clasp.receiveShadow = false;
     grp.add(clasp);
+
+    /* 67번: 전설 케이프 반짝이 — 천 위를 천천히 스치는 미세 금가루 10개 (Points 1개 · 초경량 GPU) */
+    var NS = 10;
+    var spPos = new Float32Array(NS * 3), spCol = new Float32Array(NS * 3), spPh = [];
+    for (var si = 0; si < NS; si++){
+      var sv = 0.08 + 0.80 * ((si * 0.6180339887) % 1);
+      var su = (((si * 0.3819660113) % 1) * 2 - 1) * 0.86;
+      var sth = su * prof(TPROF, sv) + phi;
+      var sr = prof(RPROF, sv) * sc * 1.045;
+      var smv = Math.min(1, sv / 0.22); smv = smv * smv * (3 - 2 * smv);
+      var sbx = nx + (cx - nx) * smv, sbz = nz + (cz - nz) * smv;
+      var sby = yTop - Lc * sv + 0.006 * sc;
+      spPos[si * 3] = sbx + sr * Math.sin(sth); spPos[si * 3 + 1] = sby; spPos[si * 3 + 2] = sbz - sr * Math.cos(sth);
+      spCol[si * 3] = 1; spCol[si * 3 + 1] = 0.92; spCol[si * 3 + 2] = 0.62;
+      spPh.push({ ph: si * 1.37, sp: 0.55 + 0.35 * ((si * 0.37) % 1) });
+    }
+    var spGeo = new THREE.BufferGeometry();
+    spGeo.setAttribute('position', new THREE.BufferAttribute(spPos, 3));
+    spGeo.setAttribute('color', new THREE.BufferAttribute(spCol, 3));
+    var spMat = new THREE.PointsMaterial({ size: 0.036 * (sc / 0.444), map: vCapeDotTex(), vertexColors: true, transparent: true, opacity: 1.0, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
+    var spark = new THREE.Points(spGeo, spMat);
+    spark.name = 'capeSpark'; spark.frustumCulled = false;
+    grp.add(spark);
+    VCAPE.spark = { pts: spark, n: NS, base: spPos.slice(0), ph: spPh, top: yTop, sc: sc };
 
     S.scene.add(grp);
     grp.updateMatrixWorld(true);
@@ -10893,6 +10934,33 @@ cat:[
     VCAPE.on = !!on;
     vCapeSync();
     try { if (typeof vTryMark === 'function') vTryMark(); } catch (e) {}
+  }
+  function vCapeDotTex(){
+    if (VCAPE.dotTex) return VCAPE.dotTex;
+    var c = document.createElement('canvas'); c.width = 32; c.height = 32;
+    var g = c.getContext('2d');
+    var gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+    gr.addColorStop(0, 'rgba(255,252,235,1)'); gr.addColorStop(0.42, 'rgba(255,228,140,0.92)'); gr.addColorStop(1, 'rgba(255,200,70,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+    var tx = new THREE.CanvasTexture(c); tx.encoding = THREE.sRGBEncoding; VCAPE.dotTex = tx; return tx;
+  }
+  function vCapeTick(dt, now){
+    if (!VCAPE.group || !VCAPE.spark) return;
+    var sp = VCAPE.spark, pos = sp.pts.geometry.attributes.position, col = sp.pts.geometry.attributes.color;
+    if (!pos || !col) return;
+    var t = (now || 0) / 1000, arr = pos.array, carr = col.array, sc = sp.sc || 0.444;
+    for (var i = 0; i < sp.n; i++){
+      var p = sp.ph[i];
+      var drift = ((t * 0.018 * p.sp + p.ph * 0.07) % 1);
+      arr[i * 3] = sp.base[i * 3] + Math.sin(t * 0.8 + p.ph) * 0.010 * sc;
+      arr[i * 3 + 1] = sp.base[i * 3 + 1] + (drift - 0.35) * 0.07 * sc;
+      arr[i * 3 + 2] = sp.base[i * 3 + 2] + Math.cos(t * 0.65 + p.ph * 1.3) * 0.008 * sc;
+      var tw = 0.55 + 0.45 * Math.sin(t * 1.9 * p.sp + p.ph * 2.1);
+      var fade = Math.sin(Math.PI * drift);
+      var b = Math.max(0.30, tw * (0.45 + 0.55 * fade));
+      carr[i * 3] = b; carr[i * 3 + 1] = b * 0.90; carr[i * 3 + 2] = b * 0.55;
+    }
+    pos.needsUpdate = true; col.needsUpdate = true;
   }
 
   // ---------- world3d-test: 무료 시착 시트 (여/남 탭 · 24벌 썸네일 카드 · 구매/코인 차감 없음) ----------
@@ -10918,7 +10986,7 @@ cat:[
       var b = document.createElement('button'); b.type = 'button';
       b.className = 'v4-card' + ((V37.outfit === p[0]) ? ' on' : '');
       b.setAttribute('data-tryo', p[0]);
-      b.innerHTML = '<img src="thumbs/' + g + '_' + p[0] + '.webp?v=t1" alt="" loading="lazy" decoding="async"><span class="v4-cn">' + escAttr(p[1]) + '</span><span class="v4-cs">' + escAttr(p[2]) + '</span>';
+      b.innerHTML = '<img src="thumbs/' + g + '_' + p[0] + '.webp?v=p24" alt="" loading="lazy" decoding="async"><span class="v4-cn">' + escAttr(p[1]) + '</span><span class="v4-cs">' + escAttr(p[2]) + '</span>';
       b.addEventListener('click', function(){ v37ApplyHero(g, p[0]); });
       box.appendChild(b);
     });
@@ -11789,7 +11857,7 @@ cat:[
   }
 
   // ---------- #85 설정 ⚙ 3줄 (+ test-v36 테스트 도구 접기) · #63 · #97 · #80 ----------
-  var V37_AUTORET = { on: true };
+  var V37_AUTORET = { on: false };   /* 67번 (2026-12-28 00:41 원희 님): world3d-test 기본 자동 복귀 OFF — 완전 자유 회전 · 자유 줌 */
   var V37_TXT = { size: 'normal' };
   var V37_CSS = ''
     + '#gearBtn{position:fixed;right:10px;top:calc(10px + env(safe-area-inset-top));z-index:65;width:40px;height:40px;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.8);background:rgba(255,252,245,.78);color:#1e6e5a;box-shadow:0 3px 10px rgba(20,28,22,.16);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);cursor:pointer}'
@@ -11884,7 +11952,7 @@ cat:[
   function v37InitTextSize(){
     try {
       var s = localStorage.getItem('naesaba-v4-world-txtsize'); if (s === 'big'){ V37_TXT.size = 'big'; document.body.classList.add('bigtext'); }
-      var ar = localStorage.getItem('naesaba-v4-world-autoret'); if (ar === '0') V37_AUTORET.on = false;
+      var ar = localStorage.getItem('naesaba-v4-world-autoret'); V37_AUTORET.on = (ar === '1');   /* 67번: 기본 OFF — [⚙] 에서 켠 경우('1')에만 자동 복귀 */
     } catch (e) {}
   }
   function v37SyncGearUI(){
@@ -12211,6 +12279,7 @@ cat:[
     try { v37UpdateBar(now); } catch (e0) {}
     try { v37UpdateCritters(dt, now); } catch (e1) {}
     try { v37UpdatePlotPop(now); } catch (e2) {}
+    try { vCapeTick(dt, now); } catch (eCapT) {}
     try { if (V37OBST_T < now){ V37OBST_T = now + 400; v37BuildObst(); } } catch (e3) {}
     try {
       if (S.pendingPlot && now > S.pendingPlot.until){ S.pendingPlot = null; }
@@ -15533,7 +15602,7 @@ cat:[
           forceDogTrick: function(i, name){ if (S.dogs && S.dogs[i]) return playDogTrick(S.dogs[i], name || DOG_TRICKS[0]); },
           dogStates: function(){ return (S.dogs || []).map(function(d){ return { key: d.key, trick: d.trick ? d.trick.name : null, pos: [d.root.position.x, d.root.position.z], anims: Object.keys(d.actions) }; }); },
           toggleWardrobe: toggleWardrobe,
-          vTryState: function(){ var el = document.getElementById('trysheet'); var cs = document.getElementById('try-cards'); return { open: !!(el && el.classList.contains('open')), gender: V37.gender, outfit: V37.outfit, label: v37HeroLabel(V37.outfit, V37.gender), capeOn: VCAPE.on, capeAttached: !!(VCAPE.group && VCAPE.group.parent), capeMeshes: (function(){ var n = 0; if (VCAPE.group) VCAPE.group.traverse(function(o){ if (o.isMesh) n++; }); return n; })(), cards: cs ? cs.querySelectorAll('[data-tryo]').length : 0, fList: v37HeroList('f').length, mList: v37HeroList('m').length, blocked: (window.__W3D_BLOCKED || []).slice(0, 10), blockedN: (window.__W3D_BLOCKED || []).length, loggedIn: !!(NET && NET.loggedIn) }; },
+          vTryState: function(){ var el = document.getElementById('trysheet'); var cs = document.getElementById('try-cards'); return { open: !!(el && el.classList.contains('open')), gender: V37.gender, outfit: V37.outfit, label: v37HeroLabel(V37.outfit, V37.gender), capeOn: VCAPE.on, capeAttached: !!(VCAPE.group && VCAPE.group.parent), capeMeshes: (function(){ var n = 0; if (VCAPE.group) VCAPE.group.traverse(function(o){ if (o.isMesh) n++; }); return n; })(), capeSpark: (VCAPE.spark && VCAPE.spark.pts) ? VCAPE.spark.n : 0, capeEmissive: (VCAPE.group ? (function(){ var e = null; VCAPE.group.traverse(function(o){ if (o.name === 'capeSheet' && o.material) e = { i: o.material.emissiveIntensity, hex: o.material.emissive.getHexString() }; }); return e; })() : null), cards: cs ? cs.querySelectorAll('[data-tryo]').length : 0, fList: v37HeroList('f').length, mList: v37HeroList('m').length, blocked: (window.__W3D_BLOCKED || []).slice(0, 10), blockedN: (window.__W3D_BLOCKED || []).length, loggedIn: !!(NET && NET.loggedIn) }; },
           vTryApply: function(g, id){ v37ApplyHero(g, id, true); return true; },
           vTryOpen: function(on){ tryOpen(on); return true; },
           vCapeSet: function(on){ vCapeSet(on); return VCAPE.on; },

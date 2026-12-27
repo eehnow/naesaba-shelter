@@ -1286,6 +1286,13 @@
   .cy-gd-pl.grow { border: 1.5px solid #b5e0c6; background: #f3fbf7; }
   .cy-gd-pl.grow::after { content: '재배 중'; position: absolute; top: 5px; right: 5px; padding: 1px 6px; border-radius: 999px; background: #e4f6ec; border: 1px solid #b5e0c6; color: #1b6e58; font-size: 9px; font-weight: 800; }
   .cy-gd-pl.ult { background: #fff6de; border-color: #e8cf8e; }
+  /* 24번: 재배 꽃 마당에 놓기 버튼 */
+  .cy-gd-plants button.cy-gd-pl { font: inherit; cursor: pointer; width: 100%; }
+  .cy-gd-plants button.cy-gd-pl:disabled { opacity: 0.42; }
+  .cy-gd-plants button.cy-gd-pl.on { border: 1.5px solid #b5e0c6; background: #f3fbf7; }
+  .cy-gd-plants button.cy-gd-pl.on::after { content: '놓기'; position: absolute; top: 5px; right: 5px; padding: 1px 6px; border-radius: 999px; background: #e4f6ec; border: 1px solid #b5e0c6; color: #1b6e58; font-size: 9px; font-weight: 800; }
+  .cy-gd-flwclr { display: block; width: 100%; margin: 8px 0 0; min-height: 40px; border-radius: 14px; background: #fff; border: 1.5px solid #e3dccf; color: #4a433d; font: inherit; font-weight: 800; font-size: 12.5px; cursor: pointer; }
+  .cy-gd-flwclr:active { transform: translateY(1px); }
   @media (orientation: landscape), (min-width: 560px) {
     .cy-gd-plants { grid-template-columns: repeat(5, minmax(0, 1fr)); }
     .cy-gd-beds { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -4745,7 +4752,7 @@
       return;
     }
     CAMROT.vel = 0;
-    if (CAMROT.tSince < 0.26) return;   // 손 뗀 직후 아주 짧은 여유
+    if (CAMROT.tSince < 1.8) return;   /* 67번 (2026-12-28 00:41 원희 님): 복귀 여유 0.26초 → 1.8초 완화 */
     // 2) 마그네틱 — 가장 가까운 기본 각도(2π 배수)로 최단 경로 복귀
     if (CAMROT.delta > Math.PI) CAMROT.delta -= Math.PI * 2;
     if (CAMROT.delta < -Math.PI) CAMROT.delta += Math.PI * 2;
@@ -8040,7 +8047,7 @@ cat:[
       ward: { human: { hair: false, hat: null, vest: false, scarf: false }, pet: { neck: null, head: null, back: null } },
       att: { days: [] },
       care: { walkUsed: 0, walkLast: 0, napUsed: 0, napLast: 0, walks: 0, shared: [], queue: [], lastEval: 0 },
-      legend: 0, legends: [], rares: {}, rareCards: [], gifts: {}, legendSeeds: 0 };
+      legend: 0, legends: [], rares: {}, rareCards: [], gifts: {}, legendSeeds: 0, gardenBag: {}, gardenPlaced: [] };   /* 24번: 재배 꽃 주머니 · 마당에 놓은 꽃 */
   }
   function stFixData(d){
     var df = stDefault();
@@ -8053,6 +8060,8 @@ cat:[
     if (!Array.isArray(d.care.shared)) d.care.shared = [];
     if (!Array.isArray(d.care.queue)) d.care.queue = [];
     if (!Array.isArray(d.legends)) d.legends = [];
+    if (!d.gardenBag || typeof d.gardenBag !== 'object') d.gardenBag = {};
+    if (!Array.isArray(d.gardenPlaced)) d.gardenPlaced = [];
     if (!d.rares || typeof d.rares !== 'object') d.rares = {};
     if (!Array.isArray(d.rareCards)) d.rareCards = [];
     if (!d.gifts || typeof d.gifts !== 'object') d.gifts = {};
@@ -8328,13 +8337,14 @@ cat:[
   }
   function v4ShopTabCount(t){
     if (t.k === 'donate') return v4DonateList().length;
+    if (t.k === 'cloth') return v4Outfits24().length;   // 67번: 확정 24벌
     var cat = NET.catalog || [];
     return cat.filter(function(it){ return t.kinds.indexOf(it.kind) >= 0; }).length;
   }
   function shopRender(){
     var box = document.getElementById('shop-grid'); if (!box) return;
     var cat = NET.catalog || [];
-    var ttl = document.getElementById('shop-title'); if (ttl && cat.length) ttl.textContent = '상점 · 아이템 ' + cat.length + '종';
+    var ttl = document.getElementById('shop-title'); if (ttl){ if (V4SHOP.tab === 'cloth') ttl.textContent = '상점 · 의상 ' + v4Outfits24().length + '벌'; else if (cat.length) ttl.textContent = '상점 · 아이템 ' + cat.length + '종'; }
     var tabs = '<div class="v4-shop-top"><span class="v4-sh-coin">' + V4COIN_SVG + '<b>' + (P2.coin || 0) + '</b></span><span class="v4-sh-nick">' + escAttr(v4NickOf()) + ' · Lv.' + (P2.level || 1) + '</span></div>';
     tabs += '<div class="v4-tabs" role="tablist" aria-label="상점 분류">';
     V4_SHOP_TABS.forEach(function(t){
@@ -8342,7 +8352,7 @@ cat:[
       tabs += '<button type="button" class="v4-tab' + (V4SHOP.tab === t.k ? ' on' : '') + '" role="tab" aria-selected="' + (V4SHOP.tab === t.k ? 'true' : 'false') + '" data-shop-tab="' + t.k + '">' + t.t + (n ? ' ' + n : '') + '</button>';
     });
     tabs += '</div>';
-    if (!cat.length && V4SHOP.tab !== 'donate'){ box.innerHTML = tabs + '<div class="v4r-empty">상점 목록을 불러오는 중이에요</div>'; return; }
+    if (!cat.length && V4SHOP.tab !== 'donate' && V4SHOP.tab !== 'cloth'){ box.innerHTML = tabs + '<div class="v4r-empty">상점 목록을 불러오는 중이에요</div>'; return; }
     var tab = null; V4_SHOP_TABS.forEach(function(t){ if (t.k === V4SHOP.tab) tab = t; }); if (!tab) tab = V4_SHOP_TABS[0];
     var h = tabs;
     if (tab.k === 'donate'){
@@ -8355,6 +8365,22 @@ cat:[
              '<span class="v4-cb gray">' + (p.own ? '마당에 있어요' : '아직 없어요') + '</span></button>';
       });
       h += '</div>';
+      box.innerHTML = h;
+      return;
+    }
+    if (tab.k === 'cloth'){
+      /* 67번: 확정 24벌(여 13 · 남 11) — 옛 cloth·outfit SVG 카드 숨김 · 2D 모델 포즈 WebP 1:1 */
+      var outs = v4Outfits24();
+      h += '<p class="v4-sheetnote" style="margin:0 2px 8px">확정 의상 24벌 — 카드를 누르면 바로 갈아입어요. (여 13벌 · 남 11벌)</p><div class="v4-cards">';
+      outs.forEach(function(o){
+        var on = v4OutfitWearing(o);
+        h += '<button type="button" class="v4-card' + (on ? ' own equipped' : '') + '" data-outfit="' + escAttr(o.id) + '">' +
+             '<img src="' + o.img + '" alt="" loading="lazy" decoding="async">' +
+             '<span class="v4-cn">' + escAttr(o.name) + '</span>' +
+             '<span class="v4-cs">' + escAttr(o.gLabel + ' · ' + o.grade) + '</span>' +
+             '<span class="v4-cb ' + (on ? '' : 'gold') + '">' + (on ? '착용 중' : '입어보기') + '</span></button>';
+      });
+      h += '</div><p class="v4-sheetnote">의상 24벌은 동전 없이 상점·옷장·수집함 어디서든 갈아입을 수 있어요.</p>';
       box.innerHTML = h;
       return;
     }
@@ -8855,6 +8881,8 @@ cat:[
       if (tb){ V4SHOP.tab = tb.getAttribute('data-shop-tab'); try { shopRender(); } catch (eTb) {} return; }
       var dn = e.target && e.target.closest ? e.target.closest('[data-donate]') : null;
       if (dn){ try { v4DonateTap(dn.getAttribute('data-donate')); } catch (eDn0) {} return; }
+      var ofb = e.target && e.target.closest ? e.target.closest('[data-outfit]') : null;   /* 67번: 의상 카드 → 바로 갈아입기 */
+      if (ofb){ var ofo = v4OutfitById(ofb.getAttribute('data-outfit')); if (ofo){ try { v37ApplyHero(ofo.g, ofo.oid); } catch (eOf) {} setTimeout(function(){ try { shopRender(); } catch (eS2) {} }, 350); } return; }
       var b = e.target && e.target.closest ? e.target.closest('[data-shop]') : null;
       if (b){ shopClick(b.getAttribute('data-shop')); setTimeout(function(){ try { shopRender(); } catch (eS1) {} }, 40); }
     });
@@ -9985,6 +10013,96 @@ cat:[
   }
 
   // ------------------------------------------------------------
+  // 24번: 재배 꽃·식물 마당 배치 — 수확한 꽃을 화단 둘레에 아기자기하게 놓기
+  //   · 최대 80송이(성능 보호 상한) · v36PlantTpl 공유 지오메트리 메시 1개(경량 clone)
+  //   · 기기 localStorage(ST.data.gardenBag / gardenPlaced) 자동 저장 · DB 쓰기 0
+  // ------------------------------------------------------------
+  var V4FLW = { MAX: 80, rt: [] };
+  function v4FlowerBag(){
+    try { if (!ST.data) stLoadLocal(); if (!ST.data.gardenBag || typeof ST.data.gardenBag !== 'object') ST.data.gardenBag = {}; return ST.data.gardenBag; } catch (e) { return {}; }
+  }
+  function v4FlowerPlaced(){
+    try { if (!ST.data) stLoadLocal(); if (!Array.isArray(ST.data.gardenPlaced)) ST.data.gardenPlaced = []; return ST.data.gardenPlaced; } catch (e) { return []; }
+  }
+  function v4FlowerIsFlower(sp){ return typeof sp === 'string' && sp.indexOf('flower_') === 0; }
+  function v4FlowerAdd(sp){
+    if (!v4FlowerIsFlower(sp)) return false;
+    var bag = v4FlowerBag(); bag[sp] = (bag[sp] || 0) + 1;
+    try { stSave(); } catch (e) {}
+    return true;
+  }
+  function v4FlowerNextSpot(idx){
+    var beds = (typeof P2 !== 'undefined' && P2.beds) ? P2.beds.filter(function(b){ return b.garden === 'F'; }) : [];
+    if (!beds.length) return null;
+    var nb = beds.length, bi = idx % nb, ring = Math.floor(idx / nb);
+    var b = beds[bi], a = ring * 2.399963 + bi * 0.7 + 0.4;
+    var rx = Math.max(b.w, b.d) / 2 + 0.24 + (ring % 3) * 0.11, rz = b.d / 2 + 0.32 + (ring % 3) * 0.11;
+    var x = b.center[0] + Math.cos(a) * rx, z = b.center[1] + Math.sin(a) * rz;
+    if (NAV.ready){ var si = navNearestFree(x, z, 18, false); if (si >= 0){ var c = navCellXZ(si); x = c.x; z = c.z; } }
+    return { x: Math.round(x * 1000) / 1000, z: Math.round(z * 1000) / 1000 };
+  }
+  function v4FlowerMesh(rec, idx){
+    var g = new THREE.Group();
+    g.position.set(rec.x, 0.03, rec.z); g.rotation.y = deg(rec.rot || 0);
+    S.scene.add(g);
+    var rt = { group: g, mesh: null, sp: rec.sp };
+    V4FLW.rt[idx] = rt;
+    v35LoadPlant(rec.sp, function(gltf){
+      try {
+        if (!g.parent) return;
+        var tp = v36PlantTpl(rec.sp, gltf); if (!tp) return;
+        var m = new THREE.Mesh(tp.geo, tp.mat.clone ? tp.mat.clone() : tp.mat);   // 지오메트리 공유 · 메시 1개
+        m.castShadow = false; m.receiveShadow = false;
+        m.scale.setScalar(0.36 / Math.max(tp.sx, tp.sy, tp.sz, 0.001));
+        m.userData.wind = 1;
+        g.add(m); rt.mesh = m;
+      } catch (e) {}
+    });
+    return g;
+  }
+  function v4FlowerPlace(sp){
+    if (!v4FlowerIsFlower(sp)) return { ok: false, reason: 'sp' };
+    var bag = v4FlowerBag(); if (!(bag[sp] > 0)) return { ok: false, reason: 'empty' };
+    var placed = v4FlowerPlaced();
+    if (placed.length >= V4FLW.MAX) return { ok: false, reason: 'cap', n: placed.length };
+    var spot = v4FlowerNextSpot(placed.length);
+    if (!spot) return { ok: false, reason: 'nobed' };
+    bag[sp] = bag[sp] - 1; if (!bag[sp]) delete bag[sp];
+    var rec = { sp: sp, x: spot.x, z: spot.z, rot: Math.round((placed.length * 137.5) % 360) };
+    placed.push(rec);
+    try { stSave(); } catch (e) {}
+    v4FlowerMesh(rec, placed.length - 1);
+    return { ok: true, n: placed.length, rec: { sp: rec.sp, x: rec.x, z: rec.z, rot: rec.rot } };
+  }
+  function v4FlowerClear(){
+    for (var i = 0; i < V4FLW.rt.length; i++){
+      var rt = V4FLW.rt[i]; if (rt && rt.group && rt.group.parent) rt.group.parent.remove(rt.group);
+    }
+    V4FLW.rt = [];
+    var placed = v4FlowerPlaced(), bag = v4FlowerBag();
+    for (var j = 0; j < placed.length; j++){ var sp = placed[j] && placed[j].sp; if (sp) bag[sp] = (bag[sp] || 0) + 1; }
+    placed.length = 0;
+    try { stSave(); } catch (e) {}
+    return true;
+  }
+  function v4FlowersRestore(){
+    var placed = v4FlowerPlaced(); V4FLW.rt = [];
+    if (!placed.length) return;
+    if (placed.length > V4FLW.MAX) placed.length = V4FLW.MAX;
+    for (var i = 0; i < placed.length; i++){
+      var r0 = placed[i]; if (!r0 || !r0.sp) continue;
+      v4FlowerMesh(r0, i);
+    }
+  }
+  function v4FlowerCounts(){
+    var bag = v4FlowerBag(), out = [];
+    ['flower_cosmos', 'flower_lavender', 'flower_freesia', 'flower_peony'].forEach(function(sp){
+      out.push({ sp: sp, name: v35PlantLabel(sp), n: bag[sp] || 0 });
+    });
+    return { bag: out, placed: v4FlowerPlaced().length, max: V4FLW.MAX };
+  }
+
+  // ------------------------------------------------------------
   // 자연물 19종 — 그림자/충돌 OFF · 지연 로딩 (나비 4 · 참새 2 · 개구리 2 · 들쥐 1 · 밤 반딧불이 7 · 구름 2)
   // ------------------------------------------------------------
   var NATURE = { ready: false, clouds: [], sclouds: [], butterflies: [], fireflies: [], critters: [], t: 0 };
@@ -10934,6 +11052,7 @@ cat:[
     v35BuildLeash();
     v35InitWardrobeUI();
     v35RestoreLegends();
+    try { v4FlowersRestore(); } catch (eFlR) {}   // 24번: 마당에 놓은 꽃 복원
     v35InitWeather();
     v35NatureTone(S.time);
     try { v36ApplyClay(); } catch (eC) {}
@@ -11026,17 +11145,35 @@ cat:[
   // ---------- V37 히어로(여주 13 · 남주 B 11 · 2.70등신 22뼈 Walk/Idle) ----------
   var V37 = {
     gender: 'f', outfit: 'hoodie_skyblue', busy: false, pend: null, busyTo: null, heroH: 1.80,
+    /* 67번 (2026-12-28): 전 24벌 확정 의상 — 여 13 + 남 11 (기존 7 + 보정 10 + 신규 7 · 재생성 5벌 합류) · assets/chars/ */
     list: {
       f: [
         ['hoodie_skyblue', '하늘색 후드티', '기본', 'f11_hoodie_skyblue'],
         ['coverall', '다크 방진복', '희귀', 'f07_coverall'],
-        ['volunteer_vest', '봉사조끼', '일반', 'f12_volunteer_vest_mixamo_pbr_lite']   // v4.11: 여 봉사조끼 v3 (a3d48e9 · AC 매트·뽀송 보정본 1.98MB)
+        ['volunteer_vest', '봉사조끼', '일반', 'f12_volunteer_vest_mixamo_pbr_lite'],
+        ['kimjang_vest', '김장 조끼', '희귀', 'f_kimjang_vest_mixamo_pbr_lite'],
+        ['leggings', '흰티·검정 레깅스', '일반', 'f_leggings_mixamo_pbr_lite'],
+        ['quilted_vest', '누빔 조끼', '일반', 'f_quilted_vest_mixamo_pbr_lite'],
+        ['shorts_tee', '반팔·반바지', '일반', 'f_shorts_tee_mixamo_pbr_lite'],
+        ['overalls', '멜빵바지', '일반', 'f_overalls_mixamo_pbr_lite'],
+        ['puffer', '크림 숏패딩', '희귀', 'f_puffer_mixamo_pbr_lite'],
+        ['cardigan', '니트 가디건', '일반', 'f_cardigan_mixamo_pbr_lite'],
+        ['dress', '퍼프 원피스', '희귀', 'f_dress_mixamo_pbr_lite'],
+        ['raincoat', '노란 우비', '희귀', 'f_raincoat_mixamo_pbr_lite'],
+        ['cape', '전설 케이프', '전설', 'f_cape_mixamo_pbr_lite']
       ],
       m: [
         ['hoodie_skyblue', '하늘색 후드티', '기본', 'm01_hoodie_skyblue'],
         ['coverall', '다크 방진복', '희귀', 'm06_coverall'],
         ['overalls_tee', '멜빵바지+반팔티', '일반', 'm07_overalls_tee'],
-        ['shorts_tee', '반팔 티·반바지', '일반', 'm09_shorts_tee']
+        ['shorts_tee', '반팔 티·반바지', '일반', 'm09_shorts_tee'],
+        ['volunteer_vest', '봉사조끼', '일반', 'm_volunteer_vest_mixamo_pbr_lite'],
+        ['navy_sweat', '네이비 맨투맨', '일반', 'm_navy_sweat_mixamo_pbr_lite'],
+        ['shirt_slacks', '셔츠+슬랙스', '일반', 'm_shirt_slacks_mixamo_pbr_lite'],
+        ['trackpants', '흰티·트랙팬츠', '일반', 'm_trackpants_mixamo_pbr_lite'],
+        ['puffer', '크림 숏패딩', '희귀', 'm_puffer_mixamo_pbr_lite'],
+        ['raincoat', '노란 우비', '희귀', 'm_raincoat_mixamo_pbr_lite'],
+        ['cape', '전설 케이프', '전설', 'm_cape_mixamo_pbr_lite']
       ]
     }
   };
@@ -11048,11 +11185,11 @@ cat:[
   }
   function v37HeroLabel(id, g){ var L = v37HeroList(g); for (var i = 0; i < L.length; i++) if (L[i][0] === id) return L[i][1] + ' · ' + L[i][2]; return id; }
   function v37HeroName(id, g){ var L = v37HeroList(g); for (var i = 0; i < L.length; i++) if (L[i][0] === id) return L[i][1]; return id; }
-  function v37HeroUrl(g, id){ return 'assets/hero_v37/' + v37HeroFile(g, id) + '.glb'; }
+  function v37HeroUrl(g, id){ return 'assets/chars/' + v37HeroFile(g, id) + '.glb'; }   /* 67번: 24벌 통합 폴더(개별 lazy load — 현재 착장 1벌만) */
   /* 2026-12-26: 하늘색 후드티 여·남 2벌만 교체(293,012 B · 291,448 B) — ASSET_V(3.6.0) 가 그대로라 브라우저가 예전 캐시를 보여 주던 문제.
      이 두 파일의 요청 URL 에만 ?v=261226c 를 붙인다(나머지 hero_v37 22벌은 기존 ?v=3.6.0 유지 — 재다운로드 최소화). */
-  var V37_GLB_VER = { f11_hoodie_skyblue: '261226i', m01_hoodie_skyblue: '261226c', f12_volunteer_vest_mixamo_pbr_lite: '261227b' };
-  function v37HeroVer(g, id){ return V37_GLB_VER[v37HeroFile(g, id)] || ASSET_V; }
+  var V37_GLB_VER = { f11_hoodie_skyblue: 'p24', f07_coverall: 'p24', m01_hoodie_skyblue: 'p24', m06_coverall: 'p24', f_cardigan_mixamo_pbr_lite: 'p24' };   /* 67번: 재생성 5벌 캐시버스터 */
+  function v37HeroVer(g, id){ return V37_GLB_VER[v37HeroFile(g, id)] || 'p24'; }
   function v37LoadHero(g, id){ return loadGLB(v37HeroUrl(g, id), v37HeroVer(g, id)); }
   function v37HeroHas(g, id){ var L = v37HeroList(g); for (var i = 0; i < L.length; i++) if (L[i][0] === id) return true; return false; }
 
@@ -11075,6 +11212,7 @@ cat:[
       S.human = ch;
       V37.gender = g; V37.outfit = id;
       try { crossFadeTo(ch, (CLIP_MAP[S.mode] || CLIP_MAP.Idle).human, 0.01, true); applyTimescales(); } catch (e3) {}
+      try { vCapeSync(); } catch (eCap) {}   /* 67번: 전설 케이프 의상이면 골드 망토 + 반짝이 */
       if (typeof ST !== 'undefined' && ST.data){ ST.data.avatar = { gender: V37.gender, outfit: V37.outfit }; try { stSave(); } catch (e4) {} }
       v37FillHeroUI(); v37SyncHeroUI();
       if (!silent) toast('입었어요 — ' + v37HeroLabel(id, g));
@@ -11104,9 +11242,8 @@ cat:[
     v37HeroList(V37.gender).forEach(function(p){
       var b = document.createElement('button'); b.type = 'button'; b.className = 'w-item';
       var artId = ({ hoodie_skyblue: 'cloth_old_hoodie', coverall: 'outfit_suit', overalls_tee: 'cloth_maid_apron', shorts_tee: 'outfit_tshirt', volunteer_vest: 'outfit_vest' })[p[0]] || 'outfit_tshirt';
-      /* v4.16 (44번): 실제 GLB 옷 시안(성별별 바스트)과 1:1 매칭 — 없으면 기존 아트로 폴백 */
-      var _bustG = { f: { coverall: 1, hoodie_skyblue: 1, volunteer_vest: 1 }, m: { coverall: 1, hoodie_skyblue: 1, overalls_tee: 1, shorts_tee: 1 } };
-      var _imgSrc = (_bustG[V37.gender] && _bustG[V37.gender][p[0]]) ? ('assets/avatars/' + V37.gender + '_' + p[0] + '.webp?v=261227b') : v4ArtUrl(artId);
+      /* 67번: 전 24벌 2D 모델 포즈 WebP 1:1 (work/thumbs_pose/webp24 → assets/thumbs_pose) */
+      var _imgSrc = 'assets/thumbs_pose/' + V37.gender + '_' + p[0] + '.webp?v=p24';
       b.innerHTML = '<img src="' + _imgSrc + '" alt="" loading="lazy"><span>' + escAttr(p[1] + (p[2] === '일반' ? '' : ' · ' + p[2])) + '</span>';   // #86 노란 우비 등 등급 표기
       b.setAttribute('data-v37o', p[0]); b.setAttribute('data-v37g', V37.gender);
       b.addEventListener('click', function(){ v37ApplyHero(null, p[0]); });
@@ -11140,8 +11277,12 @@ cat:[
       if (av){ if (av.gender === 'm' || av.gender === 'f') g = av.gender; o = av.outfit || null; }
       if (!g && typeof NET !== 'undefined' && NET.profile && NET.profile.avatar_base) g = (NET.profile.avatar_base === 'boy') ? 'm' : 'f';
       if (!g) g = 'f';
+      if (o && !v37HeroHas(g, o) && typeof V4_OLD_OUTFIT_MAP !== 'undefined' && V4_OLD_OUTFIT_MAP[o]){   /* 67번: 옛 구매/착장 id 하위호환 */
+        var _mp = V4_OLD_OUTFIT_MAP[o]; if (v37HeroHas(_mp.g, _mp.id)){ g = _mp.g; o = _mp.id; }
+      }
       if (!o || !v37HeroHas(g, o)) o = 'hoodie_skyblue';
       v37BuildHeroUI();
+      try { vCapeSync(); } catch (eCap0) {}
       if (!S.human){ return; }
       if (g !== V37.gender || o !== V37.outfit){ v37ApplyHero(g, o, true); return; }
       v37SyncHeroUI();
@@ -11154,6 +11295,218 @@ cat:[
     for (var k = 0; k < L.length; k++) if (L[k][0] === cur) i = k;
     i = (i + dir + L.length) % L.length;
     v37ApplyHero(g, L[i][0], true); toast('의상 — ' + L[i][1] + ' · ' + L[i][2]);
+  }
+
+  // ---------- 67번: 옛 구매/착장 데이터 하위호환 — 옛 상점 의상 id → 확정 24벌 ----------
+  var V4_OLD_OUTFIT_MAP = {
+    outfit_suit: { g: 'f', id: 'coverall' }, outfit_tshirt: { g: 'f', id: 'shorts_tee' }, outfit_vest: { g: 'f', id: 'volunteer_vest' },
+    outfit_kimchi: { g: 'f', id: 'kimjang_vest' }, cloth_old_hoodie: { g: 'f', id: 'hoodie_skyblue' }, cloth_jp_sweater: { g: 'f', id: 'cardigan' },
+    cloth_pink_cardigan: { g: 'f', id: 'cardigan' }, cloth_treat_apron: { g: 'f', id: 'overalls' }, cloth_drop_vest: { g: 'f', id: 'quilted_vest' },
+    cloth_reflect_tracksuit: { g: 'm', id: 'trackpants' }, cloth_trainer_suit: { g: 'm', id: 'shirt_slacks' }, cloth_stripe_pajama: { g: 'm', id: 'navy_sweat' },
+    cloth_maid_apron: { g: 'f', id: 'dress' }
+  };
+  // ---------- 67번: 확정 24벌 의상 카탈로그 (상점 의상 탭 · 수집함 · 옷장 공용) ----------
+  function v4Outfits24(){
+    var out = [];
+    [['f', '여'], ['m', '남']].forEach(function(gg){
+      var g = gg[0];
+      v37HeroList(g).forEach(function(p){
+        out.push({ id: 'of_' + g + '_' + p[0], g: g, gLabel: gg[1], oid: p[0], name: p[1], grade: p[2], file: p[3],
+                   img: 'assets/thumbs_pose/' + g + '_' + p[0] + '.webp?v=p24' });
+      });
+    });
+    return out;
+  }
+  function v4OutfitById(id){ var a = v4Outfits24(); for (var i = 0; i < a.length; i++) if (a[i].id === id) return a[i]; return null; }
+  function v4OutfitWearing(o){ return !!(o && V37.outfit === o.oid && V37.gender === o.g); }
+
+  // ---------- 67번: 전설 케이프 (f_cape 180° 반전 교정 · 목/어깨 넥라인 밀착 · 황금 emissive + 금가루 반짝이) ----------
+  var VCAPE = { on: true, group: null, spark: null, dotTex: null };
+  function vCapeMat(vc){
+    /* 67번: 매트 골드 유지 + 은은한 황금빛 emissive 광택(전설 느낌) */
+    return new THREE.MeshStandardMaterial({ color: 0xC6911F, metalness: 0.14, roughness: 0.68, emissive: new THREE.Color(0x6a4206), emissiveIntensity: 0.26, side: THREE.DoubleSide, vertexColors: !!vc });
+  }
+  function vCapeRemove(){
+    if (VCAPE.group){
+      if (VCAPE.group.parent) VCAPE.group.parent.remove(VCAPE.group);
+      VCAPE.group.traverse(function(o){ if (o.isMesh || o.isPoints){ try { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); } catch (e) {} } });
+      VCAPE.group = null;
+    }
+    VCAPE.spark = null;
+  }
+  function vCapeAdd(){
+    vCapeRemove();
+    if (!S.human || !S.human.model) return false;
+    var model = S.human.model;
+    var bone = model.getObjectByName('mixamorigSpine2') || model.getObjectByName('mixamorig:Spine2') || model.getObjectByName('mixamorigSpine1') || model.getObjectByName('mixamorig:Spine1');
+    var neck = model.getObjectByName('mixamorigNeck') || model.getObjectByName('mixamorig:Neck');
+    var hips = model.getObjectByName('mixamorigHips') || model.getObjectByName('mixamorig:Hips');
+    if (!bone || !neck || !hips) return false;
+    try { if (S.human.mixer) S.human.mixer.update(0.02); } catch (eM) {}
+    S.human.root.updateMatrixWorld(true);
+    var sc = (S.human.height || 0.80) / 1.80;
+    var pNeck = new THREE.Vector3(); neck.getWorldPosition(pNeck);
+    var pHips = new THREE.Vector3(); hips.getWorldPosition(pHips);
+    var pSpine = new THREE.Vector3(); bone.getWorldPosition(pSpine);
+    var cx = pSpine.x, cz = pSpine.z;            // 아래쪽(등) 중심
+    var nx = pNeck.x, nz = pNeck.z;              // 67번: 위쪽(목) 중심 — 목·어깨 살 틈 최소화 밀착
+    var yTop = pNeck.y + 0.020 * sc;             // 67번: 넥라인을 머리카락 끝(어깨선)에 딱 맞닿게 올림
+    var yBot = pHips.y - 0.125 * sc;
+    var Lc = yTop - yBot;
+    /* 67번: 망토가 향할 '등 뒤' 방향을 양팔 뼈 실측으로 계산 — f_cape 180° 앞뒤 반전 자동 교정(여·남 공통) */
+    var laB = model.getObjectByName('mixamorigLeftArm') || model.getObjectByName('mixamorig:LeftArm');
+    var raB = model.getObjectByName('mixamorigRightArm') || model.getObjectByName('mixamorig:RightArm');
+    var phi = 0, fwdX = 0, fwdZ = 1;
+    if (laB && raB){
+      var pLa = new THREE.Vector3(), pRa = new THREE.Vector3();
+      laB.getWorldPosition(pLa); raB.getWorldPosition(pRa);
+      var lx = pLa.x - pRa.x, lz = pLa.z - pRa.z, ll = Math.hypot(lx, lz) || 1;
+      lx /= ll; lz /= ll;
+      phi = Math.atan2(lz, lx);                  // θ=0(등 뒤) 회전각 — 등 뒤 방향 = (lz, -lx)
+      fwdX = -lz; fwdZ = lx;                     // 정면 = left × up
+    }
+    /* 반지름 프로파일 [v, m] : 67번 목 밀착 */
+    var RPROF = [[0.00, 0.079], [0.020, 0.158], [0.050, 0.230], [0.09, 0.272], [0.14, 0.298], [0.22, 0.316],
+                 [0.33, 0.332], [0.45, 0.352], [0.60, 0.374], [0.76, 0.394], [0.89, 0.410], [1.00, 0.426]];
+    var TPROF = [[0.00, 0.80], [0.03, 1.06], [0.06, 1.32], [0.10, 1.50], [0.16, 1.66], [0.26, 1.80], [0.42, 1.90],
+                 [0.62, 1.97], [0.82, 2.02], [1.00, 2.06]];
+    function prof(table, v){
+      if (v <= table[0][0]) return table[0][1];
+      for (var i = 1; i < table.length; i++){
+        if (v <= table[i][0]){
+          var t = (v - table[i - 1][0]) / (table[i][0] - table[i - 1][0]);
+          t = t * t * (3 - 2 * t);
+          return table[i - 1][1] * (1 - t) + table[i][1] * t;
+        }
+      }
+      return table[table.length - 1][1];
+    }
+
+    var NU = 96, NV = 52;
+    var geo = new THREE.BufferGeometry();
+    var pos = new Float32Array((NU + 1) * (NV + 1) * 3);
+    var colr = new Float32Array((NU + 1) * (NV + 1) * 3);
+    var idx = [];
+    var k = 0;
+    for (var j = 0; j <= NV; j++){
+      var v = j / NV;
+      var y = yTop - Lc * v;
+      var thMax = prof(TPROF, v);
+      var r0 = prof(RPROF, v) * sc;
+      for (var i = 0; i <= NU; i++){
+        var u = i / NU * 2 - 1;
+        var th = u * thMax;
+        var pleat = 0.68 * Math.sin(th * 5.2 + 0.30 + 0.45 * v) + 0.32 * Math.sin(th * 8.8 + 1.55 - 0.30 * v);
+        var amp = (0.004 + 0.060 * Math.pow(v, 1.12)) * sc;
+        var rr = r0 + pleat * amp;
+        var mv = Math.min(1, v / 0.22); mv = mv * mv * (3 - 2 * mv);   // 67번: 목 중심 → 등(Spine) 중심으로 부드럽게 이동
+        var bxc = nx + (cx - nx) * mv, bzc = nz + (cz - nz) * mv;
+        var x = bxc + rr * Math.sin(th + phi);
+        var z = bzc - rr * Math.cos(th + phi);
+        var yy = y;
+        yy -= 0.020 * sc * Math.cos(th * 0.85) * v * v;
+        yy += 0.008 * sc * pleat * v * v;
+        pos[k * 3] = x; pos[k * 3 + 1] = yy; pos[k * 3 + 2] = z;
+        var kd = 0.5 + 0.5 * pleat;
+        var shade = (0.30 + 0.70 * kd) * (1 - 0.05 * v);
+        colr[k * 3] = shade; colr[k * 3 + 1] = shade; colr[k * 3 + 2] = shade;
+        k++;
+      }
+    }
+    for (var jj = 0; jj < NV; jj++){
+      for (var ii = 0; ii < NU; ii++){
+        var a0 = jj * (NU + 1) + ii, b0 = a0 + 1, c0 = a0 + (NU + 1), d0 = c0 + 1;
+        idx.push(a0, c0, b0, b0, c0, d0);
+      }
+    }
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colr, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+
+    var mat = vCapeMat(true);
+    var matTrim = vCapeMat(false);
+    var grp = new THREE.Group(); grp.name = 'GOLD_CAPE';
+    var sheet = new THREE.Mesh(geo, mat); sheet.name = 'capeSheet'; sheet.frustumCulled = false; sheet.castShadow = false; sheet.receiveShadow = false;
+    grp.add(sheet);
+
+    var bandGeo = new THREE.TorusGeometry(0.083 * sc, 0.012 * sc, 10, 30);
+    var band = new THREE.Mesh(bandGeo, matTrim);
+    band.rotation.x = Math.PI / 2;
+    band.position.set(nx, yTop - 0.004 * sc, nz);
+    band.castShadow = false; band.receiveShadow = false;
+    grp.add(band);
+
+    var claspGeo = new THREE.SphereGeometry(0.024 * sc, 18, 14);
+    var clasp = new THREE.Mesh(claspGeo, matTrim);
+    clasp.position.set(nx + fwdX * 0.086 * sc, yTop - 0.012 * sc, nz + fwdZ * 0.086 * sc);
+    clasp.castShadow = false; clasp.receiveShadow = false;
+    grp.add(clasp);
+
+    /* 67번: 전설 케이프 반짝이 — 천 위를 천천히 스치는 미세 금가루 10개 (Points 1개 · 초경량 GPU) */
+    var NS = 10;
+    var spPos = new Float32Array(NS * 3), spCol = new Float32Array(NS * 3), spPh = [];
+    for (var si = 0; si < NS; si++){
+      var sv = 0.08 + 0.80 * ((si * 0.6180339887) % 1);
+      var su = (((si * 0.3819660113) % 1) * 2 - 1) * 0.86;
+      var sth = su * prof(TPROF, sv) + phi;
+      var sr = prof(RPROF, sv) * sc * 1.045;
+      var smv = Math.min(1, sv / 0.22); smv = smv * smv * (3 - 2 * smv);
+      var sbx = nx + (cx - nx) * smv, sbz = nz + (cz - nz) * smv;
+      var sby = yTop - Lc * sv + 0.006 * sc;
+      spPos[si * 3] = sbx + sr * Math.sin(sth); spPos[si * 3 + 1] = sby; spPos[si * 3 + 2] = sbz - sr * Math.cos(sth);
+      spCol[si * 3] = 1; spCol[si * 3 + 1] = 0.92; spCol[si * 3 + 2] = 0.62;
+      spPh.push({ ph: si * 1.37, sp: 0.55 + 0.35 * ((si * 0.37) % 1) });
+    }
+    var spGeo = new THREE.BufferGeometry();
+    spGeo.setAttribute('position', new THREE.BufferAttribute(spPos, 3));
+    spGeo.setAttribute('color', new THREE.BufferAttribute(spCol, 3));
+    var spMat = new THREE.PointsMaterial({ size: 0.036 * (sc / 0.444), map: vCapeDotTex(), vertexColors: true, transparent: true, opacity: 1.0, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
+    var spark = new THREE.Points(spGeo, spMat);
+    spark.name = 'capeSpark'; spark.frustumCulled = false;
+    grp.add(spark);
+    VCAPE.spark = { pts: spark, n: NS, base: spPos.slice(0), ph: spPh, top: yTop, sc: sc };
+
+    S.scene.add(grp);
+    grp.updateMatrixWorld(true);
+    bone.updateMatrixWorld(true);
+    if (typeof bone.attach === 'function') bone.attach(grp); else { grp.parent.remove(grp); bone.add(grp); }
+    VCAPE.group = grp;
+    return true;
+  }
+  function vCapeSync(){   // 현재 입은 의상이 케이프면 Spine2 에 망토 attach, 아니면 제거
+    if (V37.outfit === 'cape' && VCAPE.on) vCapeAdd(); else vCapeRemove();
+  }
+  function vCapeSet(on){
+    VCAPE.on = !!on;
+    vCapeSync();
+  }
+  function vCapeDotTex(){
+    if (VCAPE.dotTex) return VCAPE.dotTex;
+    var c = document.createElement('canvas'); c.width = 32; c.height = 32;
+    var g = c.getContext('2d');
+    var gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+    gr.addColorStop(0, 'rgba(255,252,235,1)'); gr.addColorStop(0.42, 'rgba(255,228,140,0.92)'); gr.addColorStop(1, 'rgba(255,200,70,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+    var tx = new THREE.CanvasTexture(c); tx.encoding = THREE.sRGBEncoding; VCAPE.dotTex = tx; return tx;
+  }
+  function vCapeTick(dt, now){
+    if (!VCAPE.group || !VCAPE.spark) return;
+    var sp = VCAPE.spark, pos = sp.pts.geometry.attributes.position, col = sp.pts.geometry.attributes.color;
+    if (!pos || !col) return;
+    var t = (now || 0) / 1000, arr = pos.array, carr = col.array, sc = sp.sc || 0.444;
+    for (var i = 0; i < sp.n; i++){
+      var p = sp.ph[i];
+      var drift = ((t * 0.018 * p.sp + p.ph * 0.07) % 1);
+      arr[i * 3] = sp.base[i * 3] + Math.sin(t * 0.8 + p.ph) * 0.010 * sc;
+      arr[i * 3 + 1] = sp.base[i * 3 + 1] + (drift - 0.35) * 0.07 * sc;
+      arr[i * 3 + 2] = sp.base[i * 3 + 2] + Math.cos(t * 0.65 + p.ph * 1.3) * 0.008 * sc;
+      var tw = 0.55 + 0.45 * Math.sin(t * 1.9 * p.sp + p.ph * 2.1);
+      var fade = Math.sin(Math.PI * drift);
+      var b = Math.max(0.30, tw * (0.45 + 0.55 * fade));
+      carr[i * 3] = b; carr[i * 3 + 1] = b * 0.90; carr[i * 3 + 2] = b * 0.55;
+    }
+    pos.needsUpdate = true; col.needsUpdate = true;
   }
 
   // ---------- #84 야외 NPC 품종 교정 + #93 뭉크 ----------
@@ -11443,7 +11796,8 @@ cat:[
         slot.rec = null; slot.day = 0;
         setSlotStage(slot, 0);
         addReward(10, 5);
-        toast('수확 완료! +10 코인 · +5 경험치' + (sp ? ' · ' + v35PlantLabel(sp) : ''));
+        var _flAdd = false; try { _flAdd = !!(sp && v4FlowerAdd(sp)); } catch (eFlA) {}   // 24번: 수확한 꽃은 꽃 주머니에
+        toast('수확 완료! +10 코인 · +5 경험치' + (sp ? ' · ' + v35PlantLabel(sp) : '') + (_flAdd ? ' · 꽃 주머니에 담았어요 (텃밭에서 마당에 놓기)' : ''));
         sparkleAt(slot.x, 0.28, slot.z);
         try { v4Sfx('coin'); } catch (eS3) {}
         try { var _nbk = nearestDogTo(slot.x, slot.z); if (_nbk) v37BarkFor(_nbk); } catch (eB) {}
@@ -12428,6 +12782,7 @@ cat:[
     try { v37UpdateBar(now); } catch (e0) {}
     try { v37UpdateCritters(dt, now); } catch (e1) {}
     try { v37UpdatePlotPop(now); } catch (e2) {}
+    try { vCapeTick(dt, now); } catch (eCapT) {}
     try { if (V37OBST_T < now){ V37OBST_T = now + 400; v37BuildObst(); } } catch (e3) {}
     try {
       if (S.pendingPlot && now > S.pendingPlot.until){ S.pendingPlot = null; }
@@ -13227,15 +13582,28 @@ cat:[
       box.innerHTML = h + v4RareCodexHtml(mode, cards, rares);
       return;
     }
-    var have = cat.filter(function(c){ return owned[String(c.id)]; }).length;
-    h += '<div class="v4-cdx-top"><span class="v4-cdx-sum">보유 <b>' + have + '</b> / 전체 <b>' + cat.length + '</b></span><span class="v4-cdx-tog">' +
+    var _outs24 = v4Outfits24();
+    var _visPets = cat.filter(function(c){ return V4_SHOP_TABS[1].kinds.indexOf(c.kind) >= 0 && !v4ItemHidden(c); });
+    var have = _visPets.filter(function(c){ return owned[String(c.id)]; }).length + _outs24.length;
+    var _totAll = _visPets.length + _outs24.length;
+    h += '<div class="v4-cdx-top"><span class="v4-cdx-sum">보유 <b>' + have + '</b> / 전체 <b>' + _totAll + '</b></span><span class="v4-cdx-tog">' +
          '<button type="button" data-cdxtab="own" class="' + (mode === 'own' ? 'on' : '') + '">모은 것</button>' +
          '<button type="button" data-cdxtab="all" class="' + (mode === 'all' ? 'on' : '') + '">전체</button></span></div>';
     // 희귀 동작 도감은 모은 것 보기에도 항상 먼저 표시
     h += v4RareCodexHtml(mode, cards, rares);
     var anyShown = false;
+    /* 67번: 의상 24벌 — 2D 모델 포즈 WebP 1:1 */
+    anyShown = true;
+    h += '<div class="w-sec">의상 · ' + _outs24.length + ' / ' + _outs24.length + '</div><div class="v4-cards">';
+    _outs24.forEach(function(o){
+      var on = v4OutfitWearing(o);
+      h += '<button type="button" class="v4-card own' + (on ? ' equipped' : '') + '" data-codex="' + escAttr(o.id) + '">' +
+           '<img src="' + o.img + '" alt="" loading="lazy" decoding="async">' +
+           '<span class="v4-cn">' + escAttr(o.name) + '</span><span class="v4-cs">' + escAttr(o.gLabel + ' · ' + (on ? '착용 중' : '모음')) + '</span></button>';
+    });
+    h += '</div>';
     V4_SHOP_TABS.forEach(function(t){
-      if (t.k === 'donate') return;
+      if (t.k === 'donate' || t.k === 'cloth') return;   /* 67번: 옛 cloth 카탈로그는 숨김 */
       var g = cat.filter(function(it){ return t.kinds.indexOf(it.kind) >= 0; });
       if (!g.length) return;
       var gHave = g.filter(function(c){ return owned[String(c.id)]; }).length;
@@ -13338,6 +13706,19 @@ cat:[
       });
       h += '</div>';
     }
+    // 24번: 재배 꽃 — 마당에 놓기 (경량 · 최대 80송이)
+    var fw = { bag: [], placed: 0, max: 80 }; try { fw = v4FlowerCounts(); } catch (eFw) {}
+    h += '<div class="cy-gd-sec">재배 꽃 · 마당에 놓기 (' + fw.placed + ' / ' + fw.max + ')</div>';
+    h += '<div class="cy-gd-plants">';
+    fw.bag.forEach(function(fb){
+      var can = fb.n > 0 && fw.placed < fw.max;
+      h += '<button type="button" class="cy-gd-pl' + (fb.n > 0 ? ' on' : '') + '" data-gdflower="' + escAttr(fb.sp) + '"' + (can ? '' : ' disabled') + '>' +
+           '<img src="' + v4ArtUrl('pl_' + fb.sp) + '" alt="" loading="lazy">' +
+           '<b>' + escAttr(fb.name) + '</b><span>' + fb.n + '송이</span></button>';
+    });
+    h += '</div>';
+    if (fw.placed > 0) h += '<button type="button" class="cy-gd-flwclr" data-gdflowerclear="1">마당에 놓은 꽃 ' + fw.placed + '송이 거두기</button>';
+    h += '<p class="v4-sheetnote">꽃을 수확하면 꽃 주머니에 담겨요. 카드를 누르면 화단 둘레에 한 송이씩 놓이고(최대 ' + fw.max + '송이), 이 기기에 자동 저장돼요.</p>';
     if (typeof PLANT_SETS !== 'undefined' && typeof PLANT_LABEL !== 'undefined'){
       var sets = [['일반', PLANT_SETS.normal], ['희귀', PLANT_SETS.rare], ['전설', PLANT_SETS.ult]];
       var totP = 0; sets.forEach(function(x){ totP += x[1].length; });
@@ -14119,7 +14500,9 @@ cat:[
       var cdt = e.target && e.target.closest ? e.target.closest('[data-cdxtab]') : null;
       if (cdt){ try { V4CODEX.mode = (cdt.getAttribute('data-cdxtab') === 'all') ? 'all' : 'own'; v4OpenCodex(0); } catch (eCdt) {} return; }
       var cb = e.target && e.target.closest ? e.target.closest('[data-codex]') : null; if (!cb) return;
-      var cid = cb.getAttribute('data-codex'); var own = {}; try { own = ownedBaseSet(); } catch (e0) {}
+      var cid = cb.getAttribute('data-codex');
+      if (String(cid).indexOf('of_') === 0){ var ofo2 = v4OutfitById(cid); if (ofo2){ try { v37ApplyHero(ofo2.g, ofo2.oid); } catch (eOf2) {} setTimeout(function(){ try { v4OpenCodex(0); } catch (eOf3) {} }, 350); } return; }
+      var own = {}; try { own = ownedBaseSet(); } catch (e0) {}
       var cat = (typeof NET !== 'undefined' && NET.catalog) || [], item = null;
       cat.forEach(function(c){ if (String(c.id) === String(cid)) item = c; });
       if (own[cid]){ try { shopClick(cid); } catch (e1) {} return; }   // 보유 아이템 → 바로 착용
@@ -14140,6 +14523,17 @@ cat:[
       }
       var gdgo = e.target.closest ? e.target.closest('[data-gdgo]') : null;   // v4.19 (69번): 텃밭 시트 → 밭으로 걸어가기
       if (gdgo){ v4CloseSheet(); try { v4GoGarden(); } catch (eGd) {} return; }
+      var gdf = e.target.closest ? e.target.closest('[data-gdflower]') : null;   // 24번: 재배 꽃 마당에 놓기
+      if (gdf){
+        var fsp = gdf.getAttribute('data-gdflower'), fr = null;
+        try { fr = v4FlowerPlace(fsp); } catch (eFlP) { fr = { ok: false, reason: 'err' }; }
+        if (fr && fr.ok){ v4Toast(v35PlantLabel(fsp) + ' 한 송이를 화단 둘레에 놓았어요 (' + fr.n + ' / ' + V4FLW.MAX + ')', null, 2000, 'flw'); try { v4OpenGarden(0); } catch (eFlR) {} }
+        else if (fr && fr.reason === 'cap') v4Toast('꽃은 최대 ' + V4FLW.MAX + '송이까지 놓을 수 있어요', null, 1800, 'flwcap');
+        else if (fr && fr.reason === 'empty') v4Toast('꽃 주머니에 그 꽃이 없어요', null, 1800, 'flw0');
+        return;
+      }
+      var gdfc = e.target.closest ? e.target.closest('[data-gdflowerclear]') : null;
+      if (gdfc){ try { v4FlowerClear(); v4Toast('마당에 놓은 꽃을 모두 거뒀어요 — 꽃 주머니로 돌아왔어요', null, 1900, 'flwc'); v4OpenGarden(0); } catch (eFlC) {} return; }
       var b = e.target.closest ? e.target.closest('[data-v4name]') : null; if (!b) return;
       var nm = b.getAttribute('data-v4name'); v4CloseSheet(); v4GoFeedByName(nm);
     });
@@ -16797,6 +17191,8 @@ cat:[
           toggleFreeCam: toggleFreeCam,
           freeCam: function(on){ return applyFreeCam(on !== false, true); },
           camTick: function(dt){ updateCamRubber(dt || 0.05); return { delta: CAMROT.delta, dphi: CAMROT.dphi, vel: CAMROT.vel || 0, tSince: CAMROT.tSince || 0 }; },
+          camRot: function(){ return { delta: CAMROT.delta, dphi: CAMROT.dphi, vel: CAMROT.vel || 0, tSince: CAMROT.tSince || 0, dragging: CAMROT.dragging, pid: CAMROT.pid, pts: CAMROT.pts, axis: CAMROT.axis, baseDelta: CAMROT.baseDelta }; },
+          camDragTest: function(delta, vel){ CAMROT.delta = delta; CAMROT.vel = vel || 0; CAMROT.tSince = 0; applyCamRot(CAMROT.delta, CAMROT.dphi); return { delta: CAMROT.delta, vel: CAMROT.vel || 0, tSince: CAMROT.tSince || 0 }; },
           freeCamState: function(){ return { free: FREE.on, delta: CAMROT.delta, dphi: CAMROT.dphi, vel: CAMROT.vel || 0, tSince: CAMROT.tSince || 0, rotLock: ROTLOCK.on, limit: CAM_ROT_LIM, dragging: CAMROT.dragging, autoRet: V37_AUTORET.on, min: S.controls ? S.controls.minDistance : null, max: S.controls ? S.controls.maxDistance : null, pos: S.camera ? [S.camera.position.x, S.camera.position.y, S.camera.position.z] : null, target: S.controls ? [S.controls.target.x, S.controls.target.y, S.controls.target.z] : null }; },
           renderNow: function(){ S.controls.update(); S.renderer.render(S.scene, S.camera); },
           // ---- v3.1 (2단계) 체험판 API (검수·테스트용) ----
@@ -17173,6 +17569,10 @@ cat:[
           v37Gear: function(force){ var q = document.getElementById('gearPanel'); var on = (force === undefined) ? !(q && q.classList.contains('on')) : !!force; return v37SetGearPanel(on); },
           v37SetTime: v37SetTimeMode,
           v37ApplyHero: v37ApplyHero,
+          vOutfits24: function(){ return v4Outfits24().map(function(o){ return { id: o.id, g: o.g, oid: o.oid, name: o.name, img: o.img }; }); },
+          vCapeState: function(){ var e = null; if (VCAPE.group) VCAPE.group.traverse(function(o){ if (o.name === 'capeSheet' && o.material) e = { i: o.material.emissiveIntensity, hex: o.material.emissive.getHexString() }; }); var sp = VCAPE.spark; var nm = 0; if (VCAPE.group) VCAPE.group.traverse(function(o){ if (o.isMesh) nm++; }); return { on: VCAPE.on, attached: !!(VCAPE.group && VCAPE.group.parent), meshes: nm, spark: sp ? sp.n : 0, emissive: e, outfit: V37.outfit, gender: V37.gender }; },
+          vCapeSet: function(on){ vCapeSet(on); return VCAPE.on; },
+          vFlowers: { counts: v4FlowerCounts, add: function(sp){ return v4FlowerAdd(sp); }, place: function(sp){ return v4FlowerPlace(sp); }, clear: v4FlowerClear, restore: v4FlowersRestore, state: function(){ return { bag: v4FlowerBag(), placed: v4FlowerPlaced().map(function(r){ return { sp: r.sp, x: r.x, z: r.z, rot: r.rot }; }), max: V4FLW.MAX, rt: V4FLW.rt.length }; } },
           v37Vol: v37SetVol,
           v37TapWeed: function(i){ var ws = V37CRIT.weeds.filter(function(w){ return !w.pulled; }); if (ws[i || 0]) v37PullWeed(ws[i || 0], true); return ws.length; },
           v37CatchMouse: function(i){ var ms = V37CRIT.mice.filter(function(m){ return m && m.alive; }); if (ms[i || 0]){ v37CatchMouse(ms[i || 0], true); return true; } return false; },
