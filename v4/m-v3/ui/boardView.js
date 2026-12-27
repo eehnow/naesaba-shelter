@@ -72,6 +72,15 @@ export function init(panelEl) {
     if (e.target.closest('[data-retry]')) loadPage(true);
   });
   el.more.addEventListener('click', function () { loadPage(false); });
+  /* v4.12: 상세에서 게시글을 지우면 목록·고정 공지를 바로 다시 받아 온다 */
+  window.addEventListener('v4:post-deleted', function () {
+    if (!activatedOnce) return;
+    store.loadNotices({ force: true }).then(function (arr) {
+      pinned = (arr || []).slice(0, 3);
+      renderPinned();
+    }).catch(function () { /* 고정 공지는 없어도 됨 */ });
+    loadPage(true);
+  });
 }
 
 function renderChips() {
@@ -121,12 +130,14 @@ async function loadPage(reset) {
   const mySeq = ++seq;
   loading = true;
   error = '';
-  if (reset) { posts = []; seen = new Set(); cursor = null; hasMore = true; loaded = false; total = null; }
+  /* v4.12: 새 목록을 받기 전에는 기존 목록을 지우지 않는다 — 재탭·삭제 뒤 새로고침이 실패해도 보던 목록은 그대로 */
+  const prev = reset ? { posts: posts, seen: seen, cursor: cursor, hasMore: hasMore, loaded: loaded, total: total } : null;
   setBusy(true);
   renderSubline();
   try {
     const res = await sbGetPage(buildUrl(reset ? null : cursor), { timeoutMs: 12000 });
     if (mySeq !== seq) return;
+    if (reset) { posts = []; seen = new Set(); cursor = null; hasMore = true; loaded = false; total = null; }
     const arr = res.rows || [];
     const more = arr.length > PAGE;
     const pageRows = arr.slice(0, PAGE);
@@ -148,6 +159,7 @@ async function loadPage(reset) {
     renderList();
   } catch (e) {
     if (mySeq !== seq) return;
+    if (reset && prev) { posts = prev.posts; seen = prev.seen; cursor = prev.cursor; hasMore = prev.hasMore; loaded = prev.loaded; total = prev.total; }
     if (!posts.length) { error = '게시글을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'; }
     renderList();
   } finally {

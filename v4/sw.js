@@ -1,12 +1,12 @@
-/* 내사바 v4 전용 Service Worker — /naesaba-shelter/v4/ 만 담당한다. (v4.11: 캐시 이름 naesaba-v4-v11 · 뒤로가기 화면 한 겹=history 엔트리 하나(영상 → 글 상세 → 탭 → 홈) · 새 iframe 요소 교체 · 홈 '앱을 종료하시겠습니까?' 확인 시트 · 운영자 사칭 예약어 추가)
-   - 캐시는 'naesaba-v4-v11' 하나뿐이다. 루트(main) SW 의 'naesaba-shell-*' 캐시와 완전히 분리된다.
+/* 내사바 v4 전용 Service Worker — /naesaba-shelter/v4/ 만 담당한다. (v4.12: 캐시 이름 naesaba-v4-v12 · 게시글 상세 삭제 버튼(운영자·작성자만) + 확인창 · 바깥 앱 당겨서 새로고침 복원(오버레이 내부는 contain) · 같은 탭 재탭=맨 위 스크롤+경량 최신 재조회)
+   - 캐시는 'naesaba-v4-v12' 하나뿐이다. 루트(main) SW 의 'naesaba-shell-*' 캐시와 완전히 분리된다.
    - activate 에서 지우는 것은 'naesaba-v4-' 로 시작하는 옛 캐시(naesaba-v4-v1 등)뿐이다.
      main 캐시(naesaba-shell-*)·localStorage 는 절대 건드리지 않는다.
    - Supabase(co주소) REST/Auth/Storage 요청은 절대 가로채지도, 캐시에 넣지도 않는다(그대로 네트워크로 통과).
    - /v4/ 밖의 같은 출처 요청도 건드리지 않는다.
    - network-first: 온라인일 땐 항상 새 내용, 오프라인일 때만 캐시로 응답한다.
      (같은 출처 /v4/ 정적 셸·에셋·WebP 썸네일만 응답 후 캐시에 복사한다) */
-const CACHE = 'naesaba-v4-v11';
+const CACHE = 'naesaba-v4-v12';
 const CACHE_PREFIX = 'naesaba-v4-';
 const V4_BASE = new URL('./', self.location.href).pathname; /* '/naesaba-shelter/v4/' */
 const SUPABASE_HOST = /(^|\.)supabase\.co$/i;

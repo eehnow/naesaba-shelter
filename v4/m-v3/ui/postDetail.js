@@ -9,7 +9,7 @@
 import * as overlayManager from '../../m-v1/ui/overlayManager.js';
 import * as authMachine from '../../m-v1/auth/authMachine.js';
 import * as store from '../data/store.js';
-import { sbGet, sbInsert } from '../api.js';
+import { sbGet, sbInsert, sbDelete } from '../api.js';
 import { esc, linkify, fmtFull, relTime, nicknameOf, tagClass } from '../data/format.js';
 import { getPostMedia, resolveTikTokThumb } from '../data/media.js';
 import { BACK_SVG } from './cards.js';
@@ -18,11 +18,18 @@ import * as link from './link.js';
 
 const EMPTY_MEDIA = { videos: [], images: [], links: [] };
 const PLAY_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg>';
+/* v4.12: 운영자 판별 — profiles.role === 'admin' 또는 아래 두 이메일(서버 is_naesaba_admin() 와 같은 기준) */
+const ADMIN_EMAILS = ['eehnoweel@gmail.com', 'luvdogtv@gmail.com'];
 
 const detailCache = new Map();
 let el = null;
 let bodyEl = null;
 let sheetEl = null;
+let delBtn = null;
+let delSpacer = null;
+let delConfirmEl = null;
+let deleting = false;
+let delErr = '';
 let currentId = null;
 let post = null;
 let media = EMPTY_MEDIA;
@@ -46,12 +53,37 @@ export function initPostDetail() {
       '<header class="v2-detail-bar">' +
         '<button type="button" class="v2-icon-btn" data-close aria-label="닫기">' + BACK_SVG + '</button>' +
         '<span class="v2-detail-bar-title">게시글</span>' +
-        '<span class="v2-icon-spacer" aria-hidden="true"></span>' +
+        '<span class="v2-detail-right">' +
+          '<span class="v2-icon-spacer" id="v2-post-del-spacer" aria-hidden="true"></span>' +
+          '<button type="button" class="v4-post-del" id="v2-post-del" data-action="post-delete" hidden aria-label="이 게시글 삭제">삭제</button>' +
+        '</span>' +
       '</header>' +
       '<div class="v2-detail-body" id="v2-post-detail-body"></div>' +
     '</div>';
   sheetEl = el.querySelector('.v2-detail-sheet');
   bodyEl = el.querySelector('#v2-post-detail-body');
+  delBtn = el.querySelector('#v2-post-del');
+  delSpacer = el.querySelector('#v2-post-del-spacer');
+
+  /* v4.12: 삭제 확인창 — 작성자·운영자에게만 보이는 '삭제' 버튼을 누르면 뜬다 */
+  delConfirmEl = document.createElement('div');
+  delConfirmEl.id = 'v4-post-del-confirm';
+  delConfirmEl.className = 'v4-exit v4-del';
+  delConfirmEl.hidden = true;
+  delConfirmEl.setAttribute('aria-hidden', 'true');
+  delConfirmEl.innerHTML = [
+    '<div class="v4-exit-card" role="alertdialog" aria-modal="true" aria-labelledby="v4-del-title" aria-describedby="v4-del-desc">',
+    '  <p class="v4-exit-badge">게시글 삭제</p>',
+    '  <h2 class="v4-exit-title" id="v4-del-title">이 게시글을 삭제하시겠습니까?</h2>',
+    '  <p class="v4-exit-desc" id="v4-del-desc">삭제한 글은 되돌릴 수 없어요.</p>',
+    '  <p class="v4-del-err" id="v4-del-err" role="alert" hidden></p>',
+    '  <div class="v4-exit-actions">',
+    '    <button type="button" class="v3-btn v3-tone-gray v3-btn-big v4-exit-btn" data-del="cancel">취소</button>',
+    '    <button type="button" class="v3-btn v3-tone-red v3-btn-big v4-exit-btn" data-del="confirm">삭제</button>',
+    '  </div>',
+    '</div>',
+  ].join('\n');
+  el.appendChild(delConfirmEl);
 
   overlayManager.registerOverlay({
     id: 'post',
@@ -60,13 +92,21 @@ export function initPostDetail() {
     ttlMs: 10 * 60 * 1000,
     onClose: function () {
       try { mediaViewer.close(); } catch (e0) { /* 무시 */ }
-      currentId = null; post = null; media = EMPTY_MEDIA; comments = []; commentsState = 'idle'; posting = false; composeErr = '';
+      currentId = null; post = null; media = EMPTY_MEDIA; comments = []; commentsState = 'idle'; posting = false; composeErr = ''; deleting = false; delErr = '';
+      if (delConfirmEl) { delConfirmEl.hidden = true; delConfirmEl.setAttribute('aria-hidden', 'true'); }
     },
   });
 
   el.addEventListener('click', function (e) {
     if (e.target === el) { overlayManager.closeOverlay('post', 'backdrop'); return; }
     if (e.target.closest('[data-close]')) { overlayManager.closeOverlay('post', 'close_button'); return; }
+    const db = e.target.closest('[data-del]');
+    if (db) {
+      if (db.getAttribute('data-del') === 'confirm') performDelete();
+      else closeDelConfirm();
+      return;
+    }
+    if (delConfirmEl && !delConfirmEl.hidden && e.target === delConfirmEl) { closeDelConfirm(); return; }
     const vb = e.target.closest('[data-video-idx]');
     if (vb) { mediaViewer.openVideos(media.videos, parseInt(vb.getAttribute('data-video-idx'), 10) || 0); return; }
     const ib = e.target.closest('[data-img-idx]');
@@ -75,6 +115,7 @@ export function initPostDetail() {
     if (!btn) return;
     const act = btn.dataset.action;
     if (act === 'login') { link.requestLogin({ type: 'post', id: currentId, notice: btn.dataset.notice || '' }); }
+    else if (act === 'post-delete') { openDelConfirm(); }
     else if (act === 'detail-retry') { post = null; renderLoading(); loadDetail(); }
     else if (act === 'comments-retry') { loadComments(); }
     else if (act === 'comment-submit') { submitComment(); }
@@ -86,6 +127,9 @@ export function initPostDetail() {
     if (f.dataset.form === 'post') submitComment();
   });
   el.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && delConfirmEl && !delConfirmEl.hidden) {
+      e.preventDefault(); e.stopPropagation(); closeDelConfirm(); return;
+    }
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target && e.target.id === 'v2-post-comment-input') {
       e.preventDefault();
       submitComment();
@@ -138,11 +182,13 @@ export function open(postId) {
   const id = String(postId || '');
   if (!id) return;
   currentId = id;
-  composeErr = ''; posting = false;
+  composeErr = ''; posting = false; deleting = false; delErr = '';
+  if (delConfirmEl) { delConfirmEl.hidden = true; delConfirmEl.setAttribute('aria-hidden', 'true'); }
   comments = []; commentsState = 'loading'; commentsError = '';
   const hit = detailCache.get(id);
   post = (hit && (Date.now() - hit.ts < 60000)) ? hit.post : null;
   media = post ? getPostMedia(post) : EMPTY_MEDIA;
+  syncDeleteButton();
   if (post) renderAll(); else renderLoading();
   overlayManager.openOverlay('post');
   try { sheetEl.scrollTop = 0; } catch (e) { /* 무시 */ }
@@ -157,6 +203,123 @@ export function onAuthChange(state, ctx) {
   if (!currentId || !post) return;
   if (overlayManager.getStack().indexOf('post') < 0) return;
   renderComments();
+  syncDeleteButton();
+}
+
+/* ---------- v4.12: 게시글 삭제 (운영자 또는 작성자 본인에게만) ---------- */
+function normAuthor(v) {
+  let s = String(v === undefined || v === null ? '' : v);
+  try { if (s.normalize) s = s.normalize('NFC'); } catch (e) { /* 무시 */ }
+  return s.replace(/\s+/g, ' ').trim();
+}
+
+export function isAdminCtx(ctx) {
+  const c = ctx || {};
+  const p = c.profile || null;
+  if (p && String(p.role || '').toLowerCase() === 'admin') return true;
+  const u = c.user || (c.session && c.session.user) || null;
+  const emails = [u && u.email, p && p.email];
+  for (let i = 0; i < emails.length; i++) {
+    const em = String(emails[i] || '').trim().toLowerCase();
+    if (em && ADMIN_EMAILS.indexOf(em) >= 0) return true;
+  }
+  return false;
+}
+
+/* 삭제 버튼 노출 조건: 로그인 상태 + (운영자 또는 글쓴이 닉네임과 내 닉네임이 같을 때) */
+export function canDeletePost(p, state, ctx) {
+  if (!p) return false;
+  if (state !== 'LOGGED_IN') return false;
+  if (isAdminCtx(ctx)) return true;
+  const me = normAuthor(nicknameOf(ctx || {}));
+  const author = normAuthor(p.author);
+  return !!me && !!author && me === author;
+}
+
+function currentDeleteAllowed() {
+  return canDeletePost(post, authMachine.getState(), authMachine.getContext());
+}
+
+function syncDeleteButton() {
+  if (!delBtn) return;
+  const show = currentDeleteAllowed();
+  delBtn.hidden = !show;
+  delBtn.disabled = deleting;
+  delBtn.textContent = deleting ? '삭제 중…' : '삭제';
+  if (delSpacer) delSpacer.hidden = show;   /* 삭제 버튼이 없을 땐 오른쪽 44px 자리 지킴(제목 가운데 유지) */
+  if (!show && delConfirmEl && !delConfirmEl.hidden) closeDelConfirm();
+}
+
+function openDelConfirm() {
+  if (!currentDeleteAllowed() || deleting) return;
+  delErr = '';
+  if (!delConfirmEl) return;
+  const errEl = delConfirmEl.querySelector('#v4-del-err');
+  if (errEl) { errEl.textContent = ''; errEl.hidden = true; }
+  const confirmBtn = delConfirmEl.querySelector('[data-del="confirm"]');
+  if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.textContent = '삭제'; }
+  const cancelBtn = delConfirmEl.querySelector('[data-del="cancel"]');
+  if (cancelBtn) cancelBtn.disabled = false;
+  delConfirmEl.hidden = false;
+  delConfirmEl.setAttribute('aria-hidden', 'false');
+  if (cancelBtn) { try { cancelBtn.focus({ preventScroll: true }); } catch (e0) { /* 무시 */ } }
+}
+
+function closeDelConfirm() {
+  if (!delConfirmEl || delConfirmEl.hidden) return;
+  delConfirmEl.hidden = true;
+  delConfirmEl.setAttribute('aria-hidden', 'true');
+}
+
+async function performDelete() {
+  if (deleting) return;
+  if (!post || !currentDeleteAllowed()) { closeDelConfirm(); return; }
+  const id = String(post.id);
+  deleting = true; delErr = '';
+  syncDeleteButton();
+  const confirmBtn = delConfirmEl ? delConfirmEl.querySelector('[data-del="confirm"]') : null;
+  const cancelBtn = delConfirmEl ? delConfirmEl.querySelector('[data-del="cancel"]') : null;
+  if (confirmBtn) { confirmBtn.disabled = true; confirmBtn.textContent = '삭제 중…'; }
+  if (cancelBtn) cancelBtn.disabled = true;
+  try {
+    /* return=representation: 실제로 지워진 행이 0개면(RLS 차단) 권한 없음으로 판단한다 */
+    const res = await sbDelete('board_posts?id=eq.' + encodeURIComponent(id), { prefer: 'return=representation' });
+    if (!Array.isArray(res) || !res.length) {
+      const err = new Error('delete_denied'); err.code = 'denied'; throw err;
+    }
+    detailCache.delete(id);
+    /* 댓글 정리(본인·운영자 댓글만 지워질 수 있음) — 실패해도 글 삭제는 끝난 것 */
+    try { await sbDelete('board_comments?post_id=eq.' + encodeURIComponent(id)); } catch (e0) { /* 무시 */ }
+    store.invalidatePosts();
+    deleting = false;
+    closeDelConfirm();
+    /* 상세 닫기 → 셸의 history 스택도 한 겹 걷어 낸다(overlayManager 변경 리스너 → syncNavHistory) */
+    overlayManager.closeOverlay('post', 'deleted');
+    try { window.dispatchEvent(new CustomEvent('v4:post-deleted', { detail: { id: id } })); } catch (e1) { /* 무시 */ }
+    showToast('게시글을 삭제했어요.');
+  } catch (e) {
+    deleting = false;
+    syncDeleteButton();
+    if (confirmBtn) { confirmBtn.disabled = false; confirmBtn.textContent = '삭제'; }
+    if (cancelBtn) cancelBtn.disabled = false;
+    delErr = (e && e.code === 'denied')
+      ? '삭제 권한이 없어요. 작성자나 운영자만 지울 수 있어요.'
+      : '게시글을 삭제하지 못했어요. 잠시 후 다시 시도해 주세요.';
+    const errEl = delConfirmEl ? delConfirmEl.querySelector('#v4-del-err') : null;
+    if (errEl) { errEl.textContent = delErr; errEl.hidden = false; }
+  }
+}
+
+function showToast(msg) {
+  let t = document.getElementById('v4-toast');
+  if (!t) {
+    t = document.createElement('div');
+    t.id = 'v4-toast'; t.className = 'v4-toast'; t.setAttribute('role', 'status');
+    document.body.appendChild(t);
+  }
+  t.textContent = msg; t.classList.add('on');
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(function () { t.classList.remove('on'); }, 2200);
 }
 
 function renderLoading() {
@@ -172,6 +335,7 @@ function renderAll() {
   if (!post) return;
   bodyEl.innerHTML = articleHtml(post) + commentsSectionHtml();
   hydrateTtThumbs();
+  syncDeleteButton();
 }
 
 /* ---------- 영상 카드 (유튜브 · 쇼츠 · 인스타 릴스 · 틱톡) — 글 맨 위에 썸네일로 ---------- */
@@ -400,5 +564,5 @@ async function submitComment() {
 }
 
 export function debug() {
-  return { id: currentId, open: isOpen(), hasPost: !!post, items: media.images.length, images: media.images.length, videos: media.videos.length, links: media.links.length, comments: comments.length, commentsState: commentsState, posting: posting };
+  return { id: currentId, open: isOpen(), hasPost: !!post, author: post ? post.author : '', items: media.images.length, images: media.images.length, videos: media.videos.length, links: media.links.length, comments: comments.length, commentsState: commentsState, posting: posting, canDelete: currentDeleteAllowed(), hasDeleteBtn: !!(delBtn && !delBtn.hidden), deleting: deleting, confirmOpen: !!(delConfirmEl && !delConfirmEl.hidden) };
 }

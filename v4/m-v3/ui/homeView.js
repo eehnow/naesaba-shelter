@@ -102,6 +102,12 @@ export function init(panelEl) {
   window.addEventListener('v4:data', function (e) {
     if (e && e.detail && e.detail.what === 'dogs') renderHero();
   });
+  /* v4.12: 상세에서 게시글을 지우면 홈 '게시판 최근 글'과 공지 바를 바로 다시 받는다 */
+  window.addEventListener('v4:post-deleted', function () {
+    if (!el) return;
+    loadRecent();
+    store.loadNotices({ force: true }).then(function (arr) { notices = arr || []; renderNotice(); }).catch(function () {});
+  });
 }
 
 let activatedOnce = false;
@@ -117,9 +123,7 @@ async function loadAll() {
   const jobs = [
     store.loadDogsIndex().then(function (r) { heroDog = pickHero(r.rows); renderHero(); }).catch(function () {}),
     store.loadNotices().then(function (arr) { notices = arr || []; renderNotice(); }).catch(function () {}),
-    sbGet('board_posts?select=id,title,author,tag,created_at&order=created_at.desc,id.desc&limit=3', { timeoutMs: 12000 })
-      .then(function (rows) { recentPosts = Array.isArray(rows) ? rows : []; if (recentPosts[0]) store.noteLatestPost(recentPosts[0].created_at); renderRecent(); })
-      .catch(function () { recentPosts = []; renderRecent(true); }),
+    loadRecent(),
     feed.load().then(function () { loadedOnce = true; renderHero(); }).catch(function () {}),
   ];
   await Promise.allSettled(jobs);
@@ -131,6 +135,22 @@ async function loadAll() {
 function pickHero(rows) {
   const ordered = feed.orderPhotoFirst(rows || []);
   return ordered.length ? ordered[0] : null;
+}
+
+/* v4.12: 게시판 최근 글 3줄 — 홈 첫 로딩·재탭·게시글 삭제 뒤 가볍게 다시 부른다(약 0.9KB) */
+function loadRecent() {
+  return sbGet('board_posts?select=id,title,author,tag,created_at&order=created_at.desc,id.desc&limit=3', { timeoutMs: 12000 })
+    .then(function (rows) {
+      recentPosts = Array.isArray(rows) ? rows : [];
+      if (recentPosts[0]) { store.noteLatestPost(recentPosts[0].created_at); activityTs = recentPosts[0].created_at; }
+      renderRecent();
+      renderStamp();
+      return recentPosts;
+    })
+    .catch(function () {
+      if (!recentPosts.length) renderRecent(true);
+      return recentPosts;
+    });
 }
 
 function renderHero() {

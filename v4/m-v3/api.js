@@ -188,9 +188,10 @@ export function sbPatch(path, body) {
   return authedFetch('PATCH', path, { body: body, prefer: 'return=representation' });
 }
 
-/* DELETE — 로그인 토큰 또는 방문자 키(allowPublic) */
+/* DELETE — 로그인 토큰 또는 방문자 키(allowPublic)
+   opts.prefer: 기본 'return=minimal' · 'return=representation' 이면 지워진 행 배열을 돌려준다(v4.12 게시글 삭제 확인용) */
 export function sbDelete(path, opts) {
-  return authedFetch('DELETE', path, { prefer: 'return=minimal', allowPublic: !!(opts && opts.allowPublic) });
+  return authedFetch('DELETE', path, { prefer: (opts && opts.prefer) || 'return=minimal', allowPublic: !!(opts && opts.allowPublic) });
 }
 
 /* POST — 로그인 토큰 또는 방문자 키(allowPublic: 좋아요) */

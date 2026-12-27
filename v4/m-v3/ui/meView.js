@@ -385,6 +385,16 @@ function markRecordSynced(item) {
 export function handleSent(item) { markRecordSynced(item); renderDynamic(); }
 export function refreshDynamic() { renderDynamic(); }
 
+/* v4.12: 같은 탭 재탭 — 화면은 그대로 두고 내 정보 숫자만 최신으로 다시 받는다 */
+export function refresh() {
+  renderDynamic();
+  if (currentState === 'LOGGED_IN') {
+    const uid = store.currentUid();
+    if (uid) return loadServerData(uid, true);
+  }
+  return Promise.resolve();
+}
+
 function onAddRecord(e) {
   e.preventDefault();
   if (currentState !== 'LOGGED_IN') return;

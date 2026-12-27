@@ -176,6 +176,13 @@ export function noteLatestPost(iso) {
   if (iso && String(iso) > String(S.latestPostTs || '')) S.latestPostTs = String(iso);
 }
 
+/* v4.12: 게시글을 지웠을 때 머리말 · 공지 캐시를 오래된 것으로 표시한다(다음 조회에서 서버 최신으로 다시 받음) */
+export function invalidatePosts() {
+  S.postsTs = 0;
+  S.noticesTs = 0;
+  emit('posts');
+}
+
 export function getActivityTs() {
   let best = S.latestPostTs || '';
   const dogs = S.dogs;

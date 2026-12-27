@@ -132,7 +132,8 @@ export function refresh() { return loadAll(true); }
 async function loadAll(force) {
   const mySeq = ++seq;
   error = '';
-  if (force || !allDogs.length) { el.feed.innerHTML = '<p class="v3-slim-empty">아이들을 불러오는 중…</p>'; }
+  /* v4.12: 재탭·재조회 때는 보던 피드를 '불러오는 중…'으로 지우지 않는다 — 새 데이터가 오면 조용히 바꿔 그린다 */
+  if (!allDogs.length) { el.feed.innerHTML = '<p class="v3-slim-empty">아이들을 불러오는 중…</p>'; }
   el.errBox.hidden = true;
   try {
     const r = await store.loadDogsIndex({ force: !!force });

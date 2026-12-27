@@ -44,6 +44,7 @@ let subOverride = null;
        · 시트가 떠 있는 채로 뒤로가기 한 번 더 → base 라서 그대로 앱 밖으로 (2회차 종료)
    - 화면의 X·뒤로 버튼·탭 이동처럼 직접 닫은 경우에는 syncNavHistory 가 history.go(-n) 로 엔트리를 걷어 낸다. */
 let navPos = 0;             /* 지금 서 있는 history 엔트리: 0 = base, 1 = 홈 가드, 2+ = 레이어(깊이 = p-1) */
+let retapCount = 0;         /* v4.12: 같은 탭을 한 번 더 누른 횟수(맨 위 스크롤 + 경량 재조회) */
 let navSeq = 0;
 let ignorePop = 0;          /* 우리가 history.go 로 걷어 낸 직후에 오는 popstate 는 우리 것 */
 let reconciling = false;    /* popstate 에서 화면을 닫는 중 — syncNavHistory 가 history 를 건드리지 않게 */
@@ -307,7 +308,10 @@ export function initShell() {
   refs.nav.addEventListener('click', function (e) {
     const b = e.target.closest('.v3-nav-btn');
     if (!b) return;
-    setTab(b.dataset.tab);
+    const name = b.dataset.tab;
+    /* v4.12: 이미 열려 있는 같은 탭을 한 번 더 누르면 → 맨 위로 부드럽게 + 이 탭만 가볍게 최신으로 */
+    if (name === currentTab) { retapTab(name); return; }
+    setTab(name);
   });
   if (refs.brandBtn) refs.brandBtn.addEventListener('click', function () { shelterInfo.open(); });
   refs.loginBtn.addEventListener('click', function () {
@@ -402,6 +406,36 @@ function syncRoomStickyTop() {
 export function openDog(id) { dogDetail.open(id); }
 export function openPost(id) { postDetail.open(id); }
 
+/* v4.12: 같은 탭 재탭 — 페이지를 통째로 새로고침하지 않고(약 1~25KB 조회) 보던 화면은 그대로 둔 채
+   ① 맨 위로 부드럽게 스크롤 ② 그 탭의 최신 글·피드만 다시 받는다. */
+export function retapTab(name) {
+  if (TABS.indexOf(name) < 0) name = currentTab;
+  if (!refs || name !== currentTab) return false;
+  retapCount += 1;
+  try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e0) { try { window.scrollTo(0, 0); } catch (e1) { /* 무시 */ } }
+  const v = views[name];
+  let job = null;
+  try { job = (v && typeof v.refresh === 'function') ? v.refresh() : null; } catch (e2) { job = null; }
+  Promise.resolve(job).then(function () {
+    showShellToast('최신 소식으로 새로고침했어요');
+  }).catch(function () {
+    showShellToast('새로고침하지 못했어요. 잠시 후 다시 시도해 주세요.');
+  });
+  return true;
+}
+
+function showShellToast(msg) {
+  let t = document.getElementById('v4-toast');
+  if (!t) {
+    t = document.createElement('div');
+    t.id = 'v4-toast'; t.className = 'v4-toast'; t.setAttribute('role', 'status');
+    document.body.appendChild(t);
+  }
+  t.textContent = msg; t.classList.add('on');
+  clearTimeout(showShellToast._t);
+  showShellToast._t = setTimeout(function () { t.classList.remove('on'); }, 1800);
+}
+
 function clearPendingWatch() {
   if (pendingWatch) { clearInterval(pendingWatch); pendingWatch = null; }
 }
@@ -481,6 +515,7 @@ export function debugState() {
     ignorePop: ignorePop,
     homeGuardReady: homeGuardReady,
     exitSheetOpen: exitSheetOpen,
+    retapCount: retapCount,
   };
 }
 
