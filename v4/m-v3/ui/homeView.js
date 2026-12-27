@@ -1,14 +1,20 @@
 /* 내사바 v4 · m-v3 · 홈 탭 (승인 시안 v3 스타일)
    구성: 공지 바 → 3D 마당 미리보기 카드(가벼운 WebP 루프, Three.js 없음) → 게시판 최근 글 3줄
-         → 내사바 친구들 큰 인스타 피드 1장(좋아요·댓글·사진 올리기) → 공식 보호소 안내
-   - 가벼운 조회만: dogs 좁은 인덱스(18KB) · board_posts 제목만 3줄(0.9KB) · 공지 3줄(0.6KB)
-     · dog_likes(0.1KB) · dog_comments(6KB) · 첫 사진 WebP 1장. body·image_url 은 절대 여기서 부르지 않는다. */
+         → 공식 보호소 안내 슬림 링크(보호소 안내 시트) → 내사바 친구들 세로 인스타 무한 스크롤 피드
+   - v4.15(31번): '내사바 친구들' = 세로 인스타 무한 스크롤 피드
+       · 정렬: 최근 48시간 새 사진 · 새 댓글 · 좋아요가 있는 아이를 맨 위 최신순 → 나머지(사진 없는 아이 포함)는 오늘 날짜 시드 랜덤 셔플
+       · Egress 보호: 첫 화면엔 2장만 → IntersectionObserver + loading="lazy" 로 3장씩 추가 렌더링 (추가 DB 조회 0회!)
+       · 이미 메모리에 있는 아이 명부(18KB) · 좋아요·댓글(6KB) · 최근 48시간 좋아요(수 KB 이하) 만 쓴다. */
 import * as store from '../data/store.js';
 import * as feed from '../data/feed.js';
 import { sbGet } from '../api.js';
-import { esc, relTime, todayLabel, fmtDateTime, stripTitlePrefix, tagClass, tagShort } from '../data/format.js';
+import { esc, relTime, todayLabel, fmtDateTime, stripTitlePrefix, tagClass, tagShort, dogMatchesStatus, kstDateKey } from '../data/format.js';
 import * as link from './link.js';
 import * as feedCard from './feedCard.js';
+import * as shelterInfo from './shelterInfo.js';
+
+const HOME_FIRST = 2;    /* 첫 화면엔 1~2장만 */
+const HOME_CHUNK = 3;    /* 아래로 스크롤할 때마다 3장씩 추가 */
 
 let root = null;
 let el = null;
@@ -17,9 +23,11 @@ let noticeIdx = 0;
 let noticeTimer = null;
 let recentPosts = [];
 let activityTs = '';
-let heroDog = null;
 let loadedOnce = false;
 let loading = false;
+let homeOrdered = [];
+let homeRendered = 0;
+let io = null;
 
 const HOME_HTML = [
   '<button type="button" class="v3-notice" id="v3-notice" hidden aria-label="보호소 공지 보기">',
@@ -46,23 +54,22 @@ const HOME_HTML = [
   '  </div>',
   '</section>',
 
+  '<button type="button" class="v3-official-link" id="v3-official-link" aria-haspopup="dialog">',
+  '  <span class="v3-official-link-main">',
+  '    <span class="v3-official-link-t">공식 보호소 안내 · 입양과 후원</span>',
+  '    <span class="v3-official-link-n">전화 · 공식 카페 · 후원 계좌 보기</span>',
+  '  </span>',
+  '  <span class="v3-official-link-go" aria-hidden="true">›</span>',
+  '</button>',
+
   '<section class="v3-sec" aria-labelledby="v3-friends-title">',
   '  <div class="v3-sec-head">',
   '    <h2 class="v3-sec-title"><button type="button" class="v3-sec-title-btn" id="v3-friends-title" aria-label="내사바 친구들 · 아이들 탭으로 이동">내사바 친구들</button></h2>',
-  '    <button type="button" class="v3-btn v3-tone-teal v3-btn-sm" id="v3-home-dogs-all">전체 피드 보기 →</button>',
+  '    <button type="button" class="v3-btn v3-tone-teal v3-btn-sm" id="v3-home-dogs-all">아이들 탭 →</button>',
   '  </div>',
   '  <div class="v3-home-feed" id="v3-home-feed"><p class="v3-slim-empty">아이 소식을 불러오는 중…</p></div>',
-  '</section>',
-
-  '<section class="v3-official" id="v3-official" aria-labelledby="v3-official-title">',
-  '  <h2 class="v3-official-title" id="v3-official-title">공식 보호소 안내 · 입양과 후원</h2>',
-  '  <p class="v3-official-lead">실제 입양과 후원은 보호소 공식 창구로 안내해요. 앱 안의 가상 아이템(황금 동전 등)은 실제 후원·입양과 무관한 <strong>비금전·비환불</strong> 게임 요소입니다.</p>',
-  '  <dl class="v3-official-list">',
-  '    <div><dt>보호소</dt><dd>내사랑바둑이 1보호소 · 경기도 김포시 양촌읍</dd></div>',
-  '    <div><dt>전화</dt><dd><span class="v4-plain-url">02-2644-2545</span></dd></div>',
-  '    <div><dt>공식 카페</dt><dd><span class="v4-plain-url">cafe.naver.com/ilovedogbob</span></dd></div>',
-  '    <div><dt>후원 계좌</dt><dd><span class="v4-plain-url">신한은행 100-025-864908 내사랑바둑이(정경순)</span></dd></div>',
-  '  </dl>',
+  '  <div class="v3-sentinel" id="v3-home-sentinel" aria-hidden="true"></div>',
+  '  <button type="button" class="v3-more-btn" id="v3-home-more" hidden>더 보기</button>',
   '</section>',
 ].join('\n');
 
@@ -76,8 +83,11 @@ export function init(panelEl) {
     recentTitle: root.querySelector('#v3-recent-title'),
     friendsTitle: root.querySelector('#v3-friends-title'),
     feed: root.querySelector('#v3-home-feed'),
+    sentinel: root.querySelector('#v3-home-sentinel'),
+    more: root.querySelector('#v3-home-more'),
     boardAll: root.querySelector('#v3-home-board-all'),
     dogsAll: root.querySelector('#v3-home-dogs-all'),
+    officialLink: root.querySelector('#v3-official-link'),
   };
   el.notice.addEventListener('click', function () {
     const id = el.notice.dataset.postId;
@@ -86,13 +96,15 @@ export function init(panelEl) {
   el.boardAll.addEventListener('click', function () { link.setTab('board'); });
   /* v4 수정: '게시판 최근 글' 제목을 눌러도 '전체 보기 →' 와 같이 게시판 탭으로 이동 */
   if (el.recentTitle) el.recentTitle.addEventListener('click', function () { link.setTab('board'); });
-  /* v4 수정: '내사바 친구들' 제목을 눌러도 '전체 피드 보기 →' 와 같이 아이들 탭으로 이동 */
+  /* v4 수정: '내사바 친구들' 제목을 눌러도 아이들 탭으로 이동 */
   if (el.friendsTitle) el.friendsTitle.addEventListener('click', function () { link.setTab('dogs'); });
   el.dogsAll.addEventListener('click', function () { link.setTab('dogs'); });
+  if (el.officialLink) el.officialLink.addEventListener('click', function () { shelterInfo.open(); });
   el.recent.addEventListener('click', function (e) {
     const row = e.target.closest('[data-post-id]');
     if (row) link.openPost(row.dataset.postId);
   });
+  if (el.more) el.more.addEventListener('click', function () { renderMore(false); });
   feedCard.bindFeed(el.feed, {
     openDog: link.openDog,
     requestLogin: link.requestLogin,
@@ -100,7 +112,7 @@ export function init(panelEl) {
   });
   window.addEventListener('v4:feed', onFeedEvent);
   window.addEventListener('v4:data', function (e) {
-    if (e && e.detail && e.detail.what === 'dogs') renderHero();
+    if (e && e.detail && e.detail.what === 'dogs' && loadedOnce && !loading) buildFeed(homeRendered);
   });
   /* v4.12: 상세에서 게시글을 지우면 홈 '게시판 최근 글'과 공지 바를 바로 다시 받는다 */
   window.addEventListener('v4:post-deleted', function () {
@@ -108,6 +120,15 @@ export function init(panelEl) {
     loadRecent();
     store.loadNotices({ force: true }).then(function (arr) { notices = arr || []; renderNotice(); }).catch(function () {});
   });
+  /* v4.15(31번): 아래로 스크롤하면 3장씩 추가 렌더링 (추가 DB 조회 0회) */
+  if (typeof IntersectionObserver !== 'undefined' && el.sentinel) {
+    io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting && homeRendered < homeOrdered.length) renderMore(false);
+      });
+    }, { rootMargin: '500px 0px' });
+    io.observe(el.sentinel);
+  }
 }
 
 let activatedOnce = false;
@@ -121,20 +142,60 @@ async function loadAll() {
   if (loading) return;
   loading = true;
   const jobs = [
-    store.loadDogsIndex().then(function (r) { heroDog = pickHero(r.rows); renderHero(); }).catch(function () {}),
+    store.loadDogsIndex().catch(function () {}),
     store.loadNotices().then(function (arr) { notices = arr || []; renderNotice(); }).catch(function () {}),
     loadRecent(),
-    feed.load().then(function () { loadedOnce = true; renderHero(); }).catch(function () {}),
+    feed.load().catch(function () {}),
   ];
   await Promise.allSettled(jobs);
   loading = false;
+  loadedOnce = true;
+  buildFeed(0);
   renderStamp();
   if (recentPosts[0]) activityTs = recentPosts[0].created_at;
 }
 
-function pickHero(rows) {
-  const ordered = feed.orderPhotoFirst(rows || []);
-  return ordered.length ? ordered[0] : null;
+/* ---------- v4.15(31번): 내사바 친구들 — 세로 인스타 무한 스크롤 피드 ----------
+   보호 중 아이 전체를 '최근 48시간 새 사진·새 댓글·좋아요 최신순 → 오늘 날짜 시드 랜덤(사진 없는 아이 포함)'으로 줄 세운다.
+   추가 서버 호출은 0회 — 이미 받아 둔 아이 명부와 피드 캐시만 쓴다. */
+function buildFeed(keepRendered) {
+  if (!el) return;
+  const rows = store.peekDogsIndex() || [];
+  const active = rows.filter(function (d) { return dogMatchesStatus(d, 'all'); });
+  homeOrdered = feed.orderRecentThenToday(active, kstDateKey());
+  const keep = Math.max(HOME_FIRST, Math.min(Number(keepRendered) || 0, homeOrdered.length));
+  homeRendered = 0;
+  el.feed.innerHTML = '';
+  if (!homeOrdered.length) {
+    el.feed.innerHTML = '<p class="v3-slim-empty">아직 아이 소식이 없어요.</p>';
+    if (el.more) el.more.hidden = true;
+    return;
+  }
+  renderHomeCards(keep);
+}
+
+function renderHomeCards(count) {
+  if (!el) return;
+  const end = Math.min(homeOrdered.length, homeRendered + Math.max(1, count));
+  let html = '';
+  for (let i = homeRendered; i < end; i++) html += feedCard.feedCardHtml(homeOrdered[i], { eager: i === 0 });
+  el.feed.insertAdjacentHTML('beforeend', html);
+  for (let i = homeRendered; i < end; i++) feedCard.setCardDog(el.feed, homeOrdered[i].id, homeOrdered[i]);
+  homeRendered = end;
+  if (el.more) el.more.hidden = homeRendered >= homeOrdered.length;
+}
+
+function renderMore(initial) {
+  if (!el) return;
+  if (homeRendered >= homeOrdered.length) { if (el.more) el.more.hidden = true; return; }
+  renderHomeCards(initial ? HOME_FIRST : HOME_CHUNK);
+}
+
+function refreshCards() {
+  if (!el) return;
+  Array.prototype.forEach.call(el.feed.querySelectorAll('[data-card-id]'), function (card) {
+    feedCard.refreshCard(el.feed, card.getAttribute('data-card-id'));
+  });
 }
 
 /* v4.12: 게시판 최근 글 3줄 — 홈 첫 로딩·재탭·게시글 삭제 뒤 가볍게 다시 부른다(약 0.9KB) */
@@ -153,28 +214,18 @@ function loadRecent() {
     });
 }
 
-function renderHero() {
-  if (!el) return;
-  if (!heroDog) { el.feed.innerHTML = '<p class="v3-slim-empty">아이 소식을 불러오는 중…</p>'; return; }
-  el.feed.innerHTML = feedCard.feedCardHtml(heroDog, { eager: true });
-  feedCard.setCardDog(el.feed, heroDog.id, heroDog);
-}
-
 function onFeedEvent(e) {
-  if (!el) return;
+  if (!el || !loadedOnce) return;
   const what = e && e.detail && e.detail.what;
-  if (!heroDog || !loadedOnce) return;
-  if (what === 'all') {
-    feedCard.refreshCard(el.feed, heroDog.id);
-    renderHero();   /* 사진·문구 최신 반영 */
-  } else if (what && what.indexOf('photo:') === 0) {
-    /* v4.10: 사진을 올린 아이가 맨 위로 — 홈 '내사바 친구들' 카드도 최신 사진 아이로 바꾼다 */
-    const rows = store.peekDogsIndex();
-    const next = (rows && rows.length) ? pickHero(rows) : null;
-    if (next && String(next.id) !== String(heroDog.id)) { heroDog = next; renderHero(); }
-    else feedCard.refreshCard(el.feed, heroDog.id);
-  } else if (what === 'like:' + heroDog.id || what === 'comment:' + heroDog.id) {
-    feedCard.refreshCard(el.feed, heroDog.id);
+  if (!what) return;
+  if (what === 'all') { refreshCards(); return; }
+  if (what.indexOf('like:') === 0 || what.indexOf('comment:') === 0) {
+    feedCard.refreshCard(el.feed, what.slice(what.indexOf(':') + 1));
+    return;
+  }
+  if (what.indexOf('photo:') === 0 || what.indexOf('photo-del:') === 0) {
+    /* 새 사진·사진 삭제 → 48시간 최신순으로 다시 줄 세운다(보던 만큼은 그대로 그린다) */
+    buildFeed(homeRendered);
   }
 }
 
@@ -246,5 +297,15 @@ function showToast(msg) {
 }
 
 export function debug() {
-  return { notices: notices.length, recent: recentPosts.length, hero: heroDog ? heroDog.id : null, favorite: feed.likeOf(heroDog ? heroDog.id : ''), feed: feed.debug() };
+  const recent = homeOrdered.filter(function (d) { return feed.recentActivityTs(d) > 0; }).map(function (d) { return d.id; });
+  return {
+    total: homeOrdered.length,
+    rendered: homeRendered,
+    ids: homeOrdered.slice(0, 12).map(function (d) { return d.id; }),
+    recent: recent.slice(0, 20),
+    cardIds: el ? Array.prototype.map.call(el.feed.querySelectorAll('[data-card-id]'), function (c) { return c.getAttribute('data-card-id'); }) : [],
+    eagerFirst: el ? !!el.feed.querySelector('.v3-ig-card img[loading="eager"]') : false,
+    lazyRest: el ? Array.prototype.filter.call(el.feed.querySelectorAll('.v3-ig-photo img'), function (i) { return i.getAttribute('loading') === 'lazy'; }).length : 0,
+    feed: feed.debug(),
+  };
 }

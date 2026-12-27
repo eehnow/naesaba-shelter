@@ -33,6 +33,12 @@ let myMsg = '';
 let photoBusy = false;        /* 사진 올리는 중 */
 let photoMsg = '';            /* 사진 올리기 한 줄 안내 */
 let photoMsgTimer = null;
+/* v4.15(40번): 사진 삭제(교체 없음 — 삭제 + 사진 올리기 +만) */
+let photoDelConfirmEl = null;
+let photoDelUrl = '';
+let photoDelIdx = 0;
+let photoDelBusy = false;
+let photoDelErr = '';
 
 export function initDogDetail() {
   el = document.createElement('section');
@@ -53,16 +59,43 @@ export function initDogDetail() {
   sheetEl = el.querySelector('.v2-detail-sheet');
   bodyEl = el.querySelector('#v2-dog-detail-body');
 
+  /* v4.15(40번): 사진 삭제 확인창 — 삭제 버튼은 운영자(모든 사진)·본인 업로드 사진에만 보인다 */
+  photoDelConfirmEl = document.createElement('div');
+  photoDelConfirmEl.id = 'v4-photo-del-confirm';
+  photoDelConfirmEl.className = 'v4-exit v4-del';
+  photoDelConfirmEl.hidden = true;
+  photoDelConfirmEl.setAttribute('aria-hidden', 'true');
+  photoDelConfirmEl.innerHTML = [
+    '<div class="v4-exit-card" role="alertdialog" aria-modal="true" aria-labelledby="v4-photo-del-title" aria-describedby="v4-photo-del-desc">',
+    '  <p class="v4-exit-badge">사진 삭제</p>',
+    '  <h2 class="v4-exit-title" id="v4-photo-del-title">이 사진을 삭제하시겠습니까?</h2>',
+    '  <p class="v4-exit-desc" id="v4-photo-del-desc">삭제한 사진은 되돌릴 수 없어요.</p>',
+    '  <p class="v4-del-err" id="v4-photo-del-err" role="alert" hidden></p>',
+    '  <div class="v4-exit-actions">',
+    '    <button type="button" class="v3-btn v3-tone-gray v3-btn-big v4-exit-btn" data-photodel="cancel">취소</button>',
+    '    <button type="button" class="v3-btn v3-tone-red v3-btn-big v4-exit-btn" data-photodel="confirm">삭제</button>',
+    '  </div>',
+    '</div>',
+  ].join('\n');
+  el.appendChild(photoDelConfirmEl);
+
   overlayManager.registerOverlay({
     id: 'dog',
     el: el,
     dismissible: true,
     ttlMs: 10 * 60 * 1000,
-    onClose: function () { try { mediaViewer.close(); } catch (e0) { /* 무시 */ } currentId = null; dog = null; comments = []; commentsState = 'idle'; posting = false; composeErr = ''; photoBusy = false; photoMsg = ''; clearTimeout(photoMsgTimer); photoMsgTimer = null; },
+    onClose: function () { try { mediaViewer.close(); } catch (e0) { /* 무시 */ } currentId = null; dog = null; comments = []; commentsState = 'idle'; posting = false; composeErr = ''; photoBusy = false; photoMsg = ''; clearTimeout(photoMsgTimer); photoMsgTimer = null; closePhotoDelConfirm(); },
   });
 
   el.addEventListener('click', function (e) {
     if (e.target === el) { overlayManager.closeOverlay('dog', 'backdrop'); return; }
+    const pdb = e.target.closest('[data-photodel]');
+    if (pdb) {
+      if (pdb.getAttribute('data-photodel') === 'confirm') performPhotoDelete();
+      else closePhotoDelConfirm();
+      return;
+    }
+    if (photoDelConfirmEl && !photoDelConfirmEl.hidden && e.target === photoDelConfirmEl) { closePhotoDelConfirm(); return; }
     if (e.target.closest('[data-close]')) { overlayManager.closeOverlay('dog', 'close_button'); return; }
     const btn = e.target.closest('[data-action]');
     if (!btn) return;
@@ -74,6 +107,7 @@ export function initDogDetail() {
     else if (act === 'comment-submit') { submitComment(); }
     else if (act === 'photo-add') { requestPhotoAdd(); }
     else if (act === 'photo-view') { openPhotoViewer(parseInt(btn.getAttribute('data-photo-idx'), 10) || 0); }
+    else if (act === 'photo-del') { openPhotoDelConfirm(parseInt(btn.getAttribute('data-photo-idx'), 10) || 0); }
     else if (act === 'comment-like') { onCommentLike(btn.getAttribute('data-cmt-id') || ''); }
   });
   el.addEventListener('change', function (e) {
@@ -90,9 +124,20 @@ export function initDogDetail() {
     if (f.dataset.form === 'dog') submitComment();
   });
   el.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && photoDelConfirmEl && !photoDelConfirmEl.hidden) {
+      e.preventDefault(); e.stopPropagation(); closePhotoDelConfirm(); return;
+    }
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && e.target && e.target.id === 'v2-dog-comment-input') {
       e.preventDefault();
       submitComment();
+    }
+  });
+  /* v4.15(40번): 피드 카드·전체화면 뷰어에서 사진이 지워지면 열려 있는 상세의 사진 목록도 바로 맞춘다 */
+  window.addEventListener('v4:feed', function (e) {
+    const what = e && e.detail && e.detail.what;
+    if (!what || !currentId) return;
+    if (what === 'photo-del:' + currentId || what === 'photo:' + currentId) {
+      if (overlayManager.getStack().indexOf('dog') >= 0) loadDetail();
     }
   });
 }
@@ -156,10 +201,13 @@ function profileHtml(d) {
   const photoList = feed.orderedPhotosForDetail(d.id, photosOf(d));
   const heroSrc = photoList[0] || '';
   /* v4.14(29번): 큰 사진·썸네일을 누르면 전체화면 미디어 뷰어(최신순 좌우 슬라이드) */
+  /* v4.15(40번): 삭제 버튼 — 운영자는 모든 사진, 일반 유저는 본인이 올린 사진에만 보인다 (교체 버튼 없음) */
+  const canDelHero = !!heroSrc && feed.canDeletePhoto(d.id, heroSrc);
   const hero = heroSrc
     ? '<div class="v2-dog-hero"><button type="button" class="v2-dog-hero-btn" data-action="photo-view" data-photo-idx="0" aria-label="' + esc(name) + ' 사진 크게 보기 · 사진 ' + photoList.length + '장">' +
         '<img class="v2-dog-hero-img" src="' + esc(heroSrc) + '" alt="' + esc(name) + ' 사진" decoding="async"></button>' +
         '<span class="v2-dog-photo-n" aria-hidden="true">' + (photoList.length > 1 ? '1 / ' + photoList.length : '사진 크게 보기') + '</span>' +
+        (canDelHero ? '<button type="button" class="v2-photo-del" data-action="photo-del" data-photo-idx="0" aria-label="' + esc(name) + ' 이 사진 삭제">삭제</button>' : '') +
       '</div>'
     : '<div class="v2-dog-hero is-initial" style="background:' + tintOfDog(d.id) + '"><span class="v2-hero-initial" aria-hidden="true">' + esc(name.slice(0, 1)) + '</span></div>';
 
@@ -242,14 +290,74 @@ function tintOfDog(id) {
   return tints[h % tints.length];
 }
 
-/* ---------- 사진 크게 보기 (v4.14 · 29번) — 최신순 배열 그대로 mediaViewer 로 ---------- */
+/* ---------- 사진 크게 보기 (v4.14 · 29번) — 최신순 배열 그대로 mediaViewer 로 ----------
+   v4.15(40번): deletable 이 true 인 사진(운영자 전체 · 본인 업로드)만 뷰어에 '삭제' 버튼이 보인다 */
 function openPhotoViewer(startIdx) {
   if (!dog) return;
-  const list = feed.orderedPhotosForDetail(dog.id, photosOf(dog));
+  const id = String(dog.id);
+  const list = feed.orderedPhotosForDetail(id, photosOf(dog));
   if (!list.length) return;
   const nm = String(dog.name || '아이');
-  const items = list.map(function (u) { return { src: u, alt: nm + ' 사진', caption: nm }; });
-  mediaViewer.openImages(items, Math.min(Math.max(0, startIdx || 0), items.length - 1));
+  const items = list.map(function (u) { return { src: u, alt: nm + ' 사진', caption: nm, deletable: feed.canDeletePhoto(id, u) }; });
+  mediaViewer.openImages(items, Math.min(Math.max(0, startIdx || 0), items.length - 1), {
+    onDelete: function (item) { return feed.deletePhoto(id, item.src); },
+  });
+}
+
+/* ---------- v4.15(40번): 사진 삭제 확인창 · 실행 ---------- */
+function closePhotoDelConfirm() {
+  if (!photoDelConfirmEl || photoDelConfirmEl.hidden) return;
+  photoDelConfirmEl.hidden = true;
+  photoDelConfirmEl.setAttribute('aria-hidden', 'true');
+  photoDelUrl = ''; photoDelErr = ''; photoDelBusy = false;
+}
+function openPhotoDelConfirm(idx) {
+  if (!dog || !photoDelConfirmEl) return;
+  const list = feed.orderedPhotosForDetail(dog.id, photosOf(dog));
+  const url = list[idx] || '';
+  if (!url || !feed.canDeletePhoto(dog.id, url)) return;
+  photoDelUrl = url; photoDelIdx = idx; photoDelErr = ''; photoDelBusy = false;
+  const errEl = photoDelConfirmEl.querySelector('#v4-photo-del-err');
+  if (errEl) { errEl.textContent = ''; errEl.hidden = true; }
+  const cb = photoDelConfirmEl.querySelector('[data-photodel="confirm"]');
+  if (cb) { cb.disabled = false; cb.textContent = '삭제'; }
+  const can = photoDelConfirmEl.querySelector('[data-photodel="cancel"]');
+  if (can) can.disabled = false;
+  photoDelConfirmEl.hidden = false;
+  photoDelConfirmEl.setAttribute('aria-hidden', 'false');
+  if (can) { try { can.focus({ preventScroll: true }); } catch (e0) { /* 무시 */ } }
+}
+function setPhotoDelErr(msg) {
+  photoDelErr = msg || '';
+  const errEl = photoDelConfirmEl ? photoDelConfirmEl.querySelector('#v4-photo-del-err') : null;
+  if (errEl) { errEl.textContent = photoDelErr; errEl.hidden = !photoDelErr; }
+}
+async function performPhotoDelete() {
+  if (photoDelBusy || !dog || !photoDelUrl) return;
+  const targetId = String(dog.id);
+  const url = photoDelUrl;
+  photoDelBusy = true; setPhotoDelErr('');
+  const cb = photoDelConfirmEl ? photoDelConfirmEl.querySelector('[data-photodel="confirm"]') : null;
+  const can = photoDelConfirmEl ? photoDelConfirmEl.querySelector('[data-photodel="cancel"]') : null;
+  if (cb) { cb.disabled = true; cb.textContent = '삭제 중…'; }
+  if (can) can.disabled = true;
+  let res = null;
+  try {
+    res = await feed.deletePhoto(targetId, url);
+  } catch (e) {
+    res = { ok: false, code: 'error' };
+  }
+  photoDelBusy = false;
+  if (res && res.ok) {
+    const msg = res.note === 'fallback' ? '사진을 화면에서 숨겼어요' : (res.note === 'local' ? '이 기기에서만 숨겼어요' : (res.mode === 'hidden' ? '사진을 숨겼어요' : '사진을 삭제했어요'));
+    closePhotoDelConfirm();
+    /* loadDetail 은 'v4:feed'(photo-del:<id>) 리스너가 부른다 */
+    if (currentId === targetId && dog) setPhotoMsg(msg, 3200);
+  } else {
+    if (cb) { cb.disabled = false; cb.textContent = '삭제'; }
+    if (can) can.disabled = false;
+    setPhotoDelErr(res && res.code === 'denied' ? '이 사진을 삭제할 권한이 없어요.' : '사진을 삭제하지 못했어요. 잠시 후 다시 시도해 주세요.');
+  }
 }
 
 /* ---------- 댓글 ♥ (v4.14 · comment_likes · comment_type 'dog') ---------- */
@@ -514,5 +622,6 @@ function toggleMyDog() {
 }
 
 export function debug() {
-  return { id: currentId, open: isOpen(), dog: dog ? { id: dog.id, name: dog.name, roomId: dog.room_id } : null, comments: comments.length, commentsState: commentsState, posting: posting };
+  return { id: currentId, open: isOpen(), dog: dog ? { id: dog.id, name: dog.name, roomId: dog.room_id } : null, comments: comments.length, commentsState: commentsState, posting: posting,
+    photoDelOpen: !!(photoDelConfirmEl && !photoDelConfirmEl.hidden), photoDelUrl: photoDelUrl ? photoDelUrl.slice(0, 80) : '' };
 }

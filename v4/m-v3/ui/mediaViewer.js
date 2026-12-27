@@ -18,6 +18,14 @@ let onChange = null;
 let drag = null;
 let built = false;
 let ttUnmutePending = false;   /* 틱톡 플레이어는 자동재생하며 스스로 음소거(onMute)한다 → onPlayerReady 때 unMute 메시지 */
+/* v4.15(40번): 전체화면 사진 보기에서 삭제 (운영자 전체 · 본인 업로드 사진만 — deletable=true 인 사진에만 버튼) */
+let delBtn = null;
+let msgEl = null;
+let imgDeleteHandler = null;
+let delArmed = false;      /* 두 번 눌러야 삭제('삭제' → '정말 삭제?') */
+let delBusy = false;
+let delTimer = null;
+let msgTimer = null;
 
 function sendTtUnmute(win) {
   if (!win) return;
@@ -42,6 +50,8 @@ export function initMediaViewer() {
   root.innerHTML = [
     '<div class="v4-mv-top">',
     '  <span class="v4-mv-title" id="v4-mv-title"></span>',
+    '  <span class="v4-mv-msg" id="v4-mv-msg" role="status" hidden></span>',
+    '  <button type="button" class="v4-mv-del" id="v4-mv-del" hidden aria-label="이 사진 삭제">삭제</button>',
     '  <button type="button" class="v4-mv-close" data-mv-close aria-label="닫기">닫기</button>',
     '</div>',
     '<div class="v4-mv-stage" id="v4-mv-img-stage"><div class="v4-mv-track" id="v4-mv-img-track"></div></div>',
@@ -61,9 +71,12 @@ export function initMediaViewer() {
   posEl = root.querySelector('#v4-mv-pos');
   prevBtn = root.querySelector('#v4-mv-prev');
   nextBtn = root.querySelector('#v4-mv-next');
+  delBtn = root.querySelector('#v4-mv-del');
+  msgEl = root.querySelector('#v4-mv-msg');
 
   root.addEventListener('click', function (e) {
     if (e.target.closest('[data-mv-close]')) { close(); return; }
+    if (e.target.closest('#v4-mv-del')) { onDeleteTap(); return; }
     if (e.target.closest('#v4-mv-prev')) { step(-1); return; }
     if (e.target.closest('#v4-mv-next')) { step(1); return; }
   });
@@ -138,6 +151,10 @@ export function isOpen() { return !!(root && !root.hidden); }
 export function close() {
   if (!root || root.hidden) return;
   mode = null; list = []; idx = 0; drag = null;
+  imgDeleteHandler = null; delArmed = false; delBusy = false;
+  clearTimeout(delTimer); delTimer = null; clearTimeout(msgTimer); msgTimer = null;
+  if (delBtn) { delBtn.hidden = true; delBtn.disabled = false; delBtn.textContent = '삭제'; delBtn.classList.remove('is-arm'); }
+  if (msgEl) { msgEl.hidden = true; msgEl.textContent = ''; }
   root.hidden = true;
   root.setAttribute('aria-hidden', 'true');
   root.removeAttribute('data-mode');
@@ -153,27 +170,36 @@ export function step(dir) {
 }
 
 /* ---------- 사진 라이트박스 ---------- */
-export function openImages(items, startIdx) {
+/* opts.onDelete(item, idx) → Promise<{ ok, mode?, note?, code? }> 를 넘기면 그 사진(deletable=true)에만 삭제 버튼이 보인다 */
+export function openImages(items, startIdx, opts) {
   initMediaViewer();
   const arr = (items || []).filter(Boolean);
   if (!arr.length) return;
   list = arr.slice();
   idx = clamp(startIdx || 0);
   mode = 'images';
+  imgDeleteHandler = (opts && typeof opts.onDelete === 'function') ? opts.onDelete : null;
+  delArmed = false; delBusy = false; clearTimeout(delTimer);
   root.setAttribute('data-mode', 'images');
   vidStage.innerHTML = '';
-  imgTrack.innerHTML = list.map(function (it, i) {
-    const alt = it.alt || it.caption || ('사진 ' + (i + 1));
-    return '<div class="v4-mv-slide"><img src="' + esc(it.src) + '" alt="' + esc(alt) + '" data-fb="' + esc(it.fallback || '') + '" draggable="false" decoding="async"></div>';
-  }).join('');
+  renderImgSlides();
   root.hidden = false;
   root.setAttribute('aria-hidden', 'false');
   imgGo(idx);
   notify();
 }
 
+function renderImgSlides() {
+  imgTrack.innerHTML = list.map(function (it, i) {
+    const alt = it.alt || it.caption || ('사진 ' + (i + 1));
+    return '<div class="v4-mv-slide"><img src="' + esc(it.src) + '" alt="' + esc(alt) + '" data-fb="' + esc(it.fallback || '') + '" draggable="false" decoding="async"></div>';
+  }).join('');
+}
+
 function imgGo(i) {
   idx = clamp(i);
+  delArmed = false; clearTimeout(delTimer);
+  if (msgEl) { msgEl.hidden = true; msgEl.textContent = ''; }
   imgTrack.style.transition = '';
   imgTrack.style.transform = 'translateX(' + (-idx * 100) + '%)';
   const cur = list[idx] || {};
@@ -181,6 +207,54 @@ function imgGo(i) {
   prevBtn.disabled = idx <= 0;
   nextBtn.disabled = idx >= list.length - 1;
   titleEl.textContent = cur.caption || ('사진 ' + (idx + 1));
+  syncDelBtn();
+}
+
+function syncDelBtn() {
+  if (!delBtn) return;
+  const cur = (mode === 'images') ? (list[idx] || {}) : {};
+  const show = mode === 'images' && !root.hidden && typeof imgDeleteHandler === 'function' && cur.deletable === true && !delBusy;
+  delBtn.hidden = !show;
+  delBtn.disabled = !!delBusy;
+  delBtn.classList.toggle('is-arm', delArmed);
+  delBtn.textContent = delBusy ? '삭제 중…' : (delArmed ? '정말 삭제?' : '삭제');
+}
+
+function showMvMsg(text) {
+  if (!msgEl) return;
+  msgEl.textContent = text || '';
+  msgEl.hidden = !text;
+  clearTimeout(msgTimer);
+  if (text) msgTimer = setTimeout(function () { if (msgEl) { msgEl.hidden = true; msgEl.textContent = ''; } }, 3200);
+}
+
+/* '삭제' 한 번 → '정말 삭제?' → 한 번 더 누르면 실제 삭제 (실수 방지) */
+async function onDeleteTap() {
+  if (!delBtn || delBtn.hidden || delBusy || mode !== 'images') return;
+  const cur = list[idx];
+  if (!cur || cur.deletable !== true || typeof imgDeleteHandler !== 'function') return;
+  if (!delArmed) {
+    delArmed = true; syncDelBtn();
+    clearTimeout(delTimer);
+    delTimer = setTimeout(function () { if (delArmed) { delArmed = false; syncDelBtn(); } }, 2800);
+    return;
+  }
+  delArmed = false; clearTimeout(delTimer);
+  delBusy = true; syncDelBtn();
+  let r = null;
+  try { r = await imgDeleteHandler(cur, idx); } catch (e) { r = { ok: false, code: 'error' }; }
+  delBusy = false;
+  if (r && r.ok) {
+    list.splice(idx, 1);
+    if (!list.length) { close(); return; }
+    renderImgSlides();
+    idx = clamp(idx);
+    imgGo(idx);
+    showMvMsg(r.note === 'fallback' ? '사진을 화면에서 숨겼어요' : (r.note === 'local' ? '이 기기에서만 숨겼어요' : (r.mode === 'hidden' ? '사진을 숨겼어요' : '사진을 삭제했어요')));
+  } else {
+    syncDelBtn();
+    showMvMsg(r && r.code === 'denied' ? '삭제 권한이 없어요' : '사진을 삭제하지 못했어요');
+  }
 }
 
 /* ---------- 영상 보기 ---------- */

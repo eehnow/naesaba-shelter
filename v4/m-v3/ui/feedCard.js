@@ -48,7 +48,7 @@ export function feedCardHtml(d, opts) {
     : '<div class="v3-ig-photo is-empty">' +
         '<span class="v3-ig-paw" aria-hidden="true">' + PAW_BIG + '</span>' +
         '<span class="v3-ig-empty-name">' + esc(name) + '</span>' +
-        '<span class="v3-ig-empty-sub">아직 사진이 없어요</span>' +
+        '<span class="v3-ig-empty-sub">아직 사진이 없어요 · 첫 사진을 올려 주세요</span>' +
       '</div>';
 
   const cap = '<p class="v3-ig-cap"><b>' + esc(name) + '</b> · ' + esc(roomLabel(d.room_id)) +
@@ -242,15 +242,20 @@ export function bindFeed(root, opts) {
       return;
     }
     if (act === 'open-photo') {
-      /* v4.14(29번): 피드 사진 탭 → 전체화면 뷰어 (최신순 배열 그대로, 지금 보던 사진부터) */
+      /* v4.14(29번): 피드 사진 탭 → 전체화면 뷰어 (최신순 배열 그대로, 지금 보던 사진부터)
+         v4.15(40번): 삭제 권한이 있는 사진(운영자 전체 · 본인 업로드)은 뷰어에서 바로 삭제 */
       const photos = feed.photosOf(id);
       if (!photos.length) { if (o.openDog) o.openDog(id); return; }
       const card = root.querySelector('[data-card-id="' + cssEsc(id) + '"]');
       const d = card && card.__dog ? card.__dog : null;
       const nm = d && d.name ? String(d.name) : '';
       const cur = Math.min(Math.max(0, PHOTO_IDX.get(id) || 0), photos.length - 1);
-      const items = photos.map(function (u) { return { src: u, alt: (nm || '아이') + ' 사진', caption: nm }; });
-      mediaViewer.openImages(items, cur);
+      const items = photos.map(function (u) {
+        return { src: u, alt: (nm || '아이') + ' 사진', caption: nm, deletable: feed.canDeletePhoto(id, u) };
+      });
+      mediaViewer.openImages(items, cur, {
+        onDelete: function (item) { return feed.deletePhoto(id, item.src); },
+      });
       return;
     }
     if (act === 'clike') {

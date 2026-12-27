@@ -1,12 +1,12 @@
-/* 내사바 v4 전용 Service Worker — /naesaba-shelter/v4/ 만 담당한다. (v4.14: 캐시 이름 naesaba-v4-v14 · Supabase Storage 사진 전환 + 1080px WebP 0.80 화질 복구 + d009 중복 제거·새 사진 순서 수리 + 스토리 줄 0.2초 페이드 + 방 배치 9개 1줄(+입양) + 초성 통합 검색 + 키보드 가림 방지 + 사진 전체화면 슬라이드 + 게시글·댓글 좋아요 하트)
-   - 캐시는 'naesaba-v4-v14' 하나뿐이다. 루트(main) SW 의 'naesaba-shell-*' 캐시와 완전히 분리된다.
+/* 내사바 v4 전용 Service Worker — /naesaba-shelter/v4/ 만 담당한다. (v4.15: 캐시 이름 naesaba-v4-v15 · 아이들 탭 세션 단위 랜덤 셔플 + 상단 '배치도' 바로가기 + 홈 '내사바 친구들' 세로 인스타 무한 스크롤 피드(48시간 최신 → 오늘 날짜 랜덤 · 2장 → 3장씩 · 추가 DB 0회) + 헤더 본인 아바타 바스트샷 40px + '사진 없는 아이들만 보기 (N)' 링크 + 탭 위치 유지 새로고침(#hash · sessionStorage) + 검색 시트 입력칸 우측 잘림 수리 + 순희(d105) 잘못된 사진 제거 + 사진 삭제(운영자 전체 · 본인 업로드만))
+   - 캐시는 'naesaba-v4-v15' 하나뿐이다. 루트(main) SW 의 'naesaba-shell-*' 캐시와 완전히 분리된다.
    - activate 에서 지우는 것은 'naesaba-v4-' 로 시작하는 옛 캐시(naesaba-v4-v1 등)뿐이다.
      main 캐시(naesaba-shell-*)·localStorage 는 절대 건드리지 않는다.
    - Supabase(co주소) REST/Auth/Storage 요청은 절대 가로채지도, 캐시에 넣지도 않는다(그대로 네트워크로 통과).
    - /v4/ 밖의 같은 출처 요청도 건드리지 않는다.
    - network-first: 온라인일 땐 항상 새 내용, 오프라인일 때만 캐시로 응답한다.
      (같은 출처 /v4/ 정적 셸·에셋·WebP 썸네일만 응답 후 캐시에 복사한다) */
-const CACHE = 'naesaba-v4-v14';
+const CACHE = 'naesaba-v4-v15';
 const CACHE_PREFIX = 'naesaba-v4-';
 const V4_BASE = new URL('./', self.location.href).pathname; /* '/naesaba-shelter/v4/' */
 const SUPABASE_HOST = /(^|\.)supabase\.co$/i;
@@ -56,6 +56,14 @@ const SHELL = [
   './m-v3/ui/mediaViewer.js',
   './m-v3/ui/pwaInstall.js',
   './m-v3/ui/meView.js',
+  /* v4.15(32번) — 헤더 본인 아바타 정면 바스트샷 (GLB 히어로 7벌 → 128px WebP) */
+  './assets/avatars/f_hoodie_skyblue.webp',
+  './assets/avatars/f_coverall.webp',
+  './assets/avatars/f_volunteer_vest.webp',
+  './assets/avatars/m_hoodie_skyblue.webp',
+  './assets/avatars/m_coverall.webp',
+  './assets/avatars/m_overalls_tee.webp',
+  './assets/avatars/m_shorts_tee.webp',
 ];
 
 self.addEventListener('install', (event) => {

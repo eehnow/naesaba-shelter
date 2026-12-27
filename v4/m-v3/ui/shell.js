@@ -18,6 +18,16 @@ export const TABS = ['home', 'dogs', 'board', 'me'];
 const TAB_LABELS = { home: '홈', dogs: '아이들', board: '게시판', me: '내 정보' };
 const TAB_TONE = { home: 'mint', dogs: 'cream', board: 'peach', me: 'gray' };
 
+/* v4.15(38번): 탭 위치 유지 새로고침 — location.hash(#dogs …) + sessionStorage 에 지금 탭을 기록한다 */
+const TAB_KEY = 'naesaba_v4_tab';
+/* v4.15(32번): 헤더 아바타 바스트샷 — world3d-v4 가 localStorage 에 저장한 아바타(gender/outfit)를 읽는다 */
+const WORLD_ST_KEY = 'naesaba-v4-world-state';
+const APP_ICON = './icons/icon-192.png';
+const AVATAR_OUTFITS = {
+  f: ['hoodie_skyblue', 'coverall', 'volunteer_vest'],
+  m: ['hoodie_skyblue', 'coverall', 'overalls_tee', 'shorts_tee'],
+};
+
 const USER_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8.4" r="3.6"/><path d="M5 20c.8-3.3 3.6-5.2 7-5.2s6.2 1.9 7 5.2"/></svg>';
 
 let appEl = null;
@@ -199,6 +209,16 @@ function confirmExit() {
 
 function onNavPopState(ev) {
   const st = (ev && ev.state !== undefined) ? ev.state : history.state;
+  /* v4.15(38번): 브라우저가 주소 해시(#dogs …)로 새 엔트리를 만든 외부 이동 — 뒤로가기로 닫지 않고 그 탭으로 간다 */
+  if ((!st || typeof st !== 'object' || st.v4 !== 1)) {
+    const ht = readHashTab();
+    if (ht) {
+      if (currentTab !== ht) setTab(ht);
+      navPos = 0;
+      navFlush();
+      return;
+    }
+  }
   const targetP = navPosOf(st);
   const mine = ignorePop > 0;
   if (mine) ignorePop -= 1;
@@ -249,13 +269,17 @@ function skeleton() {
     '<div id="v4-app" class="v2-app v3-app" hidden>',
     '  <header class="v3-header" id="v3-header">',
     '    <div class="v3-header-row">',
-    '      <button type="button" class="v3-brand" id="v3-brand-btn" aria-label="내사바 · 보호소 안내 보기" aria-haspopup="dialog">',
-    '        <img class="v3-brand-ico" src="./icons/icon-192.png" alt="" width="24" height="24" decoding="async">',
-    '        <span class="v3-brand-text">',
-    '          <span class="v3-brand-name">내사바</span>',
-    '          <span class="v3-brand-sub">1보호소 · 김포 양촌읍</span>',
-    '        </span>',
-    '      </button>',
+    '      <div class="v3-brand">',
+    '        <button type="button" class="v3-brand-ico-btn" id="v3-brand-ico-btn" aria-label="보호소 안내 보기" aria-haspopup="dialog">',
+    '          <img class="v3-brand-ico" id="v3-brand-ico" src="./icons/icon-192.png" alt="" width="24" height="24" decoding="async">',
+    '        </button>',
+    '        <button type="button" class="v3-brand-text-btn" id="v3-brand-btn" aria-label="내사바 · 보호소 안내 보기" aria-haspopup="dialog">',
+    '          <span class="v3-brand-text">',
+    '            <span class="v3-brand-name">내사바</span>',
+    '            <span class="v3-brand-sub">1보호소 · 김포 양촌읍</span>',
+    '          </span>',
+    '        </button>',
+    '      </div>',
     '      <div class="v3-header-right">',
     '        <button type="button" class="v3-search-btn" id="v3-search-btn" aria-label="검색" aria-haspopup="dialog">' + search.searchIconSvg() + '</button>',
     '        <button type="button" class="v3-btn v3-tone-mint v3-login-btn" id="v3-login-btn" aria-label="로그인 또는 내 정보">' +
@@ -298,6 +322,8 @@ export function initShell() {
     loading: $('v4-screen-loading'),
     app: $('v4-app'),
     brandBtn: $('v3-brand-btn'),
+    brandIcoBtn: $('v3-brand-ico-btn'),
+    brandIco: $('v3-brand-ico'),
     searchBtn: $('v3-search-btn'),
     loginBtn: $('v3-login-btn'),
     loginLabel: $('v3-login-label'),
@@ -319,6 +345,28 @@ export function initShell() {
     setTab(name);
   });
   if (refs.brandBtn) refs.brandBtn.addEventListener('click', function () { shelterInfo.open(); });
+  /* v4.15(32번): 헤더 왼쪽 아이콘 — 로그인하면 본인 아바타 바스트샷(탭 → 내 정보), 로그인 전엔 앱 아이콘(탭 → 보호소 안내) */
+  if (refs.brandIcoBtn) refs.brandIcoBtn.addEventListener('click', function () {
+    if (currentState === 'LOGGED_IN') setTab('me');
+    else if (currentState === 'NEEDS_REAUTH') loginView.open('login', { notice: '다시 로그인해 주세요.' });
+    else shelterInfo.open();
+  });
+  /* 아바타 이미지를 못 불러오면 앱 아이콘으로 폴백 */
+  if (refs.brandIco) refs.brandIco.addEventListener('error', function () {
+    if (refs.brandIco.getAttribute('src') !== APP_ICON) {
+      refs.brandIco.setAttribute('src', APP_ICON);
+      refs.brandIco.setAttribute('width', '24'); refs.brandIco.setAttribute('height', '24');
+      if (refs.brandIcoBtn) { refs.brandIcoBtn.classList.remove('is-avatar'); refs.brandIcoBtn.setAttribute('data-avatar', ''); }
+    }
+  });
+  window.addEventListener('visibilitychange', function () { if (!document.hidden) syncBrandAvatar(); });
+  window.addEventListener('focus', function () { syncBrandAvatar(); });
+  window.addEventListener('storage', function (e) { if (!e || e.key === WORLD_ST_KEY || e.key === null) syncBrandAvatar(); });
+  /* v4.15(38번): 주소 해시가 바뀌면(뒤로가기·직접 입력) 그 탭으로 */
+  window.addEventListener('hashchange', function () {
+    const h = readHashTab();
+    if (h && h !== currentTab) setTab(h);
+  });
   /* v4.14(27번): 헤더 돋보기 — 앱 전체 통합 검색(아이들·게시글·댓글 · 초성 · 메모리 검색) */
   if (refs.searchBtn) refs.searchBtn.addEventListener('click', function () { search.open(); });
   refs.loginBtn.addEventListener('click', function () {
@@ -357,10 +405,12 @@ export function initShell() {
 export function bindViews(v) {
   views = v || {};
   TABS.forEach(function (t) { if (views[t] && typeof views[t].init === 'function') views[t].init(refs.panels[t]); });
-  /* 주소로 바로 열기: ?tab=dogs · ?dog=d009 (3D 마당 토스트에서 '피드 보기' 로 들어올 때) */
+  /* 주소로 바로 열기: ?tab=dogs · ?dog=d009 (3D 마당 토스트에서 '피드 보기' 로 들어올 때)
+     v4.15(38번): 새로고침해도 그 자리 탭 그대로 — ?tab= → location.hash → sessionStorage 순서로 고른다 */
   let q = null;
   try { q = new URLSearchParams(location.search); } catch (e) { q = null; }
-  const startTab = (q && TABS.indexOf(q.get('tab')) >= 0) ? q.get('tab') : 'home';
+  const qTab = (q && TABS.indexOf(q.get('tab')) >= 0) ? q.get('tab') : '';
+  const startTab = qTab || readHashTab() || readStoredTab() || 'home';
   currentTab = startTab;
   setTab(startTab);
   if (q && q.get('dog') && views.dogs && typeof views.dogs.focusDog === 'function') {
@@ -384,6 +434,7 @@ export function setSubline(s) {
 export function setTab(name) {
   if (TABS.indexOf(name) < 0) name = 'home';
   currentTab = name;
+  syncTabUrl(name);
   if (!refs) return;
   TABS.forEach(function (t) { refs.panels[t].hidden = t !== name; });
   refs.navBtns.forEach(function (b) {
@@ -402,6 +453,64 @@ export function setTab(name) {
   try { window.dispatchEvent(new CustomEvent('v4:tab', { detail: { tab: name } })); } catch (e2) {}
   try { syncRoomStickyTop(); } catch (e3) {}
   try { syncNavHistory(); } catch (e4) {}
+}
+
+/* ---------- v4.15(38번): 탭 위치 유지 새로고침 ---------- */
+function readStoredTab() {
+  try { const t = sessionStorage.getItem(TAB_KEY) || ''; return TABS.indexOf(t) >= 0 ? t : ''; } catch (e) { return ''; }
+}
+function readHashTab() {
+  const h = String((typeof location !== 'undefined' && location.hash) || '').replace(/^#/, '').trim();
+  return TABS.indexOf(h) >= 0 ? h : '';
+}
+function syncTabUrl(name) {
+  try { sessionStorage.setItem(TAB_KEY, name); } catch (e) { /* 무시 */ }
+  try {
+    const curHash = String(location.hash || '');
+    const bare = curHash.replace(/^#/, '');
+    if (curHash && TABS.indexOf(bare) < 0) return;   /* OAuth 토큰·오류 해시(#access_token=…)는 건드리지 않는다 */
+    const want = '#' + name;
+    if (curHash === want) return;
+    history.replaceState(history.state, '', location.pathname + location.search + want);
+  } catch (e2) { /* 무시 */ }
+}
+
+/* ---------- v4.15(32번): 헤더 아바타 바스트샷 ---------- */
+export function avatarInfo(state, ctx) {
+  const st = state || currentState;
+  if (st !== 'LOGGED_IN') return null;
+  const c = ctx || currentCtx || {};
+  const prof = c.profile || null;
+  if (!prof && !c.user && !(c.session && c.session.user)) return null;   /* 아바타를 알 수 없으면 앱 아이콘 폴백 */
+  let gender = '', outfit = '';
+  try {
+    const raw = localStorage.getItem(WORLD_ST_KEY);
+    const o = raw ? JSON.parse(raw) : null;
+    const av = o && o.avatar;
+    if (av && (av.gender === 'm' || av.gender === 'f')) {
+      gender = av.gender;
+      if (av.outfit) outfit = String(av.outfit);
+    }
+  } catch (e) { /* 무시 */ }
+  if (!gender) gender = (String((prof && prof.avatar_base) || '').toLowerCase() === 'boy') ? 'm' : 'f';
+  const list = AVATAR_OUTFITS[gender] || AVATAR_OUTFITS.f;
+  if (list.indexOf(outfit) < 0) outfit = 'hoodie_skyblue';
+  return { gender: gender, outfit: outfit, src: './assets/avatars/' + gender + '_' + outfit + '.webp' };
+}
+
+function syncBrandAvatar() {
+  if (!refs || !refs.brandIco) return;
+  const info = (currentState === 'LOGGED_IN') ? avatarInfo(currentState, currentCtx) : null;
+  const url = info ? info.src : APP_ICON;
+  if (refs.brandIco.getAttribute('src') !== url) refs.brandIco.setAttribute('src', url);
+  const px = info ? '40' : '24';
+  if (refs.brandIco.getAttribute('width') !== px) refs.brandIco.setAttribute('width', px);
+  if (refs.brandIco.getAttribute('height') !== px) refs.brandIco.setAttribute('height', px);
+  if (refs.brandIcoBtn) {
+    refs.brandIcoBtn.classList.toggle('is-avatar', !!info);
+    refs.brandIcoBtn.setAttribute('aria-label', info ? '내 정보 · 내 아바타 보기' : '보호소 안내 보기');
+    refs.brandIcoBtn.setAttribute('data-avatar', info ? (info.gender + '_' + info.outfit) : '');
+  }
 }
 
 /* 아이들 탭 '방 배치별' 칩 바가 헤더 바로 아래에 붙도록(고정 헤더 높이만큼) CSS 변수를 맞춘다 */
@@ -487,6 +596,7 @@ export function render(state, ctx) {
     refs.loginLabel.textContent = '로그인';
   }
   refs.reauth.hidden = state !== 'NEEDS_REAUTH';
+  syncBrandAvatar();
 
   for (let i = 0; i < TABS.length; i++) {
     const v = views[TABS[i]];
@@ -515,6 +625,10 @@ export function currentAuthState() { return currentState; }
 export function debugState() {
   return {
     tab: currentTab,
+    hash: (typeof location !== 'undefined' ? String(location.hash || '') : ''),
+    storedTab: readStoredTab(),
+    avatar: (refs && refs.brandIcoBtn) ? (refs.brandIcoBtn.getAttribute('data-avatar') || '') : '',
+    avatarSrc: (refs && refs.brandIco) ? refs.brandIco.getAttribute('src') : '',
     state: currentState,
     reauthHidden: refs ? refs.reauth.hidden : null,
     online: currentCtx ? currentCtx.online : null,

@@ -7,7 +7,9 @@
    - 전체: '오늘의 아이' 가로 카드 캐러셀(하루 6마리, 날짜 씨앗으로 결정) — 누르면 아래 그 아이 카드로 이동
    - 방·입양 선택: 그 아이들의 동그란 스토리 스트립 — 누르면 아래 그 아이 카드로 이동
      (v4.14 · 21번: 탭하면 급스크롤 대신 0.18~0.22초 투명도(opacity) 페이드로 부드럽게 전환)
-   - 정렬: 사진 있는 아이 먼저(최근 갱신 순) → 사진 없는 아이는 맨 아래 (방 필터에서도 동일)
+   - v4.15(30번): 방별 목록·스토리 줄 정렬 = 세션 단위 랜덤 셔플(새로 열 때만 섞임 · 쓰는 동안·뒤로가기·새로고침 유지 · 사진 없는 아이 포함)
+     상단 검색창 옆에 슬림 '배치도' 바로가기 버튼(../world3d-v4/?open=map2d)
+   - v4.15(37번): '방 배치별' 라벨 오른쪽 끝 연한 빨간 링크 '사진 없는 아이들만 보기 (N)' — 탭하면 무사진 아이만 모아 보여 준다(추가 서버 호출 0회)
    - 피드는 IntersectionObserver 로 6장씩 이어 그린다(이미지 lazy). */
 import * as store from '../data/store.js';
 import * as feed from '../data/feed.js';
@@ -36,18 +38,25 @@ let fadeTimer = null;
 let searchQuery = '';
 
 const SEARCH_ICON = searchUi.searchIconSvg();
+const MAP_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5 9 4.5l6 2 5-2v13l-5 2-6-2-5 2v-13Z"/><path d="M9 4.5v13M15 6.5v13"/></svg>';
 
 function panelHtml() {
   return [
-    '<div class="v3-searchbar">',
-    '  <span class="v3-searchbar-ico" aria-hidden="true">' + SEARCH_ICON + '</span>',
-    '  <input type="search" id="v3-dogs-search-input" class="v3-search-input" placeholder="아이 이름 찾기 (초성 ㅅㅁ)" enterkeyhint="search" autocomplete="off" aria-label="아이·글·댓글 찾기">',
-    '  <button type="button" class="v3-search-clear" id="v3-dogs-search-clear" hidden aria-label="검색어 지우기">×</button>',
+    '<div class="v3-dogs-top">',
+    '  <div class="v3-searchbar">',
+    '    <span class="v3-searchbar-ico" aria-hidden="true">' + SEARCH_ICON + '</span>',
+    '    <input type="search" id="v3-dogs-search-input" class="v3-search-input" placeholder="아이 이름 찾기 (초성 ㅅㅁ)" enterkeyhint="search" autocomplete="off" aria-label="아이·글·댓글 찾기">',
+    '    <button type="button" class="v3-search-clear" id="v3-dogs-search-clear" hidden aria-label="검색어 지우기">×</button>',
+    '  </div>',
+    '  <a class="v3-dogs-map" id="v3-dogs-map" href="../world3d-v4/?open=map2d" aria-label="2D 배치도 보기">' + MAP_ICON + '<span>배치도</span></a>',
     '</div>',
     '<section class="v3-search-results" id="v3-dogs-search-results" hidden aria-label="검색 결과"></section>',
     '<div class="v3-roombar" id="v3-roombar">',
     '  <div class="v3-roombar-row" id="v3-room-row">',
-    '    <span class="v3-roombar-label">방 배치별</span>',
+    '    <div class="v3-roombar-head">',
+    '      <span class="v3-roombar-label">방 배치별</span>',
+    '      <button type="button" class="v3-nophoto-link" id="v3-nophoto-link" aria-pressed="false">사진 없는 아이들만 보기 (0)</button>',
+    '    </div>',
     '    <div class="v3-chips" id="v3-room-chips" role="tablist" aria-label="방 배치별 고르기"></div>',
     '  </div>',
     '</div>',
@@ -67,6 +76,8 @@ export function init(panelEl) {
     roombar: root.querySelector('#v3-roombar'),
     chips: root.querySelector('#v3-room-chips'),
     roomRow: root.querySelector('#v3-room-row'),
+    nophoto: root.querySelector('#v3-nophoto-link'),
+    mapLink: root.querySelector('#v3-dogs-map'),
     strip: root.querySelector('#v3-strip'),
     feed: root.querySelector('#v3-dogfeed'),
     empty: root.querySelector('#v3-dogs-empty'),
@@ -82,6 +93,10 @@ export function init(panelEl) {
     const b = e.target.closest('[data-room]');
     if (!b) return;
     setFilter(b.getAttribute('data-room'));
+  });
+  /* v4.15(37번): '사진 없는 아이들만 보기 (N)' — 누르면 무사진 아이만, 한 번 더 누르면 방 전체로 */
+  if (el.nophoto) el.nophoto.addEventListener('click', function () {
+    setFilter(filter === 'nophoto' ? 'all' : 'nophoto');
   });
   el.strip.addEventListener('click', function (e) {
     const b = e.target.closest('[data-jump-dog]');
@@ -120,8 +135,14 @@ export function init(panelEl) {
     } else if (what && what.indexOf('comment:') === 0) {
       feedCard.refreshCard(el.feed, what.slice(8));
     } else if (what && what.indexOf('photo:') === 0) {
+      /* v4.15(30번): 순서는 세션 동안 고정 — 사진이 생기면 카드만 다시 그리고, 무사진 보기 중이면 목록을 다시 만든다 */
       const id = what.slice(6);
-      if (!sortAfterUpload(id)) feedCard.refreshCard(el.feed, id);
+      if (filter === 'nophoto') rebuild();
+      else { feedCard.refreshCard(el.feed, id); renderChips(); renderStrip(); }
+    } else if (what && what.indexOf('photo-del:') === 0) {
+      const id = what.slice(10);
+      if (filter === 'nophoto') rebuild();
+      else { feedCard.refreshCard(el.feed, id); renderChips(); renderStrip(); }
     }
     if (searchQuery) renderSearch();
   });
@@ -231,7 +252,7 @@ async function loadAll(force) {
 function rebuild() {
   byId = new Map();
   allDogs.forEach(function (d) { byId.set(String(d.id), d); });
-  if (filter !== 'all' && ROOM_FILTER_ORDER.indexOf(filter) < 0) filter = 'all';
+  if (filter !== 'all' && filter !== 'nophoto' && ROOM_FILTER_ORDER.indexOf(filter) < 0) filter = 'all';
   renderChips();
   applyFilter();
   if (searchQuery) renderSearch();
@@ -243,6 +264,10 @@ function activeDogs() {
 }
 function adoptedDogs() {
   return allDogs.filter(function (d) { return isAdoptedDog(d); });
+}
+/* v4.15(37번): 사진 없는 보호 중 아이 — 실시간 계산(추가 서버 호출 0회) */
+function noPhotoDogs() {
+  return activeDogs().filter(function (d) { return !feed.hasPhoto(d.id); });
 }
 function roomCounts() {
   const counts = {};
@@ -265,6 +290,17 @@ function renderChips() {
     return '<button type="button" class="v3-chip' + (on ? ' is-on' : '') + (k === 'adopted' ? ' v3-chip-adopted' : '') + '" data-room="' + esc(k) + '" role="tab" aria-selected="' + (on ? 'true' : 'false') + '">' +
       esc(label) + '<span class="v3-chip-n">' + n + '</span></button>';
   }).join('');
+  renderNoPhotoLink();
+}
+
+/* v4.15(37번): '사진 없는 아이들만 보기 (N)' — 개수는 보호 중 무사진 아이 수를 실시간 계산 */
+function renderNoPhotoLink() {
+  if (!el || !el.nophoto) return;
+  const n = noPhotoDogs().length;
+  el.nophoto.textContent = '사진 없는 아이들만 보기 (' + n + ')';
+  const on = filter === 'nophoto';
+  el.nophoto.classList.toggle('is-on', on);
+  el.nophoto.setAttribute('aria-pressed', on ? 'true' : 'false');
 }
 
 function setFilter(k) {
@@ -275,11 +311,13 @@ function setFilter(k) {
   try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, 0); }
 }
 
+/* v4.15(30번): 방별 목록 정렬 = 세션 단위 랜덤 셔플 (사진 없는 아이 포함 · 새로 열 때만 섞이고 쓰는 동안 고정) */
 function filteredDogs() {
-  if (filter === 'adopted') return feed.orderPhotoFirst(adoptedDogs());
+  if (filter === 'adopted') return feed.sessionShuffle(adoptedDogs(), 'adopted');
+  if (filter === 'nophoto') return feed.sessionShuffle(noPhotoDogs(), 'nophoto');
   const base = activeDogs();
   const rows = filter === 'all' ? base : base.filter(function (d) { return roomGroupKey(d.room_id) === filter; });
-  return feed.orderPhotoFirst(rows);
+  return feed.sessionShuffle(rows, filter);
 }
 
 function applyFilter() {
@@ -289,7 +327,7 @@ function applyFilter() {
   el.feed.classList.toggle('is-single', true);
   if (!ordered.length) {
     el.empty.hidden = false;
-    el.empty.textContent = filter === 'adopted' ? '아직 입양 간 아이가 없어요.' : filter === 'all' ? '아직 등록된 아이가 없어요.' : '이 방에는 아직 아이가 없어요.';
+    el.empty.textContent = filter === 'adopted' ? '아직 입양 간 아이가 없어요.' : filter === 'nophoto' ? '사진 없는 아이가 없어요. 모두 사진이 있어요!' : filter === 'all' ? '아직 등록된 아이가 없어요.' : '이 방에는 아직 아이가 없어요.';
   } else {
     el.empty.hidden = true;
     renderMore(true);
@@ -325,27 +363,13 @@ function refreshAllCards() {
   });
 }
 
-/* v4.10 최신 사진순 자동 정렬: 사진을 올린 아이를 맨 위로 — 순서가 바뀌면 다시 그리고 맨 위로 올린다 */
-function sortAfterUpload(id) {
-  if (!el || !allDogs.length) return false;
-  const before = ordered.map(function (d) { return String(d.id); }).join(',');
-  const next = filteredDogs();
-  const after = next.map(function (d) { return String(d.id); }).join(',');
-  if (before === after) { ordered = next; return false; }
-  ordered = next; rendered = 0;
-  el.feed.innerHTML = '';
-  if (ordered.length) renderMore(true);
-  renderStrip();
-  try { window.scrollTo(0, 0); } catch (e) { /* 무시 */ }
-  return true;
-}
-
 /* ---------- 스토리 스트립 ----------
    전체: '오늘의 아이' 카드 캐러셀 (하루 6마리, 결정적)
    방·입양 선택: 그 아이들의 동그란 스토리 아바타 스트립 (사진 먼저) */
 function renderStrip() {
   if (!el) return;
   if (searchQuery) { el.strip.hidden = true; return; }
+  if (filter === 'nophoto') { el.strip.innerHTML = ''; el.strip.hidden = true; return; }   /* v4.15(37번): 무사진 보기는 카드만 */
   const list = ordered.length ? ordered : filteredDogs();
   if (!list.length) { el.strip.innerHTML = ''; el.strip.hidden = true; return; }
   el.strip.hidden = false;
@@ -473,9 +497,10 @@ function renderStamp() {
   let right = '불러오는 중…';
   if (loaded) {
     const photoN = ordered.filter(function (d) { return feed.hasPhoto(d.id); }).length;
-    if (filter === 'adopted') right = '입양 간 아이 ' + ordered.length + '마리 · 사진 있는 아이 ' + photoN + '마리 먼저';
-    else if (filter === 'all') right = (ROOM_FILTER_LABELS.all || '방 전체') + ' ' + ordered.length + '마리 · 사진 있는 아이 ' + photoN + '마리 먼저';
-    else right = (ROOM_FILTER_LABELS[filter] || filter) + ' ' + ordered.length + '마리 · 사진 있는 아이 먼저';
+    if (filter === 'adopted') right = '입양 간 아이 ' + ordered.length + '마리';
+    else if (filter === 'all') right = (ROOM_FILTER_LABELS.all || '방 전체') + ' ' + ordered.length + '마리 · 사진 있는 아이 ' + photoN + '마리';
+    else if (filter === 'nophoto') right = '사진 없는 아이 ' + ordered.length + '마리 · 첫 사진을 올려 주세요';
+    else right = (ROOM_FILTER_LABELS[filter] || filter) + ' ' + ordered.length + '마리';
   }
   link.setSubline({ left: todayLabel(), right: right });
 }
@@ -492,6 +517,11 @@ export function debug() {
     error: error,
     searchQuery: searchQuery,
     searchOpen: !!searchQuery,
+    nophotoCount: noPhotoDogs().length,
+    nophotoLink: el && el.nophoto ? el.nophoto.textContent : '',
+    nophotoActive: filter === 'nophoto',
+    mapHref: el && el.mapLink ? el.mapLink.getAttribute('href') : '',
+    seed: (function () { try { return sessionStorage.getItem('naesaba_v4_shuffle_seed') || ''; } catch (e) { return ''; } })(),
     chips: Array.prototype.map.call(el ? el.chips.querySelectorAll('[data-room]') : [], function (b) { return b.getAttribute('data-room') + ':' + b.textContent; }),
   };
 }
