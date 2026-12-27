@@ -42,7 +42,7 @@ export function initLoginView() {
     '  <p class="v4-sheet-notice" id="v4-login-notice" hidden></p>',
     '  <form id="v4-login-form" class="v4-form" novalidate>',
     '    <label class="v4-field">아이디',
-    '      <input id="v4-login-id" name="login_id" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40" placeholder="아이디 (예: youngnam)">',
+    '      <input id="v4-login-id" name="login_id" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40" placeholder="아이디 (예: 내사바)">',
     '    </label>',
     '    <label class="v4-field">비밀번호',
     '      <input id="v4-login-pw" name="password" type="password" autocomplete="current-password" maxlength="72" placeholder="비밀번호 (6자 이상)">',

@@ -38,7 +38,7 @@ const HOME_HTML = [
 
   '<section class="v3-sec" aria-labelledby="v3-recent-title">',
   '  <div class="v3-sec-head">',
-  '    <h2 class="v3-sec-title" id="v3-recent-title">게시판 최근 글</h2>',
+  '    <h2 class="v3-sec-title"><button type="button" class="v3-sec-title-btn" id="v3-recent-title">게시판 최근 글</button></h2>',
   '    <button type="button" class="v3-btn v3-tone-teal v3-btn-sm" id="v3-home-board-all">전체 보기 →</button>',
   '  </div>',
   '  <div class="v3-recent-list" id="v3-recent-list">',
@@ -73,6 +73,7 @@ export function init(panelEl) {
     notice: root.querySelector('#v3-notice'),
     noticeText: root.querySelector('#v3-notice-text'),
     recent: root.querySelector('#v3-recent-list'),
+    recentTitle: root.querySelector('#v3-recent-title'),
     feed: root.querySelector('#v3-home-feed'),
     boardAll: root.querySelector('#v3-home-board-all'),
     dogsAll: root.querySelector('#v3-home-dogs-all'),
@@ -82,6 +83,8 @@ export function init(panelEl) {
     if (id) link.openPost(id);
   });
   el.boardAll.addEventListener('click', function () { link.setTab('board'); });
+  /* v4 수정: '게시판 최근 글' 제목을 눌러도 '전체 보기 →' 와 같이 게시판 탭으로 이동 */
+  if (el.recentTitle) el.recentTitle.addEventListener('click', function () { link.setTab('board'); });
   el.dogsAll.addEventListener('click', function () { link.setTab('dogs'); });
   el.recent.addEventListener('click', function (e) {
     const row = e.target.closest('[data-post-id]');

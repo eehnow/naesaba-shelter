@@ -363,13 +363,27 @@
     display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
     padding: calc(8px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 0 calc(12px + env(safe-area-inset-left));
   }
+  .v4hud-left { pointer-events: none; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
   #v4-who {
-    pointer-events: auto; appearance: none; background: none; border: 0; padding: 4px 2px; margin: 0;
+    pointer-events: auto; appearance: none; background: rgba(30, 38, 34, 0.34); border: 1px solid rgba(255, 255, 255, 0.52);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+    padding: 7px 12px 7px 10px; margin: 0; border-radius: 999px; min-height: 34px;
     display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
     font: inherit; font-size: 13px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.2; color: #fff;
-    text-shadow: 0 1px 3px rgba(18, 28, 20, 0.62), 0 0 2px rgba(18, 28, 20, 0.5);
-    white-space: nowrap; max-width: 56vw; overflow: hidden;
+    text-shadow: 0 1px 3px rgba(18, 28, 20, 0.55);
+    white-space: nowrap; max-width: 62vw; overflow: hidden; touch-action: manipulation;
   }
+  #v4-who:active { background: rgba(30, 38, 34, 0.52); }
+  /* v4 수정: 서랍 안에만 있던 '2D 전환' 을 HUD 에도 항상 보이는 반투명 알약으로 (세로·가로 공통) */
+  #v4-2d-btn {
+    pointer-events: auto; appearance: none; display: inline-flex; align-items: center; justify-content: center;
+    height: 34px; padding: 0 13px; border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.52); background: rgba(30, 38, 34, 0.30);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+    color: #fff; font: inherit; font-size: 12.5px; font-weight: 800; letter-spacing: -0.01em; line-height: 1;
+    text-shadow: 0 1px 2px rgba(18, 28, 20, 0.55); cursor: pointer; touch-action: manipulation; white-space: nowrap;
+  }
+  #v4-2d-btn:active { background: rgba(30, 38, 34, 0.52); }
   #v4-who-nick { overflow: hidden; text-overflow: ellipsis; max-width: 110px; }
   #v4-who .v4dot { opacity: 0.72; font-weight: 700; }
   #v4-who .v4coin { display: inline-flex; align-items: center; }
@@ -384,17 +398,21 @@
   #v4-exit:active, #v4-menu-btn:active { background: rgba(30, 38, 34, 0.55); }
   #v4-exit svg, #v4-menu-btn svg { display: block; }
 
-  /* ---------- 좌하단: 화살표 없는 순수 직사각형 회전 아이콘 ---------- */
+  /* ---------- 좌하단: 화살표 없는 순수 직사각형 회전 아이콘 (세로·가로 모두 모서리에 딱 붙게) ---------- */
   #v4-rot {
-    position: fixed; left: calc(12px + env(safe-area-inset-left)); bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 32;
-    appearance: none; width: 46px; height: 46px; padding: 0; border-radius: 50%;
+    position: fixed; left: calc(6px + env(safe-area-inset-left)); bottom: calc(6px + env(safe-area-inset-bottom)); z-index: 32;
+    appearance: none; width: 44px; height: 44px; padding: 0; border-radius: 50%;
     border: 1px solid rgba(255, 255, 255, 0.6); background: rgba(30, 38, 34, 0.30);
     -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
     display: inline-flex; align-items: center; justify-content: center; cursor: pointer; touch-action: manipulation;
   }
   #v4-rot i { display: block; width: 21px; height: 13px; border: 2.2px solid #fff; border-radius: 3px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); }
+  body.v4-land #v4-rot { left: calc(6px + env(safe-area-inset-left)); bottom: calc(6px + env(safe-area-inset-bottom)); width: 44px; height: 44px; }
   body.v4-land #v4-rot i { width: 13px; height: 21px; }
-  @media (orientation: landscape) { #v4-rot i { width: 13px; height: 21px; } }
+  @media (orientation: landscape) {
+    #v4-rot { left: calc(6px + env(safe-area-inset-left)); bottom: calc(6px + env(safe-area-inset-bottom)); width: 44px; height: 44px; }
+    #v4-rot i { width: 13px; height: 21px; }
+  }
 
   /* ---------- 우하단: 투명 외곽선 채팅 말풍선 아이콘 ---------- */
   #v4-chat-btn {
@@ -406,6 +424,22 @@
   #v4-chat-btn svg { display: block; }
   #v4-chat-btn.on { opacity: 0; pointer-events: none; }
   @media (orientation: landscape) { #v4-chat-btn { bottom: calc(12px + env(safe-area-inset-bottom)); } }
+
+  /* ---------- 우하단: 항상 보이는 빨간 3D 산책 버튼 (채팅 말풍선 바로 위 · 세로·가로 공통) ---------- */
+  #v4-walk-btn {
+    position: fixed; right: calc(12px + env(safe-area-inset-right)); bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 33;
+    appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    height: 46px; padding: 0 16px; border-radius: 16px;
+    border: 1.5px solid #e0655a; background: #ef5b4f; color: #fff;
+    font: inherit; font-size: 15px; font-weight: 800; letter-spacing: -0.02em; line-height: 1; white-space: nowrap;
+    box-shadow: 0 3px 0 #b83a30, 0 6px 14px rgba(120, 24, 16, 0.28);
+    cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+    transition: transform 0.06s ease, box-shadow 0.06s ease, background 0.12s ease;
+  }
+  #v4-walk-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #b83a30, 0 3px 8px rgba(120, 24, 16, 0.24); }
+  #v4-walk-btn.on { background: #d94a3f; border-color: #c23e34; box-shadow: 0 3px 0 #a4342b, 0 6px 14px rgba(120, 24, 16, 0.28); }
+  body.v4-land #v4-walk-btn { right: calc(12px + env(safe-area-inset-right)); bottom: calc(68px + env(safe-area-inset-bottom)); }
+  @media (orientation: landscape) { #v4-walk-btn { right: calc(12px + env(safe-area-inset-right)); bottom: calc(68px + env(safe-area-inset-bottom)); } }
 
   /* ---------- 한 줄 채팅 입력 바 (화면 아래 가장자리, 반투명) ---------- */
   #v4-chatbar {
@@ -424,25 +458,27 @@
     flex: 0 0 38px; width: 38px; height: 38px; padding: 0; border-radius: 50%; border: 0;
     background: rgba(255, 255, 255, 0.92); color: #1e6e5a; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
   }
+  #v4-chatbar #v4-chat-close { background: rgba(255, 255, 255, 0.20); color: #fff; font-size: 21px; font-weight: 700; line-height: 1; padding-bottom: 2px; }
+  #v4-chatbar #v4-chat-close:active { background: rgba(255, 255, 255, 0.36); }
   body.v4-land #v4-chatbar { left: 56px; right: 56px; }
 
-  /* ---------- B안 토스트: 박스·테두리 없음 · 아래로 스르륵 사라지는 어두운 그라디언트 스크림 · 흰 Pretendard 13px ---------- */
+  /* ---------- v4 수정: 토스트는 글자만 — 배경·그라디언트 스크림 없음 · 흰 Pretendard 13px + 옅은 text-shadow ---------- */
   #v4toast {
-    position: fixed; left: 50%; bottom: calc(64px + env(safe-area-inset-bottom)); transform: translate(-50%, 6px); z-index: 38;
-    appearance: none; border: 0; outline: none; background: none; margin: 0;
+    position: fixed; left: 50%; bottom: calc(122px + env(safe-area-inset-bottom)); transform: translate(-50%, 6px); z-index: 38;
+    appearance: none; border: 0; outline: none; background: transparent; margin: 0;
     min-height: 44px; display: inline-flex; align-items: center; justify-content: center;
-    padding: 6px 30px 10px 30px; border-radius: 0;
+    padding: 6px 18px; border-radius: 0;
     color: #fff; font-family: "Pretendard Variable", Pretendard, sans-serif; font-size: 13px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.2;
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.62), 0 0 2px rgba(0, 0, 0, 0.4);
-    background: radial-gradient(120% 100% at 50% 118%, rgba(10, 14, 12, 0.52) 0%, rgba(10, 14, 12, 0.30) 42%, rgba(10, 14, 12, 0) 78%);
     white-space: nowrap; max-width: calc(100vw - 24px); overflow: hidden; text-overflow: ellipsis;
     opacity: 0; pointer-events: none; cursor: default;
     transition: opacity 0.3s ease, transform 0.3s ease;
   }
+  #v4toast:not(.tap) { pointer-events: none !important; }
   #v4toast.on { opacity: 1; transform: translate(-50%, 0); }
   #v4toast.tap { pointer-events: auto; cursor: pointer; }
-  body.v4-land #v4toast { bottom: calc(66px + env(safe-area-inset-bottom)); }
-  @media (orientation: landscape) { #v4toast { bottom: calc(66px + env(safe-area-inset-bottom)); } }
+  body.v4-land #v4toast { bottom: calc(122px + env(safe-area-inset-bottom)); }
+  @media (orientation: landscape) { #v4toast { bottom: calc(122px + env(safe-area-inset-bottom)); } }
 
   /* ---------- ≡ 메뉴 서랍 (v3 입체 버튼) ---------- */
   #v4scrim { position: fixed; inset: 0; z-index: 45; background: rgba(20, 26, 22, 0.34); opacity: 0; pointer-events: none; transition: opacity 0.2s ease; }
@@ -528,9 +564,12 @@
 <div id="vignette"></div>
 <!-- v4 (#118) 미니멀 HUD — 상단 좌 1줄(닉네임 · Lv · 코인) / 상단 우 ‹ ≡ / 좌하 직사각형 회전 / 우하 채팅 / B안 토스트 -->
 <div id="v4hud">
+  <div class="v4hud-left">
   <button type="button" id="v4-who" aria-label="내 정보 · 상점 · 도감">
     <span id="v4-who-nick">손님</span><span class="v4dot" aria-hidden="true">·</span><span id="v4-who-lv">Lv.1</span><span class="v4dot" aria-hidden="true">·</span><span class="v4coin" aria-hidden="true"><svg viewBox="0 0 20 20" width="15" height="15"><circle cx="10" cy="10" r="9" fill="#f3b23c" stroke="#c88a1e" stroke-width="1.4"/><circle cx="10" cy="10" r="5.4" fill="none" stroke="#e09a22" stroke-width="1.2"/><path d="M10 6.6v6.8M8.2 8.2h3.6M8.2 11.8h3.6" stroke="#8a5a00" stroke-width="1.2" stroke-linecap="round" fill="none"/></svg></span><span id="v4-who-coin">0</span>
   </button>
+  <button type="button" id="v4-2d-btn" aria-label="2D 실측 도면으로 전환">2D 전환</button>
+  </div>
   <div class="v4hud-right">
     <button type="button" id="v4-exit" aria-label="나가기 · 홈으로"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
     <button type="button" id="v4-menu-btn" aria-label="메뉴 열기"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>
@@ -539,9 +578,11 @@
 <button type="button" id="v4toast" aria-live="polite"></button>
 <button type="button" id="v4-rot" aria-label="가로 세로 전환"><i aria-hidden="true"></i></button>
 <button type="button" id="v4-chat-btn" aria-label="한마디 남기기"><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5c0 3.6-3.6 6.5-8 6.5-1 0-2-.15-2.9-.42L4.5 19.5l1.1-3.3C4.6 15 4 13.3 4 11.5 4 7.9 7.6 5 12 5s8 2.9 8 6.5Z"/></svg></button>
+<button type="button" id="v4-walk-btn" aria-pressed="false" aria-label="산책시키기">산책시키기</button>
 <form id="v4-chatbar" hidden novalidate>
   <input id="v4-chat-input" type="text" maxlength="120" placeholder="한마디…" autocomplete="off" enterkeyhint="send" aria-label="한마디 입력">
   <button type="submit" aria-label="보내기"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+  <button type="button" id="v4-chat-close" aria-label="채팅 닫기">×</button>
 </form>
 <div id="v4scrim" hidden></div>
 <nav id="v4drawer" aria-label="메뉴" aria-hidden="true" hidden>
@@ -4854,8 +4895,8 @@
     m.scale.setScalar(0.62);
     m.rotation.y = deg((rec.didx || 0) * 57 + 13);
     g.add(m);
-    var hit = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), P2.hitMat);
-    hit.position.y = 0.11;
+    var hit = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), P2.hitMat);   // v4 수정: 똥 탭 판정 반지름 0.13 → 0.24 (넉넉한 히트 여유)
+    hit.position.y = 0.16;
     g.add(hit);
     S.scene.add(g);
     var po = { id: rec.id, owner: rec.owner || '', ownerKey: rec.ownerKey || '', mx: rec.mx, my: rec.my,
@@ -5363,7 +5404,7 @@
   }
   function pickInteractive(cx, cy){
     if (!S.camera) return false;
-    _ndc.set((cx / window.innerWidth) * 2 - 1, -(cy / window.innerHeight) * 2 + 1);
+    v4PointerNdc(cx, cy, _ndc);   // v4 수정: CSS 가로 회전(v4-land) 보정 포함
     _ray.setFromCamera(_ndc, S.camera);
     // #91 우선순위 1: 똥 · 들쥐 · 잡초 (소품 Box3+10% 히트박스보다 무조건 최우선)
     var pri = v37PriHits();
@@ -5520,10 +5561,20 @@
   var TAPMOVE = { speed: 0.64, jog: 1.42, dogSpeed: 1.0, dogRun: 2.05, arrive: 0.04, dogFollow: 0.62, dogSide: 0.24, turn: 9.0 };
   var _tap = { id: null, x: 0, y: 0, t: 0, moved: false, multi: false };
   var _ray = new THREE.Raycaster(), _ndc = new THREE.Vector2(), _hitV = new THREE.Vector3();
-  var _groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.012);
+  /* v4 수정: 정확한 y=0 지면 평면 — 장식 메시·투명 레이어 레이캐스트가 비켜도 언제나 닿는다 */
+  var _groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  /* v4 수정: 터치 좌표 → NDC. CSS 가로 회전(body.v4-land, rotate(90deg))일 때도 화면 그 자리와 맞게 보정 */
+  function v4PointerNdc(cx, cy, out){
+    var w = window.innerWidth || 1, h = window.innerHeight || 1;
+    var x = cx, y = cy;
+    if (document.body && document.body.classList.contains('v4-land')){ x = cy; y = w - cx; var t = w; w = h; h = t; }
+    out.set((x / w) * 2 - 1, -(y / h) * 2 + 1);
+    return out;
+  }
   function screenToGround(cx, cy){
-    _ndc.set((cx / window.innerWidth) * 2 - 1, -(cy / window.innerHeight) * 2 + 1);
+    v4PointerNdc(cx, cy, _ndc);
     _ray.setFromCamera(_ndc, S.camera);
+    if (!_ray.ray) return null;
     var hit = _ray.ray.intersectPlane(_groundPlane, _hitV);
     if (!hit) return null;
     return { x: hit.x, z: hit.z };
@@ -5637,7 +5688,7 @@
     var list = [];
     OP_PROPS.forEach(function(k){ var pr = OP.props[k]; if (pr && pr.hit) list.push(pr.hit); });
     if (!list.length) return null;
-    _ndc.set((cx / window.innerWidth) * 2 - 1, -(cy / window.innerHeight) * 2 + 1);
+    v4PointerNdc(cx, cy, _ndc);   // v4 수정: CSS 가로 회전(v4-land) 보정 포함
     _ray.setFromCamera(_ndc, S.camera);
     var hits = _ray.intersectObjects(list, false);
     return hits.length ? (hits[0].object.userData.opKey || null) : null;
@@ -7761,10 +7812,14 @@
   }
   function v35EscortAtKennelOut(){
     var k = ESCORT.k; if (!k) { ESCORT.phase = 'idle'; return; }
-    // 동행 강아지가 문 앞 → 안까지 걸어 들어감
-    ESCORT.path = [{ x: k.outX, z: k.outZ }, { x: k.doorX, z: k.doorZ }, { x: k.inX, z: k.inZ }, { x: k.cx, z: k.cz }];
+    var g = ESCORT.guest;
+    var sx = (g && g.root) ? g.root.position.x : k.outX;
+    var sz = (g && g.root) ? g.root.position.z : k.outZ;
+    // v4 수정: 순간이동 금지 — 지금 서 있는 자리 → 문 앞(out) → 문(door) → 안(in) → 칸 중심(cx) 으로 걷어 들어간다
+    ESCORT.path = [
+      { x: sx, z: sz }, { x: k.outX, z: k.outZ }, { x: k.doorX, z: k.doorZ }, { x: k.inX, z: k.inZ }, { x: k.cx, z: k.cz }
+    ];
     ESCORT.t = 0; ESCORT.phase = 'in';
-    if (ESCORT.guest) ESCORT.guest.root.position.set(k.outX, 0.03, k.outZ);
   }
   function v35EscortFinishIn(){
     var k = ESCORT.k;
@@ -9623,7 +9678,7 @@
   function v37GateUnder(cx, cy){
     // 2026-12-26: 이 터치가 정문 히트박스에 닿는지 (똥·들쥐·잡초 우선권 유지 — 그것들은 정문보다 먼저)
     if (typeof GATE === 'undefined' || !GATE || !GATE.pick || !S.camera) return false;
-    _ndc.set((cx / window.innerWidth) * 2 - 1, -(cy / window.innerHeight) * 2 + 1);
+    v4PointerNdc(cx, cy, _ndc);   // v4 수정: CSS 가로 회전(v4-land) 보정 포함
     _ray.setFromCamera(_ndc, S.camera);
     var pri = v37PriHits();
     if (pri.length && _ray.intersectObjects(pri, false).length) return false;
@@ -10503,29 +10558,88 @@
     if (V4.chatOpen){ var i = v4Dom('v4-chat-input'); if (i){ try { i.focus({ preventScroll: true }); } catch (e) {} } }
   }
 
-  /* ---------- 회전 아이콘: 세로→가로 전체화면 회전(가능하면 Fullscreen + orientation.lock), 막히면 CSS 가로 모드 ---------- */
+  /* ---------- 산책 버튼 (우하단 빨간 3D) ↔ 서랍 '산책시키기'(data-v4d=walk) 동기화 ---------- */
+  function v4WalkActive(){
+    return !!(S.strolling || (typeof ESCORT !== 'undefined' && ESCORT.phase && ESCORT.phase !== 'idle'));
+  }
+  function v4WalkToggle(){
+    if (v4WalkActive()){
+      if (S.strolling){ try { stopStroll(); return; } catch (e1) {} }
+      if (typeof ESCORT !== 'undefined' && ESCORT.phase !== 'idle'){ try { v35EscortReturn(); return; } catch (e2) {} }
+      try { if (typeof stopStroll === 'function') stopStroll(); } catch (e3) {}
+      return;
+    }
+    var ok = false; try { ok = (typeof v35EscortStart === 'function') ? v35EscortStart() : false; } catch (eW) {}
+    if (!ok){ try { toggleStroll(); } catch (eW2) {} }
+  }
+  function v4SyncWalkBtn(){
+    var on = v4WalkActive();
+    var b = v4Dom('v4-walk-btn');
+    if (b && b.__on !== on){
+      b.__on = on;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.textContent = on ? '산책 끝내기' : '산책시키기';
+      b.setAttribute('aria-label', on ? '산책 끝내기' : '산책시키기');
+    }
+    var d = document.querySelector('#v4drawer [data-v4d="walk"]');
+    if (d && d.__on !== on){ d.__on = on; d.textContent = on ? '산책 끝내기' : '산책시키기'; }
+  }
+
+  /* ---------- 회전 아이콘: 진짜 가로 전체화면(Fullscreen + orientation.lock) 먼저, iOS·미지원만 CSS 가로 폴백 ---------- */
   function v4Rotate(){
-    if (V4.rot.busy) return; V4.rot.busy = true;
-    var land = !(window.innerWidth > window.innerHeight || document.body.classList.contains('v4-land'));
+    if (V4.rot.busy) return;
+    V4.rot.busy = true;
+    var finished = false, guardT = 0;
+    function done(){ try { clearTimeout(guardT); } catch (e) {} finished = true; V4.rot.busy = false; }
     function cssLand(on){
       document.body.classList.toggle('v4-land', !!on);
       window.dispatchEvent(new Event('resize'));
       setTimeout(function(){ window.dispatchEvent(new Event('resize')); }, 90);
       setTimeout(function(){ window.dispatchEvent(new Event('resize')); }, 340);
     }
-    cssLand(land);   // 즉시 부드럽게 CSS 가로/세로 모드
-    V4.rot.busy = false;
+    function nativeLandType(){
+      try { if (screen.orientation && screen.orientation.type) return String(screen.orientation.type).indexOf('landscape') === 0; } catch (e) {}
+      return false;
+    }
+    var inCssLand = document.body.classList.contains('v4-land');
+    var inScreenLand = window.innerWidth > window.innerHeight;
+    var wantLand = inCssLand ? false : !inScreenLand;   // CSS 가로·실제 가로 화면이면 세로로, 세로 화면이면 가로로
+
+    /* 세로로 되돌리기: CSS 가로 폴백 해제 + 방향 잠금 해제 + 전체화면 종료 */
+    if (!wantLand){
+      if (inCssLand) cssLand(false);
+      try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (eU) {}
+      try {
+        if (document.fullscreenElement && document.exitFullscreen){
+          var exP = document.exitFullscreen();
+          if (exP && exP.then) exP.then(function(){ done(); }, function(){ done(); });
+          else done();
+          setTimeout(done, 700);
+        } else done();
+      } catch (eX) { done(); }
+      return;
+    }
+
+    /* 가로로: 먼저 진짜 전체화면 + 방향 잠금(Android Chrome 등). 실패·미지원(iOS Safari) 때만 CSS 회전 폴백 */
     var auto = false; try { auto = !!navigator.webdriver; } catch (e0) {}   // 헤드리스 검수 환경에서는 전체화면 요청 생략
-    if (auto) return;
+    var canNative = !auto && !!(document.documentElement.requestFullscreen) && !!(screen.orientation && screen.orientation.lock);
+    if (!canNative){ cssLand(true); done(); return; }
+    function fail(){ if (finished) return; cssLand(true); done(); }
+    guardT = setTimeout(function(){ if (!finished && !nativeLandType()) fail(); }, 1500);
     try {
-      var req = document.documentElement.requestFullscreen ? document.documentElement.requestFullscreen({ navigationUI: 'hide' }) : null;
-      if (req && req.then && screen.orientation && screen.orientation.lock){
-        req.then(function(){ return screen.orientation.lock(land ? 'landscape' : 'portrait'); }).then(function(){
-          document.body.classList.remove('v4-land');   // 기기가 실제로 회전했으면 CSS 가로 모드는 해제
-          window.dispatchEvent(new Event('resize'));
-        }, function(){});
-      }
-    } catch (e1) {}
+      var req = document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+      if (!req || !req.then) throw new Error('no-fullscreen-promise');
+      req.then(function(){
+        if (!screen.orientation || !screen.orientation.lock) throw new Error('no-orientation-lock');
+        return screen.orientation.lock('landscape');
+      }).then(function(){
+        if (finished) return;          /* 이미 CSS 폴백으로 마쳤으면 건드리지 않는다 */
+        cssLand(false);                /* 기기가 진짜로 가로 회전했다 — 거꾸로 꺾은 CSS 회전 없음 */
+        window.dispatchEvent(new Event('resize'));
+        done();
+      }).catch(function(){ fail(); });
+    } catch (e1) { fail(); }
   }
 
   /* ---------- 터치 규칙 (단일 규칙) ---------- */
@@ -10559,47 +10673,78 @@
     walkToPlot(slot);
   }
 
+  /* v4 수정: 탭 우선순위 — 1) 똥(넉넉한 히트) → 2) 강아지 → 3) 잡초·들쥐·밭·견사 등 → 실패 시 endPointer 가 y=0 평면 바닥으로 즉시 이동 */
   pickInteractive = function(cx, cy){
     if (!S.camera) return false;
-    _ndc.set((cx / window.innerWidth) * 2 - 1, -(cy / window.innerHeight) * 2 + 1);
+    v4PointerNdc(cx, cy, _ndc);   // v4 수정: CSS 가로 회전(v4-land) 보정 포함
     _ray.setFromCamera(_ndc, S.camera);
-    /* 1순위: 똥(즉시 치우기) · 잡초 · 들쥐 */
+    var gpHit = _ray.ray ? _ray.ray.intersectPlane(_groundPlane, _hitV) : null;
+    var gp = gpHit ? { x: _hitV.x, z: _hitV.z } : null;
+
+    /* 1순위: 똥 — 확대 구체(0.24) 레이캐스트 + 바닥 지점 거리 0.36 여유 */
     var pri = v37PriHits();
     var hits0 = pri.length ? _ray.intersectObjects(pri, false) : [];
-    if (hits0.length){
-      var pk0 = hits0[0].object.userData.pick;
-      if (pk0){
-        if (pk0.type === 'poop'){ v4TapPoop(pk0.ref); return true; }
-        if (pk0.type === 'weed'){ var w = pk0.ref; v4Toast('잡초 뽑기 ›', function(){ S.pendingWeed = w; startTapWalk(w.x, w.z, true); }, 2600, 'weed:' + w.id); return true; }
-        if (pk0.type === 'mouse'){ var m = pk0.ref; v4Toast('들쥐 쫓기 ›', function(){ S.pendingMouse = m; startTapWalk(m.x, m.z, true); }, 2600, 'mouse'); return true; }
+    for (var i0 = 0; i0 < hits0.length; i0++){
+      var pk0 = hits0[i0].object.userData.pick;
+      if (pk0 && pk0.type === 'poop' && pk0.ref && pk0.ref.alive){ v4TapPoop(pk0.ref); return true; }
+    }
+    var poop = null;
+    if (P2.poops.length){
+      var pbest = null, pd = 1e9;
+      for (var pi = 0; pi < P2.poops.length; pi++){
+        var po = P2.poops[pi]; if (!po || !po.alive) continue;
+        if (po.hit && _ray.intersectObject(po.hit, false).length){ poop = po; break; }
+        if (gp){ var dgp = Math.hypot(gp.x - po.x, gp.z - po.z); if (dgp < 0.36 && dgp < pd){ pd = dgp; pbest = po; } }
+      }
+      if (!poop && pbest) poop = pbest;
+    }
+    if (poop){ v4TapPoop(poop); return true; }
+
+    /* 2순위: 강아지 — 쓰다듬기(무료) */
+    if (P2.pick.length){
+      var dogHits = [];
+      for (var di = 0; di < P2.pick.length; di++){
+        var pkd = P2.pick[di].userData.pick;
+        if (pkd && pkd.type === 'dog' && pkd.ref && pkd.ref.root) dogHits.push(P2.pick[di]);
+      }
+      if (dogHits.length){
+        var dh = _ray.intersectObjects(dogHits, false);
+        if (dh.length && dh[0].object.userData.pick && dh[0].object.userData.pick.ref){ v4TapDog(dh[0].object.userData.pick.ref); return true; }
       }
     }
+
+    /* 잡초 · 들쥐 */
+    for (var i1 = 0; i1 < hits0.length; i1++){
+      var pk1 = hits0[i1].object.userData.pick; if (!pk1) continue;
+      if (pk1.type === 'weed'){ var w = pk1.ref; v4Toast('잡초 뽑기 ›', function(){ S.pendingWeed = w; startTapWalk(w.x, w.z, true); }, 2600, 'weed:' + w.id); return true; }
+      if (pk1.type === 'mouse'){ var m = pk1.ref; v4Toast('들쥐 쫓기 ›', function(){ S.pendingMouse = m; startTapWalk(m.x, m.z, true); }, 2600, 'mouse'); return true; }
+    }
+
+    /* 밭 · 견사 · 전설 식물 · 정문 */
     if (P2.pick.length){
       var hits = _ray.intersectObjects(P2.pick, false);
-      if (hits.length){
-        var hit = hits.find(function(h){ var k = h.object.userData.pick; return k && k.type === 'poop' && k.ref.alive; }) || hits[0], pk = hit.object.userData.pick;
-        if (pk){
-          if (pk.type === 'plot'){
-            var sl = slotAtHit(pk.ref, hit.point);
-            if (sl){ var inf = v4PlotInfo(sl); v4Toast(inf.label, (function(sl2, act){ return function(){ v4PlotAct(sl2, act); }; })(sl, inf.act), 2600, 'plot:' + sl.id); }
-            return true;
-          }
-          if (pk.type === 'poop'){ v4TapPoop(pk.ref); return true; }
-          if (pk.type === 'dog'){ v4TapDog(pk.ref); return true; }
-          if (pk.type === 'kennel'){
-            var kk = pk.ref; var lb = (kk.cell && (kk.cell.label || kk.id)) || kk.id;
-            var nms = (kk.names || []).filter(Boolean);
-            v4Toast(lb + (nms.length ? ' · ' + nms.slice(0, 3).join(', ') + (nms.length > 3 ? ' 외' : '') : '') + ' ›', (function(nm){ return function(){ v4GoFeedByName(nm); }; })(nms[0]), 2600, 'k:' + kk.id);
-            return true;
-          }
-          if (pk.type === 'legend'){ return v35PickLegend(pk.ref); }
-          if (pk.type === 'gate'){ return false; }   // 정문은 항상 열림 — 그냥 바닥 탭으로 걸어간다
+      for (var hi = 0; hi < hits.length; hi++){
+        var hpk = hits[hi].object.userData.pick; if (!hpk) continue;
+        if (hpk.type === 'poop' || hpk.type === 'dog') continue;   /* 위에서 이미 처리 */
+        if (hpk.type === 'plot'){
+          var sl = slotAtHit(hpk.ref, hits[hi].point);
+          if (sl){ var inf = v4PlotInfo(sl); v4Toast(inf.label, (function(sl2, act){ return function(){ v4PlotAct(sl2, act); }; })(sl, inf.act), 2600, 'plot:' + sl.id); }
+          return true;
         }
+        if (hpk.type === 'kennel'){
+          var kk = hpk.ref; var lb = (kk.cell && (kk.cell.label || kk.id)) || kk.id;
+          var nms = (kk.names || []).filter(Boolean);
+          v4Toast(lb + (nms.length ? ' · ' + nms.slice(0, 3).join(', ') + (nms.length > 3 ? ' 외' : '') : '') + ' ›', (function(nm){ return function(){ v4GoFeedByName(nm); }; })(nms[0]), 2600, 'k:' + kk.id);
+          return true;
+        }
+        if (hpk.type === 'legend'){ return v35PickLegend(hpk.ref); }
+        if (hpk.type === 'gate'){ return false; }   // 정문은 항상 열림 — 그냥 바닥 탭으로 걸어간다
       }
     }
+
     /* 소품 1탭 → 후원 한 줄 안내 (B안 토스트) */
     try { var ok = (typeof opHit === 'function') ? opHit(cx, cy) : null; if (ok){ v4Toast(v37PropInfoText(ok), null, 2600, 'prop:' + ok); return true; } } catch (eOp) {}
-    return false;
+    return false;   // 여기까지 없으면 → endPointer 가 y=0 평면 바닥 지점으로 바로 걸어간다
   };
 
   /* ---------- 가까이 가면 뜨는 B안 토스트 (300ms 마다 한 번, 같은 대상은 한 번만) ---------- */
@@ -10607,6 +10752,7 @@
     if (!S.ready || !S.human || !ROSTER) return;
     if (now - V4.last < 300) return;
     V4.last = now;
+    try { v4SyncWalkBtn(); } catch (eWB) {}
     if (V4.chatOpen || V4.drawerOpen || V4.sheetOpen) return;
     var H = S.human.root.position;
     var best = null, bd = 1e9;
@@ -10708,11 +10854,7 @@
         else v4Toast('로그인하면 상점을 열 수 있어요 · 내 정보 ›', v4GoMe, 3000, 'shoplogin');
       }
       else if (act === 'pedia'){ v4CloseDrawer(); v4OpenPedia(0); }
-      else if (act === 'walk'){
-        v4CloseDrawer();
-        var ok = false; try { ok = (typeof v35EscortStart === 'function') ? v35EscortStart() : false; } catch (eW) {}
-        if (!ok){ try { if (S.strolling) stopStroll(); else toggleStroll(); } catch (eW2) {} }
-      }
+      else if (act === 'walk'){ v4CloseDrawer(); v4WalkToggle(); }
       else if (act === 'ost'){
         try { setBgm(!P2.bgm.on); } catch (eO) {}
         var ost = v4Dom('v4d-ost'); if (ost) ost.textContent = P2.bgm.on ? 'OST 켜짐' : 'OST 꺼짐';
@@ -10729,6 +10871,16 @@
     var c2 = v4Dom('v42d-close'); if (c2) c2.addEventListener('click', v4Close2D);
     var rt = v4Dom('v4-rot'); if (rt) rt.addEventListener('click', v4Rotate);
     var cb = v4Dom('v4-chat-btn'); if (cb) cb.addEventListener('click', function(){ v4ChatToggle(); });
+    var ccls = v4Dom('v4-chat-close'); if (ccls) ccls.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); v4ChatToggle(false); });
+    var wbtn = v4Dom('v4-walk-btn'); if (wbtn) wbtn.addEventListener('click', function(){ v4WalkToggle(); v4SyncWalkBtn(); });
+    var b2d = v4Dom('v4-2d-btn'); if (b2d) b2d.addEventListener('click', function(){ v4Open2D('2D 전환 · 2D 실측 도면', '3D 마당과 같은 좌표의 2D 실측 도면이에요.'); });
+    /* v4 수정: 채팅이 열려 있을 때 입력 바 바깥(3D 화면·다른 버튼)을 누르면 닫는다 */
+    document.addEventListener('pointerdown', function(e){
+      if (!V4.chatOpen) return;
+      var t = e.target;
+      if (t && t.closest && (t.closest('#v4-chatbar') || t.closest('#v4-chat-btn'))) return;
+      v4ChatToggle(false);
+    }, true);
     var cf = v4Dom('v4-chatbar');
     if (cf) cf.addEventListener('submit', function(e){
       e.preventDefault();
@@ -10752,11 +10904,25 @@
       }
     } catch (eQ) {}
     window.addEventListener('keydown', function(e){ if (e.key === 'Escape'){ if (V4.chatOpen) v4ChatToggle(false); if (V4.drawerOpen) v4OpenDrawer(false); if (V4.sheetOpen) v4CloseSheet(); var m2 = v4Dom('v42d'); if (m2 && !m2.hidden) v4Close2D(); } });
+    /* CSS 가로 폴백 중 기기가 실제로 가로로 회전하면(innerWidth>innerHeight) 폴백을 해제해 이중 회전을 막는다 */
+    window.addEventListener('orientationchange', function(){
+      setTimeout(function(){
+        try {
+          if (document.body.classList.contains('v4-land') && window.innerWidth > window.innerHeight){
+            document.body.classList.remove('v4-land');
+            window.dispatchEvent(new Event('resize'));
+          }
+        } catch (eOC) {}
+      }, 120);
+    });
+    v4SyncWalkBtn();
   }
 
-  // 기존 함수 갈아끼우기 — 토스트 · HUD · v37Update(근접 안내)
+  // 기존 함수 갈아끼우기 — 토스트 · HUD · updateUI(산책 버튼 동기화) · v37Update(근접 안내)
   var _v4OrigUpdateHud = updateHud;
   updateHud = function(){ _v4OrigUpdateHud(); try { v4SyncHud(); } catch (e) {} };
+  var _v4OrigUpdateUI = updateUI;
+  updateUI = function(){ _v4OrigUpdateUI(); try { v4SyncWalkBtn(); } catch (e) {} };
   toast = function(msg){ v4Toast(String(msg === undefined || msg === null ? '' : msg), null, 2500); };
   var _v4OrigV37Update = v37Update;
   v37Update = function(dt, now){ _v4OrigV37Update(dt, now); try { v4Tick(dt, now); } catch (e) {} };
