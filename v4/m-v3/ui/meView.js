@@ -740,6 +740,14 @@ function loadActivity(uid, force) {
   return Promise.allSettled(jobs).then(function () {
     if (mySeq !== actSeq || store.currentUid() !== String(uid)) return;
     act.loading = false;
+    /* v4.20: 로컬 아바타가 없으면 서버 보관 아바타(world3d_state)를 localStorage 캐시에 미러링 —
+       헤더 2D 프사 · 미니룸 · world3d-v4 가 같은 성별/옷을 보게 (DB 쓰기 0) */
+    const srvAv = (act.world && typeof act.world === 'object' && act.world.avatar) ? act.world.avatar : null;
+    const loc0 = readLocalWorld();
+    const locAv = (loc0 && loc0.avatar) || null;
+    if (srvAv && (srvAv.gender === 'm' || srvAv.gender === 'f') && !(locAv && (locAv.gender === 'm' || locAv.gender === 'f'))) {
+      writeLocalWorldAvatar(srvAv.gender, srvAv.outfit || 'hoodie_skyblue');
+    }
     computeActivity();
     renderActivity();
     refreshAvatar();
