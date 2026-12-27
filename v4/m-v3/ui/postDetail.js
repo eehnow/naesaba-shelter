@@ -471,17 +471,27 @@ async function onCommentLikeClick(cid) {
   showToast(res && res.code === 'unavailable' ? '댓글 좋아요를 준비 중이에요. 잠시 후 다시 시도해 주세요.' : '하트를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
 }
 
+/* v4.18(58번): 사진을 올리면 함께 만들어진 자동 글의 중복 본문 — 화면에서 숨긴다.
+   (제목 '사진 · OO 새 사진이 올라왔어요' 와 사진만 보여 주고, 본문 '아이 피드에 새 사진이 올라왔어요!' 는 감춘다) */
+const AUTO_PHOTO_BODY = '아이 피드에 새 사진이 올라왔어요!';
+export function visiblePostBody(body) {
+  const raw = String(body === undefined || body === null ? '' : body);
+  const lines = raw.split(/\r?\n/).map(function (s) { return s.trim(); }).filter(function (s) { return !!s && s !== AUTO_PHOTO_BODY; });
+  return lines.join('\n');
+}
+
 function articleHtml(p) {
   const tc = tagClass(p.tag);
   const count = media.images.length;
   const countNote = count > 1 ? '<p class="v2-post-count">사진 ' + count + '장</p>' : '';
+  const bodyText = visiblePostBody(p.body);
   return '<article class="v2-post-article">' +
     '<span class="v2-tag v2-tag-' + tc + '">' + esc(p.tag || '소식') + '</span>' +
     '<h2 class="v2-post-heading" id="v2-post-title">' + esc(p.title || '') + '</h2>' +
     '<p class="v2-post-byline">' + esc(p.author || '내사바') + ' · ' + esc(fmtFull(p.created_at)) + '</p>' +
     postLikeRowHtml(p) +
     videoCardsHtml() + galleryHtml() + countNote +
-    '<div class="v2-post-body">' + linkify(p.body || '') + '</div>' +
+    (bodyText ? '<div class="v2-post-body">' + linkify(bodyText) + '</div>' : '') +
   '</article>';
 }
 

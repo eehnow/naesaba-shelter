@@ -30,6 +30,7 @@ import * as pwaInstall from './ui/pwaInstall.js';
 import * as shelterInfo from './ui/shelterInfo.js';
 import * as search from './ui/search.js';
 import * as keyboard from './ui/keyboard.js';
+import * as mapSheet from './ui/mapSheet.js';
 
 const appEl = document.getElementById('app');
 const overlayRoot = document.getElementById('v4-overlay-root');
@@ -48,6 +49,7 @@ overlayManager.initOverlayManager({ rootEl: overlayRoot, baseEl: appEl });
 loginView.initLoginView();
 mediaViewer.initMediaViewer();
 shell.initShell();
+mapSheet.initMapSheet();   /* v4.18(85번): 방 배지 → 2D 배치도 그 칸으로 점프 */
 shell.bindViews({ home: homeView, dogs: dogsView, board: boardView, me: meView });
 pwaInstall.initPwaInstall();
 keyboard.initKeyboardFix();   /* v4.14(28번): 모바일 키보드에 댓글 입력칸이 가리지 않게 */
@@ -142,5 +144,6 @@ window.__NAESABA_V4__ = Object.freeze({
   shelterInfo: shelterInfo,
   search: search,
   keyboard: keyboard,
+  mapSheet: mapSheet,
   syncNavHistory: shell.syncNavHistory,
 });

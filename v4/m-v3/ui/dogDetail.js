@@ -14,6 +14,7 @@ import { BACK_SVG } from './cards.js';
 import * as link from './link.js';
 import * as feed from '../data/feed.js';
 import * as mediaViewer from './mediaViewer.js';
+import * as mapSheet from './mapSheet.js';
 import { likeHeartSvg } from './heart.js';
 
 const detailCache = new Map();
@@ -193,6 +194,16 @@ function renderAll() {
   if (sheetEl) { try { sheetEl.scrollTop = top; } catch (e) { /* 무시 */ } }
 }
 
+/* v4.18(85번): 방 배지 — 배치도에 칸이 있는 방이면 버튼(누르면 2D 배치도 그 칸으로 점프) */
+function roomBadgeHtml(roomId) {
+  const rid = String(roomId || '').trim();
+  const r = roomLabel(rid);
+  if (rid && mapSheet.hasCell(rid)) {
+    return '<button type="button" class="v3-room-badge is-map v4-room-jump" data-map-room="' + esc(rid) + '" aria-label="' + esc(r) + ' · 2D 배치도에서 보기">' + esc(r) + '</button>';
+  }
+  return '<span class="v3-room-badge v4-room-jump">' + esc(r) + '</span>';
+}
+
 /* ---------- 프로필 ---------- */
 function profileHtml(d) {
   const name = String(d.name || '이름 없음');
@@ -211,9 +222,9 @@ function profileHtml(d) {
       '</div>'
     : '<div class="v2-dog-hero is-initial" style="background:' + tintOfDog(d.id) + '"><span class="v2-hero-initial" aria-hidden="true">' + esc(name.slice(0, 1)) + '</span></div>';
 
-  /* 사진 올리기 + — v4.10: 아껴 둔 빨간 3D 버튼, 큰 사진 바로 아래 */
+  /* 사진 올리기 + — v4.18(83번): 빨간 버튼 → 좋아요·댓글과 어울리는 부드러운 파스텔 피치 */
   const photoBar = '<div class="v2-photo-bar">' +
-    '<button type="button" class="v3-btn v3-tone-red v3-btn-big v2-photo-add" data-action="photo-add"' + (photoBusy ? ' disabled' : '') + '>' + (photoBusy ? '사진 올리는 중…' : '사진 올리기 +') + '</button>' +
+    '<button type="button" class="v3-btn v3-tone-peach v3-btn-big v2-photo-add" data-action="photo-add"' + (photoBusy ? ' disabled' : '') + '>' + (photoBusy ? '사진 올리는 중…' : '사진 올리기 +') + '</button>' +
     '<input type="file" accept="image/*" class="v3-sr-input" data-detail-photo tabindex="-1" aria-hidden="true">' +
     '<p class="v2-photo-msg" data-detail-photo-msg role="status"' + (photoMsg ? '' : ' hidden') + '>' + esc(photoMsg) + '</p>' +
   '</div>';
@@ -229,7 +240,7 @@ function profileHtml(d) {
   }
 
   const rows = [];
-  rows.push({ k: '방', v: roomLabel(d.room_id) });
+  rows.push({ k: '방', v: roomLabel(d.room_id), html: roomBadgeHtml(d.room_id) });
   rows.push({ k: '상태', v: st.label });
   zoneLines(d.zone).forEach(function (z) { rows.push(z); });
   if (d.memo) rows.push({ k: '메모', v: String(d.memo) });
@@ -237,7 +248,7 @@ function profileHtml(d) {
   if (d.updated_at) rows.push({ k: '기록 갱신', v: fmtDateTime(d.updated_at) + ' (' + relTime(d.updated_at) + ')' });
   rows.push({ k: '등록 번호', v: String(d.id) });
   const dl = rows.map(function (r) {
-    return '<div class="v2-detail-row"><dt>' + esc(r.k) + '</dt><dd>' + esc(r.v) + '</dd></div>';
+    return '<div class="v2-detail-row"><dt>' + esc(r.k) + '</dt><dd>' + (r.html || esc(r.v)) + '</dd></div>';
   }).join('');
 
   const owner = store.ownerKey();
@@ -261,7 +272,7 @@ function profileHtml(d) {
       '<h2 class="v2-dog-title" id="v2-dog-title">' + esc(name) + '</h2>' +
       '<span class="v2-status v2-status-' + st.tone + '">' + esc(st.label) + '</span>' +
     '</div>' +
-    '<p class="v2-dog-room-line">' + esc(roomLabel(d.room_id)) + '</p>' +
+    '<p class="v2-dog-room-line">' + roomBadgeHtml(d.room_id) + '</p>' +
     '<dl class="v2-detail-list">' + dl + '</dl>' +
 
     '<div class="v2-mydog">' +

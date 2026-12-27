@@ -6,6 +6,7 @@ import * as authMachine from '../../m-v1/auth/authMachine.js';
 import * as feed from '../data/feed.js';
 import { esc, roomLabel } from '../data/format.js';
 import * as mediaViewer from './mediaViewer.js';
+import * as mapSheet from './mapSheet.js';
 import { likeHeartSvg } from './heart.js';
 
 const OPEN_CMT = new Set();     /* 지금 펼쳐 둔 댓글 카드 */
@@ -20,10 +21,17 @@ const CMT_ICO = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" str
 const PAW_BIG = '<svg viewBox="0 0 24 24" width="46" height="46" fill="currentColor" aria-hidden="true"><ellipse cx="6.2" cy="9.4" rx="2.1" ry="2.7" transform="rotate(-18 6.2 9.4)"/><ellipse cx="10.2" cy="5.9" rx="2.1" ry="2.8"/><ellipse cx="14.6" cy="6.1" rx="2.1" ry="2.8"/><ellipse cx="18.2" cy="9.9" rx="2.1" ry="2.7" transform="rotate(18 18.2 9.9)"/><path d="M12.3 11.2c-3.1 0-5.9 2.6-5.9 5.6 0 2 1.6 3.4 3.5 3.4 1.1 0 1.7-.5 2.4-.5s1.3.5 2.4.5c1.9 0 3.5-1.4 3.5-3.4 0-3-2.8-5.6-5.9-5.6Z"/></svg>';
 
 function dogName(d) { return String((d && d.name) || '아이'); }
-function roomBadge(d) {
-  const r = roomLabel(d && d.room_id);
-  const gone = d && (d.room_id === 'adopted' || d.room_id === 'star');
-  return '<span class="v3-room-badge' + (gone ? ' is-gone' : (d && d.absent ? ' is-away' : '')) + '">' + esc(r) + '</span>';
+/* v4.18(85번): 방 배지 — 배치도에 칸이 있는 방(R-B5 '견사(우) 17번' 등)이면 버튼(누르면 2D 배치도 그 칸으로 점프).
+   배지 자체만 눌렀을 때만 열리도록 이름·아바타·카드와 떼어 별도 버튼으로 둔다(중첩 버튼 금지 · stopPropagation). */
+export function roomBadge(d) {
+  const rid = String((d && d.room_id) || '').trim();
+  const r = roomLabel(rid);
+  const gone = rid === 'adopted' || rid === 'star';
+  const cls = 'v3-room-badge' + (gone ? ' is-gone' : (d && d.absent ? ' is-away' : ''));
+  if (rid && !gone && mapSheet.hasCell(rid)) {
+    return '<button type="button" class="' + cls + ' is-map" data-map-room="' + esc(rid) + '" aria-label="' + esc(r) + ' · 2D 배치도에서 보기">' + esc(r) + '</button>';
+  }
+  return '<span class="' + cls + '">' + esc(r) + '</span>';
 }
 
 /* 카드 한 장 HTML */
@@ -56,14 +64,18 @@ export function feedCardHtml(d, opts) {
     ' <span class="v3-ig-tags">#내사바친구들 #오늘의산책</span></p>';
 
   const toastTxt = TOASTS.get(id) || '';
+  const avatarHtml = photos.length
+    ? '<span class="v3-ig-av"><img src="' + esc(photos[0]) + '" alt="" loading="lazy" decoding="async"></span>'
+    : '<span class="v3-ig-av is-initial">' + esc(name.slice(0, 1)) + '</span>';
   return '<article class="v3-ig-card" id="feedcard-' + esc(id) + '" data-card-id="' + esc(id) + '">' +
     '<header class="v3-ig-head">' +
-      '<button type="button" class="v3-ig-who" data-feed-act="open" data-dog-id="' + esc(id) + '" aria-label="' + esc(name) + ' 자세히 보기">' +
-        (photos.length
-          ? '<span class="v3-ig-av"><img src="' + esc(photos[0]) + '" alt="" loading="lazy" decoding="async"></span>'
-          : '<span class="v3-ig-av is-initial">' + esc(name.slice(0, 1)) + '</span>') +
-        '<span class="v3-ig-names"><b>' + esc(name) + '</b>' + roomBadge(d) + '</span>' +
-      '</button>' +
+      '<div class="v3-ig-who">' +
+        '<button type="button" class="v3-ig-av-btn" data-feed-act="open" data-dog-id="' + esc(id) + '" aria-label="' + esc(name) + ' 자세히 보기">' + avatarHtml + '</button>' +
+        '<span class="v3-ig-names">' +
+          '<button type="button" class="v3-ig-name-btn" data-feed-act="open" data-dog-id="' + esc(id) + '" aria-label="' + esc(name) + ' 자세히 보기">' + esc(name) + '</button>' +
+          roomBadge(d) +
+        '</span>' +
+      '</div>' +
       '<span class="v3-ig-date">' + esc(d.updated_at ? relDay(d.updated_at) : '') + '</span>' +
     '</header>' +
     photoHtml +
@@ -73,7 +85,8 @@ export function feedCardHtml(d, opts) {
       '<button type="button" class="v3-pill v3-pill-cmt' + (open ? ' is-on' : '') + '" data-feed-act="comments" data-dog-id="' + esc(id) + '" aria-expanded="' + (open ? 'true' : 'false') + '" aria-label="댓글 보기">' +
         CMT_ICO + '<span>댓글</span><b data-cmt-n>' + cCount + '</b></button>' +
       '<span class="v3-ig-spacer"></span>' +
-      '<button type="button" class="v3-btn v3-tone-red v3-btn-sm v3-ig-add" data-feed-act="photo" data-dog-id="' + esc(id) + '">사진 올리기 +</button>' +
+      /* v4.18(83번): 튀는 빨간 버튼 → 좋아요·댓글과 어울리는 부드러운 파스텔 피치(v3.css 원본 톤) */
+      '<button type="button" class="v3-btn v3-tone-peach v3-btn-sm v3-ig-add" data-feed-act="photo" data-dog-id="' + esc(id) + '">사진 올리기 +</button>' +
     '</div>' +
     '<input type="file" accept="image/*" class="v3-sr-input" data-feed-photo="' + esc(id) + '" tabindex="-1" aria-hidden="true">' +
     '<div class="v3-ig-toast" data-ig-toast="' + esc(id) + '"' + (toastTxt ? '' : ' hidden') + ' role="status">' + esc(toastTxt) + '</div>' +

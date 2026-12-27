@@ -22,6 +22,7 @@ let notices = [];
 let noticeIdx = 0;
 let noticeTimer = null;
 let recentPosts = [];
+let recentInfo = { pool: 0, picked: [] };
 let activityTs = '';
 let loadedOnce = false;
 let loading = false;
@@ -200,20 +201,100 @@ function refreshCards() {
   });
 }
 
-/* v4.12: 게시판 최근 글 3줄 — 홈 첫 로딩·재탭·게시글 삭제 뒤 가볍게 다시 부른다(약 0.9KB) */
+/* v4.12: 게시판 최근 글 3줄 — 홈 첫 로딩·재탭·게시글 삭제 뒤 가볍게 다시 부른다(약 0.9KB)
+   v4.18(59번 · 추가 지시): 'max(작성 시각, 새 댓글 시각)' 기준으로 고른다.
+   ① 최근 글 24개 + 최근 댓글 80개(post_id·created_at 만)의 최신 시각을 받아
+   ② 같은 게시판(tag)에서는 최신 1건만 — 서로 다른 태그 최대 3건, 남은 자리만 최신 글로 채운다.
+   ③ 같은 태그에 새 글보다 더 최근에 새 댓글이 달린 글이 있으면 그 글이 대표 1건으로 올라온다.
+   댓글 수는 뽑힌 3건만 작게 한 번 더 조회한다(폴링 0회). */
+const RECENT_N = 3;
+const RECENT_POST_POOL = 24;
+const RECENT_CMT_POOL = 80;
+
+function tsOf(iso) { const t = Date.parse(String(iso || '')); return isNaN(t) ? 0 : t; }
+
 function loadRecent() {
-  return sbGet('board_posts?select=id,title,author,tag,created_at&order=created_at.desc,id.desc&limit=3', { timeoutMs: 12000 })
-    .then(function (rows) {
-      recentPosts = Array.isArray(rows) ? rows : [];
-      if (recentPosts[0]) { store.noteLatestPost(recentPosts[0].created_at); activityTs = recentPosts[0].created_at; }
-      renderRecent();
-      renderStamp();
-      return recentPosts;
-    })
-    .catch(function () {
-      if (!recentPosts.length) renderRecent(true);
-      return recentPosts;
+  const job = (async function () {
+    const res = await Promise.all([
+      sbGet('board_posts?select=id,title,author,tag,created_at&order=created_at.desc,id.desc&limit=' + RECENT_POST_POOL, { timeoutMs: 12000 }),
+      sbGet('board_comments?select=post_id,created_at&order=created_at.desc&limit=' + RECENT_CMT_POOL, { timeoutMs: 12000 }).catch(function () { return []; }),
+    ]);
+    const pool = Array.isArray(res[0]) ? res[0].slice() : [];
+    const cmts = Array.isArray(res[1]) ? res[1] : [];
+    const latest = new Map();   /* post_id → 마지막 댓글 시각(ms) */
+    cmts.forEach(function (c) {
+      const pid = String((c && c.post_id) || '');
+      const t = tsOf(c && c.created_at);
+      if (!pid || !t) return;
+      if (!((latest.get(pid) || 0) >= t)) latest.set(pid, t);
     });
+    const have = new Set(pool.map(function (p) { return String(p.id); }));
+    const missing = [];
+    latest.forEach(function (t, pid) { if (t > 0 && !have.has(pid) && missing.length < 12) missing.push(pid); });
+    if (missing.length) {
+      try {
+        const extra = await sbGet('board_posts?select=id,title,author,tag,created_at&id=in.(' + missing.map(encodeURIComponent).join(',') + ')&limit=' + missing.length, { timeoutMs: 12000 });
+        (Array.isArray(extra) ? extra : []).forEach(function (p) { if (p && p.id && !have.has(String(p.id))) { pool.push(p); have.add(String(p.id)); } });
+      } catch (e0) { /* 댓글 달린 옛 글을 못 가져와도 최근 글만으로 고른다 */ }
+    }
+    const rows = pool.map(function (p) {
+      const ct = tsOf(p.created_at);
+      const lt = latest.get(String(p.id)) || 0;
+      return { post: p, createdTs: ct, latestCmtTs: lt, effTs: Math.max(ct, lt) };
+    });
+    rows.sort(function (a, b) {
+      if (b.effTs !== a.effTs) return b.effTs - a.effTs;
+      if (a.createdTs !== b.createdTs) return b.createdTs - a.createdTs;
+      return String(a.post.id) < String(b.post.id) ? -1 : (String(a.post.id) > String(b.post.id) ? 1 : 0);
+    });
+    const picked = [];
+    const usedTags = new Set();
+    const usedIds = new Set();
+    /* 1) 태그별 최대 1건 — 서로 다른 태그로 최대 3건 */
+    rows.forEach(function (r) {
+      if (picked.length >= RECENT_N) return;
+      const tag = String(r.post.tag || '소식');
+      if (usedTags.has(tag)) return;
+      usedTags.add(tag); usedIds.add(String(r.post.id)); picked.push(r);
+    });
+    /* 2) 서로 다른 태그가 3개가 안 될 때만 남은 자리를 최신 글로 */
+    if (picked.length < RECENT_N) {
+      rows.forEach(function (r) {
+        if (picked.length >= RECENT_N) return;
+        const id = String(r.post.id);
+        if (usedIds.has(id)) return;
+        usedIds.add(id); picked.push(r);
+      });
+    }
+    picked.sort(function (a, b) { return (b.effTs - a.effTs) || (b.createdTs - a.createdTs); });
+    /* 댓글 수 — 뽑힌 3건만 (표시용 · 한 번) */
+    const counts = new Map();
+    const ids = picked.map(function (r) { return String(r.post.id); });
+    if (ids.length && picked.some(function (r) { return r.latestCmtTs > 0; })) {
+      try {
+        const crows = await sbGet('board_comments?select=post_id&post_id=in.(' + ids.map(encodeURIComponent).join(',') + ')&limit=1000', { timeoutMs: 8000 });
+        (Array.isArray(crows) ? crows : []).forEach(function (c) { const k = String(c.post_id || ''); counts.set(k, (counts.get(k) || 0) + 1); });
+      } catch (e1) { /* 댓글 수는 없어도 고른 목록은 보여 준다 */ }
+    }
+    recentPosts = picked.map(function (r) {
+      return Object.assign({}, r.post, {
+        _eff: r.effTs, _cmtAt: r.latestCmtTs, _cmtN: counts.get(String(r.post.id)) || 0,
+        _newCmt: r.latestCmtTs > r.createdTs,
+      });
+    });
+    recentInfo = {
+      pool: rows.length,
+      picked: recentPosts.map(function (p) { return { id: String(p.id), tag: String(p.tag || ''), eff: p._eff, created: tsOf(p.created_at), cmtAt: p._cmtAt, cmtN: p._cmtN, newCmt: p._newCmt }; }),
+    };
+    if (pool[0]) { store.noteLatestPost(pool[0].created_at); activityTs = pool[0].created_at; }
+    renderRecent();
+    renderStamp();
+    return recentPosts;
+  })();
+  return job.catch(function () {
+    if (!recentPosts.length) renderRecent(true);
+    return recentPosts;
+  });
 }
 
 function onFeedEvent(e) {
@@ -269,14 +350,17 @@ function renderRecent(failed) {
     el.recent.innerHTML = '<p class="v3-slim-empty">아직 게시판에 글이 없어요.</p>';
     return;
   }
-  el.recent.innerHTML = recentPosts.slice(0, 3).map(function (p) {
+  el.recent.innerHTML = recentPosts.slice(0, RECENT_N).map(function (p) {
     const tag = String(p.tag || '소식');
     const tc = tagClass(tag);
+    const when = p._eff || p.created_at;
+    const newChip = p._newCmt ? '<em class="v3-recent-new">새 댓글</em>' : '';
+    const cmtChip = p._cmtN > 0 ? '<span class="v3-recent-cmt">댓글 ' + p._cmtN + '</span>' : '';
     return '<button type="button" class="v3-recent-row" data-post-id="' + esc(p.id) + '">' +
       '<span class="v3-tagpill v3-tag-' + tc + '">' + esc(tagShort(tag)) + '</span>' +
       '<span class="v3-recent-main">' +
         '<span class="v3-recent-title">' + esc(p.title) + '</span>' +
-        '<span class="v3-recent-meta">' + esc(p.author || '내사바') + ' · ' + esc(relTime(p.created_at)) + '</span>' +
+        '<span class="v3-recent-meta">' + esc(p.author || '내사바') + ' · ' + esc(relTime(when)) + newChip + cmtChip + '</span>' +
       '</span>' +
       '<span class="v3-recent-go" aria-hidden="true">›</span>' +
     '</button>';
@@ -313,6 +397,7 @@ export function debug() {
     cardIds: el ? Array.prototype.map.call(el.feed.querySelectorAll('[data-card-id]'), function (c) { return c.getAttribute('data-card-id'); }) : [],
     eagerFirst: el ? !!el.feed.querySelector('.v3-ig-card img[loading="eager"]') : false,
     lazyRest: el ? Array.prototype.filter.call(el.feed.querySelectorAll('.v3-ig-photo img'), function (i) { return i.getAttribute('loading') === 'lazy'; }).length : 0,
+    recentList: recentInfo,
     feed: feed.debug(),
   };
 }

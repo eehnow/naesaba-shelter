@@ -48,7 +48,7 @@ function panelHtml() {
     '    <input type="search" id="v3-dogs-search-input" class="v3-search-input" placeholder="아이 이름 찾기 (초성 ㅅㅁ)" enterkeyhint="search" autocomplete="off" aria-label="아이·글·댓글 찾기">',
     '    <button type="button" class="v3-search-clear" id="v3-dogs-search-clear" hidden aria-label="검색어 지우기">×</button>',
     '  </div>',
-    '  <a class="v3-dogs-map" id="v3-dogs-map" href="../world3d-v4/?open=map2d" aria-label="2D 배치도 보기">' + MAP_ICON + '<span>배치도</span></a>',
+    '  <a class="v3-dogs-map" id="v3-dogs-map" href="../world3d-v4/?open=map2d" data-map-room="" aria-label="2D 배치도 보기">' + MAP_ICON + '<span>배치도</span></a>',
     '</div>',
     '<section class="v3-search-results" id="v3-dogs-search-results" hidden aria-label="검색 결과"></section>',
     '<div class="v3-roombar" id="v3-roombar">',
@@ -388,11 +388,14 @@ function renderStrip() {
       '<div class="v3-strip-head"><h2 class="v3-strip-title">오늘의 아이</h2><span class="v3-strip-date">' + esc(todayLabel()) + ' · 가로로 넘겨 보세요</span></div>' +
       '<div class="v3-today-rail" role="list">' + picks.map(function (d) {
         const ph = feed.coverPhoto(d.id);
-        return '<button type="button" class="v3-today-card" role="listitem" data-jump-dog="' + esc(d.id) + '" aria-label="' + esc(d.name) + ' 카드로 이동">' +
-          '<span class="v3-today-photo"><img src="' + esc(ph) + '" alt="" loading="lazy" decoding="async"></span>' +
-          '<span class="v3-today-name">' + esc(d.name) + '</span>' +
-          '<span class="v3-today-room">' + esc(roomLabel(d.room_id)) + '</span>' +
-        '</button>';
+        /* v4.18(85번): 방 배지는 별도 버튼(누르면 배치도 그 칸으로) — 카드(사진·이름)는 그대로 그 아이로 이동 */
+        return '<div class="v3-today-card" role="listitem">' +
+          '<button type="button" class="v3-today-go" data-jump-dog="' + esc(d.id) + '" aria-label="' + esc(d.name) + ' 카드로 이동">' +
+            '<span class="v3-today-photo"><img src="' + esc(ph) + '" alt="" loading="lazy" decoding="async"></span>' +
+            '<span class="v3-today-name">' + esc(d.name) + '</span>' +
+          '</button>' +
+          feedCard.roomBadge(d) +
+        '</div>';
       }).join('') + '</div>';
     return;
   }

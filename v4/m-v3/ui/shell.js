@@ -64,6 +64,13 @@ let homeGuardReady = false; /* 첫 사용자 입력(click) 뒤에만 홈 가드�
 let exitSheetEl = null;
 let exitSheetOpen = false;
 let exitReturnFocus = null;
+/* v4.18(91번): 탭 → 홈 전환이 깜빡이며 아이들 탭으로 되돌아가던 버그 수정
+   - 원인: 탭마다 history 엔트리가 URL 해시(#dogs …)를 물고 있는데, 홈으로 갈 때 history.go(-1) 로
+     앞 엔트리(홈 가드, URL 은 #dogs)로 돌아가면 브라우저가 hashchange(#home→#dogs)를 쏘고,
+     그 리스너가 다시 setTab('dogs') 를 불러 홈 → 아이들 → 홈 … 핑퐁(깜빡임)이 되었다.
+   - 수정: 우리가 history.go 로 걷어 낸 직후(그리고 popstate 처리 직후) 잠깐 hashchange 탭 전환을 막고,
+     현재 탭 해시로 replaceState 로 맞춘다. 엔트리를 밀 때도 현재 탭 해시를 URL 에 적어 둔다. */
+let hashSuppressUntil = 0;
 
 function navLayerDepth() {
   let d = 0;
@@ -83,9 +90,22 @@ function navPosOf(state) {
   return 0;
 }
 
+function navUrlForTab() {
+  try {
+    const curHash = String(location.hash || '');
+    const bare = curHash.replace(/^#/, '');
+    if (curHash && TABS.indexOf(bare) < 0) return undefined;   /* OAuth 토큰·오류 해시(#access_token=…)는 건드리지 않는다 */
+    return location.pathname + location.search + '#' + currentTab;
+  } catch (e) { return undefined; }
+}
+
 function navPushTo(p) {
-  try { history.pushState(navStateFor(p), ''); navPos = p; }
-  catch (e) { /* 무시 */ }
+  try {
+    const u = navUrlForTab();
+    if (u) history.pushState(navStateFor(p), '', u);
+    else history.pushState(navStateFor(p), '');
+    navPos = p;
+  } catch (e) { /* 무시 */ }
 }
 
 function navFlush() {
@@ -101,7 +121,8 @@ function navFlush() {
     const steps = navPos - want;
     ignorePop += 1;
     navPos = want;
-    try { history.go(-steps); } catch (e) { ignorePop -= 1; }
+    hashSuppressUntil = Date.now() + 800;   /* 이 go(-n) 이 부르는 hashchange 는 탭 전환이 아니다 */
+    try { history.go(-steps); } catch (e) { ignorePop -= 1; hashSuppressUntil = 0; }
   }
 }
 
@@ -209,6 +230,7 @@ function confirmExit() {
 
 function onNavPopState(ev) {
   const st = (ev && ev.state !== undefined) ? ev.state : history.state;
+  hashSuppressUntil = Math.max(hashSuppressUntil, Date.now() + 400);   /* popstate 뒤따라오는 내부 hashchange 는 무시 */
   /* v4.15(38번): 브라우저가 주소 해시(#dogs …)로 새 엔트리를 만든 외부 이동 — 뒤로가기로 닫지 않고 그 탭으로 간다 */
   if ((!st || typeof st !== 'object' || st.v4 !== 1)) {
     const ht = readHashTab();
@@ -228,6 +250,7 @@ function onNavPopState(ev) {
     /* 홈 가드(p=1) = 홈 / 레이어(p>=2) = 그 깊이까지 한 겹 닫는다 */
     const targetDepth = targetP - 1;
     navReconcileToDepth(targetDepth);
+    try { syncTabUrl(currentTab); } catch (e2) { /* 무시 */ }   /* 엔트리 URL 해시를 지금 탭에 맞춘다(replaceState · hashchange 없음) */
     if (navLayerDepth() !== targetDepth) syncNavHistory();
     return;
   }
@@ -364,6 +387,7 @@ export function initShell() {
   window.addEventListener('storage', function (e) { if (!e || e.key === WORLD_ST_KEY || e.key === null) syncBrandAvatar(); });
   /* v4.15(38번): 주소 해시가 바뀌면(뒤로가기·직접 입력) 그 탭으로 */
   window.addEventListener('hashchange', function () {
+    if (Date.now() < hashSuppressUntil) return;   /* v4.18(91번): 우리 history.go(-n) 이 부른 hashchange — 탭을 되돌리지 않는다 */
     const h = readHashTab();
     if (h && h !== currentTab) setTab(h);
   });
@@ -412,6 +436,13 @@ export function bindViews(v) {
   const qTab = (q && TABS.indexOf(q.get('tab')) >= 0) ? q.get('tab') : '';
   const startTab = qTab || readHashTab() || readStoredTab() || 'home';
   currentTab = startTab;
+  /* v4.18(91번): 맨 처음 엔트리(base)에 v4 표식을 남긴다 — 상태가 null 인 엔트리를 '외부 해시 이동'으로
+     오해해 뒤로가기(홈 종료 확인)가 엉뚝하게 타는 일을 막는다 */
+  try {
+    if (!(history.state && typeof history.state === 'object' && history.state.v4 === 1)) {
+      history.replaceState({ v4: 1, k: 'b', p: 0, s: ++navSeq }, '');
+    }
+  } catch (eBase) { /* 무시 */ }
   setTab(startTab);
   if (q && q.get('dog') && views.dogs && typeof views.dogs.focusDog === 'function') {
     try { views.dogs.focusDog(q.get('dog')); } catch (e) { /* 무시 */ }
