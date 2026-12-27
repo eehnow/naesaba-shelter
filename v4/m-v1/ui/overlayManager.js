@@ -13,6 +13,16 @@ let rootEl = null;
 let baseEl = null;
 let watchdogTimer = null;
 let escBound = false;
+let changeListener = null;
+
+/* 셸(뒤로가기 history 가드)이 오버레이가 열리고 닫힐 때마다 알림을 받는다 */
+export function setChangeListener(fn) {
+  changeListener = (typeof fn === 'function') ? fn : null;
+  if (changeListener) { try { changeListener(); } catch (e) {} }
+}
+function notifyChange() {
+  if (changeListener) { try { changeListener(); } catch (e) {} }
+}
 
 export function initOverlayManager(opts) {
   const o = opts || {};
@@ -63,6 +73,7 @@ export function openOverlay(id) {
   if (entry.el && entry.el.setAttribute) entry.el.setAttribute('aria-hidden', 'false');
   if (entry.onOpen) { try { entry.onOpen(); } catch (e) { console.warn('[v4] overlay onOpen error', e); } }
   syncRoot();
+  notifyChange();
   return true;
 }
 
@@ -78,6 +89,7 @@ export function closeOverlay(id, reason) {
     if (entry.onClose) { try { entry.onClose(reason || 'closed'); } catch (e) { console.warn('[v4] overlay onClose error', e); } }
   }
   syncRoot();
+  notifyChange();
   return true;
 }
 

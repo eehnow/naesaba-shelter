@@ -25,6 +25,8 @@ import * as boardView from './ui/boardView.js';
 import * as meView from './ui/meView.js';
 import * as dogDetail from './ui/dogDetail.js';
 import * as postDetail from './ui/postDetail.js';
+import * as mediaViewer from './ui/mediaViewer.js';
+import * as pwaInstall from './ui/pwaInstall.js';
 
 const appEl = document.getElementById('app');
 const overlayRoot = document.getElementById('v4-overlay-root');
@@ -41,8 +43,10 @@ const swState = {
 
 overlayManager.initOverlayManager({ rootEl: overlayRoot, baseEl: appEl });
 loginView.initLoginView();
+mediaViewer.initMediaViewer();
 shell.initShell();
 shell.bindViews({ home: homeView, dogs: dogsView, board: boardView, me: meView });
+pwaInstall.initPwaInstall();
 
 /* auth 상태 구독 — 앱 전체에서 딱 1번만 등록한다. */
 let prevState = authMachine.getState();
@@ -124,4 +128,7 @@ window.__NAESABA_V4__ = Object.freeze({
   meView: meView,
   dogDetail: dogDetail,
   postDetail: postDetail,
+  mediaViewer: mediaViewer,
+  pwaInstall: pwaInstall,
+  syncNavHistory: shell.syncNavHistory,
 });

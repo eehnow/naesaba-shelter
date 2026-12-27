@@ -8,6 +8,7 @@ import * as syncQueue from '../../m-v1/data/syncQueue.js';
 import * as loginView from '../../m-v1/ui/loginView.js';
 import * as store from '../data/store.js';
 import * as link from './link.js';
+import * as pwaInstall from './pwaInstall.js';
 import { esc, roomLabel, fmtDateTime, nicknameOf } from '../data/format.js';
 import { dogThumb } from '../data/thumbMap.js';
 import { dogPhoto } from '../data/photoMap.js';
@@ -21,7 +22,6 @@ let dataSeq = 0;
 let dataSource = '';
 let dataTs = 0;
 let dataKeptNote = '';
-let deferredPrompt = null;
 
 const ICON_SHOP = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l-1.1 11.2a1.5 1.5 0 0 1-1.5 1.3H7.6a1.5 1.5 0 0 1-1.5-1.3L5 8Z"/><path d="M8.5 8V6.6a3.5 3.5 0 0 1 7 0V8"/></svg>';
 const ICON_PEDIA = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 5.5c2.6-.9 5.1-.9 7.5.6 2.4-1.5 4.9-1.5 7.5-.6v12.4c-2.6-.9-5.1-.9-7.5.6-2.4-1.5-4.9-1.5-7.5-.6V5.5Z"/><path d="M12 6.1v12.4"/></svg>';
@@ -160,22 +160,17 @@ export function init(panelEl) {
     if (what === 'dogs' || what === 'posts') renderCounts();
     if (what === 'mydog') renderMyDog();
   });
-  window.addEventListener('beforeinstallprompt', function (e) {
-    e.preventDefault();
-    deferredPrompt = e;
-    if (el.installBtn) el.installBtn.hidden = false;
-  });
-  window.addEventListener('appinstalled', function () {
-    deferredPrompt = null;
-    if (el.installBtn) el.installBtn.hidden = true;
-    if (el.installState) el.installState.textContent = '홈 화면에 추가됐어요.';
+  /* v4 수정: beforeinstallprompt 는 pwaInstall 한 곳에서만 잡는다(홈 배너와 같은 설치 창을 쓴다) */
+  pwaInstall.onAvailable(function () { if (el && el.installBtn) el.installBtn.hidden = false; });
+  pwaInstall.onInstalled(function () {
+    if (el && el.installBtn) el.installBtn.hidden = true;
+    if (el && el.installState) el.installState.textContent = '홈 화면에 추가됐어요.';
   });
   if (el.installBtn) {
     el.installBtn.addEventListener('click', function () {
-      if (!deferredPrompt) return;
-      try { deferredPrompt.prompt(); } catch (e) { /* 무시 */ }
-      deferredPrompt = null;
-      el.installBtn.hidden = true;
+      pwaInstall.promptInstall().then(function (res) {
+        if (res === 'accepted' || res === 'dismissed' || res === 'error') { if (el.installBtn) el.installBtn.hidden = true; }
+      });
     });
   }
   renderInstallState();

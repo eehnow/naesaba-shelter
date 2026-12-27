@@ -8,6 +8,7 @@ import * as authMachine from '../../m-v1/auth/authMachine.js';
 import * as link from './link.js';
 import * as dogDetail from './dogDetail.js';
 import * as postDetail from './postDetail.js';
+import * as mediaViewer from './mediaViewer.js';
 import { todayLabel, relTime, fmtDateTime, nicknameOf, esc } from '../data/format.js';
 
 export const TABS = ['home', 'dogs', 'board', 'me'];
@@ -33,6 +34,59 @@ let booted = false;
 let pendingReopen = null;
 let pendingWatch = null;
 let subOverride = null;
+
+/* ---------- 안드로이드·제스처 뒤로가기 (v3.5 처럼 단계별로 닫는다) ----------
+   화면 위에 '뭔가'가 떠 있으면(사진 라이트박스·영상 보기 · 상세·로그인 오버레이 · 홈이 아닌 탭)
+   history 엔트리 1개를 가드로 밀어 둔다. 뒤로가기(popstate)가 오면 가장 위 한 겹만 닫고,
+   아직 위에 뭔가 남아 있으면 가드를 다시 민다. 아무것도 없으면 원래대로 앱을 떠난다. */
+let navPushed = false;
+let navPendingBack = false;
+
+function navAnyLayerOpen() {
+  try { if (mediaViewer.isOpen()) return true; } catch (e0) { /* 무시 */ }
+  try { if (overlayManager.isAnyOpen()) return true; } catch (e1) { /* 무시 */ }
+  return currentTab !== 'home';
+}
+
+function navPushGuard() {
+  if (navPushed || navPendingBack) return;
+  try { history.pushState({ v4: 1, guard: 1 }, ''); navPushed = true; } catch (e) { /* 무시 */ }
+}
+
+export function syncNavHistory() {
+  if (navPendingBack) return;
+  if (navAnyLayerOpen()) { navPushGuard(); return; }
+  if (navPushed) {
+    navPushed = false;
+    navPendingBack = true;
+    try { history.back(); } catch (e) { navPendingBack = false; }
+  }
+}
+
+function navCloseOneLayer() {
+  if (mediaViewer.isOpen()) { mediaViewer.close(); return true; }
+  if (overlayManager.isAnyOpen()) {
+    const stack = overlayManager.getStack();
+    if (stack.length) {
+      const top = stack[stack.length - 1];
+      if (overlayManager.closeOverlay(top, 'back')) return true;
+    }
+  }
+  if (currentTab !== 'home') { setTab('home'); return true; }
+  return false;
+}
+
+function onNavPopState() {
+  if (navPendingBack) {           /* 우리가 가드를 거둔 것 — 닫을 화면은 없다 */
+    navPendingBack = false;
+    navPushed = false;
+    setTimeout(function () { if (navAnyLayerOpen()) syncNavHistory(); }, 0);
+    return;
+  }
+  navPushed = false;              /* 사용자가 뒤로가기 — 가드 엔트리가 벗겨졌다 */
+  navCloseOneLayer();
+  setTimeout(function () { if (!navPendingBack && navAnyLayerOpen()) syncNavHistory(); }, 0);
+}
 
 function skeleton() {
   const navBtn = function (tab) {
@@ -120,6 +174,11 @@ export function initShell() {
   dogDetail.initDogDetail();
   postDetail.initPostDetail();
 
+  /* 뒤로가기: 오버레이·미디어 보기가 열리고 닫힐 때마다 history 가드를 맞춘다 */
+  overlayManager.setChangeListener(syncNavHistory);
+  mediaViewer.setOnChange(syncNavHistory);
+  window.addEventListener('popstate', onNavPopState);
+
   link.bindHandlers({
     setTab: setTab,
     setSubline: setSubline,
@@ -177,6 +236,7 @@ export function setTab(name) {
   if (refs && !refs.subRight.textContent) refs.subRight.textContent = '내사바 1보호소';
   try { window.dispatchEvent(new CustomEvent('v4:tab', { detail: { tab: name } })); } catch (e2) {}
   try { syncRoomStickyTop(); } catch (e3) {}
+  try { syncNavHistory(); } catch (e4) {}
 }
 
 /* 아이들 탭 '방 배치별' 칩 바가 헤더 바로 아래에 붙도록(고정 헤더 높이만큼) CSS 변수를 맞춘다 */
@@ -263,6 +323,8 @@ export function debugState() {
     state: currentState,
     reauthHidden: refs ? refs.reauth.hidden : null,
     online: currentCtx ? currentCtx.online : null,
+    navPushed: navPushed,
+    navPendingBack: navPendingBack,
   };
 }
 

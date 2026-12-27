@@ -374,16 +374,49 @@
     white-space: nowrap; max-width: 62vw; overflow: hidden; touch-action: manipulation;
   }
   #v4-who:active { background: rgba(30, 38, 34, 0.52); }
-  /* v4 수정: 서랍 안에만 있던 '2D 전환' 을 HUD 에도 항상 보이는 반투명 알약으로 (세로·가로 공통) */
+  /* v4 수정(2026-12-27): 2D 버튼 — 글씨는 '2D' 만, 화면 중앙 상단의 반투명 알약으로 (세로·가로 공통) */
   #v4-2d-btn {
+    position: fixed; top: calc(8px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 31;
     pointer-events: auto; appearance: none; display: inline-flex; align-items: center; justify-content: center;
-    height: 34px; padding: 0 13px; border-radius: 999px;
+    height: 34px; padding: 0 15px; margin: 0; border-radius: 999px;
     border: 1px solid rgba(255, 255, 255, 0.52); background: rgba(30, 38, 34, 0.30);
     -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
-    color: #fff; font: inherit; font-size: 12.5px; font-weight: 800; letter-spacing: -0.01em; line-height: 1;
+    color: #fff; font: inherit; font-size: 13px; font-weight: 800; letter-spacing: 0.01em; line-height: 1;
     text-shadow: 0 1px 2px rgba(18, 28, 20, 0.55); cursor: pointer; touch-action: manipulation; white-space: nowrap;
   }
   #v4-2d-btn:active { background: rgba(30, 38, 34, 0.52); }
+  /* v4 수정(2026-12-27): 심플 투명 BGM 플레이어 알약 — 아이콘 탭=켜기/끄기 · 슬라이드=볼륨(0~100%) */
+  .v4-bgm {
+    pointer-events: auto; display: inline-flex; align-items: center; gap: 2px;
+    height: 34px; padding: 0 8px 0 4px; border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.52); background: rgba(30, 38, 34, 0.30);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+    color: #fff; box-shadow: 0 1px 3px rgba(10, 18, 12, 0.16);
+  }
+  .v4-bgm-ico {
+    appearance: none; flex: none; width: 26px; height: 26px; padding: 0; margin: 0; border: 0; border-radius: 50%;
+    background: rgba(255, 255, 255, 0.16); color: #fff; display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; touch-action: manipulation;
+  }
+  .v4-bgm-ico:active { background: rgba(255, 255, 255, 0.34); }
+  .v4-bgm-ico svg { display: block; }
+  .v4-bgm-ico .v4-bgm-off { display: none; }
+  .v4-bgm.is-off .v4-bgm-ico { color: rgba(255, 255, 255, 0.74); background: rgba(255, 255, 255, 0.10); }
+  .v4-bgm.is-off .v4-bgm-ico .v4-bgm-on { display: none; }
+  .v4-bgm.is-off .v4-bgm-ico .v4-bgm-off { display: block; }
+  .v4-bgm-range {
+    -webkit-appearance: none; appearance: none; flex: none; width: 60px; height: 26px; margin: 0 0 0 2px; padding: 0;
+    background: transparent; cursor: pointer; touch-action: none;
+  }
+  .v4-bgm-range:focus { outline: none; }
+  .v4-bgm-range::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.46); }
+  .v4-bgm.is-off .v4-bgm-range::-webkit-slider-runnable-track { background: rgba(255, 255, 255, 0.22); }
+  .v4-bgm-range::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%;
+    background: #fff; border: 0; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.32);
+  }
+  .v4-bgm-range::-moz-range-track { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.46); }
+  .v4-bgm-range::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 0; }
   #v4-who-nick { overflow: hidden; text-overflow: ellipsis; max-width: 110px; }
   #v4-who .v4dot { opacity: 0.72; font-weight: 700; }
   #v4-who .v4coin { display: inline-flex; align-items: center; }
@@ -477,8 +510,11 @@
   #v4toast:not(.tap) { pointer-events: none !important; }
   #v4toast.on { opacity: 1; transform: translate(-50%, 0); }
   #v4toast.tap { pointer-events: auto; cursor: pointer; }
-  body.v4-land #v4toast { bottom: calc(122px + env(safe-area-inset-bottom)); }
-  @media (orientation: landscape) { #v4toast { bottom: calc(122px + env(safe-area-inset-bottom)); } }
+  /* v4 수정(2026-12-27): 가로 전체화면(CSS 가로 폴백 body.v4-land · 실제 가로 화면)에서는 하단 토스트를 완전히 숨긴다 */
+  body.v4-land #v4toast, body.v4-land #v4toast.on, body.v4-land #v4toast.tap { display: none !important; opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
+  @media (orientation: landscape) {
+    #v4toast, #v4toast.on, #v4toast.tap { display: none !important; opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
+  }
 
   /* ---------- ≡ 메뉴 서랍 (v3 입체 버튼) ---------- */
   #v4scrim { position: fixed; inset: 0; z-index: 45; background: rgba(20, 26, 22, 0.34); opacity: 0; pointer-events: none; transition: opacity 0.2s ease; }
@@ -555,6 +591,19 @@
 
   /* 밤 모드에서도 HUD 글씨는 흰색 유지 */
   body.night #v4-who { color: #fff; }
+
+  /* v4 수정(2026-12-27): 가로 전체화면 — 왼쪽 HUD·회전 아이콘·서랍 여백을 화면 왼쪽 끝에 바짝.
+     컷아웃(safe-area) 여유는 최소 8px 까지만 인정한다(그 이상은 버튼이 안쪽으로 떠 보였음). */
+  @media (orientation: landscape) {
+    #v4hud { padding-left: calc(4px + min(env(safe-area-inset-left), 8px)) !important; padding-right: calc(4px + min(env(safe-area-inset-right), 8px)) !important; }
+    #v4-rot { left: calc(4px + min(env(safe-area-inset-left), 8px)) !important; bottom: calc(4px + min(env(safe-area-inset-bottom), 8px)) !important; }
+    #v4drawer { padding-right: calc(10px + min(env(safe-area-inset-right), 8px)); }
+    #v4-chatbar { left: calc(6px + min(env(safe-area-inset-left), 8px)); right: calc(6px + min(env(safe-area-inset-right), 8px)); }
+  }
+  body.v4-land #v4hud { padding-left: calc(4px + min(env(safe-area-inset-left), 8px)) !important; padding-right: calc(4px + min(env(safe-area-inset-right), 8px)) !important; }
+  body.v4-land #v4-rot { left: calc(4px + min(env(safe-area-inset-left), 8px)) !important; bottom: calc(4px + min(env(safe-area-inset-bottom), 8px)) !important; }
+  body.v4-land #v4drawer { padding-right: calc(10px + min(env(safe-area-inset-right), 8px)); }
+  body.v4-land #v4-chatbar { left: 52px; right: 52px; }
 </style>
 
 </head>
@@ -568,13 +617,20 @@
   <button type="button" id="v4-who" aria-label="내 정보 · 상점 · 도감">
     <span id="v4-who-nick">손님</span><span class="v4dot" aria-hidden="true">·</span><span id="v4-who-lv">Lv.1</span><span class="v4dot" aria-hidden="true">·</span><span class="v4coin" aria-hidden="true"><svg viewBox="0 0 20 20" width="15" height="15"><circle cx="10" cy="10" r="9" fill="#f3b23c" stroke="#c88a1e" stroke-width="1.4"/><circle cx="10" cy="10" r="5.4" fill="none" stroke="#e09a22" stroke-width="1.2"/><path d="M10 6.6v6.8M8.2 8.2h3.6M8.2 11.8h3.6" stroke="#8a5a00" stroke-width="1.2" stroke-linecap="round" fill="none"/></svg></span><span id="v4-who-coin">0</span>
   </button>
-  <button type="button" id="v4-2d-btn" aria-label="2D 실측 도면으로 전환">2D 전환</button>
+  <div class="v4-bgm" id="v4-bgm-pill" role="group" aria-label="배경 음악">
+    <button type="button" id="v4-bgm-toggle" class="v4-bgm-ico" aria-pressed="true" aria-label="배경 음악 끄기">
+      <svg class="v4-bgm-on" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>
+      <svg class="v4-bgm-off" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/><path d="M4 4l16 16"/></svg>
+    </button>
+    <input type="range" id="v4-bgm-range" class="v4-bgm-range" min="0" max="100" step="1" value="10" aria-label="배경 음악 볼륨">
+  </div>
   </div>
   <div class="v4hud-right">
     <button type="button" id="v4-exit" aria-label="나가기 · 홈으로"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
     <button type="button" id="v4-menu-btn" aria-label="메뉴 열기"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>
   </div>
 </div>
+<button type="button" id="v4-2d-btn" aria-label="2D 실측 도면으로 전환">2D</button>
 <button type="button" id="v4toast" aria-live="polite"></button>
 <button type="button" id="v4-rot" aria-label="가로 세로 전환"><i aria-hidden="true"></i></button>
 <button type="button" id="v4-chat-btn" aria-label="한마디 남기기"><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5c0 3.6-3.6 6.5-8 6.5-1 0-2-.15-2.9-.42L4.5 19.5l1.1-3.3C4.6 15 4 13.3 4 11.5 4 7.9 7.6 5 12 5s8 2.9 8 6.5Z"/></svg></button>
@@ -10449,8 +10505,15 @@
     t.onclick = null; t.__fn = null;
     V4.toastKey = '';
   }
+  /* v4 수정(2026-12-27): 가로 전체화면(CSS 가로 폴백 · 실제 가로 화면)에서는 불릿 토스트를 아예 띄우지 않는다 */
+  function v4LandscapeNow(){
+    try { if (document.body && document.body.classList.contains('v4-land')) return true; } catch (e0) {}
+    try { if (window.matchMedia && window.matchMedia('(orientation: landscape)').matches) return true; } catch (e1) {}
+    return false;
+  }
   function v4Toast(text, onTap, ms, key){
     var t = v4Dom('v4toast'); if (!t) return;
+    if (v4LandscapeNow()){ v4HideToast(); return; }
     if (ms === undefined || ms === null) ms = 2500;
     t.textContent = String(text === undefined || text === null ? '' : text);
     t.classList.add('on');
@@ -10464,6 +10527,33 @@
     V4.toastKey = key || ('msg:' + text);
     if (V4TOAST_TIMER) clearTimeout(V4TOAST_TIMER);
     V4TOAST_TIMER = setTimeout(function(){ if (V4.toastKey === (key || ('msg:' + text))) v4HideToast(); }, ms);
+  }
+
+  /* ---------- 심플 투명 BGM 플레이어 알약 (v4 수정 2026-12-27) — 아이콘 탭=켜기/끄기 · 슬라이드=볼륨(0~100%) ---------- */
+  function v4SyncBgmPill(){
+    var wrap = v4Dom('v4-bgm-pill'); if (!wrap) return;
+    var on = !!(P2 && P2.bgm && P2.bgm.on);
+    wrap.classList.toggle('is-off', !on);
+    var tg = v4Dom('v4-bgm-toggle');
+    if (tg){ tg.setAttribute('aria-pressed', on ? 'true' : 'false'); tg.setAttribute('aria-label', on ? '배경 음악 끄기' : '배경 음악 켜기'); }
+    var rg = v4Dom('v4-bgm-range');
+    var pct = Math.round(((P2 && P2.bgm && P2.bgm.vol) || 0.10) * 100);
+    try { if (typeof v37ReadVolPct === 'function') pct = v37ReadVolPct(); } catch (e0) {}
+    if (rg && String(rg.value) !== String(pct)) rg.value = String(pct);
+    var ost = v4Dom('v4d-ost'); if (ost) ost.textContent = on ? 'OST 켜짐' : 'OST 꺼짐';
+  }
+  function v4BgmToggle(){
+    var next = !(P2 && P2.bgm && P2.bgm.on);
+    try { setBgm(next); } catch (e) { P2.bgm.on = next; }
+    v4SyncBgmPill();
+  }
+  function v4BgmVolInput(){
+    var rg = v4Dom('v4-bgm-range'); if (!rg) return;
+    var pct = parseInt(rg.value, 10); if (!isFinite(pct)) pct = 0;
+    pct = Math.max(0, Math.min(100, pct));
+    try { setBgmVol(pct / 100); } catch (e0) {}
+    if (pct > 0 && P2 && P2.bgm && !P2.bgm.on){ try { setBgm(true); } catch (e1) {} }
+    v4SyncBgmPill();
   }
 
   /* ---------- 상단 좌 1줄 HUD ---------- */
@@ -10587,41 +10677,62 @@
   }
 
   /* ---------- 회전 아이콘: 진짜 가로 전체화면(Fullscreen + orientation.lock) 먼저, iOS·미지원만 CSS 가로 폴백 ---------- */
+  /* v4 수정(2026-12-27): 회전 아이콘 — 가로 전체화면(네이티브) 먼저, iOS·미지원만 CSS 가로 폴백.
+     가로 → 세로 복귀가 안 되던 문제 수정: cssLand(false) 를 무조건 명시 실행, orientation.unlock() 후
+     exitFullscreen().catch 까지 붙이고, 어떤 경로로 끝나든 V4.rot.busy 는 반드시 풀린다(2.5초 하드 세이프티). */
   function v4Rotate(){
     if (V4.rot.busy) return;
     V4.rot.busy = true;
-    var finished = false, guardT = 0;
-    function done(){ try { clearTimeout(guardT); } catch (e) {} finished = true; V4.rot.busy = false; }
+    var finished = false, guardT = 0, hardT = 0;
+    function done(){ if (hardT){ try { clearTimeout(hardT); } catch (eH) {} hardT = 0; } try { clearTimeout(guardT); } catch (e) {} finished = true; V4.rot.busy = false; }
     function cssLand(on){
-      document.body.classList.toggle('v4-land', !!on);
-      window.dispatchEvent(new Event('resize'));
-      setTimeout(function(){ window.dispatchEvent(new Event('resize')); }, 90);
-      setTimeout(function(){ window.dispatchEvent(new Event('resize')); }, 340);
+      try { document.body.classList.toggle('v4-land', !!on); } catch (e0) {}
+      try { window.dispatchEvent(new Event('resize')); } catch (eR) {}
+      setTimeout(function(){ try { window.dispatchEvent(new Event('resize')); } catch (e1) {} }, 90);
+      setTimeout(function(){ try { window.dispatchEvent(new Event('resize')); } catch (e2) {} }, 340);
     }
     function nativeLandType(){
       try { if (screen.orientation && screen.orientation.type) return String(screen.orientation.type).indexOf('landscape') === 0; } catch (e) {}
       return false;
     }
+    /* 어떤 경로로 끝나든(프로미스가 영영 안 끝나는 경우까지) busy 가 붙어 있지 않게 2.5초 하드 세이프티 */
+    hardT = setTimeout(function(){ if (!finished) done(); }, 2500);
+
     var inCssLand = document.body.classList.contains('v4-land');
     var inScreenLand = window.innerWidth > window.innerHeight;
     var wantLand = inCssLand ? false : !inScreenLand;   // CSS 가로·실제 가로 화면이면 세로로, 세로 화면이면 가로로
 
-    /* 세로로 되돌리기: CSS 가로 폴백 해제 + 방향 잠금 해제 + 전체화면 종료 */
+    /* ---------- 세로로 되돌리기 (가로 → 세로) ---------- */
     if (!wantLand){
-      if (inCssLand) cssLand(false);
+      /* 1) CSS 가로 폴백은 무조건·명시적으로 해제 (이미 꺼져 있어도 호출) */
+      cssLand(false);
+      /* 2) 방향 잠금 해제 */
       try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (eU) {}
+      var afterExit = function(){
+        if (finished) return;
+        /* 전체화면이 막 풀린 뒤에도 기기가 아직 실제 가로면, 세로 잠금을 한 번 시도(지원 시 · 실패해도 무해) */
+        try {
+          if (window.innerWidth > window.innerHeight && !document.body.classList.contains('v4-land') && screen.orientation && screen.orientation.lock){
+            var pr = screen.orientation.lock('portrait'); if (pr && pr.catch) pr.catch(function(){});
+          }
+        } catch (eP) {}
+        done();
+      };
+      /* 3) 전체화면이면 종료 — .catch 로 실패를 삼키고 그대로 매듭짓는다 */
       try {
         if (document.fullscreenElement && document.exitFullscreen){
           var exP = document.exitFullscreen();
-          if (exP && exP.then) exP.then(function(){ done(); }, function(){ done(); });
-          else done();
-          setTimeout(done, 700);
-        } else done();
-      } catch (eX) { done(); }
+          if (exP && exP.then) exP.then(afterExit, afterExit);
+          else setTimeout(afterExit, 0);
+        } else if (document.webkitFullscreenElement && document.webkitExitFullscreen){
+          try { document.webkitExitFullscreen(); } catch (eW) {}
+          setTimeout(afterExit, 0);
+        } else afterExit();
+      } catch (eX) { afterExit(); }
       return;
     }
 
-    /* 가로로: 먼저 진짜 전체화면 + 방향 잠금(Android Chrome 등). 실패·미지원(iOS Safari) 때만 CSS 회전 폴백 */
+    /* ---------- 가로로 ---------- */
     var auto = false; try { auto = !!navigator.webdriver; } catch (e0) {}   // 헤드리스 검수 환경에서는 전체화면 요청 생략
     var canNative = !auto && !!(document.documentElement.requestFullscreen) && !!(screen.orientation && screen.orientation.lock);
     if (!canNative){ cssLand(true); done(); return; }
@@ -10636,7 +10747,7 @@
       }).then(function(){
         if (finished) return;          /* 이미 CSS 폴백으로 마쳤으면 건드리지 않는다 */
         cssLand(false);                /* 기기가 진짜로 가로 회전했다 — 거꾸로 꺾은 CSS 회전 없음 */
-        window.dispatchEvent(new Event('resize'));
+        try { window.dispatchEvent(new Event('resize')); } catch (eR2) {}
         done();
       }).catch(function(){ fail(); });
     } catch (e1) { fail(); }
@@ -10874,6 +10985,16 @@
     var ccls = v4Dom('v4-chat-close'); if (ccls) ccls.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); v4ChatToggle(false); });
     var wbtn = v4Dom('v4-walk-btn'); if (wbtn) wbtn.addEventListener('click', function(){ v4WalkToggle(); v4SyncWalkBtn(); });
     var b2d = v4Dom('v4-2d-btn'); if (b2d) b2d.addEventListener('click', function(){ v4Open2D('2D 전환 · 2D 실측 도면', '3D 마당과 같은 좌표의 2D 실측 도면이에요.'); });
+    /* v4 수정(2026-12-27): 심플 투명 BGM 플레이어 — 아이콘 탭=켜기/끄기 · 슬라이드=볼륨 */
+    var bgt = v4Dom('v4-bgm-toggle'); if (bgt) bgt.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); v4BgmToggle(); });
+    var bgr = v4Dom('v4-bgm-range');
+    if (bgr){
+      bgr.addEventListener('input', function(){ v4BgmVolInput(); });
+      bgr.addEventListener('change', function(){ v4BgmVolInput(); });
+      bgr.addEventListener('pointerdown', function(e){ e.stopPropagation(); });
+      bgr.addEventListener('click', function(e){ e.stopPropagation(); });
+    }
+    v4SyncBgmPill();
     /* v4 수정: 채팅이 열려 있을 때 입력 바 바깥(3D 화면·다른 버튼)을 누르면 닫는다 */
     document.addEventListener('pointerdown', function(e){
       if (!V4.chatOpen) return;
@@ -10916,11 +11037,14 @@
       }, 120);
     });
     v4SyncWalkBtn();
+    v4SyncBgmPill();
   }
 
   // 기존 함수 갈아끼우기 — 토스트 · HUD · updateUI(산책 버튼 동기화) · v37Update(근접 안내)
   var _v4OrigUpdateHud = updateHud;
   updateHud = function(){ _v4OrigUpdateHud(); try { v4SyncHud(); } catch (e) {} };
+  var _v4OrigSyncBgmBtn = syncBgmBtn;
+  syncBgmBtn = function(){ _v4OrigSyncBgmBtn(); try { v4SyncBgmPill(); } catch (eSB) {} };
   var _v4OrigUpdateUI = updateUI;
   updateUI = function(){ _v4OrigUpdateUI(); try { v4SyncWalkBtn(); } catch (e) {} };
   toast = function(msg){ v4Toast(String(msg === undefined || msg === null ? '' : msg), null, 2500); };
@@ -11134,6 +11258,12 @@
           setBgm: setBgm, setBgmVol: setBgmVol, gotoDog: gotoKennelDog,
           applyWard: w3dApplyWard, reloadProfile: w3dReloadProfile, reauth: w3dAuthChanged, chatSendText: w3dChatSend, embed: EMBED,
           bgmState: function(){ var a = P2.bgm.audio; return a ? { on: P2.bgm.on, paused: a.paused, currentTime: a.currentTime, duration: a.duration, volume: a.volume, muted: a.muted, src: a.src, readyState: a.readyState, error: a.error ? a.error.code : null } : null; },
+          /* v4 수정(2026-12-27) 검수용 — BGM 알약 · 토스트 가로 숨김 · 회전 상태 */
+          v4BgmPill: function(){ var w = document.getElementById('v4-bgm-pill'), r = document.getElementById('v4-bgm-range'); return w ? { off: w.classList.contains('is-off'), value: r ? r.value : null, on: !!(P2 && P2.bgm && P2.bgm.on), vol: P2 && P2.bgm ? P2.bgm.vol : null } : null; },
+          v4ToastState: function(){ var t = document.getElementById('v4toast'); if (!t) return null; var cs = window.getComputedStyle ? getComputedStyle(t) : null; return { cls: t.className, text: t.textContent, display: cs ? cs.display : null, visibility: cs ? cs.visibility : null }; },
+          v4ToastInvoke: function(txt){ v4Toast(txt || '테스트', null, 4000, 'qa'); return true; },
+          v4RotateState: function(){ return { busy: !!V4.rot.busy, land: document.body.classList.contains('v4-land'), full: !!document.fullscreenElement, w: window.innerWidth, h: window.innerHeight }; },
+          v4Rotate: v4Rotate,
           showBubble: showBubble,
           bubbles: function(){
             return P2.bubbles.map(function(b){

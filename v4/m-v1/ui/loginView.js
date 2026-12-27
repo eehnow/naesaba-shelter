@@ -1,9 +1,24 @@
 /* 내사바 v4 · m-v1 · 로그인/가입 오버레이
    - GUEST 화면의 '로그인' 버튼 1개로만 열린다. (강제 닉네임 팝업 없음 — 닉네임은 가입 시 선택 입력)
    - 비밀번호 찾기는 naesaba.app 도메인을 소유하지 않아 이메일 발송이 불가능하므로 '관리자에게 문의' 한 줄로 고정한다.
-   - 버튼 중복 클릭 방지: busy 플래그 + 버튼 disabled. 비밀번호는 저장하지 않는다. */
+   - 버튼 중복 클릭 방지: busy 플래그 + 버튼 disabled. 비밀번호는 저장하지 않는다.
+   - v4 수정(2026-12-27): 폰 비밀번호 관리자 자동완성이 바로 뜨도록 form autocomplete="on" · name="username" ·
+     autocomplete="username" / "current-password" · type="password"(•••••• 마스킹) 로 정비.
+     마지막으로 성공한 '아이디'만 localStorage(V4_LAST_ID_KEY)에 기억해 두고, 로그인 창을 열 때(세션 만료 포함)
+     아이디를 미리 채워 둔다 — 비밀번호는 절대 저장하지 않는다. */
 import * as authService from '../auth/authService.js';
 import * as overlayManager from './overlayManager.js';
+
+const LAST_ID_KEY = 'naesaba_v4_last_login_id';
+
+function loadLastId() {
+  try { return String(localStorage.getItem(LAST_ID_KEY) || '').trim(); } catch (e) { return ''; }
+}
+function saveLastId(id) {
+  const v = String(id || '').trim();
+  if (!v) return;
+  try { localStorage.setItem(LAST_ID_KEY, v); } catch (e) { /* 무시 */ }
+}
 
 const ERROR_TEXT = {
   bad_id: '아이디는 2~20자의 영문/숫자/한글로 입력해 주세요.',
@@ -40,21 +55,21 @@ export function initLoginView() {
     '  <button type="button" class="v4-overlay-close" id="v4-login-close" aria-label="닫기">×</button>',
     '  <h2 class="v4-sheet-title" id="v4-login-title">로그인</h2>',
     '  <p class="v4-sheet-notice" id="v4-login-notice" hidden></p>',
-    '  <form id="v4-login-form" class="v4-form" novalidate>',
+    '  <form id="v4-login-form" class="v4-form" autocomplete="on" novalidate>',
     '    <label class="v4-field">아이디',
-    '      <input id="v4-login-id" name="login_id" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40" placeholder="아이디 (예: 내사바)">',
+    '      <input id="v4-login-id" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" maxlength="40" placeholder="아이디 (예: 내사바)">',
     '    </label>',
     '    <label class="v4-field">비밀번호',
-    '      <input id="v4-login-pw" name="password" type="password" autocomplete="current-password" maxlength="72" placeholder="비밀번호 (6자 이상)">',
+    '      <input id="v4-login-pw" name="password" type="password" autocomplete="current-password" enterkeyhint="go" maxlength="72" placeholder="비밀번호 (6자 이상)">',
     '    </label>',
     '    <p class="v4-form-err" id="v4-login-err" role="alert" hidden></p>',
     '    <button type="submit" class="v4-btn v4-btn-primary v4-btn-big" id="v4-login-submit">로그인</button>',
     '  </form>',
     '  <p class="v4-forgot" id="v4-login-forgot">비밀번호를 잊으셨으면 관리자에게 문의해 주세요.</p>',
     '  <p class="v4-switch" id="v4-login-switch">처음 오셨나요? <button type="button" class="v4-link" id="v4-to-signup">가입하기</button></p>',
-    '  <form id="v4-signup-form" class="v4-form" novalidate hidden>',
+    '  <form id="v4-signup-form" class="v4-form" autocomplete="on" novalidate hidden>',
     '    <label class="v4-field">아이디',
-    '      <input id="v4-signup-id" name="login_id" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="40" placeholder="아이디 (영문/숫자/한글 2~20자)">',
+    '      <input id="v4-signup-id" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="40" placeholder="아이디 (영문/숫자/한글 2~20자)">',
     '    </label>',
     '    <label class="v4-field">비밀번호',
     '      <input id="v4-signup-pw" name="password" type="password" autocomplete="new-password" maxlength="72" placeholder="비밀번호 (6자 이상)">',
@@ -96,7 +111,7 @@ export function initLoginView() {
     id: 'login',
     el: el,
     dismissible: true,
-    onOpen: function () { setBusy(false); applyMode(); },
+    onOpen: function () { setBusy(false); prefillLastId(); applyMode(); },
     onClose: function () { setBusy(false); clearSecrets(); hideErrors(); },
   });
 
@@ -131,6 +146,15 @@ function setBusy(b) {
   el.setAttribute('aria-busy', busy ? 'true' : 'false');
 }
 
+/* 마지막 로그인 아이디를 미리 채운다 — 비밀번호 칸은 언제나 비어 있고 •••••• 로 가려진다 */
+function prefillLastId() {
+  if (!refs || !refs.loginId) return false;
+  const last = loadLastId();
+  if (!last) return false;
+  if (!refs.loginId.value) refs.loginId.value = last;
+  return true;
+}
+
 function applyMode() {
   const isLogin = mode === 'login';
   refs.title.textContent = isLogin ? '로그인' : '가입하기';
@@ -158,10 +182,13 @@ export function open(modeArg, opts) {
   const noticeText = (opts && opts.notice) ? String(opts.notice) : '';
   refs.notice.textContent = noticeText;
   refs.notice.hidden = !noticeText;
+  const prefilled = prefillLastId();
   const didOpen = overlayManager.openOverlay('login');
   if (didOpen) {
     applyMode();
-    try { (mode === 'signup' ? refs.signupId : refs.loginId).focus({ preventScroll: true }); } catch (e) {}
+    /* 아이디가 이미 채워져 있으면 비밀번호 칸으로 커서를 보내 저장된 비밀번호 자동완성을 바로 띄운다 */
+    const target = mode === 'signup' ? refs.signupId : ((prefilled && refs.loginId.value) ? refs.loginPw : refs.loginId);
+    try { target.focus({ preventScroll: true }); } catch (e) {}
   }
 }
 
@@ -180,6 +207,7 @@ async function onLoginSubmit(e) {
   try {
     const res = await authService.signIn(id, pw);
     if (res && res.ok) {
+      saveLastId(id);
       clearSecrets();
       overlayManager.closeOverlay('login', 'success');
       return;
@@ -207,6 +235,7 @@ async function onSignupSubmit(e) {
   try {
     const res = await authService.signUp(id, pw, nick);
     if (res && res.ok) {
+      saveLastId(id);
       clearSecrets();
       overlayManager.closeOverlay('login', 'success');
       return;

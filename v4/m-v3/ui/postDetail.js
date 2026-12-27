@@ -1,19 +1,23 @@
-/* 내사바 v4 · m-v2 · 게시글 상세 오버레이
+/* 내사바 v4 · m-v3 · 게시글 상세 오버레이
    - 여기서만 body 와 image_url(원본)을 받는다: board_posts?select=...,body,image_url&id=eq.<id>&limit=1
-   - 사진 처리:
-       · data:image/... (보호소가 직접 넣은 원본 — 3.9MB 공지 포함) → 원본 그대로 표시(지연 로딩)
-       · 인스타그램 media URL → 로컬 WebP 썸네일 + '인스타그램에서 보기' 링크(만료되는 원본 URL 에 의존하지 않음)
-       · 그 밖의 원격 사진 → 원본 URL 로 표시, 실패하면 로컬 썸네일로 폴백
-       · 틱톡·인스타 릴스 등 영상 링크 → 링크 카드
+   - 미디어 처리(v3.5 처럼 — data/media.js 가 image_url + 본문 URL 을 함께 해석):
+       · 영상(유튜브·쇼츠·인스타 릴스·틱톡) → 글 맨 위 썸네일 카드, 누르면 전체화면 재생 + 이전/다음 버튼(mediaViewer)
+       · 사진(data:image/... 원본 · 인스타 media → 로컬 WebP · 원격 사진 + 로컬 썸네일 폴백) → 지금 목록 모양 그대로,
+         누르면 전체화면 라이트박스에서 이전/다음·스와이프로 넘긴다
+       · 그 밖의 링크 → 링크 카드
    - 댓글(board_comments)은 LOGGED_IN 일 때만 보낸다. GUEST 에게는 깔끔한 로그인 안내. */
 import * as overlayManager from '../../m-v1/ui/overlayManager.js';
 import * as authMachine from '../../m-v1/auth/authMachine.js';
 import * as store from '../data/store.js';
 import { sbGet, sbInsert } from '../api.js';
-import { esc, parseImageField, linkify, fmtFull, relTime, nicknameOf, tagClass } from '../data/format.js';
-import { thumbForUrl, hasThumbForUrl, postThumb } from '../data/thumbMap.js';
+import { esc, linkify, fmtFull, relTime, nicknameOf, tagClass } from '../data/format.js';
+import { getPostMedia, resolveTikTokThumb } from '../data/media.js';
 import { BACK_SVG } from './cards.js';
+import * as mediaViewer from './mediaViewer.js';
 import * as link from './link.js';
+
+const EMPTY_MEDIA = { videos: [], images: [], links: [] };
+const PLAY_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg>';
 
 const detailCache = new Map();
 let el = null;
@@ -21,7 +25,7 @@ let bodyEl = null;
 let sheetEl = null;
 let currentId = null;
 let post = null;
-let items = [];
+let media = EMPTY_MEDIA;
 let detailSeq = 0;
 let comments = [];
 let commentsState = 'idle';
@@ -54,12 +58,19 @@ export function initPostDetail() {
     el: el,
     dismissible: true,
     ttlMs: 10 * 60 * 1000,
-    onClose: function () { currentId = null; post = null; items = []; comments = []; commentsState = 'idle'; posting = false; composeErr = ''; },
+    onClose: function () {
+      try { mediaViewer.close(); } catch (e0) { /* 무시 */ }
+      currentId = null; post = null; media = EMPTY_MEDIA; comments = []; commentsState = 'idle'; posting = false; composeErr = '';
+    },
   });
 
   el.addEventListener('click', function (e) {
     if (e.target === el) { overlayManager.closeOverlay('post', 'backdrop'); return; }
     if (e.target.closest('[data-close]')) { overlayManager.closeOverlay('post', 'close_button'); return; }
+    const vb = e.target.closest('[data-video-idx]');
+    if (vb) { mediaViewer.openVideos(media.videos, parseInt(vb.getAttribute('data-video-idx'), 10) || 0); return; }
+    const ib = e.target.closest('[data-img-idx]');
+    if (ib) { mediaViewer.openImages(media.images, parseInt(ib.getAttribute('data-img-idx'), 10) || 0); return; }
     const btn = e.target.closest('[data-action]');
     if (!btn) return;
     const act = btn.dataset.action;
@@ -84,6 +95,16 @@ export function initPostDetail() {
   el.addEventListener('error', function (e) {
     const img = e.target;
     if (!img || img.tagName !== 'IMG') return;
+    /* 영상 썸네일: 쇼츠 세로 썸네일(oardefault)이 없으면 가로 썸네일(hqdefault)로 한 번 바꾼다 */
+    if (img.getAttribute && img.getAttribute('data-vthumb') === '1') {
+      if (img.getAttribute('data-vkind') === 'yt' && img.getAttribute('data-fb') !== '1' && img.getAttribute('data-vert') === '1' && img.getAttribute('data-vid')) {
+        img.setAttribute('data-fb', '1');
+        img.src = 'https://img.youtube.com/vi/' + encodeURIComponent(img.getAttribute('data-vid')) + '/hqdefault.jpg';
+        return;
+      }
+      img.style.visibility = 'hidden';
+      return;
+    }
     const fb = img.getAttribute('data-fallback');
     if (fb && img.getAttribute('data-used-fallback') !== '1') {
       img.setAttribute('data-used-fallback', '1');
@@ -92,7 +113,8 @@ export function initPostDetail() {
     }
     const fig = img.closest('.v2-gallery-item');
     if (fig) {
-      img.remove();
+      const wrapBtn = img.closest('.v4-gallery-btn');
+      if (wrapBtn) wrapBtn.remove(); else img.remove();
       if (!fig.querySelector('.v2-gallery-broken')) {
         const s = document.createElement('span');
         s.className = 'v2-gallery-broken';
@@ -111,7 +133,7 @@ export function open(postId) {
   comments = []; commentsState = 'loading'; commentsError = '';
   const hit = detailCache.get(id);
   post = (hit && (Date.now() - hit.ts < 60000)) ? hit.post : null;
-  items = post ? parseImageField(post.image_url) : [];
+  media = post ? getPostMedia(post) : EMPTY_MEDIA;
   if (post) renderAll(); else renderLoading();
   overlayManager.openOverlay('post');
   try { sheetEl.scrollTop = 0; } catch (e) { /* 무시 */ }
@@ -140,41 +162,90 @@ function renderLoading() {
 function renderAll() {
   if (!post) return;
   bodyEl.innerHTML = articleHtml(post) + commentsSectionHtml();
+  hydrateTtThumbs();
 }
 
-/* ---------- 본문 + 사진 ---------- */
-function galleryHtml(list) {
+/* ---------- 영상 카드 (유튜브 · 쇼츠 · 인스타 릴스 · 틱톡) — 글 맨 위에 썸네일로 ---------- */
+function kindLabelOf(v) {
+  if (v.kind === 'yt') return v.vertical ? '쇼츠' : '유튜브';
+  if (v.kind === 'ig') return '릴스';
+  if (v.kind === 'tt') return '틱톡';
+  return '영상';
+}
+
+function videoCardsHtml() {
+  const list = media.videos;
   if (!list.length) return '';
+  const cards = list.map(function (v, i) {
+    const label = kindLabelOf(v);
+    const cap = v.caption || (label + ' ' + (i + 1));
+    let th = '';
+    if (v.thumb) {
+      th = '<img src="' + esc(v.thumb) + '" alt="" loading="lazy" decoding="async" data-vthumb="1" data-vkind="' + esc(v.kind) + '" data-vid="' + esc(v.id || '') + '" data-vert="' + (v.vertical ? '1' : '0') + '">';
+    } else if (v.kind === 'tt' && v.url) {
+      th = '<img alt="" loading="lazy" decoding="async" data-ttkey="' + esc(v.url) + '" hidden>';
+    }
+    return '<button type="button" class="v4-vcard" data-video-idx="' + i + '" aria-label="' + esc((i + 1) + '번 ' + label + ' 재생 — ' + cap) + '">' +
+      '<span class="v4-vcard-th' + (v.vertical ? ' is-v' : '') + '">' + th +
+        '<span class="v4-vcard-play" aria-hidden="true">' + PLAY_SVG + '</span>' +
+        '<span class="v4-vcard-kind">' + esc(label) + '</span>' +
+      '</span>' +
+      '<span class="v4-vcard-cap">' + esc(cap) + '</span>' +
+    '</button>';
+  }).join('');
+  const cols = Math.min(3, Math.max(2, list.length));
+  return '<section class="v4-vmedia" aria-label="영상 ' + list.length + '개">' +
+    '<p class="v4-vmedia-note">영상 ' + list.length + '개 · 누르면 바로 재생, 아래 버튼으로 이어 보기</p>' +
+    '<div class="v4-vgrid" style="grid-template-columns:repeat(' + cols + ',minmax(0,1fr))">' + cards + '</div>' +
+  '</section>';
+}
+
+function hydrateTtThumbs() {
+  if (!bodyEl) return;
+  const imgs = bodyEl.querySelectorAll('img[data-ttkey]');
+  Array.prototype.forEach.call(imgs, function (im) {
+    const url = im.getAttribute('data-ttkey');
+    resolveTikTokThumb(url).then(function (t) {
+      if (!t || !im.isConnected) return;
+      im.hidden = false;
+      im.src = t;
+    });
+  });
+}
+
+/* ---------- 사진 목록 (지금 모양 그대로) — 누르면 전체화면 라이트박스 ---------- */
+function galleryHtml() {
+  const list = media.images;
+  if (!list.length && !media.links.length) return '';
   const parts = list.map(function (it, i) {
     const cap = it.caption ? '<figcaption class="v2-gallery-cap">' + esc(it.caption) + '</figcaption>' : '';
-    if (it.type === 'image') {
-      const local = hasThumbForUrl(it.url) ? thumbForUrl(it.url) : '';
-      if (it.instagram) {
-        if (local) {
-          return '<figure class="v2-gallery-item v2-gallery-ig"><img src="' + esc(local) + '" alt="' + esc(it.caption || ('사진 ' + (i + 1))) + '" loading="lazy" decoding="async">' + cap +
-            '<figcaption class="v2-gallery-cap v2-gallery-go"><a class="v2-link" href="' + esc(it.href) + '" target="_blank" rel="noopener noreferrer">인스타그램에서 보기</a></figcaption></figure>';
-        }
-        return '<a class="v2-gallery-item v2-gallery-linkcard" href="' + esc(it.href) + '" target="_blank" rel="noopener noreferrer"><span class="v2-gallery-link-title">' + esc(it.caption || '인스타그램 게시물') + '</span><span class="v2-gallery-link-url">인스타그램에서 보기</span></a>';
-      }
-      return '<figure class="v2-gallery-item"><img src="' + esc(it.url) + '" alt="' + esc(it.caption || ('사진 ' + (i + 1))) + '" loading="lazy" decoding="async" data-fallback="' + esc(local) + '">' + cap + '</figure>';
+    const alt = it.alt || ('사진 ' + (i + 1));
+    if (it.instagram) {
+      return '<figure class="v2-gallery-item v2-gallery-ig"><button type="button" class="v4-gallery-btn" data-img-idx="' + i + '" aria-label="' + esc(alt) + ' 크게 보기">' +
+          '<img src="' + esc(it.src) + '" alt="' + esc(alt) + '" loading="lazy" decoding="async" data-fallback="' + esc(it.fallback || '') + '"></button>' + cap +
+        '<figcaption class="v2-gallery-cap v2-gallery-go"><a class="v2-link" href="' + esc(it.href) + '" target="_blank" rel="noopener noreferrer">인스타그램에서 보기</a></figcaption></figure>';
     }
-    return '<a class="v2-gallery-item v2-gallery-linkcard" href="' + esc(it.href) + '" target="_blank" rel="noopener noreferrer">' +
-      '<span class="v2-gallery-link-title">' + esc(it.caption || it.label) + '</span>' +
-      '<span class="v2-gallery-link-url">' + esc(it.label) + ' · 열기</span>' +
+    return '<figure class="v2-gallery-item"><button type="button" class="v4-gallery-btn" data-img-idx="' + i + '" aria-label="' + esc(alt) + ' 크게 보기">' +
+        '<img src="' + esc(it.src) + '" alt="' + esc(alt) + '" loading="lazy" decoding="async" data-fallback="' + esc(it.fallback || '') + '"></button>' + cap + '</figure>';
+  }).join('');
+  const linkCards = media.links.map(function (l) {
+    return '<a class="v2-gallery-item v2-gallery-linkcard" href="' + esc(l.href) + '" target="_blank" rel="noopener noreferrer">' +
+      '<span class="v2-gallery-link-title">' + esc(l.caption || l.url) + '</span>' +
+      '<span class="v2-gallery-link-url">' + esc(l.label) + ' · 열기</span>' +
     '</a>';
   }).join('');
-  return '<div class="v2-gallery" id="v2-post-gallery" aria-label="사진 ' + list.length + '장">' + parts + '</div>';
+  return '<div class="v2-gallery" id="v2-post-gallery" aria-label="사진 ' + list.length + '장">' + parts + linkCards + '</div>';
 }
 
 function articleHtml(p) {
   const tc = tagClass(p.tag);
-  const count = items.length;
+  const count = media.images.length;
   const countNote = count > 1 ? '<p class="v2-post-count">사진 ' + count + '장</p>' : '';
   return '<article class="v2-post-article">' +
     '<span class="v2-tag v2-tag-' + tc + '">' + esc(p.tag || '소식') + '</span>' +
     '<h2 class="v2-post-heading" id="v2-post-title">' + esc(p.title || '') + '</h2>' +
     '<p class="v2-post-byline">' + esc(p.author || '내사바') + ' · ' + esc(fmtFull(p.created_at)) + '</p>' +
-    galleryHtml(items) + countNote +
+    videoCardsHtml() + galleryHtml() + countNote +
     '<div class="v2-post-body">' + linkify(p.body || '') + '</div>' +
   '</article>';
 }
@@ -239,7 +310,7 @@ async function loadDetail() {
     const p = Array.isArray(rows) && rows[0] ? rows[0] : null;
     if (!p) { bodyEl.innerHTML = '<div class="v2-error-box"><p>이 게시글을 찾지 못했어요.</p></div>'; return; }
     post = p;
-    items = parseImageField(p.image_url);
+    media = getPostMedia(p);
     detailCache.set(id, { post: p, ts: Date.now() });
     renderAll();
   } catch (e) {
@@ -317,5 +388,5 @@ async function submitComment() {
 }
 
 export function debug() {
-  return { id: currentId, open: isOpen(), hasPost: !!post, items: items.length, comments: comments.length, commentsState: commentsState, posting: posting };
+  return { id: currentId, open: isOpen(), hasPost: !!post, items: media.images.length, images: media.images.length, videos: media.videos.length, links: media.links.length, comments: comments.length, commentsState: commentsState, posting: posting };
 }
