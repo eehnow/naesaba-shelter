@@ -2,7 +2,7 @@
    - 폴링 0회: 앱을 열 때 1회 + 앱으로 돌아올 때(30초 쿨다운) 1회만 가볍게 조회한다.
    - 내 글(게시판) · 내 사진(내가 올린 사진이 있는 아이) · 내 댓글(아이·게시판)에 달린
      새 댓글 · 좋아요를 모아 보여 주고, 탭하면 그 글/아이로 직행한다.
-   - 같은 조회에서 public_profiles(level, exp) 도 한 줄 읽어 3D 마당 ↔ 커뮤니티 레벨을 맞춘다(exp.applyServerRow).
+   - 같은 조회에서 public_profiles(level, exp) 도 한 줄 읽어 산책 화면 ↔ 커뮤니티 레벨을 맞춘다(exp.applyServerRow).
    - 벨 빨간 점 = 마지막으로 알림을 연 시각(seen)보다 새 알림이 있을 때. 시트를 열면 모두 읽음 처리. */
 import * as overlayManager from '../../m-v1/ui/overlayManager.js';
 import * as authMachine from '../../m-v1/auth/authMachine.js';

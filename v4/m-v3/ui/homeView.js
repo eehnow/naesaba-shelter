@@ -1,5 +1,5 @@
 /* 내사바 v4 · m-v3 · 홈 탭 (승인 시안 v3 스타일)
-   구성: 공지 바 → 3D 마당 미리보기 카드(가벼운 WebP 루프, Three.js 없음) → 게시판 최근 글 3줄
+   구성: 공지 바 → 내사바 3D 보호소 미리보기 카드(가벼운 WebP 루프, Three.js 없음) → 게시판 최근 글 3줄
          → 공식 보호소 안내 슬림 링크(보호소 안내 시트) → 내사바 친구들 세로 인스타 무한 스크롤 피드
    - v4.15(31번): '내사바 친구들' = 세로 인스타 무한 스크롤 피드
        · 정렬: 최근 48시간 새 사진 · 새 댓글 · 좋아요가 있는 아이를 맨 위 최신순 → 나머지(사진 없는 아이 포함)는 오늘 날짜 시드 랜덤 셔플
@@ -37,8 +37,8 @@ const HOME_HTML = [
   '  <span class="v3-notice-go" aria-hidden="true">›</span>',
   '</button>',
 
-  '<a class="v3-yard" id="v3-yard" href="../world3d-v4/" aria-label="실제 보호소 아이들과 산책을 해 보세요 — 3D 마당 들어가기">',
-  '  <img class="v3-yard-img a" src="./assets/yard-preview-a.webp" alt="내사바 3D 마당 미리보기" width="720" height="480" decoding="async">',
+  '<a class="v3-yard" id="v3-yard" href="../world3d-v4/" aria-label="실제 보호소 아이들과 산책을 해 보세요 — 내사바 3D 보호소 들어가기">',
+  '  <img class="v3-yard-img a" src="./assets/yard-preview-a.webp" alt="내사바 3D 보호소 미리보기" width="720" height="480" decoding="async">',
   '  <img class="v3-yard-img b" src="./assets/yard-preview-b.webp" alt="" aria-hidden="true" width="720" height="480" decoding="async">',
   '  <span class="v3-yard-shade" aria-hidden="true"></span>',
   '  <span class="v3-yard-line">실제 보호소 아이들과 산책을 해 보세요</span>',

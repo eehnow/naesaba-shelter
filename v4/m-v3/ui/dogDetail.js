@@ -298,13 +298,12 @@ function syncRoomChip(d) {
 
 function heroHtml(d, name, photoList) {
   const room = roomLabel(d.room_id);
-  const shareBtn = share.shareButtonHtml({ cls: 'is-gold v2-mag-share', attrs: 'data-action="share"', label: '공유', size: 16, aria: name + ' 입양 홍보 공유' });
+  /* v4.20: 사진 우상단 공유 버튼 제거 — 아래 줄 [좋아요] [댓글] [입양 공유] 1개만 남긴다 */
   if (!photoList.length) {
     return '<div class="v2-mag-hero is-initial" style="background:' + tintOfDog(d.id) + '" data-mag-hero role="button" tabindex="0" aria-label="' + esc(name) + ' · 아직 사진이 없어요">' +
       '<span class="v2-hero-initial" aria-hidden="true">' + esc(name.slice(0, 1)) + '</span>' +
       '<span class="v2-mag-shade" aria-hidden="true"></span>' +
       '<div class="v2-mag-who"><strong class="v2-mag-name" id="v2-dog-title">' + esc(name) + '</strong><span class="v2-mag-room">' + esc(room) + '</span></div>' +
-      shareBtn +
     '</div>';
   }
   const slides = photoList.map(function (src, i) {
@@ -323,7 +322,6 @@ function heroHtml(d, name, photoList) {
     '<div class="v2-mag-track" data-mag-track style="transform:translateX(' + (-heroIdx * 100) + '%)">' + slides + '</div>' +
     '<span class="v2-mag-shade" aria-hidden="true"></span>' +
     '<div class="v2-mag-who"><strong class="v2-mag-name" id="v2-dog-title">' + esc(name) + '</strong><span class="v2-mag-room">' + esc(room) + '</span></div>' +
-    shareBtn +
     '<span class="v2-mag-count" data-mag-count>' + (heroIdx + 1) + ' / ' + photoList.length + '</span>' +
     dots + nav +
   '</div>';

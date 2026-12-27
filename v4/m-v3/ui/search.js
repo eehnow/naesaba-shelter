@@ -9,6 +9,7 @@ import * as overlayManager from '../../m-v1/ui/overlayManager.js';
 import * as store from '../data/store.js';
 import * as feed from '../data/feed.js';
 import * as link from './link.js';
+import * as mapSheet from './mapSheet.js';
 import { esc, roomLabel, relTime, tagClass, tagShort } from '../data/format.js';
 import { searchAll } from '../data/search.js';
 
@@ -101,6 +102,8 @@ export function bindResultClicks(root, opts) {
     if (db) {
       const id = db.getAttribute('data-search-dog');
       if (opts && opts.onPick) { try { opts.onPick(); } catch (er) { /* 무시 */ } }
+      /* v4.20: 검색으로 찾은 아이 — 다음에 배치도를 열어도 그 아이의 방(칸)이 초록색으로 선택·강조된다 */
+      if (id) { try { mapSheet.noteDog(id); } catch (er2) { /* 무시 */ } }
       if (id) link.openDog(id);
       return;
     }

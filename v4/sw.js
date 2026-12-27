@@ -1,12 +1,12 @@
-/* 내사바 v4 전용 Service Worker — /naesaba-shelter/v4/ 만 담당한다. (v4.19: 캐시 이름 naesaba-v4-v19 · 88번 황금 공유 · 89번 풀폭 매거진형 아이 상세 · 90번 미니멀 헤더·알림 종·EXP)
-   - 캐시는 'naesaba-v4-v19' 하나뿐이다. 루트(main) SW 의 'naesaba-shell-*' 캐시와 완전히 분리된다.
+/* 내사바 v4 전용 Service Worker — /naesaba-shelter/v4/ 만 담당한다. (v4.20: 캐시 이름 naesaba-v4-v20 · 금지 단어 0건 · 산책시키기+배치도 · 헤더 1줄 · [여|남] 토글 · 사진 위치 조정 · 배치도 아이 이름)
+   - 캐시는 'naesaba-v4-v20' 하나뿐이다. 루트(main) SW 의 'naesaba-shell-*' 캐시와 완전히 분리된다.
    - activate 에서 지우는 것은 'naesaba-v4-' 로 시작하는 옛 캐시(naesaba-v4-v1 등)뿐이다.
      main 캐시(naesaba-shell-*)·localStorage 는 절대 건드리지 않는다.
    - Supabase(co주소) REST/Auth/Storage 요청은 절대 가로채지도, 캐시에 넣지도 않는다(그대로 네트워크로 통과).
    - /v4/ 밖의 같은 출처 요청도 건드리지 않는다.
    - network-first: 온라인일 땐 항상 새 내용, 오프라인일 때만 캐시로 응답한다.
      (같은 출처 /v4/ 정적 셸·에셋·WebP 썸네일만 응답 후 캐시에 복사한다) */
-const CACHE = 'naesaba-v4-v19';
+const CACHE = 'naesaba-v4-v20';
 const CACHE_PREFIX = 'naesaba-v4-';
 const V4_BASE = new URL('./', self.location.href).pathname; /* '/naesaba-shelter/v4/' */
 const SUPABASE_HOST = /(^|\.)supabase\.co$/i;
@@ -71,13 +71,13 @@ const SHELL = [
   './assets/stickers2d/m_overalls_tee.webp',
   './assets/stickers2d/m_shorts_tee.webp',
   /* v4.15(32번) — 헤더 본인 아바타 정면 바스트샷 (GLB 히어로 7벌 → 128px WebP) */
-  './assets/avatars/f_hoodie_skyblue.webp',
-  './assets/avatars/f_coverall.webp',
-  './assets/avatars/f_volunteer_vest.webp',
-  './assets/avatars/m_hoodie_skyblue.webp',
-  './assets/avatars/m_coverall.webp',
-  './assets/avatars/m_overalls_tee.webp',
-  './assets/avatars/m_shorts_tee.webp',
+  './assets/thumbs_pose/f_hoodie_skyblue.webp',
+  './assets/thumbs_pose/f_coverall.webp',
+  './assets/thumbs_pose/f_volunteer_vest.webp',
+  './assets/thumbs_pose/m_hoodie_skyblue.webp',
+  './assets/thumbs_pose/m_coverall.webp',
+  './assets/thumbs_pose/m_overalls_tee.webp',
+  './assets/thumbs_pose/m_shorts_tee.webp',
 ];
 
 self.addEventListener('install', (event) => {

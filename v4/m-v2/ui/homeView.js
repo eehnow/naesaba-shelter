@@ -1,7 +1,7 @@
 /* 내사바 v4 · m-v2 · 홈 탭 (기본 착지 화면)
-   구성: 공지 티커 → 오늘의 아이들(가로 카드 6) → 3D 마당 놀러가기 → 보호소 소식 피드(8개씩 더 보기) → 공식 입양·후원 안내
+   구성: 공지 티커 → 오늘의 아이들(가로 카드 6) → 내사바 3D 보호소 놀러가기 → 보호소 소식 피드(8개씩 더 보기) → 공식 입양·후원 안내
    - 여기서는 WebP 썸네일만 부른다. 게시글 목록 조회에 body·image_url 은 싣지 않는다(3.9MB 공지 원본은 상세에서만).
-   - Three.js 는 마운트하지 않는다: 3D 마당은 ../world3d-v3/ 새 창 링크만 둔다. */
+   - Three.js 는 마운트하지 않는다: 내사바 3D 보호소는 ../world3d-v3/ 새 창 링크만 둔다. */
 import * as store from '../data/store.js';
 import { sbGet } from '../api.js';
 import { esc, relTime, todayLabel, fmtDateTime, kstDateKey, seededRandom, seededShuffle, hashStr, stripTitlePrefix } from '../data/format.js';
@@ -44,9 +44,9 @@ const HOME_HTML = [
   '</section>',
 
   '<a class="v2-yard-card" id="v2-yard-link" href="../world3d-v3/" target="_blank" rel="noopener noreferrer">',
-  '  <span class="v2-yard-kicker">3D 마당</span>',
-  '  <span class="v2-yard-title">3D 마당에 놀러가기</span>',
-  '  <span class="v2-yard-desc">보호소 마당을 3D로 산책하고 아이들을 만나 보세요. 새 창에서 열려요.</span>',
+  '  <span class="v2-yard-kicker">내사바 3D</span>',
+  '  <span class="v2-yard-title">내사바 3D 보호소에 놀러가기</span>',
+  '  <span class="v2-yard-desc">보호소를 3D로 산책하고 아이들을 만나 보세요. 새 창에서 열려요.</span>',
   '  <span class="v2-yard-cta">열기 →</span>',
   '</a>',
 

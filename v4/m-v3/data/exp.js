@@ -1,6 +1,6 @@
 /* 내사바 v4 · m-v3 · 커뮤니티 활동 EXP (v4.19 · 90번)
    - 레벨 표는 meView · world3d-v4 의 levelFromExp 와 같은 공식이다(1~10레벨 30 EXP 간격, 10레벨 뒤 22%씩 증가).
-   - 저장소는 3D 마당과 같은 곳 — profiles.exp / profiles.level  (PATCH profiles?id=eq.<uid>)
+   - 저장소는 산책 화면과 같은 곳 — profiles.exp / profiles.level  (PATCH profiles?id=eq.<uid>)
    - 읽기: 로그인 직후 이미 받아 둔 profile(currentCtx.profile.exp/level)을 그대로 쓰고,
            앱으로 복귀할 때 notif.sync 가 public_profiles(level, exp) 를 한 번 읽어 맞춘다(폴링 0 · 추가 호출 0).
    - 표시: 활동 성공 직후 0.0초 낙관적 반영 → 하단 탭바 바로 위 초미세 "+N EXP" 토스트가 1.6초 만에 스르르 사라진다.
@@ -86,7 +86,7 @@ export function setFromProfile(profile) {
   emit(0);
 }
 
-/* public_profiles 공용 읽기(level, exp) — 3D 마당에서 쌓은 레벨을 커뮤니티로 실시간 공유 */
+/* public_profiles 공용 읽기(level, exp) — 산책 화면에서 쌓은 레벨을 커뮤니티로 실시간 공유 */
 export function applyServerRow(row) {
   if (!row || !row.id) return false;
   const uid = String(row.id);

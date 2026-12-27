@@ -1,5 +1,5 @@
 /* 내사바 v4 · m-v3 · 앱 셸 (헤더 · 1줄 날짜/활동 스탬프 · 하단 텍스트 4탭 · 오버레이 연결)
-   - 헤더: 앱 아이콘(icon-192.png) + '내사바' / '1보호소 · 김포 양촌읍' — 누르면 보호소 안내 시트가 열린다
+   - 헤더: 앱 아이콘(icon-192.png) + '내사바' / '1보호소 · 김포' (1줄 고정 · v4.20) — 누르면 보호소 안내 시트가 열린다
    - 헤더 오른쪽 '로그인'(로그인하면 닉네임 → 내 정보)
    - 하단 탭: 홈(민트) · 아이들(크림옐로) · 게시판(피치) · 내 정보(화이트그레이) — 텍스트만, v3 입체 버튼
    - 인증 상태 구독은 main.js 에서 딱 1번만 한다. 이 모듈은 render(state, ctx) 로만 불린다. */
@@ -305,7 +305,7 @@ function skeleton() {
     '        <button type="button" class="v3-brand-text-btn" id="v3-brand-btn" aria-label="내사바 · 보호소 안내 보기" aria-haspopup="dialog">',
     '          <span class="v3-brand-text">',
     '            <span class="v3-brand-name">내사바</span>',
-    '            <span class="v3-brand-sub">1보호소 · 김포 양촌읍</span>',
+    '            <span class="v3-brand-sub">1보호소 · 김포</span>',
     '          </span>',
     '        </button>',
     '      </div>',
@@ -395,6 +395,8 @@ export function initShell() {
   window.addEventListener('visibilitychange', function () { if (!document.hidden) syncBrandAvatar(); });
   window.addEventListener('focus', function () { syncBrandAvatar(); });
   window.addEventListener('storage', function (e) { if (!e || e.key === WORLD_ST_KEY || e.key === null) syncBrandAvatar(); });
+  /* v4.20: 내 정보 [여 | 남] 토글 → 헤더 아바타 즉시 갱신 */
+  window.addEventListener('v4:avatar', function () { syncBrandAvatar(); });
   /* v4.15(38번): 주소 해시가 바뀌면(뒤로가기·직접 입력) 그 탭으로 */
   window.addEventListener('hashchange', function () {
     if (Date.now() < hashSuppressUntil) return;   /* v4.18(91번): 우리 history.go(-n) 이 부른 hashchange — 탭을 되돌리지 않는다 */
@@ -444,7 +446,7 @@ export function initShell() {
 export function bindViews(v) {
   views = v || {};
   TABS.forEach(function (t) { if (views[t] && typeof views[t].init === 'function') views[t].init(refs.panels[t]); });
-  /* 주소로 바로 열기: ?tab=dogs · ?dog=d009 (3D 마당 토스트에서 '피드 보기' 로 들어올 때)
+  /* 주소로 바로 열기: ?tab=dogs · ?dog=d009 (산책 화면 토스트에서 '피드 보기' 로 들어올 때)
      v4.15(38번): 새로고침해도 그 자리 탭 그대로 — ?tab= → location.hash → sessionStorage 순서로 고른다 */
   let q = null;
   try { q = new URLSearchParams(location.search); } catch (e) { q = null; }
@@ -459,7 +461,7 @@ export function bindViews(v) {
     }
   } catch (eBase) { /* 무시 */ }
   /* v4.19(88번): 공유 딥링크 — ?dog=d009 / ?post=<id> 는 그 아이·글을 바로 연다(비로그인도 열람).
-     ?tab=dogs&name=마송(3D 마당 '피드 보기')은 예전처럼 그 카드로 이동한다. */
+     ?tab=dogs&name=마송(산책 화면 '피드 보기')은 예전처럼 그 카드로 이동한다. */
   const qDog = q ? String(q.get('dog') || '').trim() : '';
   const qPost = q ? String(q.get('post') || '').trim() : '';
   if (!qTab && qDog) startTab = 'dogs';
@@ -526,7 +528,7 @@ function syncTabUrl(name) {
   } catch (e2) { /* 무시 */ }
 }
 
-/* ---------- v4.15(32번): 헤더 아바타 바스트샷 ---------- */
+/* ---------- v4.15(32번) → v4.20: 헤더 아바타 — 2D 모델 포즈 시안(thumbs_pose) 바스트 크롭 · [여|남] 토글 연동 ---------- */
 export function avatarInfo(state, ctx) {
   const st = state || currentState;
   if (st !== 'LOGGED_IN') return null;
@@ -546,7 +548,7 @@ export function avatarInfo(state, ctx) {
   if (!gender) gender = (String((prof && prof.avatar_base) || '').toLowerCase() === 'boy') ? 'm' : 'f';
   const list = AVATAR_OUTFITS[gender] || AVATAR_OUTFITS.f;
   if (list.indexOf(outfit) < 0) outfit = 'hoodie_skyblue';
-  return { gender: gender, outfit: outfit, src: './assets/avatars/' + gender + '_' + outfit + '.webp' };
+  return { gender: gender, outfit: outfit, src: './assets/thumbs_pose/' + gender + '_' + outfit + '.webp' };
 }
 
 function syncBrandAvatar() {

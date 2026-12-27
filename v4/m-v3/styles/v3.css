@@ -99,9 +99,9 @@ body {
   object-fit: cover; object-position: center top; box-shadow: 0 1px 0 rgba(46, 42, 39, 0.10), 0 2px 6px rgba(46, 42, 39, 0.10);
   background: #eef5f1;
 }
-.v3-brand-text { display: flex; flex-direction: column; min-width: 0; }
+.v3-brand-text { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
 .v3-brand-name { font-size: 1.32rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1.15; color: #2a2623; }
-.v3-brand-sub { font-size: 0.76rem; color: var(--v3-muted); line-height: 1.3; }
+.v3-brand-sub { font-size: 0.76rem; color: var(--v3-muted); line-height: 1.3; white-space: nowrap; }
 .v3-login-btn { min-height: 44px; padding: 0 16px; border-radius: 14px; font-size: 0.95rem; flex: none; }
 .v3-login-ico { display: inline-flex; }
 .v3-login-btn.is-user { background: #fff4d9; border-color: #efd9a2; color: #77560f; box-shadow: 0 3px 0 #d9bf7d; }
@@ -152,7 +152,7 @@ body {
 .v3-notice-text { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 800; font-size: 0.95rem; }
 .v3-notice-go { flex: none; color: #b9862a; font-size: 1.5rem; line-height: 1; }
 
-/* ---------- 3D 마당 미리보기 카드 ---------- */
+/* ---------- 내사바 3D 보호소 미리보기 카드 ---------- */
 .v3-yard {
   position: relative; display: block; width: 100%; border-radius: 20px; overflow: hidden;
   aspect-ratio: 16 / 7.2; min-height: 150px; max-height: 230px;
@@ -1306,3 +1306,112 @@ button.v4mr-dog.is-empty { cursor: pointer; touch-action: manipulation; }
 }
 .v4map-zbtn:active { transform: translateY(1px); background: #e4f6ec; }
 .v4map-zbtn:disabled { opacity: 0.4; cursor: default; }
+
+/* ======================================================================
+   v4.20 — [여 | 남] 성별 토글 · 강아지 아치 사진 위치/확대 조정 · 2D 배치도 아이 이름 라벨
+   · 헤더 세로 가운데 정렬 · 댓글 남기기 버튼 오른쪽 정렬
+   ====================================================================== */
+.v3-header-row { align-items: center; }
+.v3-brand-text-btn { align-items: center; }
+.v2-comment-row { justify-content: flex-end; }
+
+/* ---------- MY MINIROOM [여 | 남] 세그먼트 토글 (아바타 바로 아래) ---------- */
+.v4mr-gender {
+  display: flex; align-items: center; justify-content: center; gap: 2px;
+  width: max-content; margin: 6px auto 0; padding: 2px;
+  border-radius: 999px; background: #eef6f1; border: 1.5px solid #d3e6dc;
+  box-shadow: inset 0 1px 2px rgba(20, 60, 45, 0.08);
+}
+.v4mr-gen-btn {
+  appearance: none; min-width: 46px; height: 26px; padding: 0 12px; margin: 0;
+  border: 0; border-radius: 999px; background: transparent; color: #6b8179;
+  font: inherit; font-size: 0.78rem; font-weight: 800; letter-spacing: -0.01em; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+.v4mr-gen-btn:active { transform: translateY(1px); }
+.v4mr-gen-btn.is-on[data-gender="f"] { background: #f7c2d8; color: #7d2b51; box-shadow: 0 1.5px 0 #e39bb9; }
+.v4mr-gen-btn.is-on[data-gender="m"] { background: #a9d2f2; color: #1e4b70; box-shadow: 0 1.5px 0 #7fb0d8; }
+.v4mr-gen-sep { width: 1.5px; height: 14px; border-radius: 2px; background: #cfdfd6; }
+
+/* ---------- 강아지 아치 사진 위치·확대 조정 ---------- */
+.v4mr-dog-edit {
+  appearance: none; position: absolute; right: -2px; bottom: 2px; z-index: 3;
+  width: 30px; height: 30px; padding: 0; border-radius: 50%;
+  border: 1.5px solid #b5e0c6; background: #fffdf9; color: #0e8577;
+  display: inline-flex; align-items: center; justify-content: center;
+  box-shadow: 0 2px 0 #98cbaa, 0 3px 8px rgba(20, 60, 45, 0.16);
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.v4mr-dog-edit:active { transform: translateY(1px); box-shadow: 0 1px 0 #98cbaa; }
+.v4mr-frame.is-cropping .v4mr-dog-edit { display: none; }
+.v4mr-frame.is-cropping .v4mr-dog.is-photo {
+  touch-action: none; cursor: grab;
+  box-shadow: 0 0 0 2.5px #0e8577, 0 9px 8px -6px rgba(30, 50, 40, 0.34);
+}
+.v4mr-frame.is-cropping .v4mr-dog.is-photo:active { cursor: grabbing; }
+.v4mr-frame.is-cropping .v4mr-dog.is-photo img { pointer-events: none; -webkit-user-drag: none; }
+.v4mr-crop-bar {
+  margin: 8px 0 0; padding: 8px 10px 9px; border-radius: 14px;
+  border: 1.5px solid #b5e0c6; background: #f2fbf6;
+}
+.v4mr-crop-bar[hidden] { display: none; }
+.v4mr-crop-hint { margin: 0 0 7px; font-size: 0.78rem; font-weight: 700; line-height: 1.4; color: #3d6a5c; text-align: center; word-break: keep-all; }
+.v4mr-crop-ctrls { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.v4mr-crop-z {
+  appearance: none; width: 34px; height: 34px; padding: 0; border-radius: 50%;
+  border: 1.5px solid #b5e0c6; background: #fff; color: #0e8577;
+  font: inherit; font-size: 1.1rem; font-weight: 800; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center;
+  box-shadow: 0 2px 0 #98cbaa; cursor: pointer; touch-action: manipulation;
+}
+.v4mr-crop-z:active { transform: translateY(1px); box-shadow: 0 1px 0 #98cbaa; }
+.v4mr-crop-zval { min-width: 40px; font-size: 0.8rem; font-weight: 800; color: #1b6e58; text-align: center; font-variant-numeric: tabular-nums; }
+.v4mr-crop-sp { flex: 1 1 auto; }
+.v4mr-crop-btn { height: 34px; padding: 0 14px; font-size: 0.86rem; }
+
+/* ---------- 2D 배치도: 견사 칸 아이 이름 라벨 · 이름 칩 ---------- */
+.v4map-labels { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.v4map-lb {
+  position: absolute; transform: translate(-50%, -50%);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
+  padding: 1px 5px 2px; border-radius: 7px;
+  background: rgba(255, 253, 246, 0.92); border: 1px solid rgba(40, 70, 55, 0.2);
+  box-shadow: 0 1px 3px rgba(20, 30, 24, 0.16);
+  color: #20362b; font-size: 10px; font-weight: 800; line-height: 1.14; letter-spacing: -0.02em;
+  white-space: nowrap; pointer-events: none;
+}
+.v4map-lb-room { font-size: 9.5px; font-weight: 800; color: #1e6e5a; line-height: 1.12; }
+.v4map-lb-count { font-size: 9.5px; font-weight: 800; color: #8a5a00; line-height: 1.12; }
+.v4map-lb.is-compact { flex-direction: row; gap: 3px; padding: 1px 5px; border-radius: 999px; }
+.v4map-lb.is-selectable { background: #fff6de; border-color: #e2b84f; }
+.v4map-lb.is-full { padding: 2px 3px; border-radius: 6px; white-space: normal; background: rgba(255, 253, 246, 0.9); }
+.v4map-lb.is-full .v4map-lb-room { font-size: 8.5px; color: #1e6e5a; margin-bottom: 1px; }
+.v4map-lb.is-full .v4map-lb-names { display: flex; flex-direction: column; align-items: center; gap: 0; }
+.v4map-lb.is-full .v4map-lb-name { font-size: 8.5px; font-weight: 800; line-height: 1.12; color: #20362b; white-space: nowrap; }
+.v4map-lb.is-full.is-many .v4map-lb-names { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 0 6px; max-width: 150px; }
+.v4map-lb.is-full.is-many .v4map-lb-name { font-size: 9px; line-height: 1.15; }
+.v4map-lb.is-full.is-empty { opacity: 0.5; background: transparent; border-color: transparent; box-shadow: none; }
+.v4map-lb.is-full.is-empty .v4map-lb-room { color: #6f8a7e; }
+.v4map-lb.is-selected { background: #0e8577; border-color: #0b6c60; box-shadow: 0 2px 6px rgba(10, 60, 50, 0.3); z-index: 3; }
+.v4map-lb.is-selected .v4map-lb-room, .v4map-lb.is-selected .v4map-lb-name { color: #fff; }
+.v4map-dogs {
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  padding: 7px 8px; border-radius: 14px; border: 1.5px solid #e3e9df; background: #fff;
+  box-shadow: 0 2px 0 rgba(226, 219, 205, 0.55);
+}
+.v4map-dogs[hidden] { display: none; }
+.v4map-dogs-title { flex: none; font-size: 0.78rem; font-weight: 800; color: #1b6e58; letter-spacing: -0.02em; margin-right: 2px; }
+.v4map-dogs-empty { font-size: 0.8rem; font-weight: 700; color: #8a7f73; }
+.v4map-dogchip {
+  appearance: none; display: inline-flex; align-items: center; height: 32px; padding: 0 11px; margin: 0;
+  border-radius: 999px; border: 1.5px solid #b5e0c6; background: #e4f6ec; color: #1b6e58;
+  font: inherit; font-size: 0.82rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1;
+  box-shadow: 0 2px 0 #98cbaa; cursor: pointer; touch-action: manipulation; white-space: nowrap;
+}
+.v4map-dogchip:active { transform: translateY(1px); box-shadow: 0 1px 0 #98cbaa; }
+.v4map-dogchip.is-focus { background: #fff6de; border-color: #e2b84f; color: #77530f; box-shadow: 0 2px 0 #cfb26a; }
+.v4map-tag { display: flex; flex-direction: column; align-items: center; gap: 1px; white-space: normal; max-width: 230px; text-align: center; border-radius: 12px; padding: 5px 10px 6px; }
+.v4map-tag-room { display: block; white-space: nowrap; }
+.v4map-tag-dogs { display: block; font-size: 0.72rem; font-weight: 800; color: #fff6de; line-height: 1.25; word-break: keep-all; }

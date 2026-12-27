@@ -1,8 +1,10 @@
 /* 내사바 v4 · m-v3 · 내 정보 탭 — 2D 미니룸 총괄 허브 (v4.18 · 81번)
    위→아래: ① 직사각형 2D 미니룸 자랑 액자(내 2D 아바타 + 내 강아지 · 닉네임 · Lv · 칭호 · 강아지 이름)
             ② 가벼운 내 활동 요약 4칸(작성 글 · 댓글 · 받은 하트 · 산책·희귀) — 한 번만 조회, 폴링 0회
-            ③ 2×3 원본 v3.css 버튼 바로가기(3D 마당 · 상점 · 옷장 / 식물 도감 · 희귀 도감 · 산책·낮잠)
+            ③ 2×3 원본 v3.css 버튼 바로가기(산책시키기 · 상점 · 옷장 / 텃밭 · 희귀 도감 · 배치도)
             ④ 대부·대모 중인 아이 카드 + 심플 새로고침 / 로그아웃
+   - v4.20: 금지 단어 사용자 노출 전면 삭제 · [여 | 남] 성별 토글 · 강아지 아치 사진 위치/확대 조정(드래그·핀치·±)
+             · 산책시키기 합병 + 배치도 바로 열기
    - 뺀 것: 긴 UUID(계정 ID) · 보호소 전체 통계 · 낡은 '배치도 2단계' 문구 · 어색한 상단 상점/도감/배치도 칩 · 로컬 기록 카드
    - '내사바' 글씨 탭(보호소 안내 시트)은 그대로 둔다(shell.js).
    - 아바타: world3d-v4 가 저장한 아바타(gender/outfit · 로컬 + world3d_state) → 같은 그림체의 2D 스티커(assets/stickers2d).
@@ -22,8 +24,12 @@ import { dogPhoto } from '../data/photoMap.js';
 import * as link from './link.js';
 import * as feedCard from './feedCard.js';
 import * as exp from '../data/exp.js';
+import * as mapSheet from './mapSheet.js';
 
 const WORLD_ST_KEY = 'naesaba-v4-world-state';
+const DOG_CROP_KEY = 'naesaba_v4_dog_crop_v1';
+const CROP_DEFAULT = { x: 50, y: 30, z: 1 };
+const CROP_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/><path d="M9.5 6.5 12 4l2.5 2.5M9.5 17.5 12 20l2.5-2.5M6.5 9.5 4 12l2.5 2.5M17.5 9.5 20 12l-2.5 2.5"/></svg>';
 const AVATAR_OUTFITS = {
   f: ['hoodie_skyblue', 'coverall', 'volunteer_vest'],
   m: ['hoodie_skyblue', 'coverall', 'overalls_tee', 'shorts_tee'],
@@ -49,16 +55,12 @@ const OUTFIT_NAMES = {
 /* 2×3 바로가기 — v3.css 원본 입체 버튼(.v3-short + .v3-tone-*).
    world3d-v4 가 주소(?open=)로 열어 주는 시트는 바로 이동, 아직 연결이 없는 시트는 친절한 안내 시트를 띄운다. */
 const SHORTCUTS = [
-  { key: 'yard', label: '3D 마당', tone: 'teal', href: '../world3d-v4/', direct: true },
-  { key: 'shop', label: '상점', tone: 'peach', href: '../world3d-v4/?open=shop', direct: false,
-    title: '상점은 3D 마당 안에서 열려요', desc: '3D 마당에 들어간 뒤 오른쪽 메뉴(≡)에서 상점을 누르면 준비된 아이템을 볼 수 있어요.' },
-  { key: 'wardrobe', label: '옷장', tone: 'gray', href: '../world3d-v4/?open=wardrobe', direct: false,
-    title: '옷장은 3D 마당 안에서 열려요', desc: '3D 마당에 들어간 뒤 오른쪽 메뉴(≡)에서 옷장을 누르면 입고 있는 옷과 모자를 바꿀 수 있어요.' },
-  { key: 'garden', label: '텃밭', tone: 'mint', href: '../world3d-v4/?open=garden', direct: false,
-    title: '텃밭은 3D 마당 안에서 열려요', desc: '3D 마당에 들어간 뒤 오른쪽 메뉴(≡)에서 텃밭을 누르면 심은 화단과 도감을 볼 수 있어요.' },
-  { key: 'codex', label: '희귀 도감', tone: 'gold', href: '../world3d-v4/?open=pedia', direct: true },
-  { key: 'rest', label: '산책·낮잠', tone: 'cream', href: '../world3d-v4/?open=walk', direct: false,
-    title: '산책·낮잠은 3D 마당에서 해요', desc: '3D 마당에 들어가 아이와 함께 산책하고, 낮잠 자리를 눌러 낮잠을 재워 보세요.' },
+  { key: 'walk', label: '산책시키기', tone: 'teal', href: '../world3d-v4/', direct: true },
+  { key: 'shop', label: '상점', tone: 'peach', href: '../world3d-v4/?open=shop', direct: true },
+  { key: 'wardrobe', label: '옷장', tone: 'gray', href: '../world3d-v4/?open=closet', direct: true },
+  { key: 'garden', label: '텃밭', tone: 'mint', href: '../world3d-v4/?open=garden', direct: true },
+  { key: 'codex', label: '희귀 도감', tone: 'gold', href: '../world3d-v4/?open=collection', direct: true },
+  { key: 'map', label: '배치도', tone: 'cream', action: 'map' },
 ];
 
 const PAW_SVG = '<svg viewBox="0 0 24 24" width="44" height="44" fill="currentColor" aria-hidden="true"><ellipse cx="6.2" cy="9.4" rx="2.1" ry="2.7" transform="rotate(-18 6.2 9.4)"/><ellipse cx="10.2" cy="5.9" rx="2.1" ry="2.8"/><ellipse cx="14.6" cy="6.1" rx="2.1" ry="2.8"/><ellipse cx="18.2" cy="9.9" rx="2.1" ry="2.7" transform="rotate(18 18.2 9.9)"/><path d="M12.3 11.2c-3.1 0-5.9 2.6-5.9 5.6 0 2 1.6 3.4 3.5 3.4 1.1 0 1.7-.5 2.4-.5s1.3.5 2.4.5c1.9 0 3.5-1.4 3.5-3.4 0-3-2.8-5.6-5.9-5.6Z"/></svg>';
@@ -68,6 +70,11 @@ let root = null;
 let el = null;
 let guideEl = null;
 let guideBuilt = false;
+/* v4.20: 강아지 아치 사진 위치·확대 조정 상태(드래그 → 완료 시 dog_id 별 localStorage 저장) */
+let adjust = { on: false, dogId: '', x: CROP_DEFAULT.x, y: CROP_DEFAULT.y, z: CROP_DEFAULT.z, prev: null };
+const cropPtrs = new Map();
+let cropDrag = null;
+let cropPinch = null;
 let currentState = 'LOADING';
 let currentCtx = {};
 let actSeq = 0;
@@ -89,6 +96,7 @@ function panelHtml() {
   const shorts = SHORTCUTS.map(function (s) {
     const cls = 'v3-short v3-tone-' + s.tone;
     if (s.direct) return '<a class="' + cls + '" href="' + esc(s.href) + '" data-short="' + esc(s.key) + '"><span>' + esc(s.label) + '</span></a>';
+    if (s.action === 'map') return '<button type="button" class="' + cls + '" data-short="' + esc(s.key) + '"><span>' + esc(s.label) + '</span></button>';
     return '<button type="button" class="' + cls + '" data-short="' + esc(s.key) + '" data-short-guide="' + esc(s.key) + '"><span>' + esc(s.label) + '</span></button>';
   }).join('\n');
   return [
@@ -101,6 +109,24 @@ function panelHtml() {
     '      <span class="v4mr-cloud a" aria-hidden="true"></span><span class="v4mr-cloud b" aria-hidden="true"></span>',
     '      <img class="v4mr-avatar" id="v4mr-avatar" src="' + STICKER_SRC.f.hoodie_skyblue + '" alt="내 2D 아바타" width="118" height="250" decoding="async">',
     '      <div class="v4mr-dog" id="v4mr-dog"></div>',
+    '    </div>',
+    /* v4.20: 아바타 바로 아래 [여 | 남] 성별 토글 */
+    '    <div class="v4mr-gender" id="v4mr-gender" role="radiogroup" aria-label="캐릭터 성별">',
+    '      <button type="button" class="v4mr-gen-btn" data-gender="f" role="radio" aria-checked="true">여</button>',
+    '      <span class="v4mr-gen-sep" aria-hidden="true"></span>',
+    '      <button type="button" class="v4mr-gen-btn" data-gender="m" role="radio" aria-checked="false">남</button>',
+    '    </div>',
+    /* v4.20: 강아지 사진 위치 조정 모드 (사진 위치 버튼 → 드래그·핀치·± → 완료) */
+    '    <div class="v4mr-crop-bar" id="v4mr-crop-bar" hidden>',
+    '      <p class="v4mr-crop-hint">사진을 끌어 얼굴을 가운데로 맞추고, 두 손가락이나 +/− 로 크기를 조절하세요.</p>',
+    '      <div class="v4mr-crop-ctrls">',
+    '        <button type="button" class="v4mr-crop-z" id="v4mr-crop-zout" aria-label="사진 축소">−</button>',
+    '        <span class="v4mr-crop-zval" id="v4mr-crop-zval">1.0×</span>',
+    '        <button type="button" class="v4mr-crop-z" id="v4mr-crop-zin" aria-label="사진 확대">+</button>',
+    '        <span class="v4mr-crop-sp" aria-hidden="true"></span>',
+    '        <button type="button" class="v3-btn v3-tone-gray v3-btn-sm v4mr-crop-btn" id="v4mr-crop-cancel">취소</button>',
+    '        <button type="button" class="v3-btn v3-tone-teal v3-btn-sm v4mr-crop-btn" id="v4mr-crop-done">완료</button>',
+    '      </div>',
     '    </div>',
     '    <div class="v4mr-who">',
     '      <span class="v4mr-nick" id="v4mr-nick">로그인 전</span>',
@@ -193,6 +219,13 @@ export function init(panelEl) {
     queueCount: q('v4-queue-count'),
     flush: q('v4-flush'),
     flushMsg: q('v4-flush-msg'),
+    gender: q('v4mr-gender'),
+    cropBar: q('v4mr-crop-bar'),
+    cropZin: q('v4mr-crop-zin'),
+    cropZout: q('v4mr-crop-zout'),
+    cropZval: q('v4mr-crop-zval'),
+    cropCancel: q('v4mr-crop-cancel'),
+    cropDone: q('v4mr-crop-done'),
   };
 
   el.avatar.addEventListener('error', function () {
@@ -213,8 +246,30 @@ export function init(panelEl) {
   });
   el.flush.addEventListener('click', onFlushClick);
 
-  /* 바로가기 — 아직 연결이 없는 시트는 친절한 안내 시트 */
+  /* v4.20: [여 | 남] 성별 토글 — 탭 즉시 2D 아바타가 바뀌고 world3d-v4 와 같은 localStorage 키에 저장 */
+  if (el.gender) el.gender.addEventListener('click', function (e) {
+    const b = e.target.closest ? e.target.closest('[data-gender]') : null;
+    if (!b) return;
+    setGender(b.getAttribute('data-gender'));
+  });
+  /* v4.20: 강아지 사진 위치 조정 버튼 · 완료/취소 · ± 확대/축소 */
+  if (el.dog) {
+    el.dog.addEventListener('click', onDogAreaClick);
+    el.dog.addEventListener('pointerdown', onCropPointerDown);
+    el.dog.addEventListener('pointermove', onCropPointerMove);
+    el.dog.addEventListener('pointerup', onCropPointerUp);
+    el.dog.addEventListener('pointercancel', onCropPointerUp);
+    el.dog.addEventListener('lostpointercapture', onCropPointerUp);
+  }
+  if (el.cropZin) el.cropZin.addEventListener('click', function () { cropZoom(1.15); });
+  if (el.cropZout) el.cropZout.addEventListener('click', function () { cropZoom(1 / 1.15); });
+  if (el.cropDone) el.cropDone.addEventListener('click', function () { finishAdjust(true); });
+  if (el.cropCancel) el.cropCancel.addEventListener('click', function () { finishAdjust(false); });
+
+  /* 바로가기 — 아직 연결이 없는 시트는 친절한 안내 시트 (v4.20: 모든 2×3 버튼은 바로 이동) */
   root.addEventListener('click', function (e) {
+    const mapBtn = e.target.closest ? e.target.closest('[data-short="map"]') : null;
+    if (mapBtn) { mapSheet.open(''); return; }
     const b = e.target.closest ? e.target.closest('[data-short-guide]') : null;
     if (!b) return;
     const key = b.getAttribute('data-short-guide');
@@ -230,8 +285,9 @@ export function init(panelEl) {
     const card = e.target.closest('[data-dog-id]');
     if (card) link.openDog(card.getAttribute('data-dog-id'));
   });
-  /* 미니룸 속 강아지 사진·이름도 같은 아이 상세 */
+  /* 미니룸 속 강아지 사진·이름도 같은 아이 상세 (v4.20: 사진 위치 조정 모드일 땐 열지 않는다) */
   el.frame.addEventListener('click', function (e) {
+    if (adjust.on) return;
     if (e.target.closest && e.target.closest('[data-map-room]')) return;
     const t = e.target.closest('[data-mini-dog-id]');
     if (t) link.openDog(t.getAttribute('data-mini-dog-id'));
@@ -288,6 +344,187 @@ function refreshAvatar() {
   if (el.avatar.getAttribute('src') !== src) el.avatar.setAttribute('src', src);
   el.avatar.setAttribute('alt', '내 2D 아바타 · ' + info.name);
   el.frame.classList.toggle('is-guest', !logged);
+  syncGenderToggle(info.gender);
+}
+
+/* ---------- v4.20: [여 | 남] 성별 토글 (world3d-v4 · 헤더 아바타와 localStorage 공유) ---------- */
+function syncGenderToggle(gender) {
+  if (!el || !el.gender) return;
+  const g = gender === 'm' ? 'm' : 'f';
+  const btns = el.gender.querySelectorAll('[data-gender]');
+  Array.prototype.forEach.call(btns, function (b) {
+    const on = b.getAttribute('data-gender') === g;
+    b.classList.toggle('is-on', on);
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+  });
+}
+
+function writeLocalWorldAvatar(gender, outfit) {
+  let cur = readLocalWorld();
+  if (!cur || typeof cur !== 'object' || cur.v !== 1) {
+    const srv = (act.world && typeof act.world === 'object' && act.world.v === 1) ? act.world : null;
+    cur = srv ? JSON.parse(JSON.stringify(srv)) : { v: 1 };
+  }
+  const prev = (cur.avatar && typeof cur.avatar === 'object') ? cur.avatar : {};
+  cur.avatar = Object.assign({}, prev, { gender: gender, outfit: outfit });
+  try { localStorage.setItem(WORLD_ST_KEY, JSON.stringify(cur)); } catch (e) { /* 무시 */ }
+  return cur.avatar;
+}
+
+function setGender(gender) {
+  if (gender !== 'f' && gender !== 'm') return;
+  const info = avatarInfo();
+  const list = AVATAR_OUTFITS[gender] || AVATAR_OUTFITS.f;
+  const outfit = list.indexOf(info.outfit) >= 0 ? info.outfit : 'hoodie_skyblue';
+  writeLocalWorldAvatar(gender, outfit);
+  refreshAvatar();
+  try { window.dispatchEvent(new CustomEvent('v4:avatar', { detail: { gender: gender, outfit: outfit } })); } catch (e) { /* 무시 */ }
+  if (info.gender !== gender) showToast(gender === 'm' ? '남자 캐릭터로 바꿨어요' : '여자 캐릭터로 바꿨어요');
+}
+
+/* ---------- v4.20: 강아지 아치 사진 위치·확대 조정 (dog_id 별 localStorage 저장) ---------- */
+function clampNum(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+function readCrops() {
+  try {
+    const o = JSON.parse(localStorage.getItem(DOG_CROP_KEY) || '{}');
+    return (o && typeof o === 'object') ? o : {};
+  } catch (e) { return {}; }
+}
+
+function cropOf(dogId) {
+  const c = readCrops()[String(dogId || '')];
+  const x = Number(c && c.x), y = Number(c && c.y), z = Number(c && c.z);
+  return {
+    x: isFinite(x) ? clampNum(x, 0, 100) : CROP_DEFAULT.x,
+    y: isFinite(y) ? clampNum(y, 0, 100) : CROP_DEFAULT.y,
+    z: isFinite(z) ? clampNum(z, 1, 3) : CROP_DEFAULT.z,
+  };
+}
+
+function saveCrop(dogId, c) {
+  try {
+    const all = readCrops();
+    all[String(dogId || '')] = { x: Math.round(c.x * 10) / 10, y: Math.round(c.y * 10) / 10, z: Math.round(c.z * 100) / 100 };
+    localStorage.setItem(DOG_CROP_KEY, JSON.stringify(all));
+  } catch (e) { /* 무시 */ }
+}
+
+function miniDogImg() {
+  return (el && el.dog) ? el.dog.querySelector('.v4mr-dog.is-photo img') : null;
+}
+
+function applyDogCrop() {
+  const img = miniDogImg();
+  if (!img) return;
+  const mine = store.getMyDog(store.ownerKey());
+  const c = adjust.on ? adjust : cropOf(mine ? mine.dogId : '');
+  img.style.objectPosition = c.x.toFixed(1) + '% ' + c.y.toFixed(1) + '%';
+  img.style.transformOrigin = c.x.toFixed(1) + '% ' + c.y.toFixed(1) + '%';
+  img.style.transform = c.z && Math.abs(c.z - 1) > 0.001 ? 'scale(' + c.z.toFixed(3) + ')' : '';
+  if (el.cropZval) el.cropZval.textContent = String(Math.round(c.z * 100) / 100).replace(/\.0+$|(\.[0-9]*?)0+$/, '$1') + '×';
+}
+
+function photoBox() {
+  const b = el && el.dog ? el.dog.querySelector('.v4mr-dog.is-photo') : null;
+  if (!b) return { w: 118, h: 146 };
+  const r = b.getBoundingClientRect();
+  return { w: r.width, h: r.height };
+}
+
+function startAdjust() {
+  const mine = store.getMyDog(store.ownerKey());
+  if (!mine || !miniDogImg()) return;
+  const id = String(mine.dogId || '');
+  const c = cropOf(id);
+  adjust = { on: true, dogId: id, x: c.x, y: c.y, z: c.z, prev: { x: c.x, y: c.y, z: c.z } };
+  el.frame.classList.add('is-cropping');
+  if (el.cropBar) el.cropBar.hidden = false;
+  applyDogCrop();
+  showToast('사진을 끌어 얼굴 위치를 맞춰 보세요');
+}
+
+function finishAdjust(save) {
+  if (!adjust.on) return;
+  const wasOn = adjust.on;
+  if (save) saveCrop(adjust.dogId, adjust);
+  else if (adjust.prev) { adjust.x = adjust.prev.x; adjust.y = adjust.prev.y; adjust.z = adjust.prev.z; }
+  adjust.on = false;
+  adjust.prev = null;
+  cropPtrs.clear(); cropDrag = null; cropPinch = null;
+  if (el && el.frame) el.frame.classList.remove('is-cropping');
+  if (el && el.cropBar) el.cropBar.hidden = true;
+  applyDogCrop();
+  if (wasOn && save) showToast('사진 위치를 저장했어요');
+}
+
+function cropZoom(factor) {
+  if (!adjust.on) return;
+  adjust.z = clampNum(adjust.z * factor, 1, 3);
+  applyDogCrop();
+}
+
+function onDogAreaClick(e) {
+  const eb = e.target.closest ? e.target.closest('#v4mr-dog-edit') : null;
+  if (eb) {
+    e.preventDefault(); e.stopPropagation();
+    if (adjust.on) finishAdjust(true); else startAdjust();
+    return;
+  }
+  if (adjust.on) {
+    /* 조정 모드에서는 사진을 눌러도 아이 상세로 넘어가지 않는다 */
+    if (e.target.closest && e.target.closest('.v4mr-dog.is-photo')) e.stopPropagation();
+  }
+}
+
+function onCropPointerDown(e) {
+  if (!adjust.on) return;
+  if (e.target.closest && e.target.closest('#v4mr-dog-edit')) return;
+  if (!e.target.closest || !e.target.closest('.v4mr-dog.is-photo')) return;
+  e.preventDefault();
+  try { el.dog.setPointerCapture(e.pointerId); } catch (er) { /* 무시 */ }
+  cropPtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (cropPtrs.size === 1) {
+    const p = cropPtrs.get(e.pointerId);
+    cropDrag = { id: e.pointerId, sx: p.x, sy: p.y, x0: adjust.x, y0: adjust.y, box: photoBox() };
+    cropPinch = null;
+  } else if (cropPtrs.size === 2) {
+    const pts = Array.from(cropPtrs.values());
+    cropPinch = { d0: Math.max(1, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y)), z0: adjust.z };
+    cropDrag = null;
+  }
+}
+
+function onCropPointerMove(e) {
+  if (!adjust.on || !cropPtrs.has(e.pointerId)) return;
+  e.preventDefault();
+  cropPtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (cropPinch && cropPtrs.size >= 2) {
+    const pts = Array.from(cropPtrs.values()).slice(0, 2);
+    const d = Math.max(1, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y));
+    adjust.z = clampNum(cropPinch.z0 * d / cropPinch.d0, 1, 3);
+    applyDogCrop();
+  } else if (cropDrag && cropDrag.id === e.pointerId) {
+    const p = cropPtrs.get(e.pointerId);
+    const dx = p.x - cropDrag.sx, dy = p.y - cropDrag.sy;
+    const bw = Math.max(40, cropDrag.box.w), bh = Math.max(40, cropDrag.box.h);
+    adjust.x = clampNum(cropDrag.x0 - dx / bw * 100, 0, 100);
+    adjust.y = clampNum(cropDrag.y0 - dy / bh * 100, 0, 100);
+    applyDogCrop();
+  }
+}
+
+function onCropPointerUp(e) {
+  if (!cropPtrs.has(e.pointerId)) return;
+  cropPtrs.delete(e.pointerId);
+  if (cropPtrs.size === 1) {
+    const rest = Array.from(cropPtrs.entries())[0];
+    const p = rest[1];
+    cropDrag = { id: rest[0], sx: p.x, sy: p.y, x0: adjust.x, y0: adjust.y, box: photoBox() };
+    cropPinch = null;
+  } else if (cropPtrs.size === 0) {
+    cropDrag = null; cropPinch = null;
+  }
 }
 
 /* ---------- 레벨 · 칭호 ---------- */
@@ -334,6 +571,7 @@ function renderMiniDog() {
   const mine = store.getMyDog(owner);
   const logged = currentState === 'LOGGED_IN' || currentState === 'NEEDS_REAUTH';
   if (!mine) {
+    if (adjust.on) finishAdjust(false);
     el.dog.innerHTML =
       '<div class="v4mr-dog is-empty" aria-hidden="true">' +
         '<span class="v4mr-paw">' + PAW_SVG + '</span>' +
@@ -345,13 +583,16 @@ function renderMiniDog() {
     renderWho();
     return;
   }
+  if (adjust.on && adjust.dogId !== String(mine.dogId || '')) finishAdjust(false);
   const src = miniDogPhoto(mine.dogId);
   const nm = String(mine.name || mine.dogId || '아이');
   if (src) {
     el.dog.innerHTML =
       '<button type="button" class="v4mr-dog is-photo" data-mini-dog-id="' + esc(mine.dogId) + '" aria-label="' + esc(nm) + ' 자세히 보기">' +
         '<img src="' + esc(src) + '" alt="' + esc(nm) + ' 사진" decoding="async" draggable="false">' +
-      '</button>';
+      '</button>' +
+      /* v4.20: 사진 위치 조정 모드 열기 (사진 우하단 작은 이동 아이콘) */
+      '<button type="button" class="v4mr-dog-edit" id="v4mr-dog-edit" aria-label="' + esc(nm) + ' 사진 위치 조정">' + CROP_ICON + '</button>';
   } else {
     el.dog.innerHTML =
       '<button type="button" class="v4mr-dog is-empty" data-mini-dog-id="' + esc(mine.dogId) + '" aria-label="' + esc(nm) + ' 자세히 보기">' +
@@ -359,6 +600,8 @@ function renderMiniDog() {
         '<span class="v4mr-dog-ph">' + esc(nm) + '</span>' +
       '</button>';
   }
+  /* 저장된 사진 위치·확대(object-position X/Y · scale) 적용 */
+  applyDogCrop();
   /* 강아지 이름 + 방 배지(누르면 배치도 그 칸으로) */
   const dObj = { id: mine.dogId, name: nm, room_id: mine.room || '' };
   el.dogLine.hidden = false;
@@ -412,7 +655,7 @@ function normAuthor(v) {
 function worldStats() {
   const local = readLocalWorld();
   const srv = (act.world && typeof act.world === 'object') ? act.world : null;
-  /* 로컬(방금 3D 마당에서 쌓인 것) 우선 — 없으면 서버 보관분 */
+  /* 로컬(방금 산책 화면에서 쌓인 것) 우선 — 없으면 서버 보관분 */
   const w = local || srv || null;
   const walks = Math.max(Number(local && local.care && local.care.walks) || 0, Number(srv && srv.care && srv.care.walks) || 0);
   const legend = Math.max(Number(local && local.legend) || 0, Number(srv && srv.legend) || 0);
@@ -501,6 +744,8 @@ function loadActivity(uid, force) {
     renderActivity();
     refreshAvatar();
     renderMiniDog();
+    /* v4.20: 서버 보관 아바타(world3d_state)를 받으면 헤더 프사도 같이 맞춘다 */
+    try { window.dispatchEvent(new CustomEvent('v4:avatar')); } catch (eAv) { /* 무시 */ }
   });
 }
 
@@ -644,11 +889,11 @@ function buildGuide() {
   guideEl.innerHTML = [
     '<div class="v4-sheet v4mr-guide" role="document">',
     '  <button type="button" class="v4-overlay-close" data-close aria-label="닫기">×</button>',
-    '  <p class="v4mr-guide-badge">3D 마당</p>',
-    '  <h2 class="v4-sheet-title" id="v4mr-guide-title">3D 마당 안에서 열려요</h2>',
+    '  <p class="v4mr-guide-badge">내사바 3D</p>',
+    '  <h2 class="v4-sheet-title" id="v4mr-guide-title">산책 화면에서 열려요</h2>',
     '  <p class="v4mr-guide-desc" id="v4mr-guide-desc"></p>',
     '  <div class="v4mr-guide-actions">',
-    '    <a class="v3-btn v3-tone-teal v3-btn-big v3-btn-wide" id="v4mr-guide-go" href="../world3d-v4/">3D 마당으로 가기</a>',
+    '    <a class="v3-btn v3-tone-teal v3-btn-big v3-btn-wide" id="v4mr-guide-go" href="../world3d-v4/">보호소 가기</a>',
     '    <button type="button" class="v3-btn v3-tone-gray v3-btn-big v3-btn-wide" data-close>닫기</button>',
     '  </div>',
     '</div>',
@@ -665,7 +910,7 @@ function openShortGuide(item) {
   const t = guideEl.querySelector('#v4mr-guide-title');
   const d = guideEl.querySelector('#v4mr-guide-desc');
   const go = guideEl.querySelector('#v4mr-guide-go');
-  if (t) t.textContent = item.title || '3D 마당 안에서 열려요';
+  if (t) t.textContent = item.title || '산책 화면에서 열려요';
   if (d) d.textContent = item.desc || '';
   if (go) go.setAttribute('href', item.href || '../world3d-v4/');
   overlayManager.openOverlay('shortGuide');
@@ -695,6 +940,8 @@ export function debug() {
     miniDog: el && el.dog ? { cls: el.dog.firstElementChild ? el.dog.firstElementChild.className : '', rect: el.dog.firstElementChild ? (function () { const r = el.dog.firstElementChild.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height) }; })() : null } : null,
     avatarRect: el && el.avatar ? (function () { const r = el.avatar.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), h: Math.round(r.height) }; })() : null,
     shorts: el ? Array.prototype.map.call(root.querySelectorAll('.v4mr-shorts .v3-short'), function (b) { return b.textContent.trim(); }) : [],
+    gender: el && el.gender ? { active: (function () { const b = el.gender.querySelector('[data-gender].is-on'); return b ? b.getAttribute('data-gender') : ''; })(), avatar: avatarInfo() } : null,
+    crop: { on: adjust.on, dogId: adjust.dogId, x: Math.round(adjust.x * 10) / 10, y: Math.round(adjust.y * 10) / 10, z: Math.round(adjust.z * 100) / 100 },
     stats: { posts: act.posts, comments: act.comments, hearts: act.hearts, walks: act.walks, legend: act.legend },
     boardComments: act.boardComments ? act.boardComments.length : null,
     titles: act.titles,

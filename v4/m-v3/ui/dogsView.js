@@ -464,7 +464,7 @@ function fadeJumpTo(top, card) {
   }, 180);
 }
 
-/* 3D 마당 토스트(‘마송 · 피드 보기 ›’)나 주소 ?dog=d009 로 들어올 때 */
+/* 산책 화면 토스트(‘마송 · 피드 보기 ›’)나 주소 ?dog=d009 로 들어올 때 */
 export function focusDog(dogId) {
   pendingFocus = String(dogId || '');
   if (loaded && allDogs.length) {
@@ -483,7 +483,7 @@ export function focusDog(dogId) {
   }
 }
 
-/* 3D 마당 토스트의 '피드 보기' 는 이름으로 들어온다 (?tab=dogs&name=마송) — 데이터가 아직 없으면 기다렸다 적용 */
+/* 산책 화면 토스트의 '피드 보기' 는 이름으로 들어온다 (?tab=dogs&name=마송) — 데이터가 아직 없으면 기다렸다 적용 */
 let pendingName = '';
 export function focusDogByName(name) {
   pendingName = String(name || '').trim();

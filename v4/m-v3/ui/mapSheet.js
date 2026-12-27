@@ -7,7 +7,9 @@
    - 닫기: 헤더 뒤로가기 버튼 · 바깥 탭 · ESC · 브라우저/제스처 뒤로가기(popstate → overlayManager) →
      셸의 history 가 한 겹만 걷어 내므로 보던 탭·스크롤 자리 그대로 돌아간다. */
 import * as overlayManager from '../../m-v1/ui/overlayManager.js';
-import { esc, roomLabel } from '../data/format.js';
+import { esc, roomLabel, dogMatchesStatus } from '../data/format.js';
+import * as store from '../data/store.js';
+import * as link from './link.js';
 import { BACK_SVG } from './cards.js';
 
 export const MAP_W = 584;
@@ -109,6 +111,16 @@ const CELLS = MAP_CELLS.map(function (row) {
 });
 const CELL_BY_ID = new Map();
 CELLS.forEach(function (c) { CELL_BY_ID.set(c.id, c); });
+/* v4.20: 칸을 탭했을 때 — 넓은 폴리곤(운동장)보다 작은 칸을 우선 골라 낸다 */
+const CELLS_BY_AREA = CELLS.slice().sort(function (a, b) { return (a.w * a.h) - (b.w * b.h); });
+const FULL_CELL_PX = 24;   /* 화면에서 칸 너비가 이만큼 커지면 칸 안에 모든 아이 이름을 세로로 보여 준다 */
+
+function shortRoomLabel(c) {
+  const s = String((c && c.label) || (c && c.id) || '');
+  if (s.indexOf('견사(좌) ') === 0) return '좌 ' + s.slice(6);
+  if (s.indexOf('견사(우) ') === 0) return '우 ' + s.slice(6);
+  return s;
+}
 
 /* 배치도에 칸이 있는 방인가 (입양·별이 된 아이·병원·학원 등은 칸이 없다) */
 export function hasCell(roomId) {
@@ -126,8 +138,16 @@ let haloEl = null;
 let tagEl = null;
 let nowEl = null;
 let allBtn = null;
+let labelsEl = null;
+let dogsEl = null;
+let labelTimer = 0;
+let lastLabelKey = '';
 let currentRoom = '';
 let showAll = false;
+/* v4.20: 검색으로 찾은 아이 — 배치도를 열 때 그 아이의 방(칸)을 초록색으로 자동 선택·강조 */
+let lastSearchedDogId = '';
+export function noteDog(dogId) { lastSearchedDogId = String(dogId || ''); }
+export function lastSearched() { return lastSearchedDogId; }
 let zoom = 1, tx = 0, ty = 0;
 let layoutTimers = [];
 /* v4.19 추가 지시: 손가락 핀치 줌 + 확대 후 자유 드래그 패닝 (+ 작은 − / + 버튼 · 휠 줌) */
@@ -163,6 +183,8 @@ function build() {
               '<polygon id="v4map-halo" points=""></polygon>' +
               '<polygon id="v4map-poly" points=""></polygon>' +
             '</svg>' +
+            /* v4.20: 견사 칸 아이 이름 라벨 충 */
+            '<div class="v4map-labels" id="v4map-labels" aria-hidden="true"></div>' +
           '</div>' +
           '<div class="v4map-tag" id="v4map-tag" hidden></div>' +
           '<div class="v4map-zoombtns" aria-label="배치도 확대·축소">' +
@@ -170,7 +192,9 @@ function build() {
             '<button type="button" class="v4map-zbtn" id="v4map-zout" aria-label="축소">−</button>' +
           '</div>' +
         '</div>' +
-        '<p class="v4map-note" id="v4map-note">반짝이는 칸이 지금 고른 방이에요. 뒤로 가기를 누르면 보던 자리로 그대로 돌아가요.</p>' +
+        /* v4.20: 고른 칸 아이 이름 칩 — 탭하면 아이 자세히로 */
+        '<div class="v4map-dogs" id="v4map-dogs" hidden></div>' +
+        '<p class="v4map-note" id="v4map-note">칸을 누르면 아이 이름이 보여요 · 이름을 누르면 아이 자세히로 가요.</p>' +
       '</div>' +
     '</div>';
 
@@ -181,16 +205,32 @@ function build() {
   tagEl = el.querySelector('#v4map-tag');
   nowEl = el.querySelector('#v4map-now');
   allBtn = el.querySelector('#v4map-all');
+  labelsEl = el.querySelector('#v4map-labels');
+  dogsEl = el.querySelector('#v4map-dogs');
   zinBtn = el.querySelector('#v4map-zin');
   zoutBtn = el.querySelector('#v4map-zout');
   bindGestures();
+
+  if (dogsEl) dogsEl.addEventListener('click', function (e) {
+    const b = e.target.closest ? e.target.closest('[data-map-dog]') : null;
+    if (!b) return;
+    const id = b.getAttribute('data-map-dog');
+    if (!id) return;
+    close();
+    link.openDog(id);
+  });
 
   overlayManager.registerOverlay({
     id: 'map',
     el: el,
     dismissible: true,
     ttlMs: 15 * 60 * 1000,
-    onClose: function () { clearTimers(); currentRoom = ''; showAll = false; pointers.clear(); gesture = null; },
+    onClose: function () {
+      clearTimers(); currentRoom = ''; showAll = false; pointers.clear(); gesture = null;
+      if (dogsEl) { dogsEl.hidden = true; dogsEl.innerHTML = ''; }
+      if (labelsEl) labelsEl.innerHTML = '';
+      lastLabelKey = '';
+    },
   });
 
   el.addEventListener('click', function (e) {
@@ -247,10 +287,10 @@ function applyView(z, nx, ny) {
     let lx = c.cx * pxPerUnit + nx;
     const cellTop = c.y0 * pxPerUnit + ny;
     let ly = cellTop - 8;
-    if (ly < 30) ly = c.y1 * pxPerUnit + ny + 26;
+    if (ly < 54) ly = c.y1 * pxPerUnit + ny + 26;
     lx = Math.max(64, Math.min(m.vw - 64, lx));
-    ly = Math.max(22, Math.min(m.vh - 14, ly));
-    tagEl.textContent = c.label;
+    ly = Math.max(54, Math.min(m.vh - 14, ly));
+    paintTagInner(c);
     tagEl.hidden = false;
     tagEl.style.left = lx.toFixed(1) + 'px';
     tagEl.style.top = ly.toFixed(1) + 'px';
@@ -259,6 +299,7 @@ function applyView(z, nx, ny) {
   }
   if (zinBtn) zinBtn.disabled = zoom >= G_ZOOM_MAX - 0.001;
   if (zoutBtn) zoutBtn.disabled = zoom <= G_ZOOM_MIN + 0.001;
+  queueLabels();
 }
 
 function layout(overview) {
@@ -316,7 +357,7 @@ function bindGestures() {
     pointers.set(e.pointerId, p);
     try { viewEl.setPointerCapture(e.pointerId); } catch (er) { /* 무시 */ }
     if (pointers.size === 1) {
-      gesture = { mode: 'pan', pid: e.pointerId, sx: p.x, sy: p.y, tx0: tx, ty0: ty, moved: false };
+      gesture = { mode: 'pan', pid: e.pointerId, sx: p.x, sy: p.y, tx0: tx, ty0: ty, moved: false, lx: p.x, ly: p.y };
     } else if (pointers.size === 2) {
       lastTap = 0;            /* 두 손가락 = 핀치 — 더블탭 아님 */
       const pts = Array.from(pointers.values());
@@ -352,14 +393,21 @@ function bindGestures() {
     if (!pointers.has(e.pointerId)) return;
     const multi = pointers.size >= 2 || (gesture && gesture.mode === 'pinch');
     const moved = !!(gesture && gesture.moved);
+    const wasPan = !!(gesture && gesture.mode === 'pan' && gesture.pid === e.pointerId);
+    const tapLocal = wasPan ? { x: gesture.lx, y: gesture.ly } : null;
     pointers.delete(e.pointerId);
     if (multi) { lastTap = 0; skipTap = true; }
     else if (moved) { skipTap = true; }
-    if (pointers.size === 0) { gesture = null; return; }
+    if (pointers.size === 0) {
+      const isTap = wasPan && !moved && !multi;
+      gesture = null;
+      if (isTap && tapLocal) handleMapTap(tapLocal.x, tapLocal.y);
+      return;
+    }
     if (pointers.size === 1) {
-      /* 두 손가락 중 하나만 남으면 남은 손가락으로 이어서 패닝 */
+      /* 두 손가락 중 하나만 남으면 남은 손가락으로 이어서 패닝 — 핀치에서 이어진 포인터는 탭이 아니다 */
       const rest = Array.from(pointers.entries())[0];
-      gesture = { mode: 'pan', pid: rest[0], sx: rest[1].x, sy: rest[1].y, tx0: tx, ty0: ty, moved: false };
+      gesture = { mode: 'pan', pid: rest[0], sx: rest[1].x, sy: rest[1].y, tx0: tx, ty0: ty, moved: !!multi, lx: rest[1].x, ly: rest[1].y };
     }
   };
   viewEl.addEventListener('pointerup', endPointer);
@@ -406,8 +454,176 @@ function paintHighlight() {
   if (haloEl) haloEl.setAttribute('points', pts);
 }
 
+/* ---------- v4.20: 견사 칸 아이 이름 라벨 · 칸 탭 → 아이 이름 칩 · 이름 탭 → 아이 자세히 ---------- */
+let roomCacheRows = null, roomCacheLen = -1, roomCacheMap = null;
+
+function roomDogsMap() {
+  const rows = store.peekDogsIndex() || [];
+  if (roomCacheMap && roomCacheRows === rows && roomCacheLen === rows.length) return roomCacheMap;
+  const by = new Map();
+  rows.forEach(function (d) {
+    if (!d || !dogMatchesStatus(d, 'all')) return;
+    const rid = String(d.room_id || '').trim();
+    if (!rid || !CELL_BY_ID.has(rid)) return;
+    let arr = by.get(rid);
+    if (!arr) { arr = []; by.set(rid, arr); }
+    arr.push({ id: String(d.id || ''), name: String(d.name || '아이') });
+  });
+  roomCacheRows = rows; roomCacheLen = rows.length; roomCacheMap = by;
+  return by;
+}
+
+function paintTagInner(c) {
+  if (!tagEl || !c) return;
+  const ds = roomDogsMap().get(c.id) || [];
+  tagEl.innerHTML = '<span class="v4map-tag-room">' + esc(c.label) + '</span>' +
+    (ds.length ? '<span class="v4map-tag-dogs">' + esc(ds.map(function (d) { return d.name; }).join(' · ')) + '</span>' : '');
+}
+
+function labelKey() {
+  const rows = store.peekDogsIndex() || [];
+  const m = viewEl ? metrics() : { base: 0 };
+  return zoom.toFixed(3) + '|' + m.base.toFixed(3) + '|' + currentRoom + '|' + rows.length;
+}
+
+function queueLabels() {
+  if (!labelsEl) return;
+  if (labelKey() === lastLabelKey) return;
+  if (labelTimer) return;
+  labelTimer = setTimeout(function () {
+    labelTimer = 0;
+    if (!labelsEl) return;
+    if (labelKey() !== lastLabelKey) renderLabels();
+  }, 20);
+}
+
+function renderLabels() {
+  if (!labelsEl || !viewEl) return;
+  const m = metrics();
+  const by = roomDogsMap();
+  const list = [];
+  CELLS.forEach(function (c) {
+    const ds = by.get(c.id) || [];
+    const cellPx = c.w * m.base * zoom;
+    const selected = c.id === currentRoom;
+    /* 줌 2× 이상 + 칸이 충분히 클 때만 칸 안 전체 이름 — 줌아웃에선 대표 방 이름·수만 */
+    const full = zoom >= 2.0 && cellPx >= FULL_CELL_PX;
+    const many = ds.length > 8;
+    if (!full && !ds.length) return;
+    const xp = (c.cx / MAP_W * 100).toFixed(3);
+    const yp = (c.cy / MAP_H * 100).toFixed(3);
+    let inner;
+    if (full) {
+      inner = '<span class="v4map-lb-room">' + esc(shortRoomLabel(c)) + '</span>';
+      if (ds.length) inner += '<span class="v4map-lb-names">' + ds.map(function (d) {
+        return '<span class="v4map-lb-name">' + esc(d.name) + '</span>';
+      }).join('') + '</span>';
+    } else {
+      inner = '<span class="v4map-lb-room">' + esc(shortRoomLabel(c)) + '</span><span class="v4map-lb-count"> · ' + ds.length + '</span>';
+    }
+    const cls = 'v4map-lb ' + (full ? 'is-full' : 'is-compact') + (many ? ' is-many' : '') + (ds.length ? ' has-dogs' : ' is-empty') + (selected ? ' is-selected' : '');
+    list.push({ c: c, n: ds.length, cls: cls, xp: xp, yp: yp, inner: inner });
+  });
+  labelsEl.innerHTML = list.map(function (it) {
+    return '<div class="' + it.cls + '" data-lb-room="' + esc(it.c.id) + '" data-n="' + it.n + '" style="left:' + it.xp + '%;top:' + it.yp + '%">' + it.inner + '</div>';
+  }).join('');
+  lastLabelKey = labelKey();
+  crowdLabels();
+  requestAnimationFrame(function () { if (labelsEl) crowdLabels(); });
+}
+
+/* 줌아웃(작은 칸)에선 겹치지 않게 — 아이 많은 칸(·고른 칸) 우선으로 빈 자리에만 남긴다 */
+function crowdLabels() {
+  if (!labelsEl) return;
+  const els = Array.prototype.slice.call(labelsEl.querySelectorAll('.v4map-lb.is-compact'));
+  if (!els.length) return;
+  els.sort(function (a, b) {
+    const sa = a.classList.contains('is-selected') ? 1000 : 0;
+    const sb = b.classList.contains('is-selected') ? 1000 : 0;
+    return (sb + (+b.getAttribute('data-n') || 0)) - (sa + (+a.getAttribute('data-n') || 0));
+  });
+  const placed = [];
+  els.forEach(function (e) {
+    e.style.visibility = 'visible';
+    const r = e.getBoundingClientRect();
+    if (r.width < 1) return;
+    let hit = false;
+    for (let i = 0; i < placed.length; i++) {
+      const p = placed[i];
+      if (r.left < p.r + 2 && r.right > p.l - 2 && r.top < p.b + 2 && r.bottom > p.t - 2) { hit = true; break; }
+    }
+    if (hit && !e.classList.contains('is-selected')) e.style.visibility = 'hidden';
+    else placed.push({ l: r.left, r: r.right, t: r.top, b: r.bottom });
+  });
+}
+
+function pointInPoly(pts, x, y) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const xi = pts[i][0], yi = pts[i][1], xj = pts[j][0], yj = pts[j][1];
+    if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) inside = !inside;
+  }
+  return inside;
+}
+
+function handleMapTap(lx, ly) {
+  const m = metrics();
+  if (m.base <= 0) return;
+  const mx = (lx - tx) / (m.base * zoom);
+  const my = (ly - ty) / (m.base * zoom);
+  let hit = null;
+  for (let i = 0; i < CELLS_BY_AREA.length; i++) {
+    if (pointInPoly(CELLS_BY_AREA[i].pts, mx, my)) { hit = CELLS_BY_AREA[i]; break; }
+  }
+  selectRoom(hit ? hit.id : '');
+}
+
+function selectRoom(rid) {
+  const k = String(rid || '').trim();
+  if (k && !CELL_BY_ID.has(k)) return;
+  if (k === currentRoom) return;
+  currentRoom = k;
+  const c = k ? CELL_BY_ID.get(k) : null;
+  if (nowEl) nowEl.textContent = k ? roomLabel(k) : '1보호소 전체 배치도';
+  if (allBtn) { allBtn.hidden = !k; allBtn.textContent = showAll ? '고른 칸 보기' : '전체 보기'; }
+  paintHighlight();
+  renderDogChips();
+  renderLabels();
+  if (viewEl && worldEl) applyView(zoom, tx, ty);
+}
+
+function renderDogChips() {
+  if (!dogsEl) return;
+  const c = currentRoom ? CELL_BY_ID.get(currentRoom) : null;
+  if (!c) { dogsEl.hidden = true; dogsEl.innerHTML = ''; return; }
+  const ds = roomDogsMap().get(c.id) || [];
+  dogsEl.hidden = false;
+  if (!ds.length) {
+    dogsEl.innerHTML = '<span class="v4map-dogs-title">' + esc(shortRoomLabel(c)) + '</span><span class="v4map-dogs-empty">이 칸에는 아직 아이가 없어요</span>';
+    return;
+  }
+  dogsEl.innerHTML = '<span class="v4map-dogs-title">' + esc(shortRoomLabel(c)) + ' · ' + ds.length + '명</span>' +
+    ds.map(function (d) {
+      const focus = d.id && d.id === lastSearchedDogId ? ' is-focus' : '';
+      return '<button type="button" class="v4map-dogchip' + focus + '" data-map-dog="' + esc(d.id) + '">' + esc(d.name) + '</button>';
+    }).join('');
+}
+
 export function open(roomId) {
-  const rid = String(roomId === undefined || roomId === null ? '' : roomId).trim();
+  let rid = String(roomId === undefined || roomId === null ? '' : roomId).trim();
+  /* v4.20: 방을 지정하지 않고 열 때 — 검색으로 선택/발견한 아이의 방(칸)이 있으면 초록 선택·강조 */
+  if (!rid && lastSearchedDogId) {
+    try {
+      const rows = store.peekDogsIndex() || [];
+      for (let i = 0; i < rows.length; i++) {
+        if (String(rows[i].id) === lastSearchedDogId) {
+          const rr = String(rows[i].room_id || '').trim();
+          if (rr && CELL_BY_ID.has(rr)) rid = rr;
+          break;
+        }
+      }
+    } catch (e0) { /* 무시 */ }
+  }
   if (rid && !CELL_BY_ID.has(rid)) return false;   /* 방을 안 주면(견사·방 전체) 전체 배치도만 연다 */
   build();
   clearTimers();
@@ -420,12 +636,25 @@ export function open(roomId) {
   allBtn.hidden = !rid;
   allBtn.textContent = '고른 칸 보기';
   paintHighlight();
+  renderDogChips();
   overlayManager.openOverlay('map');
   /* 시트가 화면에 붙는 순간 바로 한 번 재고, 레이아웃이 늦게 잡히는 기기까지 2번 더 보정 */
   try { layout(showAll); } catch (e) {}
+  try { renderLabels(); } catch (eL) {}
   requestAnimationFrame(function () { try { layout(showAll); } catch (e) {} });
   layoutTimers.push(setTimeout(function () { try { layout(showAll); } catch (e) {} }, 60));
   layoutTimers.push(setTimeout(function () { try { layout(showAll); } catch (e) {} }, 220));
+  /* 아이 명부가 아직 없으면 한 번 받아 라벨·이름 칩을 채운다(읽기 1회) */
+  try {
+    const peek = store.peekDogsIndex();
+    if (!peek || !peek.length) {
+      store.loadDogsIndex().then(function () {
+        if (!isOpen()) return;
+        renderLabels(); renderDogChips();
+        if (viewEl && worldEl) applyView(zoom, tx, ty);
+      }).catch(function () {});
+    }
+  } catch (eDogs) { /* 무시 */ }
   return true;
 }
 
@@ -447,11 +676,19 @@ export function initMapSheet() {
   if (docBound) return;
   docBound = true;
   document.addEventListener('click', onDocClick, true);
+  window.addEventListener('v4:data', function (e) {
+    if (!isOpen()) return;
+    if (e && e.detail && e.detail.what === 'dogs') {
+      renderLabels(); renderDogChips();
+      if (viewEl && worldEl) applyView(zoom, tx, ty);
+    }
+  });
 }
 
 export function debug() {
   const v = viewEl ? viewEl.getBoundingClientRect() : null;
   const c = CELL_BY_ID.get(currentRoom);
+  const lbs = labelsEl ? labelsEl.querySelectorAll('.v4map-lb') : [];
   return {
     open: isOpen(), roomId: currentRoom, label: c ? c.label : '',
     zoom: Math.round(zoom * 100) / 100, tx: Math.round(tx), ty: Math.round(ty),
@@ -460,11 +697,23 @@ export function debug() {
     canPanY: !!(viewEl && worldEl && worldEl.getBoundingClientRect().height > viewEl.clientHeight + 1),
     showAll: showAll,
     polygon: polyEl ? (polyEl.getAttribute('points') || '') : '',
-    tag: tagEl && !tagEl.hidden ? tagEl.textContent : '',
+    tag: c ? c.label : '',
+    tagDogs: tagEl && tagEl.querySelector('.v4map-tag-dogs') ? tagEl.querySelector('.v4map-tag-dogs').textContent : '',
     now: nowEl ? nowEl.textContent : '',
     view: v ? { w: Math.round(v.width), h: Math.round(v.height) } : null,
     world: worldEl ? { w: Math.round(worldEl.getBoundingClientRect().width), h: Math.round(worldEl.getBoundingClientRect().height) } : null,
     imgLoaded: (function () { const im = el && el.querySelector('#v4map-img'); return !!(im && im.complete && im.naturalWidth > 0); })(),
+    labels: lbs.length,
+    labelsVisible: Array.prototype.filter.call(lbs, function (e) { return e.style.visibility !== 'hidden'; }).length,
+    fullLabels: labelsEl ? labelsEl.querySelectorAll('.v4map-lb.is-full').length : 0,
+    labelTexts: Array.prototype.map.call(lbs, function (e) { return e.textContent.trim(); }),
+    visibleLabelRooms: Array.prototype.filter.call(lbs, function (e) { return e.style.visibility !== 'hidden'; }).map(function (e) { return e.getAttribute('data-lb-room'); }),
+    dogsBarHidden: dogsEl ? dogsEl.hidden : true,
+    dogChips: dogsEl ? Array.prototype.map.call(dogsEl.querySelectorAll('.v4map-dogchip'), function (b) { return { id: b.getAttribute('data-map-dog'), name: b.textContent.trim() }; }) : [],
+    dogsBarText: dogsEl ? dogsEl.textContent.trim() : '',
+    fullCellPx: FULL_CELL_PX,
+    lastSearched: lastSearchedDogId,
+    focusChip: dogsEl && dogsEl.querySelector('.v4map-dogchip.is-focus') ? dogsEl.querySelector('.v4map-dogchip.is-focus').textContent.trim() : '',
     cells: CELLS.length,
   };
 }
