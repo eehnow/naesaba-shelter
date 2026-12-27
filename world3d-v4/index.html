@@ -604,6 +604,39 @@
   body.v4-land #v4-rot { left: calc(4px + min(env(safe-area-inset-left), 8px)) !important; bottom: calc(4px + min(env(safe-area-inset-bottom), 8px)) !important; }
   body.v4-land #v4drawer { padding-right: calc(10px + min(env(safe-area-inset-right), 8px)); }
   body.v4-land #v4-chatbar { left: 52px; right: 52px; }
+
+  /* ===== v4 (2026-12-27) 오브제 3종 — 0.5초 롱프레스 미니 액션 바 · 파란 창고 시트 ===== */
+  #v4propbar {
+    position: fixed; left: 50%; bottom: calc(172px + env(safe-area-inset-bottom)); transform: translate(-50%, 6px); z-index: 37;
+    display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 14px; border-radius: 999px;
+    background: rgba(30, 38, 34, 0.62); border: 1px solid rgba(255, 255, 255, 0.5);
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    color: #fff; box-shadow: 0 6px 18px rgba(10, 18, 12, 0.28);
+    font: inherit; font-size: 13px; font-weight: 800; letter-spacing: -0.01em; line-height: 1;
+    white-space: nowrap; max-width: calc(100vw - 10px); opacity: 0; pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.18s ease;
+  }
+  #v4propbar.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+  #v4propbar[hidden] { display: none !important; }
+  #v4propbar .v4pb-name { max-width: 28vw; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55); }
+  #v4propbar button {
+    appearance: none; -webkit-appearance: none; flex: none; height: 40px; padding: 0 13px; margin: 0; border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.55); background: rgba(255, 255, 255, 0.16); color: #fff;
+    font: inherit; font-size: 13px; font-weight: 800; letter-spacing: -0.01em; line-height: 1;
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer; touch-action: manipulation;
+  }
+  #v4propbar button:active { transform: scale(0.95); background: rgba(255, 255, 255, 0.30); }
+  #v4propbar #v4prop-store { background: #1e6e5a; border-color: rgba(255, 255, 255, 0.42); }
+  #v4propbar #v4prop-done { width: 40px; padding: 0; font-size: 18px; }
+  body.v4-land #v4propbar { bottom: calc(12px + env(safe-area-inset-bottom)); }
+  @media (orientation: landscape) { #v4propbar { bottom: calc(12px + env(safe-area-inset-bottom)); } }
+  @media (max-width: 360px) { #v4propbar .v4pb-name { display: none; } }
+  .v4wh-list { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+  .v4wh-row { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; border-radius: 16px; background: #fff; border: 1.5px solid #ebe5da; }
+  .v4wh-row b { font-size: 14px; font-weight: 800; color: #1d3327; letter-spacing: -0.02em; }
+  .v4wh-row span { font-size: 11.5px; font-weight: 700; color: #857b72; margin-left: auto; }
+  .v4wh-row .v4s-chip { flex: none; height: 38px; }
+  .v4wh-err { color: #b0452f; font-weight: 700; }
 </style>
 
 </head>
@@ -632,6 +665,12 @@
 </div>
 <button type="button" id="v4-2d-btn" aria-label="2D 실측 도면으로 전환">2D</button>
 <button type="button" id="v4toast" aria-live="polite"></button>
+<div id="v4propbar" role="group" aria-label="소품 편집" hidden>
+  <span class="v4pb-name" id="v4propbar-name">소품</span>
+  <button type="button" id="v4prop-rot" aria-label="90도 회전">90° 회전</button>
+  <button type="button" id="v4prop-store" aria-label="파란 창고에 넣기">창고에 넣기</button>
+  <button type="button" id="v4prop-done" aria-label="소품 편집 닫기">×</button>
+</div>
 <button type="button" id="v4-rot" aria-label="가로 세로 전환"><i aria-hidden="true"></i></button>
 <button type="button" id="v4-chat-btn" aria-label="한마디 남기기"><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5c0 3.6-3.6 6.5-8 6.5-1 0-2-.15-2.9-.42L4.5 19.5l1.1-3.3C4.6 15 4 13.3 4 11.5 4 7.9 7.6 5 12 5s8 2.9 8 6.5Z"/></svg></button>
 <button type="button" id="v4-walk-btn" aria-pressed="false" aria-label="산책시키기">산책시키기</button>
@@ -5697,17 +5736,18 @@
   }
   function v36RotBtnTap(){
     var pr = V36ROT.pr; if (!pr) return;
-    pr.rotDeg = ((pr.rotDeg + 90) % 360 + 360) % 360;
-    pr.mesh.rotation.y = deg(pr.rotDeg); v36SyncHit(pr);
-    v36PropsSync(pr.key); opSave(); rebuildPropColliders();
-    if (OP.drag) OP.drag.srot = pr.rotDeg;
+    /* v4 (2026-12-27): 더블탭과 같은 규칙 — 견사 좌우 가로 기준 0/90/180/270 칵칵 정렬 */
+    v4PropRot(pr);
     v36RotBtnPlace(pr);
     v36RotBtnShow(pr, 2200);   // #71: 탭할 때마다 2.2초 타이머 리셋
-    toast(opLabel(pr.key) + ' 90° 회전 (' + Math.round(pr.rotDeg) + '°)');
   }
   function opCoords(){
     var o = {};
-    OP_PROPS.forEach(function(k){ var pr = OP.props[k]; if (pr) o[k] = { x: +pr.x.toFixed(3), z: +pr.z.toFixed(3), rot: Math.round(pr.rotDeg * 10) / 10, rotY: Math.round(pr.rotDeg * 10) / 10 }; });
+    OP_PROPS.forEach(function(k){ var pr = OP.props[k]; if (!pr) return;
+      var e = v4PropEntry(pr);                                // {x, z, rot(견사 기준 0/90/180/270 · g=1), stored, t}
+      e.rotY = Math.round(pr.rotDeg * 10) / 10;               // 실제 월드 각도(디버그·호환)
+      o[k] = e;
+    });
     return o;
   }
   function opSave(){ var o = opCoords(); try { localStorage.setItem(OP_KEY, JSON.stringify(o)); } catch (e) {} return o; }
@@ -5728,21 +5768,22 @@
       if (v37IsDeleted(pd[0])){ m.visible = false; var _di = OP_PROPS.indexOf(pd[0]); if (_di >= 0) OP_PROPS.splice(_di, 1); return; }   // v3.8 (#82): 운영자 삭제 유지
       OP.props[pd[0]] = { key: pd[0], mesh: m, x: m.position.x, z: m.position.z, rotDeg: pd[4], hit: null };
     });
-    // 저장된 좌표 복원
+    // 저장된 좌표 복원 (v4: 견사 기준 0/90/180/270 · 창고 보관 stored 포함)
     var saved = null; try { saved = JSON.parse(localStorage.getItem(OP_KEY) || 'null'); } catch (e) {}
-    if (saved) OP_PROPS.forEach(function(k){ if (saved[k] && isFinite(saved[k].x) && isFinite(saved[k].z)) opApply(k, saved[k].x, saved[k].z, isFinite(saved[k].rot) ? saved[k].rot : null); });
+    if (saved) OP_PROPS.forEach(function(k){ var pr = OP.props[k]; if (pr && saved[k] && isFinite(saved[k].x) && isFinite(saved[k].z)) v4PropApplyEntry(pr, saved[k]); });
     // v3.7 (#58): 길게 누르기·두 번 탭 판정용 히트박스 = 실제 GLB 전체 Box3(+10%) 자동 생성
     OP_PROPS.forEach(function(k){
       var pr = OP.props[k]; if (!pr || !P2.hitMat) return;
       var bh = v36BoxHit(k, pr.mesh, pr.rotDeg);
       pr.hit = bh.hit; pr.hitH = bh.h; pr.hitGroup = bh.group;
+      if (pr.stored) v4PropVis(pr, false);   // v4: 창고에 넣어 둔 소품은 히트박스도 숨김
     });
     rebuildPropColliders();   // v3.4 (#17): 소품 원형 충돌 반영
     if (NAV.ready) navBuild(); // 소품 자리도 A* 격자에 반영(1회)
   }
   function opHit(cx, cy){
     var list = [];
-    OP_PROPS.forEach(function(k){ var pr = OP.props[k]; if (pr && pr.hit) list.push(pr.hit); });
+    OP_PROPS.forEach(function(k){ var pr = OP.props[k]; if (pr && pr.hit && !pr.stored) list.push(pr.hit); });   // v4: 창고에 넣은 소품은 탭 대상 아님
     if (!list.length) return null;
     v4PointerNdc(cx, cy, _ndc);   // v4 수정: CSS 가로 회전(v4-land) 보정 포함
     _ray.setFromCamera(_ndc, S.camera);
@@ -5799,7 +5840,7 @@
       if (self && self.mesh){ var sb = new THREE.Box3().setFromObject(self.mesh); var ss = sb.getSize(new THREE.Vector3()); sr = Math.max(0.10, Math.min(0.44, Math.max(ss.x, ss.z) * 0.46)); }
       for (var i = 0; i < OP_PROPS.length; i++){
         var k2 = OP_PROPS[i]; if (k2 === key) continue;
-        var pr = OP.props[k2]; if (!pr || !pr.mesh || pr.legend || pr.adminOnly) continue;
+        var pr = OP.props[k2]; if (!pr || !pr.mesh || pr.legend || pr.adminOnly || pr.stored) continue;   // v4: 창고에 넣은 소품은 제외
         var b2 = new THREE.Box3().setFromObject(pr.mesh); var s2 = b2.getSize(new THREE.Vector3());
         var r2 = Math.max(0.10, Math.min(0.44, Math.max(s2.x, s2.z) * 0.46));
         var need = sr + r2 + 0.30;   // 아바타 폭(≈0.3 wu) 이상 틈 — 포위·밀실 생성 불가
@@ -5814,16 +5855,27 @@
       if (typeof ST === 'undefined' || !ST.data) return;
       var pr = OP.props[key]; if (!pr) return;
       ST.data.props = ST.data.props || {};
-      var t = Date.now();
-      ST.data.props[key] = { x: +pr.x.toFixed(3), z: +pr.z.toFixed(3), rot: Math.round(pr.rotDeg * 10) / 10, t: t };
-      V36PS.appliedT[key] = t;
+      if (!pr.t) pr.t = Date.now();
+      var e = v4PropEntry(pr);   // v4 (2026-12-27): {x, z, rot(견사 기준 0/90/180/270 · g=1), stored, t}
+      ST.data.props[key] = e;
+      V36PS.appliedT[key] = e.t || 0;
       stSave();
     } catch (e) {}
   }
   function v36PresEquip(){
     // presence.avatar_equip(jsonb · 전체 읽기 허용)에 내 아바타 + 최근 소품 좌표를 함께 실어 모든 유저와 공유 (새 SQL 0회)
     var o = { v3: 1, outfit: V3A.outfit, head: V3A.head };
-    try { if (typeof ST !== 'undefined' && ST.data && ST.data.props) o.props = ST.data.props; } catch (e) {}
+    try {
+      if (typeof ST !== 'undefined' && ST.data && ST.data.props){
+        // v4 (2026-12-27): 영구 공용 배치는 app_config(world3d_props) 가 정본 — presence 에는 최근 10분 안에 바뀐 것만 실어 Egress 절약
+        var rp = {}, n = 0, nowP = Date.now();
+        for (var k in ST.data.props){
+          var e = ST.data.props[k]; if (!e) continue;
+          if (nowP - (e.t || 0) < 600000){ rp[k] = e; n++; }
+        }
+        if (n) o.props = rp;
+      }
+    } catch (e) {}
     return o;
   }
   function v36PropsPull(){
@@ -5841,14 +5893,18 @@
         for (var k in d.props){ var e = d.props[k]; if (!e || !isFinite(e.x) || !isFinite(e.z)) continue; if (!best[k] || (e.t || 0) > (best[k].t || 0)) best[k] = e; }
         if (!OP.props['__eq'] && d.outfit){ /* (아바타 코디 공유는 추후) */ }
       });
+      var changedP = 0;
       for (var k in best){
-        if (!OP.props[k]) continue;
-        var e = best[k]; if ((e.t || 0) <= (V36PS.appliedT[k] || 0)) continue;
+        if (!Object.prototype.hasOwnProperty.call(best, k)) continue;
+        var prP = OP.props[k]; if (!prP) continue;
+        var e = best[k]; if (!e || !isFinite(e.x) || !isFinite(e.z)) continue;
+        if (((+e.t) || 0) <= (prP.t || 0) || ((+e.t) || 0) <= (V36PS.appliedT[k] || 0)) continue;
         V36PS.appliedT[k] = e.t || 0;
-        opApply(k, e.x, e.z, isFinite(e.rot) ? e.rot : null);
+        v4PropApplyEntry(prP, e);   // v4: 견사 기준 rot(0/90/180/270) · stored 포함
         if (typeof ST !== 'undefined' && ST.data){ ST.data.props = ST.data.props || {}; ST.data.props[k] = e; }
-        if (NAV.ready) navBuild();
+        changedP++;
       }
+      if (changedP && NAV.ready) navBuild();
     }, function(){ V36PS.pollBusy = false; w3pErr('props', 25000); });
   }
   function v36PropsStart(){
@@ -5865,7 +5921,13 @@
       OP.props[key].hit = bh.hit; OP.props[key].hitH = bh.h; OP.props[key].hitGroup = bh.group;
     }
     rebuildPropColliders();
-    try { if (typeof ST !== 'undefined' && ST.data && ST.data.props && ST.data.props[key]){ var e = ST.data.props[key]; if (isFinite(e.x) && isFinite(e.z)){ V36PS.appliedT[key] = e.t || 0; opApply(key, e.x, e.z, isFinite(e.rot) ? e.rot : (isFinite(e.rotY) ? e.rotY : null)); } } } catch (e0) {}
+    try {
+      var ent = null;
+      if (typeof ST !== 'undefined' && ST.data && ST.data.props && ST.data.props[key]) ent = ST.data.props[key];
+      var shEnt = (V4PS.shared && V4PS.shared[key]) || null;
+      if (shEnt && (!ent || ((+shEnt.t) || 0) > ((+ent.t) || 0))) ent = shEnt;
+      if (ent && isFinite(ent.x) && isFinite(ent.z)){ V36PS.appliedT[key] = ent.t || 0; v4PropApplyEntry(OP.props[key], ent); }
+    } catch (e0) {}
   }
   function initOperator(){
     var el = S.renderer.domElement;
@@ -5874,6 +5936,9 @@
     el.addEventListener('pointerdown', function(e){
       if (!OP.on || !P2.ready || !S.ready) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
+      /* v4 (2026-12-27): 두 번째 손가락(핀치줌)이 내려오면 대기 중인 롱프레스·드래그를 즉시 취소 — 카메라 핀치 방해 0 */
+      if (OP.pressKey && e.pointerId !== OP.pressId){ clearTimeout(OP.timer); OP.pressKey = null; }
+      if (OP.drag && e.pointerId !== OP.drag.id){ v4CancelDrag(); return; }
       var k = opHit(e.clientX, e.clientY);
       if (!k) return;
       if (typeof v37GateUnder === 'function' && v37GateUnder(e.clientX, e.clientY)) return;   // 2026-12-26: 정문 위 터치는 정문 우선(소품이 가로채지 않게)
@@ -5890,12 +5955,14 @@
         if (S.controls) S.controls.enabled = false;   // 끄는 동안 카메라 회전·이동 정지
         pr.mesh.position.y = 0.035; v36SyncHit(pr);
         try { v36RotBtnShow(pr, 2200); } catch (eRb) {}   // v3.8 (#71/#82/#104): 옆에 ↻ 90°·＋ 복제·× 삭제 (2.2초)
-        toast(opLabel(k) + ' 끌어서 옮기는 중... ↻ 90° 회전');
+        try { v4PropBarShow(pr, 0); } catch (ePb) {}     // v4: 끄는 동안 [90° 회전] [창고에 넣기] 미니 액션 바 유지
+        toast('끌어서 옮기세요 · 아래 「90° 회전」·「창고에 넣기」');
       }, 500);   // v3.5: 0.5초 롱프레스
     }, true);
     el.addEventListener('pointermove', function(e){
       if (OP.on && OP.pressKey && e.pointerId === OP.pressId && !OP.drag){
-        if (Math.hypot(e.clientX - OP.pressX, e.clientY - OP.pressY) > 10){ clearTimeout(OP.timer); OP.pressKey = null; }
+        // v4 (2026-12-27): 8px 넘게 움직이면 롱프레스 즉시 취소 — 카메라 드래그·탭 이동 방해 0
+        if (Math.hypot(e.clientX - OP.pressX, e.clientY - OP.pressY) > 8){ clearTimeout(OP.timer); OP.pressKey = null; }
       }
       if (OP.drag && e.pointerId === OP.drag.id){
         var gp = screenToGround(e.clientX, e.clientY);
@@ -5920,15 +5987,21 @@
         setTimeout(function(){ OP.blockTapId = null; }, 60);
         if (pr){
           pr.mesh.position.y = 0; v36DropMark(pr, null);
-          var bad2 = v36DropBad(pr.key, pr.x, pr.z);
+          var dd = lastDragInfo;
+          var movedNow = !dd || Math.hypot(pr.x - dd.sx, pr.z - dd.sz) > 0.004;
+          var bad2 = movedNow ? v36DropBad(pr.key, pr.x, pr.z) : null;
           if (bad2 && !pr.legend && !pr.adminOnly){   // v3.6 (16:49): 문 앞·정문 통로·다른 소품과 너무 가까움 → 원래 자리 복귀 + 빨간 표시
-            var dd = lastDragInfo; pr.x = dd.sx; pr.z = dd.sz; pr.rotDeg = dd.srot;
+            pr.x = dd.sx; pr.z = dd.sz; pr.rotDeg = dd.srot;
             pr.mesh.position.set(pr.x, 0, pr.z); pr.mesh.rotation.y = deg(pr.rotDeg);
             toast('여기엔 놓을 수 없어요 (' + bad2 + ') — 원래 자리로 돌아갔어요');
-          } else { v36PropsSync(pr.key); toast(opLabel(pr.key) + ' 위치 저장 (' + pr.x.toFixed(2) + ', ' + pr.z.toFixed(2) + ')'); }
+          } else if (movedNow){   // v4: 실제로 옮겼을 때만 저장(공용 app_config + 로컬 캐시)
+            pr.t = Date.now(); v4PropSave(pr.key);
+            toast(opLabel(pr.key) + ' 위치 저장');
+          }
           v36SyncHit(pr);
           rebuildPropColliders(); opSave(); if (NAV.ready) navBuild();
           try { v36RotBtnShow(pr, 2200); } catch (eRb2) {}   // v3.8 (#71): 놓은 뒤 2.2초만 유지
+          try { v4PropBarShow(pr, 6000); } catch (ePb2) {}   // v4: 놓은 뒤 6초 — 90° 회전 · 창고에 넣기
         }
         return;
       }
@@ -5938,18 +6011,19 @@
         var now = performance.now();
         setTimeout(function(){ OP.blockTapId = null; }, 60);
         if (!OP.pressMoved && now - OP.pressT < 500){
-          // v3.8 (#91/#92): 소품 짧은 1탭 = 후원 정보 표시 (이동·회전은 0.5초 롱프레스 + ↻ 버튼만)
+          // v3.8 (#91/#92): 소품 짧은 1탭 = 후원 정보 표시 · v4 (2026-12-27): 같은 소품 더블탭 = 견사 가로 기준 90° 회전
           try { v37ShowPropInfo(k); } catch (ePI) {}
+          try { v4PropTap(k); } catch (eTap) {}
         }
       }
     }
     el.addEventListener('pointerup', opUp, true);
+    /* v4 (2026-12-27): 마우스로 미니 액션 바 버튼 위에서 손을 떼거나 창 밖에서 떼도 드래그가 반드시 끝나게 */
+    try { window.addEventListener('pointerup', opUp, true); } catch (eWU) {}
     el.addEventListener('pointercancel', function(e){
-      if (OP.drag && e.pointerId === OP.drag.id){
-        var pr = OP.props[OP.drag.key]; if (pr){ pr.mesh.position.y = 0; v36SyncHit(pr); }
-        OP.drag = null; if (S.controls) S.controls.enabled = true;
-      }
+      if (OP.drag && e.pointerId === OP.drag.id){ v4CancelDrag(); }
       clearTimeout(OP.timer); OP.pressKey = null; OP.blockTapId = null;
+      try { v4PropBarHide(); } catch (ePc) {}
     }, true);
   }
   function setOperator(on, silent){
@@ -5988,11 +6062,15 @@
       var pr = OP.props[pd[0]]; if (!pr) return;
       pr.x = wx(pd[2]); pr.z = wz(pd[3]); pr.rotDeg = pd[4];
       pr.mesh.position.set(pr.x, 0, pr.z); pr.mesh.rotation.y = deg(pr.rotDeg);
+      pr.stored = false; pr.t = Date.now();   // v4: 창고에서도 꺼내 기본 자리로
+      v4PropVis(pr, true);
       // v3.5 버그 수정: 히트판 위치 동기화 + 충돌 원 갱신 (되돌리기 후 드래그 먹통 원인)
       v36SyncHit(pr);
+      try { v36PropsSync(pd[0]); } catch (eS) {}
     });
     rebuildPropColliders();   // v3.5: 되돌린 자리로 소품 원형 충돌 재계산
     if (NAV.ready) navBuild();
+    v4PropsSchedulePush();
     toast('소품을 기본 위치로 되돌렸어요');
     return opCoords();
   }
@@ -6005,7 +6083,7 @@
     });
     el.addEventListener('pointermove', function(e){
       if (_tap.id !== e.pointerId) return;
-      if (Math.hypot(e.clientX - _tap.x, e.clientY - _tap.y) > 9) _tap.moved = true;
+      if (Math.hypot(e.clientX - _tap.x, e.clientY - _tap.y) > 8) _tap.moved = true;   // v4: 롱프레스 취소 기준(8px)과 통일
     });
     function endPointer(e){
       if (_tap.id !== e.pointerId) return;
@@ -6020,6 +6098,8 @@
       if (gp) startTapWalk(gp.x, gp.z);
     }
     el.addEventListener('pointerup', endPointer);
+    /* v4 (2026-12-27): 손가락·마우스를 DOM(미니 액션 바 버튼 등) 위에서 떼도 탭 상태가 끼지 않게 */
+    try { window.addEventListener('pointerup', endPointer, true); } catch (eWUp) {}
     el.addEventListener('pointercancel', function(e){ if (_tap.id === e.pointerId) { _tap.id = null; _tap.moved = false; _tap.multi = false; } });
   }
   var RIV36 = null;
@@ -9070,6 +9150,7 @@
     setTimeout(function(){ try { v36InitAvatar(); } catch (eAv) {} }, 2600);
     try { v36TestBarInit(); } catch (eBar) {}
     try { v36PropsStart(); } catch (ePS) {}
+    try { v4PropsStart(); } catch (eP4) {}   // v4 (2026-12-27): 공용 DB(app_config.world3d_props) 배치 pull — 30초 간격 · 1.8초 뒤 첫 pull
     setTimeout(function(){ try { v35SetupNature(); } catch (e) {} }, 900);
     setTimeout(function(){ try { v36SetupProps(); } catch (e) {} }, 1600);
     setTimeout(function(){ try { v36WindScan(); } catch (e) {} }, 2600);
@@ -9656,12 +9737,14 @@
         if (V37ROTDRAG.id !== e.pointerId) return;
         var pr = V36ROT.pr; if (!pr) return;
         var dy = V37ROTDRAG.y0 - e.clientY;
-        if (Math.abs(dy) > 3) V37ROTDRAG.moved = true;
-        if (V37ROTDRAG.moved){
-          pr.rotDeg = ((V37ROTDRAG.rot0 + dy) % 360 + 360) % 360;   // #104: 위·아래 드래그 = 1° 자유 미세 회전
+        if (Math.abs(dy) > 32){
+          /* v4 (2026-12-27): 1° 자유 회전 폐지 — 견사 가로 기준 90° 칵칵 (4방향) */
+          V37ROTDRAG.moved = true;
+          pr.rotDeg = v4GridStep(pr.rotDeg, dy > 0 ? 1 : -1);
           pr.mesh.rotation.y = deg(pr.rotDeg); v36SyncHit(pr);
           if (OP.drag) OP.drag.srot = pr.rotDeg;
           v36RotBtnPlace(pr);
+          V37ROTDRAG.y0 = e.clientY;
         }
       });
       var end = function(e){
@@ -10240,6 +10323,8 @@
     try { v37RotHide(); } catch (e0) {}
     try { v37HideBar(); } catch (e1) {}
     try { v37ClosePlotPop(); } catch (e2) {}
+    try { v4PropBarHide(); } catch (e3) {}   // v4: 빈 땅 탭 → 소품 액션 바 닫기
+    try { V4PROP.lastKey = ''; V4PROP.lastT = 0; } catch (e4) {}
     ROSTER.pinKey = null; ROSTER.pinUntil = 0;
   }
 
@@ -10468,6 +10553,7 @@
     try { v37InitCritters(); } catch (e8) {}
     try { v37FixGate(); } catch (e9) {}
     try { v37SetupGatePick(); } catch (e10) {}
+    try { v4SetupShedPick(); } catch (e11) {}   // v4 (2026-12-27): 파란 창고 탭 판정
   }
   function v37Update(dt, now){
     try { v37UpdateBar(now); } catch (e0) {}
@@ -10480,6 +10566,357 @@
       if (S.pendingMouse && !S.pendingMouse.alive) S.pendingMouse = null;
       if (S.pendingDog && (!S.pendingDog.dog || !S.pendingDog.dog.root)) S.pendingDog = null;
     } catch (e4) {}
+  }
+
+  // ============================================================
+  // v4 (2026-12-27 · 원희 님) — 오브제(소품) 3종 업그레이드
+  //   ① 더블탭 = 견사 좌우 가로(KB) 기준 90° 회전 — 0°/90°/180°/270° 4방향 칵칵 + 반짝 피드백
+  //   ② 0.5초 롱프레스 = 끌어서 이동 + 미니 액션 바 [90° 회전 · 창고에 넣기] · 파란 창고 탭 = 꺼내기
+  //   ③ 공용 DB 배치 저장 — 기존 app_config(key=world3d_props) 만 재사용 (새 SQL 0) + presence 실시간 + localStorage 폴백
+  // ============================================================
+  var V4_PS_KEY = 'world3d_props';
+  var V4PROP = { lastKey: '', lastT: 0, sel: null, barT: 0 };
+  var V4PS = { shared: null, loaded: false, pullBusy: false, pushT: null, pushBusy: false, dirty: false, lastPull: 0, lastPush: 0, timer: null, failAt: 0 };
+  var V4SHED = { hit: null, info: null };
+  var V4FL = { ring: null, prop: null, s0: 1, raf: 0 };
+
+  function v4Norm(a){ a = a % 360; return a < 0 ? a + 360 : a; }
+  function v4GridBase(){ try { if (typeof v37KBdeg === 'function') return v4Norm(v37KBdeg()); } catch (e) {} return 0; }
+  function v4RelOf(rotDeg){ return v4Norm(rotDeg - v4GridBase()); }
+  function v4RelDegOf(rotDeg){ return (Math.round(v4RelOf(rotDeg) / 90) * 90) % 360; }
+  function v4AbsOf(relDeg){ return v4Norm(v4GridBase() + relDeg); }
+  function v4IsGridRot(rotDeg){
+    var r = v4RelOf(rotDeg);
+    return Math.abs(r - Math.round(r / 90) * 90) < 0.08;
+  }
+  function v4GridStep(rotDeg, dir){
+    var r = v4RelOf(rotDeg), n;
+    if (dir < 0) n = (((Math.ceil((r - 0.05) / 90) - 1) % 4) + 4) % 4;
+    else n = (((Math.floor((r + 0.05) / 90) + 1) % 4) + 4) % 4;
+    return v4AbsOf(n * 90);
+  }
+  function v4PropEntry(pr){
+    var e = { x: Math.round(pr.x * 1000) / 1000, z: Math.round(pr.z * 1000) / 1000, stored: pr.stored ? 1 : 0, t: pr.t || 0 };
+    if (v4IsGridRot(pr.rotDeg)){ e.rot = v4RelDegOf(pr.rotDeg); e.g = 1; }   // rot = 견사 가로 기준 0/90/180/270
+    else e.rot = Math.round(pr.rotDeg * 10) / 10;
+    return e;
+  }
+  function v4PropVis(pr, show){
+    if (!pr) return;
+    if (pr.mesh) pr.mesh.visible = !!show;
+    if (pr.hitGroup) pr.hitGroup.visible = !!show;
+    else if (pr.hit) pr.hit.visible = !!show;
+  }
+  function v4PropApplyEntry(pr, e){
+    if (!pr || !e) return false;
+    if (isFinite(e.x) && isFinite(e.z)){ pr.x = +e.x; pr.z = +e.z; }
+    if (e.g === 1 && isFinite(e.rot)) pr.rotDeg = v4AbsOf(+e.rot);
+    else if (isFinite(e.rot)) pr.rotDeg = +e.rot;
+    else if (isFinite(e.rotY)) pr.rotDeg = +e.rotY;
+    pr.stored = !!e.stored;
+    pr.t = +e.t || 0;
+    if (pr.mesh){
+      pr.mesh.position.set(pr.x, pr.mesh.position.y, pr.z);
+      pr.mesh.rotation.y = deg(pr.rotDeg);
+    }
+    v4PropVis(pr, !pr.stored);
+    try { v36SyncHit(pr); } catch (e1) {}
+    rebuildPropColliders();
+    return true;
+  }
+  function v4PropsLocalMap(){
+    var o = {};
+    for (var i = 0; i < OP_PROPS.length; i++){
+      var k = OP_PROPS[i], pr = OP.props[k]; if (!pr || !pr.mesh) continue;
+      o[k] = v4PropEntry(pr);
+    }
+    return o;
+  }
+  function v4PropsMerge(a, b){
+    var out = {}, k;
+    if (a) for (k in a){ if (Object.prototype.hasOwnProperty.call(a, k)) out[k] = a[k]; }
+    if (b) for (k in b){
+      if (!Object.prototype.hasOwnProperty.call(b, k)) continue;
+      var eb = b[k], ea = out[k];
+      if (!ea || ((eb && eb.t) || 0) > ((ea && ea.t) || 0)) out[k] = eb;
+    }
+    return out;
+  }
+  function v4PropsApplyMap(map){
+    if (!map) return 0;
+    var n = 0, k;
+    for (k in map){
+      if (!Object.prototype.hasOwnProperty.call(map, k)) continue;
+      var pr = OP.props[k]; if (!pr || !pr.mesh) continue;
+      var e = map[k]; if (!e || !isFinite(e.x) || !isFinite(e.z)) continue;
+      if (((+e.t) || 0) <= (pr.t || 0)) continue;
+      v4PropApplyEntry(pr, e);
+      try { if (typeof ST !== 'undefined' && ST.data){ ST.data.props = ST.data.props || {}; ST.data.props[k] = e; } } catch (e0) {}
+      n++;
+    }
+    if (n){ try { opSave(); } catch (e1) {} try { rebuildPropColliders(); } catch (e2) {} if (NAV.ready) navBuild(); }
+    return n;
+  }
+  function v4PsFail(){ V4PS.failAt = Date.now(); try { w3pErr('w3dprops', 30000); } catch (e) {} }
+  function v4PropSave(key){
+    var pr = OP.props[key]; if (!pr) return;
+    if (!pr.t) pr.t = Date.now();
+    try { v36PropsSync(key); } catch (e) {}
+    try { opSave(); } catch (e2) {}
+    v4PropsSchedulePush();
+  }
+  function v4PropsSchedulePush(){
+    V4PS.dirty = true;
+    if (!NET.loggedIn || NET.sim) return;   // 게스트·오프라인: 로컬 캐시만 — 로그인하면 다음 동기화에 합류
+    if (V4PS.pushT) clearTimeout(V4PS.pushT);
+    V4PS.pushT = setTimeout(function(){ V4PS.pushT = null; v4PropsPush(); }, 1200);   // 1.2초 디바운스
+  }
+  function v4PropsPush(){
+    if (!NET.loggedIn || NET.sim) return false;
+    if (V4PS.pushBusy){ v4PropsSchedulePush(); return false; }
+    var localAll = v4PropsLocalMap(), local = {}, kk = 0, lk;
+    for (lk in localAll){ if (Object.prototype.hasOwnProperty.call(localAll, lk) && ((localAll[lk].t) || 0) > 0){ local[lk] = localAll[lk]; kk++; } }   // 바뀐 소품(t>0)만 — 기본값은 올리지 않아 Egress 절약
+    if (!kk){ V4PS.dirty = false; return false; }
+    V4PS.pushBusy = true;
+    sbReq('GET', 'app_config', 'select=value&key=eq.' + V4_PS_KEY + '&limit=1', null, null).then(function(rows){
+      var rv = (Array.isArray(rows) && rows[0]) ? rows[0].value : null;
+      if (typeof rv === 'string'){ try { rv = JSON.parse(rv); } catch (e0) { rv = null; } }
+      var remote = (rv && rv.props && typeof rv.props === 'object') ? rv.props : {};
+      var merged = v4PropsMerge(remote, local);   // 다른 사람이 먼저 바꾼 것 보존 (t 최신 승)
+      return sbPost('app_config', 'on_conflict=key', { key: V4_PS_KEY, value: { v: 1, props: merged }, updated_at: new Date().toISOString() }, 'resolution=merge-duplicates,return=minimal').then(function(){
+        V4PS.shared = v4PropsMerge(V4PS.shared || {}, merged);
+        V4PS.loaded = true; V4PS.pushBusy = false; V4PS.dirty = false; V4PS.lastPush = Date.now();
+        try { w3pOK('w3dprops'); } catch (e1) {}
+      }, function(){ V4PS.pushBusy = false; v4PsFail(); });
+    }, function(){ V4PS.pushBusy = false; v4PsFail(); });
+    return true;
+  }
+  function v4PropsPull(force){
+    if (V4PS.pullBusy) return;
+    var now = Date.now();
+    if (!force && now - V4PS.lastPull < 25000) return;
+    if (w3pWait('w3dprops')) return;
+    V4PS.pullBusy = true; V4PS.lastPull = now;
+    sbGet('app_config', 'select=value&key=eq.' + V4_PS_KEY + '&limit=1').then(function(rows){
+      V4PS.pullBusy = false;
+      var rv = (Array.isArray(rows) && rows[0]) ? rows[0].value : null;
+      if (typeof rv === 'string'){ try { rv = JSON.parse(rv); } catch (e0) { rv = null; } }
+      var remote = (rv && rv.props && typeof rv.props === 'object') ? rv.props : null;
+      if (!remote) return;
+      V4PS.shared = v4PropsMerge(V4PS.shared || {}, remote);
+      V4PS.loaded = true;
+      v4PropsApplyMap(remote);
+      /* 게스트 중 바꾼 로컬 변경이 있고 지금 로그인돼 있으면 합류 (실패 후 2분 쿨다운) */
+      if (V4PS.dirty && NET.loggedIn && !NET.sim && !V4PS.pushBusy && !V4PS.pushT && (Date.now() - V4PS.failAt > 120000)){
+        V4PS.pushT = setTimeout(function(){ V4PS.pushT = null; v4PropsPush(); }, 300);
+      }
+    }, function(){ V4PS.pullBusy = false; v4PsFail(); });
+  }
+  function v4PropsStart(){
+    if (V4PS.timer) return;
+    V4PS.timer = setInterval(function(){ if (!document.hidden) v4PropsPull(); }, 30000);
+    setTimeout(function(){ v4PropsPull(true); }, 1800);
+    try {
+      document.addEventListener('visibilitychange', function(){ if (!document.hidden && Date.now() - V4PS.lastPull > 24000) v4PropsPull(true); });
+      window.addEventListener('online', function(){ v4PropsPull(true); });
+    } catch (e) {}
+  }
+
+  /* ---------- ① 더블탭 = 견사 가로 기준 90° 회전 (0/90/180/270) + 반짝 피드백 ---------- */
+  function v4PropFlash(pr){
+    if (!pr || !pr.mesh || !S.scene || typeof THREE === 'undefined') return;
+    try {
+      if (!V4FL.ring){
+        V4FL.ring = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.27, 28), new THREE.MeshBasicMaterial({ color: '#fffbe8', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+        V4FL.ring.rotation.x = -Math.PI / 2; V4FL.ring.renderOrder = 12; V4FL.ring.visible = false; S.scene.add(V4FL.ring);
+      }
+      if (V4FL.raf){ try { cancelAnimationFrame(V4FL.raf); } catch (eC) {} V4FL.raf = 0; }
+      var mesh = pr.mesh;
+      if (V4FL.prop === mesh){ /* 연속 회전: 원래 스케일 유지 */ }
+      else { if (V4FL.prop){ try { V4FL.prop.scale.setScalar(V4FL.s0); } catch (eR0) {} } V4FL.prop = mesh; V4FL.s0 = mesh.scale.x; }
+      var s0 = V4FL.s0;
+      var ring = V4FL.ring, t0 = performance.now();
+      ring.visible = true; ring.position.set(pr.x, 0.07, pr.z); ring.scale.setScalar(0.6); ring.material.opacity = 0.9;
+      var step = function(){
+        var k = Math.min(1, (performance.now() - t0) / 340), e = 1 - Math.pow(1 - k, 3);
+        ring.scale.setScalar(0.6 + e * 1.15);
+        ring.material.opacity = 0.9 * Math.pow(1 - k, 1.6);
+        var pk = Math.sin(Math.min(1, k * 1.7) * Math.PI);
+        if (V4FL.prop === mesh) mesh.scale.setScalar(s0 * (1 + 0.07 * pk));   // 살짝 톡 튀는 손맛
+        if (k < 1) V4FL.raf = requestAnimationFrame(step);
+        else { ring.visible = false; V4FL.raf = 0; if (V4FL.prop === mesh){ mesh.scale.setScalar(s0); V4FL.prop = null; } }
+      };
+      V4FL.raf = requestAnimationFrame(step);
+    } catch (e) {}
+  }
+  function v4PropRot(key, dir){
+    var pr = (key && typeof key === 'object') ? key : OP.props[key];
+    if (!pr || !pr.mesh || pr.stored) return null;
+    if (pr.adminOnly && typeof adminAllowed === 'function' && !adminAllowed()) return null;   // 자연물·전설 식물은 운영자만 (이동과 같은 규칙)
+    pr.rotDeg = v4GridStep(pr.rotDeg || 0, dir || 1);
+    pr.mesh.rotation.y = deg(pr.rotDeg);
+    try { v36SyncHit(pr); } catch (e0) {}
+    if (OP.drag) OP.drag.srot = pr.rotDeg;
+    pr.t = Date.now();
+    v4PropSave(pr.key);
+    v4PropFlash(pr);
+    if (V4PROP.sel === pr) v4PropBarShow(pr, OP.drag ? 0 : 6000);
+    v4Toast(v37PropName(pr.key) + ' · ' + v4RelDegOf(pr.rotDeg) + '° (견사 가로 기준)', null, 1500, 'rot:' + pr.key);
+    return pr.rotDeg;
+  }
+
+  function v4PropTap(k){
+    if (!k) return false;
+    var nowP = performance.now();
+    if (V4PROP.lastKey === k && V4PROP.lastT && (nowP - V4PROP.lastT) <= 360){
+      V4PROP.lastKey = ''; V4PROP.lastT = 0;
+      var prT = OP.props[k];
+      if (prT && prT.adminOnly && typeof adminAllowed === 'function' && !adminAllowed()){
+        v4Toast('운영자만 옮기거나 돌릴 수 있어요', null, 1600, 'admonly');   // 자연물·전설 식물 (이동과 같은 규칙)
+        return true;
+      }
+      v4PropRot(k);                    // 두 번째 탭 = 견사 가로 기준 다음 90° 칵!
+      return true;
+    }
+    V4PROP.lastKey = k; V4PROP.lastT = nowP;
+    v4Toast(v37PropInfoText(k), null, 2600, 'prop:' + k);   // 첫 탭 = 후원 한 줄 안내 (기존 그대로 · 지연 0)
+    return false;
+  }
+
+  /* ---------- ② 미니 액션 바 (0.5초 롱프레스 = 이동 중 · 놓은 뒤 6초) ---------- */
+  function v4PropBarShow(pr, ms){
+    var bar = v4Dom('v4propbar'); if (!bar || !pr) return;
+    V4PROP.sel = pr;
+    var nm = v4Dom('v4propbar-name'); if (nm) nm.textContent = v37PropName(pr.key);
+    bar.hidden = false;
+    try { bar.offsetWidth; } catch (e0) {}
+    bar.classList.add('on');
+    if (V4PROP.barT) clearTimeout(V4PROP.barT);
+    V4PROP.barT = (ms === 0) ? 0 : setTimeout(function(){ v4PropBarHide(); }, ms || 6000);
+  }
+  function v4PropBarHide(){
+    var bar = v4Dom('v4propbar'); if (bar){ bar.classList.remove('on'); bar.hidden = true; }
+    if (V4PROP.barT){ clearTimeout(V4PROP.barT); V4PROP.barT = 0; }
+    if (!OP.drag) V4PROP.sel = null;
+  }
+  function v4PropStore(key){
+    var pr = (key && typeof key === 'object') ? key : OP.props[key];
+    if (!pr || !pr.mesh || pr.stored) return false;
+    if (OP.drag && OP.drag.key === pr.key){ OP.drag = null; if (S.controls) S.controls.enabled = true; }
+    OP.pressKey = null; clearTimeout(OP.timer);
+    setTimeout(function(){ OP.blockTapId = null; }, 30);
+    pr.mesh.position.y = 0;
+    pr.stored = true; pr.t = Date.now();
+    v4PropVis(pr, false);
+    try { v36DropMark(pr, null); } catch (e0) {}
+    try { v37RotHide(); } catch (e1) {}
+    v4PropSave(pr.key);
+    if (NAV.ready) navBuild();
+    v4PropBarHide();
+    v4Toast(v37PropName(pr.key) + ' → 파란 창고에 넣었어요 · 창고를 탭하면 다시 꺼낼 수 있어요', null, 2600, 'store:' + pr.key);
+    return true;
+  }
+  function v4StoredList(){
+    var out = [];
+    for (var i = 0; i < OP_PROPS.length; i++){ var k = OP_PROPS[i], pr = OP.props[k]; if (pr && pr.stored) out.push(k); }
+    return out;
+  }
+  function v4ShedInfo(){
+    if (V4SHED.info) return V4SHED.info;
+    var g = S.objects && S.objects.blueShed; if (!g || !L || !L.shed || !L.shed.rect || typeof THREE === 'undefined') return null;
+    var dShed = wl(L.shed.rect.w);         // buildBlueShed: d = wl(sr.w)
+    g.updateMatrixWorld(true);
+    var wDoor = new THREE.Vector3(-0.51, 0, -(dShed / 2)).applyMatrix4(g.matrixWorld);
+    var wOut = new THREE.Vector3(0, 0, -1).transformDirection(g.matrixWorld);
+    var ctr = new THREE.Vector3().setFromMatrixPosition(g.matrixWorld);
+    V4SHED.info = { x: wDoor.x, z: wDoor.z, ox: wOut.x, oz: wOut.z, cx: ctr.x, cz: ctr.z };
+    return V4SHED.info;
+  }
+  function v4FindOutSpot(key){
+    var inf = v4ShedInfo(); if (!inf) return null;
+    var cand = [], r, a;
+    for (r = 0.55; r <= 3.3; r += 0.16){
+      var lats = [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2, 1.6, -1.6];
+      for (a = 0; a < lats.length; a++){
+        var l = lats[a];
+        cand.push({ x: inf.x + inf.ox * r - inf.oz * l, z: inf.z + inf.oz * r + inf.ox * l, d: r + Math.abs(l) * 0.6 });
+      }
+    }
+    for (r = 1.15; r <= 3.2; r += 0.2){
+      for (a = 0; a < 16; a++){
+        var an = a / 16 * Math.PI * 2;
+        cand.push({ x: inf.cx + Math.cos(an) * r, z: inf.cz + Math.sin(an) * r, d: 1.6 + r });
+      }
+    }
+    cand.sort(function(p, q){ return p.d - q.d; });
+    var hw = CO.W / 2 - 0.8, hd = CO.D / 2 - 0.8;
+    for (var i = 0; i < cand.length; i++){
+      var c = cand[i];
+      if (Math.abs(c.x) > hw || Math.abs(c.z) > hd) continue;
+      if (typeof FENCE_POLY !== 'undefined' && FENCE_POLY && !pipW(c.x, c.z, FENCE_POLY)) continue;
+      try { if (v36InRiver(c.x, c.z)) continue; } catch (e0) {}
+      if (NAV.ready && !(navFree(c.x, c.z) && navReachable(c.x, c.z))) continue;
+      if (v36DropBad(key, c.x, c.z)) continue;
+      return { x: Math.round(c.x * 1000) / 1000, z: Math.round(c.z * 1000) / 1000 };
+    }
+    return null;
+  }
+  function v4PropOut(key){
+    var pr = OP.props[key]; if (!pr || !pr.mesh || !pr.stored) return false;
+    var spot = v4FindOutSpot(key); if (!spot) return false;
+    pr.x = spot.x; pr.z = spot.z;
+    pr.stored = false; pr.t = Date.now();
+    pr.mesh.position.set(pr.x, pr.mesh.position.y, pr.z);
+    pr.mesh.rotation.y = deg(pr.rotDeg);
+    v4PropVis(pr, true);
+    try { v36SyncHit(pr); } catch (e0) {}
+    rebuildPropColliders(); if (NAV.ready) navBuild();
+    v4PropSave(key);
+    v4PropFlash(pr);
+    v4Toast(v37PropName(key) + ' · 파란 창고에서 꺼냈어요', null, 2400, 'out:' + key);
+    return true;
+  }
+  function v4OpenWarehouse(errMsg){
+    var list = v4StoredList(), html = '';
+    if (errMsg) html += '<p class="v4s-sub v4wh-err">' + escAttr(errMsg) + '</p>';
+    if (!list.length){
+      html += '<p class="v4s-empty">파란 창고가 비어 있어요.<br>마당에서 소품을 <b>0.5초 길게 누르면</b> 「창고에 넣기」 버튼이 나와요.</p>';
+    } else {
+      html += '<p class="v4s-sub">보관 중인 소품 <b>' + list.length + '개</b> · 「꺼내기」를 누르면 파란 창고 문 앞에 놓여요.</p><div class="v4wh-list">';
+      html += list.map(function(k){
+        return '<div class="v4wh-row"><b>' + escAttr(v37PropName(k)) + '</b><span>' + v4RelDegOf(OP.props[k].rotDeg) + '°</span><button type="button" class="v4s-chip" data-wh="' + escAttr(k) + '">꺼내기</button></div>';
+      }).join('');
+      html += '</div>';
+    }
+    v4OpenSheet('파란 창고', html);
+  }
+  function v4SetupShedPick(){
+    if (!P2.hitMat || !S.objects || !S.objects.blueShed || typeof THREE === 'undefined') return false;
+    if (P2.pick.some(function(m){ return m.userData && m.userData.pick && m.userData.pick.type === 'shed'; })) return true;
+    var g = S.objects.blueShed;
+    g.updateMatrixWorld(true);
+    var box = new THREE.Box3().setFromObject(g), sz = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
+    var hit = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.5, sz.x * 1.04), Math.max(0.5, sz.y * 1.02), Math.max(0.5, sz.z * 1.04)), P2.hitMat);
+    hit.position.copy(ctr);
+    hit.userData.pick = { type: 'shed', ref: null };
+    S.scene.add(hit); P2.pick.push(hit);
+    V4SHED.hit = hit;
+    return true;
+  }
+  function v4CancelDrag(){
+    if (!OP.drag) return false;
+    var pr = OP.props[OP.drag.key], dd = lastDragInfo;
+    OP.drag = null; OP.pressKey = null; clearTimeout(OP.timer);
+    if (S.controls) S.controls.enabled = true;
+    if (pr){
+      if (dd){ pr.x = dd.sx; pr.z = dd.sz; pr.rotDeg = dd.srot; }
+      pr.mesh.position.set(pr.x, 0, pr.z); pr.mesh.rotation.y = deg(pr.rotDeg);
+      try { v36DropMark(pr, null); } catch (e0) {}
+      try { v36SyncHit(pr); } catch (e1) {}
+    }
+    OP.blockTapId = null;
+    v4PropBarHide();
+    return true;
   }
 
   // ============================================================
@@ -10831,12 +11268,14 @@
       if (pk1.type === 'mouse'){ var m = pk1.ref; v4Toast('들쥐 쫓기 ›', function(){ S.pendingMouse = m; startTapWalk(m.x, m.z, true); }, 2600, 'mouse'); return true; }
     }
 
-    /* 밭 · 견사 · 전설 식물 · 정문 */
+    /* 밭 · 견사 · 전설 식물 · 정문 · 파란 창고 */
+    var shedSeen = false;
     if (P2.pick.length){
       var hits = _ray.intersectObjects(P2.pick, false);
       for (var hi = 0; hi < hits.length; hi++){
         var hpk = hits[hi].object.userData.pick; if (!hpk) continue;
         if (hpk.type === 'poop' || hpk.type === 'dog') continue;   /* 위에서 이미 처리 */
+        if (hpk.type === 'shed'){ shedSeen = true; continue; }   /* v4: 바로 앞 소품이 있으면 소품 우선 — 아래에서 판정 */
         if (hpk.type === 'plot'){
           var sl = slotAtHit(hpk.ref, hits[hi].point);
           if (sl){ var inf = v4PlotInfo(sl); v4Toast(inf.label, (function(sl2, act){ return function(){ v4PlotAct(sl2, act); }; })(sl, inf.act), 2600, 'plot:' + sl.id); }
@@ -10853,8 +11292,9 @@
       }
     }
 
-    /* 소품 1탭 → 후원 한 줄 안내 (B안 토스트) */
-    try { var ok = (typeof opHit === 'function') ? opHit(cx, cy) : null; if (ok){ v4Toast(v37PropInfoText(ok), null, 2600, 'prop:' + ok); return true; } } catch (eOp) {}
+    /* 소품 1탭 → 후원 한 줄 안내 · 같은 소품 더블탭 → 견사 가로 기준 90° 회전 (0/90/180/270) — opUp 탭 분기와 같은 헬퍼 */
+    try { var ok = (typeof opHit === 'function') ? opHit(cx, cy) : null; if (ok){ v4PropTap(ok); return true; } } catch (eOp) {}
+    if (shedSeen){ v4OpenWarehouse(); return true; }   // v4: 파란 창고 1탭 = 보관 소품 꺼내기
     return false;   // 여기까지 없으면 → endPointer 가 y=0 평면 바닥 지점으로 바로 걸어간다
   };
 
@@ -10976,9 +11416,20 @@
     var sclose = v4Dom('v4s-close'); if (sclose) sclose.addEventListener('click', v4CloseSheet);
     var sbody = v4Dom('v4s-body');
     if (sbody) sbody.addEventListener('click', function(e){
+      var wb = e.target.closest ? e.target.closest('[data-wh]') : null;   // v4: 파란 창고 → 꺼내기
+      if (wb){
+        var wk = wb.getAttribute('data-wh');
+        if (v4PropOut(wk)) v4CloseSheet();
+        else v4OpenWarehouse('파란 창고 앞에 놓을 자리가 없어요 — 마당에 있는 소품을 조금 비워 주세요.');
+        return;
+      }
       var b = e.target.closest ? e.target.closest('[data-v4name]') : null; if (!b) return;
       var nm = b.getAttribute('data-v4name'); v4CloseSheet(); v4GoFeedByName(nm);
     });
+    /* v4 (2026-12-27): 0.5초 롱프레스 미니 액션 바 — [90° 회전] [창고에 넣기] [×] */
+    var prbRot = v4Dom('v4prop-rot'); if (prbRot) prbRot.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); if (V4PROP.sel) v4PropRot(V4PROP.sel); });
+    var prbSt = v4Dom('v4prop-store'); if (prbSt) prbSt.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); if (V4PROP.sel) v4PropStore(V4PROP.sel); });
+    var prbDn = v4Dom('v4prop-done'); if (prbDn) prbDn.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); v4PropBarHide(); });
     var c2 = v4Dom('v42d-close'); if (c2) c2.addEventListener('click', v4Close2D);
     var rt = v4Dom('v4-rot'); if (rt) rt.addEventListener('click', v4Rotate);
     var cb = v4Dom('v4-chat-btn'); if (cb) cb.addEventListener('click', function(){ v4ChatToggle(); });
@@ -11359,6 +11810,30 @@
               leash: { visible: LEASH.visible, meshVisible: LEASH.mesh ? LEASH.mesh.visible : false, d: +V37LEASH.d.toFixed(3), max: +V37LEASH.max.toFixed(3), info: V37LEASH.info || null },
               props: OP_PROPS.length, gearDefaults: { autoRet: V37_AUTORET.on, txt: V37_TXT.size }
             };
+          },
+          /* v4 (2026-12-27) 오브제 3종 검수용 API */
+          v4prop: {
+            gridBase: function(){ return v4GridBase(); },
+            rel: function(k){ var pr = OP.props[k]; return pr ? v4RelDegOf(pr.rotDeg) : null; },
+            rotate: function(k, dir){ return v4PropRot(k, dir); },
+            store: function(k){ return v4PropStore(k); },
+            out: function(k){ return v4PropOut(k); },
+            stored: function(){ return v4StoredList(); },
+            findSpot: function(k){ return v4FindOutSpot(k); },
+            entry: function(k){ var pr = OP.props[k]; return pr ? v4PropEntry(pr) : null; },
+            localMap: function(){ return v4PropsLocalMap(); },
+            shared: function(){ return V4PS.shared; },
+            syncState: function(){ return { loaded: !!V4PS.loaded, sharedKeys: V4PS.shared ? Object.keys(V4PS.shared).length : 0, dirty: !!V4PS.dirty, pushBusy: !!V4PS.pushBusy, pullBusy: !!V4PS.pullBusy, lastPull: V4PS.lastPull, lastPush: V4PS.lastPush, timer: !!V4PS.timer }; },
+            pull: function(force){ v4PropsPull(force !== false); return true; },
+            push: function(){ if (V4PS.pushT){ clearTimeout(V4PS.pushT); V4PS.pushT = null; } v4PropsPush(); return true; },
+            bar: function(){ var b = document.getElementById('v4propbar'); return b ? { on: b.classList.contains('on') && !b.hidden, hidden: !!b.hidden, name: (document.getElementById('v4propbar-name') || {}).textContent || '', sel: V4PROP.sel ? V4PROP.sel.key : null } : null; },
+            drag: function(){ return OP.drag ? { key: OP.drag.key, id: OP.drag.id, sx: OP.drag.sx, sz: OP.drag.sz, valid: !!OP.drag.valid } : null; },
+            press: function(){ return OP.pressKey ? { key: OP.pressKey, id: OP.pressId } : null; },
+            shedHit: function(){ return !!V4SHED.hit; },
+            shedInfo: function(){ return v4ShedInfo(); },
+            flash: function(){ return { prop: V4FL.prop ? V4FL.prop.uuid : null, ring: !!(V4FL.ring && V4FL.ring.visible), raf: !!V4FL.raf }; },
+            cancelDrag: function(){ return v4CancelDrag(); },
+            openWarehouse: function(){ v4OpenWarehouse(); return true; }
           },
           v37TestBar: function(on){ return v37TestBarSetOpen(on === undefined ? !V36TEST.open : on); },
           v37PropInfo: function(key){ v37ShowPropInfo(key); return (document.getElementById('roomBar')||{}).innerText||''; },
