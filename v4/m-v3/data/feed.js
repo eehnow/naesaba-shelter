@@ -3,7 +3,7 @@
      v4 는 자기 방문자 키(naesaba_v4_uk)를 쓴다. 로그인 전에도 방문자 키로 좋아요 가능(v3 와 동일).
    - 댓글: dog_comments (id, dog_id, author_name, user_id, content, created_at) — 로그인한 사람만 남긴다.
    - 사진 올리기: RPC naesaba_append_dog_photo(p_dog_id, p_photo) 로 dogs.photos 에 추가(공용 DB).
-     올린 사진은 이번 화면에서는 바로 보이고, 게시판에도 '사진 새 소식' 글을 best-effort 로 남긴다.
+     올린 사진은 이번 화면에서는 바로 보이고, v4.23f 부터 게시판 '자유글' 에 자동 글은 남기지 않는다(홈 '최근 소식' 이 사진 소식으로 보여 준다).
    - 목록·피드 사진은 정적 WebP 썸네일(photoMap)만 부른다 → 첫 화면 페이로드를 작게 유지.
    - 사진이 있는 아이가 항상 먼저(최근 갱신 순), 사진 없는 아이는 맨 아래(방 필터에서도 동일).
    - v4.10 최신 사진순 자동 정렬:
@@ -739,7 +739,8 @@ export function notifyPhoto(dogId) { emit('photo:' + String(dogId || '')); }
    2) Storage 가 아직 없으면(버킷/정책 SQL 전 404·400·403) base64 840px WebP 0.75 폴백
    3) RPC naesaba_append_dog_photo 로 dogs.photos 맨 앞에 추가하고, 이번 화면에 바로 반영한다.
    opts.skipEmit: true → 'photo:<id>' 이벤트를 이번 장에서는 보내지 않는다(여러 장 배치에서 마지막에 notifyPhoto 로 한 번)
-   opts.skipBoardPost: true → 게시판 '사진 새 소식' 글은 만들지 않는다(여러 장 배치에서 첫 장만) */
+   v4.23f: 게시판 '자유글' 자동 사진 글 생성 OFF — 사진은 dogs.photos(·dog_photos)에만 올라가고
+           홈 '최근 소식' 이 이 사진을 아이 피드 소식('사진 · OO 새 사진이 올라왔어요')으로 직접 보여 준다. */
 export async function uploadPhoto(dog, file, opts) {
   const upOpts = opts || {};
   if (!isLoggedIn()) return { ok: false, code: 'login' };
@@ -776,17 +777,9 @@ export async function uploadPhoto(dog, file, opts) {
   recordMyPhoto(id, photoUrl);   /* v4.15(40번): 본인이 올린 사진 — 나중에 본인만 삭제할 수 있게 기억 */
   if (!upOpts.skipEmit) emit('photo:' + id);
   rewardExp('photo', 'photo:' + id + ':' + photoUrl.slice(-36));   /* v4.19(90번): 사진 올리기 +3 EXP */
-  /* 게시판에도 새 사진 소식 (best-effort — 실패해도 사진은 이미 올라갔다) */
-  if (!upOpts.skipBoardPost) {
-    try {
-      const who = nicknameOf(authMachine.getContext());
-      await sbInsert('board_posts', {
-        title: '사진 · ' + (dog.name || '아이') + ' 새 사진이 올라왔어요',
-        body: '아이 피드에 새 사진이 올라왔어요!',
-        author: who, tag: '자유글', image_url: photoUrl,
-      });
-    } catch (e) { /* 선택 사항 */ }
-  }
+  /* v4.23f: 게시판 '자유글' 자동 사진 글(board_posts INSERT) OFF — 같은 소식이 게시판과 아이 피드 두 곳에
+     중복으로 올라가지 않게 한다. 사진은 dog_photos(dogs.photos)에만 저장되고, 홈 '최근 소식'·종 알림이
+     이 사진을 '사진 · OO 새 사진이 올라왔어요' 로 보여 주며 누르면 그 아이 피드로 직행한다. */
   return { ok: true, dataUrl: photoUrl, url: photoUrl, mode: mode, storageStatus: storageStatus, photos: Array.isArray(res) ? res : null };
 }
 

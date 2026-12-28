@@ -739,7 +739,7 @@ async function uploadDetailPhotos(fileList) {
     for (let i = 0; i < total; i++) {
       setPhotoMsg(total > 1 ? ((i + 1) + ' / ' + total + '장 업로드 중…') : '사진을 올리는 중…');
       try {
-        const res = await feed.uploadPhoto(dog, files[i], { skipEmit: true, skipBoardPost: i > 0 });
+        const res = await feed.uploadPhoto(dog, files[i], { skipEmit: true });
         if (res && res.ok) {
           okN++;
           if (currentId === targetId && dog && String(dog.id) === targetId) {

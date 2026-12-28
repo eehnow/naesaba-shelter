@@ -337,6 +337,7 @@ export function tagClass(tag) {
   if (t === '유튜브') return 'yt';
   if (t === '틱톡') return 'tt';
   if (t === '자유글') return 'free';
+  if (t === '사진') return 'photo';   /* v4.23f: 홈 '최근 소식' 의 사진 소식 배지 */
   return 'etc';
 }
 

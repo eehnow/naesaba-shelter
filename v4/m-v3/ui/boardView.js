@@ -11,6 +11,7 @@ import * as authMachine from '../../m-v1/auth/authMachine.js';
 import { sbGetPage, sbInsert } from '../api.js';
 import { esc, stripTitlePrefix, nicknameOf, tagClass, tagShort } from '../data/format.js';
 import { resolvePostThumbs } from '../data/postThumb.js';
+import { AUTO_PHOTO_BODY, isAutoPhotoTitle } from '../data/autoPhoto.js';
 import { postCardHtml } from './cards.js';
 import * as link from './link.js';
 import * as share from './share.js';
@@ -34,6 +35,7 @@ let loading = false;
 let loaded = false;
 let error = '';
 let total = null;
+let hiddenInList = 0;   /* v4.23f: 목록에서 숨긴 옛 자동 사진 글 수(서버 필터를 못 쓴 경우의 개수 보정) */
 let seq = 0;
 let pinned = [];
 let activatedOnce = false;
@@ -173,7 +175,10 @@ function cursorCond(c) {
 }
 
 export function buildUrl(cursorObj) {
-  let url = 'board_posts?select=id,title,author,tag,created_at&order=created_at.desc,id.desc&limit=' + (PAGE + 1);
+  /* v4.23f: 옛 자동 사진 글(body === '아이 피드에 새 사진이 올라왔어요!')은 DB 에서 지우지 않고
+     목록에서만 숨긴다. body 는 select 하지 않으므로(무거운 공지 원본 차단) 서버 필터로 먼저 거르고,
+     loadPage 에서 제목 패턴으로 한 번 더 거른다(모의·필터 미지원 대비). */
+  let url = 'board_posts?select=id,title,author,tag,created_at&body=neq.' + encodeURIComponent(AUTO_PHOTO_BODY) + '&order=created_at.desc,id.desc&limit=' + (PAGE + 1);
   if (tag !== 'all') url += '&tag=eq.' + encodeURIComponent(tag);
   if (cursorObj && cursorObj.created_at && cursorObj.id) url += '&' + cursorCond(cursorObj);
   return url;
@@ -185,37 +190,48 @@ async function loadPage(reset) {
   loading = true;
   error = '';
   /* v4.12: 새 목록을 받기 전에는 기존 목록을 지우지 않는다 — 재탭·삭제 뒤 새로고침이 실패해도 보던 목록은 그대로 */
-  const prev = reset ? { posts: posts, seen: seen, cursor: cursor, hasMore: hasMore, loaded: loaded, total: total } : null;
+  const prev = reset ? { posts: posts, seen: seen, cursor: cursor, hasMore: hasMore, loaded: loaded, total: total, hidden: hiddenInList } : null;
   setBusy(true);
   renderSubline();
   try {
-    const res = await sbGetPage(buildUrl(reset ? null : cursor), { timeoutMs: 12000 });
-    if (mySeq !== seq) return;
-    if (reset) { posts = []; seen = new Set(); cursor = null; hasMore = true; loaded = false; total = null; }
-    const arr = res.rows || [];
-    const more = arr.length > PAGE;
-    const pageRows = arr.slice(0, PAGE);
-    /* v4.23d: 이 페이지 카드들의 썸네일을 해석해 붙인다(정적 thumbMap 0ms · 없는 글만 소량 보충 조회, 실패해도 목록은 그대로) */
-    try {
-      const resolved = await resolvePostThumbs(pageRows);
-      pageRows.forEach(function (p) {
-        if (!p || !p.id) return;
-        const t = resolved.get(String(p.id));
-        if (t) p._thumb = t;
-      });
-    } catch (eT) { /* 썸네일을 못 풀어도 태그 타일로 목록은 그대로 보인다 */ }
-    if (mySeq !== seq) return;
+    if (reset) { posts = []; seen = new Set(); cursor = null; hasMore = true; loaded = false; total = null; hiddenInList = 0; }
+    let more = true;
+    let rounds = 0;
     const fresh = [];
     let tagsAdded = false;
-    pageRows.forEach(function (p) {
-      if (p && p.id && !seen.has(p.id)) { seen.add(p.id); posts.push(p); fresh.push(p); }
-      if (p && p.tag && tags.indexOf(p.tag) < 0) { tags.push(p.tag); tagsAdded = true; }
-    });
-    if (tagsAdded) renderChips();
-    if (pageRows.length) cursor = { created_at: pageRows[pageRows.length - 1].created_at, id: pageRows[pageRows.length - 1].id };
-    hasMore = more;
-    loaded = true;
-    total = res.total;
+    while (more && rounds < 8) {
+      rounds += 1;
+      const res = await sbGetPage(buildUrl(cursor), { timeoutMs: 12000 });
+      if (mySeq !== seq) return;
+      const arr = res.rows || [];
+      more = arr.length > PAGE;
+      const rawPage = arr.slice(0, PAGE);
+      /* v4.23f: 옛 자동 사진 글 숨김 — 서버 필터를 못 쓴 경우에도 제목 패턴으로 한 번 더 거른다 */
+      const pageRows = rawPage.filter(function (p) { return !(p && isAutoPhotoTitle(p.title)); });
+      hiddenInList += rawPage.length - pageRows.length;
+      /* 전체 개수는 첫 페이지의 값만 쓴다 — 커서(더 보기) 페이지의 content-range 는 남은 개수라서 덮어쓰면 1개처럼 보인다 */
+      if (reset && rounds === 1) total = res.total;
+      /* v4.23d: 이 페이지 카드들의 썸네일을 해석해 붙인다(정적 thumbMap 0ms · 없는 글만 소량 보충 조회, 실패해도 목록은 그대로) */
+      try {
+        const resolved = await resolvePostThumbs(pageRows);
+        pageRows.forEach(function (p) {
+          if (!p || !p.id) return;
+          const t = resolved.get(String(p.id));
+          if (t) p._thumb = t;
+        });
+      } catch (eT) { /* 썸네일을 못 풀어도 태그 타일로 목록은 그대로 보인다 */ }
+      if (mySeq !== seq) return;
+      pageRows.forEach(function (p) {
+        if (p && p.id && !seen.has(p.id)) { seen.add(p.id); posts.push(p); fresh.push(p); }
+        if (p && p.tag && tags.indexOf(p.tag) < 0) { tags.push(p.tag); tagsAdded = true; }
+      });
+      if (tagsAdded) renderChips();
+      if (rawPage.length) cursor = { created_at: rawPage[rawPage.length - 1].created_at, id: rawPage[rawPage.length - 1].id };
+      hasMore = more;
+      loaded = true;
+      /* 숨긴 글만 있던 페이지면 다음 페이지를 이어서 받아 빈 목록을 막는다 */
+      if (pageRows.length || !more) break;
+    }
     if (reset && tag === 'all' && posts.length) store.noteLatestPost(posts[0].created_at);
     if (reset) el.posts.innerHTML = '';
     if (fresh.length) el.posts.insertAdjacentHTML('beforeend', fresh.map(postCardHtml).join(''));
@@ -223,7 +239,7 @@ async function loadPage(reset) {
     renderList();
   } catch (e) {
     if (mySeq !== seq) return;
-    if (reset && prev) { posts = prev.posts; seen = prev.seen; cursor = prev.cursor; hasMore = prev.hasMore; loaded = prev.loaded; total = prev.total; }
+    if (reset && prev) { posts = prev.posts; seen = prev.seen; cursor = prev.cursor; hasMore = prev.hasMore; loaded = prev.loaded; total = prev.total; hiddenInList = prev.hidden; }
     if (!posts.length) { error = '게시글을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'; }
     renderList();
   } finally {
@@ -268,14 +284,17 @@ function renderSubline() {
   if (error && !posts.length) right = '불러오기 실패';
   else if (loaded) {
     const label = tag === 'all' ? '전체' : tag;
-    if (total !== null && total !== undefined) right = label + ' ' + total + '개' + (hasMore ? ' · 지금 ' + posts.length + '개' : '');
+    if (total !== null && total !== undefined) {
+      const shownTotal = Math.max(0, total - hiddenInList);
+      right = label + ' ' + shownTotal + '개' + (hasMore ? ' · 지금 ' + posts.length + '개' : '');
+    }
     else right = label + ' · 지금 ' + posts.length + '개';
   }
   link.setSubline({ left: '게시판', right: right });
 }
 
 export function debug() {
-  return { tag: tag, count: posts.length, hasMore: hasMore, total: total, loading: loading, ids: posts.map(function (p) { return p.id; }),
+  return { tag: tag, count: posts.length, hasMore: hasMore, total: total, hidden: hiddenInList, loading: loading, ids: posts.map(function (p) { return p.id; }),
     thumbs: posts.map(function (p) { const t = p._thumb; return { id: String(p.id), tag: p.tag, source: t ? t.source : '', url: t ? t.url : '', count: t ? t.count : 0 }; }) };
 }
 

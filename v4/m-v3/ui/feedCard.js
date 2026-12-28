@@ -496,7 +496,7 @@ export function bindFeed(root, opts) {
     for (let i = 0; i < total; i++) {
       setToast(root, id, total > 1 ? ((i + 1) + ' / ' + total + '장 업로드 중…') : '사진을 올리는 중…', 60000);
       try {
-        const res = await feed.uploadPhoto(dog, files[i], { skipEmit: true, skipBoardPost: i > 0 });
+        const res = await feed.uploadPhoto(dog, files[i], { skipEmit: true });
         if (res && res.ok) { okN++; PHOTO_IDX.set(id, 0); }
         else if (res && res.code === 'login') { needLogin = true; break; }
       } catch (err) { /* 이 장은 실패 — 남은 사진은 계속 올린다 */ }

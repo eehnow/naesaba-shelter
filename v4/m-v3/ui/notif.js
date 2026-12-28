@@ -17,6 +17,7 @@ import { sbGet } from '../api.js';
 import * as store from '../data/store.js';
 import * as feed from '../data/feed.js';
 import * as exp from '../data/exp.js';
+import * as autoPhoto from '../data/autoPhoto.js';
 import { esc, nicknameOf, relTime } from '../data/format.js';
 import * as link from './link.js';
 
@@ -172,6 +173,32 @@ async function syncNow(force) {
     const postTitle = new Map();
     myPosts.forEach(function (p) { if (p && p.id) postTitle.set(String(p.id), String(p.title || '')); });
     const postIds = Array.from(postTitle.keys());
+    /* v4.23f: 옛 자동 사진 글('사진 · OO 새 사진이 올라왔어요')은 누르면 게시글 상세가 아니라 그 아이 피드(openDog)로 직행한다.
+       제목의 아이 이름으로 dogId 를 찾으므로, 그런 제목이 보이는데 아이 명부가 아직 없으면 한 번 받아 온다. */
+    const hasAutoTitleIn = function (map) {
+      let hit = false;
+      map.forEach(function (t) { if (autoPhoto.isAutoPhotoTitle(t)) hit = true; });
+      return hit;
+    };
+    const ensureDogsForPhotoNotif = async function () {
+      const cur = store.peekDogsIndex();
+      if (cur && cur.length) return;
+      try { await store.loadDogsIndex(); } catch (e0) { /* 아이 명부 없이도 알림은 그대로 */ }
+    };
+    if (hasAutoTitleIn(postTitle)) await ensureDogsForPhotoNotif();
+    const postDog = new Map();   /* post id → dog id (자동 사진 글일 때만) */
+    const notePostDog = function (pid, title) {
+      const id = String(pid || '');
+      if (!id || postDog.has(id)) return;
+      if (!autoPhoto.isAutoPhotoTitle(title)) return;
+      const hit = autoPhoto.resolveAutoPhotoDog({ title: title }, store.peekDogsIndex() || []);
+      if (hit && hit.dogId) postDog.set(id, String(hit.dogId));
+    };
+    postTitle.forEach(function (t, pid) { notePostDog(pid, t); });
+    const targetOfPost = function (pid) {
+      const did = postDog.get(String(pid));
+      return did ? { kind: 'dog', id: did } : { kind: 'post', id: String(pid) };
+    };
     const dogCdog = new Map();
     const myDogLatest = new Map();   /* dog_id → 내가 마지막으로 댓글 단 시각(ms) */
     myDogC.forEach(function (c) {
@@ -233,6 +260,12 @@ async function syncNow(force) {
     const followDogComments = myDogCmtDogs.length ? (res[k++] || []) : [];
     const extraTitles = needTitleIds.length ? (res[k++] || []) : [];
     (extraTitles || []).forEach(function (p) { if (p && p.id && !postTitle.has(String(p.id))) postTitle.set(String(p.id), String(p.title || '')); });
+    /* v4.23f: 내가 댓글 단 글 중에서도 옛 자동 사진 글을 찾으면 알림 목표를 그 아이 피드로 */
+    const extraAutoTitles = (extraTitles || []).filter(function (p) { return p && p.id && autoPhoto.isAutoPhotoTitle(p.title) && !postDog.has(String(p.id)); });
+    if (extraAutoTitles.length) {
+      await ensureDogsForPhotoNotif();
+      extraAutoTitles.forEach(function (p) { notePostDog(String(p.id), String(p.title || '')); });
+    }
     lastOk = !!(first[0] || first[1] || first[2]);
     lastSyncAt = Date.now();
 
@@ -259,7 +292,7 @@ async function syncNow(force) {
       const who = String(c.author || '누군가');
       if (myNick && who === myNick) return;
       const pid = String(c.post_id || '');
-      push({ id: 'bc:' + c.id, type: 'comment', label: '내 글에 댓글', who: who, text: String(c.body || ''), title: postTitle.get(pid) || '', iso: c.created_at, ts: tsOf(c.created_at), target: { kind: 'post', id: pid } });
+      push({ id: 'bc:' + c.id, type: 'comment', label: '내 글에 댓글', who: who, text: String(c.body || ''), title: postTitle.get(pid) || '', iso: c.created_at, ts: tsOf(c.created_at), target: targetOfPost(pid) });
     });
     /* 내 글에 달린 하트 */
     postLikes.forEach(function (l) {
@@ -267,7 +300,7 @@ async function syncNow(force) {
       const lu = String(l.user_id || '');
       if (!lu || lu === u) return;
       const pid = String(l.post_id || '');
-      push({ id: 'bpl:' + pid + ':' + lu + ':' + String(l.created_at || ''), type: 'like', label: '내 글에 하트', who: nickByUid.get(lu) || '누군가', text: '', title: postTitle.get(pid) || '', iso: l.created_at, ts: tsOf(l.created_at), target: { kind: 'post', id: pid } });
+      push({ id: 'bpl:' + pid + ':' + lu + ':' + String(l.created_at || ''), type: 'like', label: '내 글에 하트', who: nickByUid.get(lu) || '누군가', text: '', title: postTitle.get(pid) || '', iso: l.created_at, ts: tsOf(l.created_at), target: targetOfPost(pid) });
     });
     /* 내 댓글(아이)에 달린 하트 */
     dogCmLikes.forEach(function (l) {
@@ -287,7 +320,7 @@ async function syncNow(force) {
       const cid = String(l.comment_id || '');
       const pid = boardCpost.get(cid) || '';
       if (!pid) return;
-      push({ id: 'clb:' + cid + ':' + lu + ':' + String(l.created_at || ''), type: 'like', label: '내 댓글에 하트', who: nickByUid.get(lu) || '누군가', text: '', title: postTitle.get(pid) || '게시판 글', iso: l.created_at, ts: tsOf(l.created_at), target: { kind: 'post', id: pid } });
+      push({ id: 'clb:' + cid + ':' + lu + ':' + String(l.created_at || ''), type: 'like', label: '내 댓글에 하트', who: nickByUid.get(lu) || '누군가', text: '', title: postTitle.get(pid) || '게시판 글', iso: l.created_at, ts: tsOf(l.created_at), target: targetOfPost(pid) });
     });
     /* 내 사진이 있는 아이에 달린 새 댓글 */
     const dogSeenComment = new Set();
@@ -310,7 +343,7 @@ async function syncNow(force) {
       const who = String(c.author || '누군가');
       if (myNick && who === myNick) return;
       if (tsOf(c.created_at) <= myLast) return;
-      push({ id: 'bcf:' + cid, type: 'comment', label: '내 댓글 뒤에 새 댓글', who: who, text: String(c.body || ''), title: postTitle.get(pid) || '게시판 글', iso: c.created_at, ts: tsOf(c.created_at), target: { kind: 'post', id: pid } });
+      push({ id: 'bcf:' + cid, type: 'comment', label: '내 댓글 뒤에 새 댓글', who: who, text: String(c.body || ''), title: postTitle.get(pid) || '게시판 글', iso: c.created_at, ts: tsOf(c.created_at), target: targetOfPost(pid) });
     });
     followDogComments.forEach(function (c) {
       if (!c || !c.id) return;
