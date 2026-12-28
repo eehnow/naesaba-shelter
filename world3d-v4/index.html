@@ -1889,6 +1889,9 @@
 <!-- 1단계 코어(2026-12-29): 이동·회전 단일 기록자 movement.js · 기본 ON · ?move=0 이면 구코드로 즉시 롤백(?move=1 도 ON) -->
 <script>window.MOVEMENT_ON = (new URLSearchParams(location.search).get('move') !== '0');</script>
 <script src="js/movement.js?v=mv3"></script>
+<!-- 4차(2026-12-29): 2D 배치도 라이브 플레이 map2d-live.js · 기본 ON · ?map2d=0 이면 기존 정적 배치도 그대로 -->
+<script>window.MAP2D_ON = (new URLSearchParams(location.search).get('map2d') !== '0');</script>
+<script src="js/map2d-live.js?v=m2l1"></script>
 <script>
 (function () {
   'use strict';
@@ -14633,6 +14636,7 @@ cat:[
   /* v4.11: 토스트 클릭 0.25초 오터치 방지 — 탭 이동용 토스트에만. 똥 반응 토스트(noGuard)는 지연 0으로 즉시 반응 */
   var V4TOAST_GUARD_MS = 250;
   function v4Toast(text, onTap, ms, key, noGuard){
+    if (window.Map2dLive && Map2dLive.toast(text, onTap, ms, noGuard)) return;   // 4차: 2D 로 노는 중에는 지도 위에 같은 토스트
     var t = v4Dom('v4toast'); if (!t) return;
     try { if ((typeof v4AnyOverlayOpen === 'function' && v4AnyOverlayOpen()) || (typeof V4 !== 'undefined' && (V4.drawerOpen || V4.sheetOpen))){ v4HideToast(); return; } } catch (eOv) {}
     if (ms === undefined || ms === null) ms = 2500;
@@ -15298,8 +15302,10 @@ cat:[
     requestAnimationFrame(function(){ try { v4MapApply(); } catch (e) {} });
     setTimeout(function(){ try { v4MapApply(); } catch (e) {} }, 80);
     try { v4MapRender(); } catch (e3) {}
+    try { if (window.Map2dLive) Map2dLive.open(); } catch (e4) {}   // 4차: 라이브 스티커·탭 이동 시작 (?map2d=0 이면 아무 일 없음)
   }
   function v4Close2D(){
+    try { if (window.Map2dLive) Map2dLive.close(); } catch (e0) {}   // 4차: rAF 완전 정지
     var el = v4Dom('v42d'); if (el) el.hidden = true;
     V4MAP.open = false; V4MAP.ptrs = {}; V4MAP.drag = null; V4MAP.pinch = null;
     v4OvlDrop('2d');
@@ -15482,6 +15488,11 @@ cat:[
     if (pdd < 0.46) v36StartPoopClean(po);
     else { S.pendingPoop = po; v4Toast('똥을 치우러 가요 ›', null, 2500, 'poopgo', true); try { startTapWalk(po.x, po.z, true); } catch (eW) {} }   // v4.11: 탭 즉시 하단 토스트(지연 0)
   }
+  function v4TapKennel(kk){   // 견사 탭 — 3D 와 2D 지도가 같이 쓴다
+    var lb = (kk.cell && (kk.cell.label || kk.id)) || kk.id;
+    var nms = (kk.names || []).filter(Boolean);
+    v4Toast(lb + (nms.length ? ' · ' + nms.slice(0, 3).join(', ') + (nms.length > 3 ? ' 외' : '') : '') + ' ›', (function(nm){ return function(){ v4GoFeedByName(nm); }; })(nms[0]), 2600, 'k:' + kk.id);
+  }
   function v4PlotInfo(slot){
     var rec = v36RecOf(slot), day = v36DayOf(rec);
     if (!rec || !v4PlotPlanted(slot) || !isFinite(day) || day <= 0) return { act: 'plant', label: '텃밭 · 씨앗 심기 ›' };
@@ -15595,9 +15606,7 @@ cat:[
           return true;
         }
         if (hpk.type === 'kennel'){
-          var kk = hpk.ref; var lb = (kk.cell && (kk.cell.label || kk.id)) || kk.id;
-          var nms = (kk.names || []).filter(Boolean);
-          v4Toast(lb + (nms.length ? ' · ' + nms.slice(0, 3).join(', ') + (nms.length > 3 ? ' 외' : '') : '') + ' ›', (function(nm){ return function(){ v4GoFeedByName(nm); }; })(nms[0]), 2600, 'k:' + kk.id);
+          v4TapKennel(hpk.ref);
           return true;
         }
         if (hpk.type === 'roomdoor'){ v52DoorTap(hpk.ref); return true; }   // v52: 방 문 탭 → 들어가기 / 나가기
@@ -18706,6 +18715,11 @@ cat:[
   }
 
   v4WorldInit();
+  /* 4차: 2D 배치도 라이브 플레이 — 읽을 상태와 3D 탭 핸들러만 넘긴다 */
+  try { if (window.Map2dLive) Map2dLive.init({
+    S: S, P2: P2, ROSTER: ROSTER, ESCORT: ESCORT, V4GIFT: V4GIFT, V52: V52, V37: V37, V4MAP: V4MAP, V4DETOUR: V4DETOUR, co: function(){ return CO; }, dom: v4Dom, mapApply: v4MapApply,
+    walk: function(x, z){ return startTapWalk(x, z, true); }, beforeTap: function(){ v4GardenRunStop(); v37CloseTransient(); }, tapDog: v4TapDog, tapPoop: v4TapPoop, tapKennel: v4TapKennel, tapRoom: v52DoorTap, giftTap: v4GiftTap,
+    plotAct: v4PlotAct, plotInfo: v4PlotInfo, plotPlanted: v4PlotPlanted, recOf: v36RecOf, dayKey: dayKey }); } catch (eM2) {}
 
   // ============================================================
   // main loop
