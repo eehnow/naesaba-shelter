@@ -12288,146 +12288,6 @@ cat:[
     return !!v4AnimPlayOnce(p[0], p[1], o);
   }
 
-  /* ============================================================
-     3차 모션(2026-12-29) — 사람 다리 X자/안짱 보정 (Walk + Run · 24벌 공통 · 매 프레임 관절 위치 기반)
-       1) 무릎 X ≥ 골반 중심 ± minGap/2 → 허벅지(UpLeg)를 돌려 무릎을 바깥으로
-       2) 발목 X = 무릎 X → 정면에서 정강이 바깥 꺾임 0
-       3) 뼈 길이 유지(withX) · 발 방향(월드 쿼터니언) 원복
-     · weight = 재생 중인 Walk/Run(Jog) 유효 가중치 합(0~1) → 페이드인/아웃을 그대로 따라간다
-     · animate() 한 프레임: v4LegRestore() → mixer.update(dt) 1회 → v4LegFrame() 1회
-       PropertyMixer 는 값이 안 바뀐 뼈를 다시 쓰지 않으므로, 참고 구현의 mixer.update(0) 리셋 대신
-       '보정 전 자세를 되돌린 뒤 update' 로 같은 복원을 한다 → 프레임당 mixer.update 는 항상 1회
-     · 뼈 이름: 25뼈 mixamorig:LeftUpLeg/LeftLeg 와 22뼈 LeftUpperLeg/LeftLowerLeg(m07·m09) 둘 다 찾는다
-     ============================================================ */
-  var V4LEG = { on: true, minGap: 0.14, fix: null, root: null, err: null, applied: false, weight: 0, frames: 0, mixN: 0, log: {} };
-  var V4LEG_CLIPS = ['Walk', 'Run', 'Jog'];
-  var V4LEG_ALIAS = { UpLeg: ['UpLeg', 'UpperLeg'], Leg: ['Leg', 'LowerLeg'], Foot: ['Foot'] };
-  function v4LegBone(root, n){
-    var side = n.indexOf('Left') === 0 ? 'Left' : 'Right', al = V4LEG_ALIAS[n.slice(side.length)] || [n.slice(side.length)], found = null;
-    root.traverse(function(o){
-      if (found || !o.isBone) return;
-      var nm = String(o.name || '').replace(/^mixamorig[:_]?/i, '');
-      for (var i = 0; i < al.length; i++) if (nm === side + al[i]){ found = o; return; }
-    });
-    return found;
-  }
-  function v4MakeLegFix(root, opts){
-    opts = opts || {};
-    var minGap = (opts.minGap != null) ? +opts.minGap : V4LEG.minGap;
-    var names = ['LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot'];
-    var got = {};
-    for (var i = 0; i < names.length; i++){
-      var ob = v4LegBone(root, names[i]);
-      if (!ob) throw new Error('bone not found: ' + names[i]);
-      got[names[i]] = ob;
-    }
-    var legs = ['Left', 'Right'].map(function(p){ return { up: got[p + 'UpLeg'], low: got[p + 'Leg'], foot: got[p + 'Foot'], side: 1 }; });
-    var pos = function(b){ return root.worldToLocal(b.getWorldPosition(new THREE.Vector3())); };
-    var worldQ = function(b){ return b.getWorldQuaternion(new THREE.Quaternion()); };
-    root.updateWorldMatrix(true, true);
-    var centerX = function(){ return (pos(legs[0].up).x + pos(legs[1].up).x) / 2; };
-    var c0 = centerX();
-    legs.forEach(function(l){ l.side = Math.sign(pos(l.up).x - c0) || 1; });
-    /* 기본 자세(bind)에서 무릎 간격/발 간격 비율 — 정상 리그 0.83~0.88. f_cardigan 은 무릎 뼈가 거의 한가운데(0.05)에 박혀 있어
-       뼈를 minGap 만큼 벌리면 치마 옆자락이 찢어진다 → 그 오차(off)를 빼고 '보이는 무릎'이 minGap 이 되게 한다.
-       정상 리그는 off = 0 → 참고 구현과 같은 식(무릎 minGap · 발목 X = 무릎 X) */
-    var bindOff = 0;
-    root.traverse(function(o){
-      if (bindOff || !o.isSkinnedMesh || !o.skeleton) return;
-      var bx = function(b){ var i = o.skeleton.bones.indexOf(b); if (i < 0) return NaN; var m = o.skeleton.boneInverses[i]; return Math.abs(m.determinant()) < 1e-12 ? NaN : new THREE.Matrix4().copy(m).invert().elements[12]; };
-      var kn = Math.abs(bx(legs[0].low) - bx(legs[1].low)), ft = Math.abs(bx(legs[0].foot) - bx(legs[1].foot)), q = kn / ft;
-      if (isFinite(q) && q < 0.5) bindOff = 1 - q / 0.85;
-    });
-    function setWorldQ(bone, q){
-      bone.quaternion.copy(worldQ(bone.parent).invert().multiply(q));
-      bone.updateWorldMatrix(false, true);
-    }
-    /* 뼈 길이를 유지한 채 끝점의 좌우(X)만 x 로 옮긴 목표점 */
-    function withX(start, end, x){
-      var L = start.distanceTo(end);
-      var dx = THREE.MathUtils.clamp(x - start.x, -L, L);
-      var r = Math.hypot(end.y - start.y, end.z - start.z);
-      var k = r > 1e-6 ? Math.sqrt(L * L - dx * dx) / r : 0;
-      return new THREE.Vector3(start.x + dx, start.y + (end.y - start.y) * k, start.z + (end.z - start.z) * k);
-    }
-    /* bone→child 방향이 target(루트 로컬)을 향하도록 회전 */
-    function aim(bone, child, target){
-      var o = bone.getWorldPosition(new THREE.Vector3());
-      var from = child.getWorldPosition(new THREE.Vector3()).sub(o).normalize();
-      var to = root.localToWorld(target.clone()).sub(o).normalize();
-      var dq = new THREE.Quaternion().setFromUnitVectors(from, to);
-      setWorldQ(bone, worldQ(bone).premultiply(dq));
-    }
-    function apply(weight){
-      if (weight == null) weight = 1;
-      if (weight <= 0) return;
-      root.updateWorldMatrix(true, true);
-      var half = minGap / root.getWorldScale(new THREE.Vector3()).x / 2;
-      var c = centerX(), off = half * bindOff;   /* 정상 리그 0 */
-      for (var j = 0; j < legs.length; j++){
-        var l = legs[j];
-        var footQ = worldQ(l.foot);
-        /* 1) 무릎: 자기 쪽으로 최소 half 만큼 바깥 */
-        var H = pos(l.up), K = pos(l.low);
-        var kx = c + l.side * Math.max(l.side * (K.x - c), half - off);
-        aim(l.up, l.low, withX(H, K, THREE.MathUtils.lerp(K.x, kx, weight)));
-        /* 2) 정강이: 정면에서 수직 (발목 X = 무릎 X) */
-        var K2 = pos(l.low), A = pos(l.foot);
-        aim(l.low, l.foot, withX(K2, A, THREE.MathUtils.lerp(A.x, K2.x + l.side * off, weight)));
-        /* 3) 발 방향 원복 */
-        setWorldQ(l.foot, footQ);
-      }
-    }
-    /* 진단(루트 로컬): knee 자체가 자기 쪽 거리 · shinOut > 0 이면 정강이 바깥 꺾임 */
-    function measure(){
-      root.updateWorldMatrix(true, true);
-      var c = centerX();
-      return legs.map(function(l){
-        var K = pos(l.low), A = pos(l.foot);
-        return { knee: l.side * (K.x - c), shinOut: l.side * (A.x - K.x) };
-      });
-    }
-    /* 보정 직전(믹서가 쓴) 원본 자세 보관 → 다음 mixer.update 직전에 되돌린다 */
-    var bones = names.map(function(n){ return got[n]; }), raw = bones.map(function(b){ return b.quaternion.clone(); });
-    function keep(){ for (var a = 0; a < 6; a++) raw[a].copy(bones[a].quaternion); }
-    function restore(){ for (var b = 0; b < 6; b++) bones[b].quaternion.copy(raw[b]); }
-    return { apply: apply, measure: measure, keep: keep, restore: restore, bones: bones.map(function(b){ return b.name; }),
-      bindOff: bindOff, setGap: function(g){ minGap = +g; }, gap: function(){ return minGap; } };
-  }
-  /* 아바타(옷) 교체마다 새 뼈에 다시 붙인다 — 성공/실패를 벌별로 기록(진단) */
-  function v4LegEnsure(){
-    var H = S.human; if (!H || !H.root) return null;
-    if (V4LEG.root === H.root) return V4LEG.fix;
-    V4LEG.root = H.root; V4LEG.fix = null; V4LEG.err = null; V4LEG.applied = false;
-    try { V4LEG.fix = v4MakeLegFix(H.root, { minGap: V4LEG.minGap }); }
-    catch (eL) { V4LEG.err = String((eL && eL.message) || eL); try { console.warn('[v4 leg] 보정 부착 실패: ' + V4LEG.err); } catch (eCw) {} }
-    try { V4LEG.log[V37.gender + '_' + V37.outfit] = V4LEG.fix ? 'ok' : V4LEG.err; } catch (eLg) {}
-    return V4LEG.fix;
-  }
-  function v4LegRestore(){
-    if (!V4LEG.applied) return;
-    V4LEG.applied = false;
-    if (V4LEG.fix && S.human && V4LEG.root === S.human.root) V4LEG.fix.restore();
-  }
-  function v4LegFrame(){
-    var H = S.human; if (!H || !H.actions) return;
-    var fix = v4LegEnsure(), w = 0;
-    V4LEG.frames++;
-    if (V4LEG.on) for (var i = 0; i < V4LEG_CLIPS.length; i++){ var a = H.actions[V4LEG_CLIPS[i]]; if (a && a.isScheduled()) w += a.getEffectiveWeight(); }
-    w = Math.max(0, Math.min(1, w)); V4LEG.weight = w;
-    if (!fix || w <= 0.001) return;
-    fix.keep(); fix.apply(w); V4LEG.applied = true;
-  }
-  function v4LegInfo(){
-    var fix = v4LegEnsure(), o = { on: V4LEG.on, minGap: V4LEG.minGap, attached: !!fix, err: V4LEG.err, bones: fix ? fix.bones : null, bindOff: fix ? +fix.bindOff.toFixed(3) : null, weight: +V4LEG.weight.toFixed(3), frames: V4LEG.frames, mixerUpdates: V4LEG.mixN, log: V4LEG.log };
-    if (fix){
-      var ws = V4LEG.root.getWorldScale(new THREE.Vector3()).x, m = fix.measure();
-      o.kneeGap = +((m[0].knee + m[1].knee) * ws).toFixed(4);
-      o.shinOut = m.map(function(q){ return +(q.shinOut * ws).toFixed(4); });
-    }
-    return o;
-  }
-
   function v37ApplyHero(gender, outfit, silent){
     if (!S.human) return;
     if (V37.busy){ V37.pend = { gender: gender, outfit: outfit, silent: silent }; return; }   // 2026-12-26: 빠른 연타 — 불러오는 중이면 마지막 요청을 대기했다가 이어서 적용
@@ -18736,7 +18596,7 @@ cat:[
     V36LOOP.last = _nm;
     var dt = Math.min(S.clock.getDelta(), 0.05);
     var now = _nm;
-    if (S.human){ v4LegRestore(); S.human.mixer.update(dt); V4LEG.mixN++; v4LegFrame(); }   // 3차 모션: 되돌리기 → mixer 1회 → 다리 보정 1회
+    if (S.human) S.human.mixer.update(dt);
     if (S.dogs && S.dogs.length){
       for (var di = 0; di < S.dogs.length; di++){
         var dg = S.dogs[di];
@@ -19120,30 +18980,7 @@ cat:[
           },
           /* v4.16 (48/49번) 검수용 — 동행견 상태 · 목줄 유효성 · 상태 가드 */
           /* v4.16 검수용: 게임 루프를 렌더 없이 고정 dt 로 진행 (소프트웨어 GL 환경에서 걷기·동행 검증용) */
-          /* 3차 모션 진단 — 다리 보정(24벌) · hybridGallop(21종) */
-          v4leg: {
-            info: v4LegInfo,
-            set: function(o){ o = o || {}; if (o.on != null) V4LEG.on = !!o.on; if (o.minGap != null){ V4LEG.minGap = +o.minGap; if (V4LEG.fix) V4LEG.fix.setGap(V4LEG.minGap); } return v4LegInfo(); },
-            pose: function(clip, phase){   // 클립을 한 자세에 멈춰 세운다(확인·촬영용) — 이후 자세는 게임 루프의 mixer.update + 보정이 그대로 만든다
-              var H = S.human, a = H && H.actions[clip]; if (!a) return null;
-              H.mixer.stopAllAction(); a.reset(); a.enabled = true; a.setEffectiveWeight(1); a.play();
-              a.time = (phase || 0) * a.getClip().duration; a.setEffectiveTimeScale(0); H.current = a;
-              return { clip: clip, t: a.time, dur: a.getClip().duration };
-            },
-            sweep: function(clip, n){   // 한 바퀴 n등분: 보정 전/후 무릎 간격(좌우 합 · wu)과 정강이 꺾임, 뼈 길이 오차
-              var H = S.human, fix = v4LegEnsure(); if (!fix || !this.pose(clip, 0)) return null;
-              n = n || 16; var ws = H.root.getWorldScale(new THREE.Vector3()).x, act = H.current, o = { clip: clip, raw: [], fix: [], shinRaw: 0, shinFix: 0 };
-              v4LegRestore();
-              for (var i = 0; i < n; i++){
-                act.time = i / n * act.getClip().duration; H.mixer.update(0);
-                var m0 = fix.measure(); fix.keep(); fix.apply(1); var m1 = fix.measure(); fix.restore();
-                o.raw.push(+((m0[0].knee + m0[1].knee) * ws).toFixed(4)); o.fix.push(+((m1[0].knee + m1[1].knee) * ws).toFixed(4));
-                m0.forEach(function(q){ o.shinRaw = Math.max(o.shinRaw, Math.abs(q.shinOut * ws)); }); m1.forEach(function(q){ o.shinFix = Math.max(o.shinFix, Math.abs(q.shinOut * ws)); });
-              }
-              o.rawMin = Math.min.apply(null, o.raw); o.fixMin = Math.min.apply(null, o.fix); o.fixMax = Math.max.apply(null, o.fix);
-              return o;
-            }
-          },
+          /* 3차 모션 진단 — hybridGallop(21종) */
           v4route: {
             force: function(z){ V4ROUTE.force = V4ROUTE.ways[z] ? z : ''; return V4ROUTE.force; },
             state: function(){ return { on: V4ROUTE.on, zone: V4ROUTE.zone, name: V4ROUTE.name, len: +V49_LOOP.len.toFixed(2), hist: V4ROUTE.hist, fail: V4ROUTE.fail, join: !!V4STR.join, joins: V4STR.joins, fails: V4STR.fails, act: V4STR.act, actIn: +(V4STR.actIn || 0).toFixed(1), greets: V4STR.greets, timer: V4WALKT.ms, timerMax: V4WALKT.MS }; },
