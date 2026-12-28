@@ -16084,9 +16084,9 @@ cat:[
   var W3T_FIX_DIR = 'assets/pets_fix/';
   var W3T_FIX_VER = 'sf2';
   var W3T_PETS = [
-    { id: 'baekgu', name: '백구', grp: '강아지', orig: 'assets/baekgu_rigged_v5.glb', fix: W3T_FIX_DIR + 'baekgu_rigged_v5_seamfix.glb', scaleKey: 'baekgu', kind: 'dog' },
-    { id: 'hwanggu', name: '황구', grp: '강아지', orig: 'assets/hwanggu_rigged_v5.glb', fix: W3T_FIX_DIR + 'hwanggu_rigged_v5_seamfix.glb', scaleKey: 'baekgu', kind: 'dog' },
-    { id: 'heukgu', name: '흑구', grp: '강아지', orig: 'assets/heukgu_rigged_v5_allblack.glb', fix: W3T_FIX_DIR + 'heukgu_rigged_v5_allblack_seamfix.glb', scaleKey: 'baekgu', kind: 'dog' },
+    { id: 'baekgu', name: '백구', grp: '강아지', orig: 'assets/baekgu_rigged_v5.glb', fix: W3T_FIX_DIR + 'baekgu_rigged_v5_seamfix.glb', scaleKey: 'baekgu', kind: 'dog', v5: true },
+    { id: 'hwanggu', name: '황구', grp: '강아지', orig: 'assets/hwanggu_rigged_v5.glb', fix: W3T_FIX_DIR + 'hwanggu_rigged_v5_seamfix.glb', scaleKey: 'baekgu', kind: 'dog', v5: true },
+    { id: 'heukgu', name: '흑구', grp: '강아지', orig: 'assets/heukgu_rigged_v5_allblack.glb', fix: W3T_FIX_DIR + 'heukgu_rigged_v5_allblack_seamfix.glb', scaleKey: 'baekgu', kind: 'dog', v5: true },
     { id: 'bichon', name: '비숑', grp: '강아지', orig: 'assets/pets/bichon_rigged_v4.glb', fix: W3T_FIX_DIR + 'bichon_rigged_v4_stretchfix.glb', scaleKey: 'bichon', kind: 'dog' },
     { id: 'dachshund', name: '닥스훈트', grp: '강아지', orig: 'assets/pets16_rigged_v1/dachshund.glb', fix: null, scaleKey: 'dachshund', kind: 'dog' },
     { id: 'golden_retriever', name: '골든 리트리버', grp: '강아지', orig: 'assets/pets16_rigged_v1/golden_retriever.glb', fix: null, scaleKey: 'golden_retriever', kind: 'dog', bright: 'semo' },
@@ -16116,7 +16116,8 @@ cat:[
     clipIdx: 0, clipName: null,   /* 테스트 동물의 gltf.animations 전체 클립 순환 (0-based) */
     fix: true,             /* true = 수정 후(seamfix) · false = 기존 원본 */
     comp: 0, compActual: null, compDist: 0, compYawH: null, compYawP: null,   /* ◀ 동행 모드 ▶ 0=꺼짐 · 1..5 */
-    xlegFix: true,         /* 사람 Run 다리 X 보정 — true=보정(RunFix) · false=원본(Run) */
+    xlegFix: true,         /* 사람 Run 다리 X 보정 — true=보정(fixRunLegs 매 프레임 관절 보정) · false=원본(Run) */
+    dogMode: 'hybrid',     /* 강아지 Gallop 비교 — 'orig' 원본 · 'hybrid' 하이브리드(기본) · 'v5' 백구 v5 전체 */
     spawned: false, pet: null, petRoot: null, petHome: null,
     cache: {}, cacheOrder: [], loading: {}, petToken: 0, petLoading: false, petErr: null,
     waitN: 0,
@@ -16191,6 +16192,7 @@ cat:[
         + '#w3tCompSeg{flex:1 1 0}'
         + '#w3tCompInfo{display:flex;align-items:center;justify-content:center;height:22px;padding:0 8px;border-radius:999px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);color:#fff;font-size:10px;font-weight:800;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 2px rgba(0,0,0,.40);font-variant-numeric:tabular-nums}'
         + '#w3tXlegSeg button{font-size:11px}'
+        + '#w3tDogModeSeg button{font-size:10.5px;letter-spacing:-.045em;padding:0 2px}'
         + '#w3tThunderNext{font-size:10px;font-weight:900;opacity:.9}'
         + 'body.v4-sheet-open #w3tHud, body.v4-v3sheet #w3tHud{display:none !important}'
         + 'body.w3t-open #v4toast{bottom:calc(382px + env(safe-area-inset-bottom)) !important}'
@@ -16220,6 +16222,13 @@ cat:[
       +     '<div class="w3t-dseg" id="w3tXlegSeg" role="group" aria-label="Run 다리 X 보정">'
       +       '<button type="button" data-w3t-xleg="1">Run 보정</button>'
       +       '<button type="button" data-w3t-xleg="0">Run 원본</button>'
+      +     '</div>'
+      +   '</div>'
+      +   '<div class="w3t-drow">'
+      +     '<div class="w3t-dseg" id="w3tDogModeSeg" role="group" aria-label="강아지 Gallop 비교">'
+      +       '<button type="button" data-w3t-dogmode="orig">원본</button>'
+      +       '<button type="button" data-w3t-dogmode="hybrid">하이브리드</button>'
+      +       '<button type="button" data-w3t-dogmode="v5">백구 v5 전체</button>'
       +     '</div>'
       +   '</div>'
       +   '<div class="w3t-drow">'
@@ -16280,6 +16289,7 @@ cat:[
       v = b.getAttribute('data-w3t-gender'); if (v){ w3tSetGender(v); return; }
       v = b.getAttribute('data-w3t-fix'); if (v !== null && v !== undefined && v !== ''){ w3tSetFix(v === '1'); return; }
       v = b.getAttribute('data-w3t-xleg'); if (v !== null && v !== undefined && v !== ''){ w3tSetXLeg(v === '1'); return; }
+      v = b.getAttribute('data-w3t-dogmode'); if (v){ w3tSetDogMode(v); return; }
       v = b.getAttribute('data-w3t-time'); if (v){ w3tSetTime(v); return; }
       v = b.getAttribute('data-w3t-sfx'); if (v){ if (v === 'thunder') w3tPlayThunder(true); else w3tPlaySfx(v); w3tSyncHud(); return; }
     });
@@ -16335,12 +16345,15 @@ cat:[
       if (!W3T.comp){ cpI.textContent = '동행 꺼짐 — ◀ ▶ 로 5가지 동행 모드'; }
       else {
         var ca = W3T.compActual || {};
-        function _cl(nm){ return nm === 'RunFix' ? 'Run 보정' : nm === 'Run' ? 'Run 원본' : (nm || '—'); }
+        function _cl(nm){ return nm === 'RunFix' ? 'Run 보정' : nm === 'Run' ? (W3T.xlegFix ? 'Run 보정' : 'Run 원본') : nm === 'GallopHybrid' ? 'Gallop 하이브리드' : nm === 'GallopV5' ? 'Gallop 백구v5' : nm === 'Gallop' ? 'Gallop 원본' : (nm || '—'); }
         cpI.textContent = '사람 ' + _cl(ca.heroClip) + (ca.heroFallback ? '(대체)' : '') + ' ' + (ca.heroTsActual || cdef.heroTs) + 'x · ' + (W3T.pet ? W3T.pet.p.name + ' ' : '') + _cl(ca.dogClip) + (ca.dogFallback ? '(대체)' : '') + ' ' + (ca.dogTsActual || cdef.dogTs) + 'x' + (W3T_ANIM.state !== 'ready' ? ' · Run 로딩…' : '');
       }
     }
     var xBtns = el.querySelectorAll('[data-w3t-xleg]');
     for (i = 0; i < xBtns.length; i++){ b = xBtns[i]; var onX = (b.getAttribute('data-w3t-xleg') === '1') === !!W3T.xlegFix; b.classList.toggle('on', onX); b.setAttribute('aria-pressed', onX ? 'true' : 'false'); }
+    var dmBtns = el.querySelectorAll('[data-w3t-dogmode]');
+    var v5Pet = !!(W3T.pet && W3T.pet.p && W3T.pet.p.v5);
+    for (i = 0; i < dmBtns.length; i++){ b = dmBtns[i]; var dmv = b.getAttribute('data-w3t-dogmode'); var onD = dmv === W3T.dogMode; b.classList.toggle('on', onD); b.classList.toggle('dim', v5Pet && dmv !== 'orig'); b.setAttribute('aria-pressed', onD ? 'true' : 'false'); }
     var fb = document.getElementById('w3tFree');
     if (fb){ fb.classList.toggle('on', !!FREE.on); fb.setAttribute('aria-pressed', FREE.on ? 'true' : 'false'); }
     var wxN = document.getElementById('w3tWxName');
@@ -16419,7 +16432,144 @@ cat:[
     W3T.petRoot = g; W3T.petHome = { x: bx, z: bz };
     return g;
   }
-  function w3tBuildPet(gltf, p, useFix, url){
+  /* ============================================================
+     world3d-test (2026-12-29 rev4) — 강아지 하이브리드 Gallop (hybridGallop.js 방식)
+       · 소스 = assets/baekgu_rigged_v5.glb (35뼈 · 37노드) Gallop 0.48s
+       · 몸통·머리·목·꼬리·뒷다리 = 백구 v5 / 앞다리 = 각 강아지 원본 Gallop (followBody 0.3)
+       · 모든 24종 GLB 가 같은 35뼈 이름(Hips·Spine·Spine1·Spine2·Neck·Neck1·Head·Tail1~5·*UpLeg·*Leg·*Hock·*Foot·*Toe_End)을 쓴다 → map 이름 치환 0
+       · 짝 없는 뼈(37↔38)는 기본 자세 고정 + console.warn 만 (크래시 0)
+       · 회전 + Hips 높이(position)만 이식 · 클립 전체 발 높이 1회 상수 보정(lift)
+       · 굽기 전 두 클론을 모두 "발 y=0 · +Z 정면" 으로 정규화(v5 원본은 발이 y=-0.40, 일부 v4 펫은 -0.34~-0.41)
+       · 결과: actions['GallopHybrid'] (기본) · actions['GallopV5'] (백구 v5 전체) · 원래 Gallop = 원본
+     ============================================================ */
+  var W3T_DOG = { followBody: 0.3, phase: 0, fps: 30,
+    frontRoots: ['LeftFrontUpLeg', 'RightFrontUpLeg'],
+    pawNames: ['LeftFrontToe_End', 'RightFrontToe_End', 'LeftToe_End', 'RightToe_End'] };
+  var W3T_V5 = { gltf: null, gallop: null, loading: null, err: null };
+
+  function w3tLoadV5(){
+    if (W3T_V5.gltf) return Promise.resolve(W3T_V5.gltf);
+    if (W3T_V5.loading) return W3T_V5.loading;
+    W3T_V5.loading = loadGLB('assets/baekgu_rigged_v5.glb').then(function(g){
+      var gal = null;
+      (g.animations || []).forEach(function(c){ if (c.name === 'Gallop') gal = c; });
+      if (!gal) throw new Error('baekgu v5 Gallop 클립 없음');
+      W3T_V5.gltf = g; W3T_V5.gallop = gal; W3T_V5.err = null;
+      return g;
+    }, function(e){ W3T_V5.loading = null; W3T_V5.err = String((e && (e.message || e.type)) || e); throw e; });
+    return W3T_V5.loading;
+  }
+
+  /* 하이브리드 굽기용 클론 — 원본 스킨드 클론 + 루트 초기화 + 최저 발 위치를 y=0 으로 lift */
+  function w3tBakeClone(sceneObj){
+    var c = v35CloneSkinned(sceneObj);
+    c.position.set(0, 0, 0); c.quaternion.identity();
+    c.updateWorldMatrix(true, true);
+    var minY = Infinity, i, b, y;
+    for (i = 0; i < W3T_DOG.pawNames.length; i++){
+      b = c.getObjectByName(W3T_DOG.pawNames[i]);
+      if (b){ y = b.getWorldPosition(new THREE.Vector3()).y; if (y < minY) minY = y; }
+    }
+    if (isFinite(minY) && Math.abs(minY) > 1e-5){ c.position.y = -minY; c.updateWorldMatrix(true, true); }
+    return c;
+  }
+
+  /* hybridGallop.js 이식 — src(백구 v5) 클립의 회전과 Hips 높이를 dst 리그 뼈 이름에 월드 델타로 굽는다.
+     frontRoots 를 비우면 '백구 v5 전체' 클립. onWarn(str) 로 짝 없는 뼈를 모은다. */
+  function w3tBakeHybridGallop(o){
+    var srcScene = o.src, srcClip = o.srcClip, dstScene = o.dst, dstClip = o.dstClip;
+    var frontRoots = o.frontRoots || [], pawNames = o.pawNames || W3T_DOG.pawNames, map = o.map || {};
+    var hipsName = o.hipsName || 'Hips';
+    var followBody = (o.followBody == null) ? 0.3 : o.followBody;
+    var phase = o.phase || 0, fps = o.fps || 30, onWarn = o.onWarn || null;
+    var s = w3tBakeClone(srcScene), d = w3tBakeClone(dstScene), f = w3tBakeClone(dstScene);
+
+    var bones = [];
+    d.traverse(function(obj){ if (obj.isBone) bones.push(obj); });   /* 부모가 항상 먼저 */
+    function by(root, n){ var b = root.getObjectByName(n); if (!b) throw new Error('bone not found: ' + n); return b; }
+    function wq(obj){ return obj.getWorldQuaternion(new THREE.Quaternion()); }
+    function wp(obj){ return obj.getWorldPosition(new THREE.Vector3()); }
+
+    var front = {};
+    frontRoots.forEach(function(n){ by(d, n).traverse(function(b){ front[b.name] = 1; }); });
+
+    var rest = new Map();
+    bones.forEach(function(b){
+      var sb = s.getObjectByName(map[b.name] || b.name);
+      if (!sb && !front[b.name]){ var msg = 'src에 없는 뼈(고정됨): ' + b.name; if (onWarn) onWarn(msg); try { console.warn('[w3t hybrid] ' + msg); } catch (eCw) {} }
+      rest.set(b.name, { sb: sb, srcW: sb ? wq(sb) : null, dstW: wq(b), local: b.quaternion.clone() });
+    });
+
+    var sHips = by(s, map[hipsName] || hipsName), dHips = by(d, hipsName);
+    var sHipsRest = wp(sHips), dHipsRest = wp(dHips);
+    var ratio = dHipsRest.y / sHipsRest.y;
+    var pawRestY = Math.min.apply(null, pawNames.map(function(n){ return wp(by(d, n)).y; }));
+
+    var mixS = new THREE.AnimationMixer(s), mixF = new THREE.AnimationMixer(f);
+    mixS.clipAction(srcClip).play();
+    mixF.clipAction(dstClip).play();
+
+    var n = Math.ceil(srcClip.duration * fps);
+    var times = []; for (var ti = 0; ti <= n; ti++) times.push((ti / n) * srcClip.duration);
+    var tmpV = new THREE.Vector3();
+
+    function pass(lift){
+      var quats = new Map(), hipsPos = [];
+      bones.forEach(function(b){ quats.set(b.name, []); });
+      var minPaw = Infinity;
+      for (var i = 0; i <= n; i++){
+        var u = i / n;
+        mixS.setTime(u * srcClip.duration);
+        mixF.setTime(((u + phase) % 1) * dstClip.duration);
+        s.updateWorldMatrix(true, true);
+        f.updateWorldMatrix(true, true);
+        for (var bi = 0; bi < bones.length; bi++){
+          var b = bones[bi], r = rest.get(b.name);
+          if (b === dHips){
+            var p = wp(sHips).sub(sHipsRest).multiplyScalar(ratio).add(dHipsRest);
+            p.y += lift;
+            b.parent.updateWorldMatrix(true, false);
+            b.position.copy(b.parent.worldToLocal(p));
+            hipsPos.push(b.position.x, b.position.y, b.position.z);
+          }
+          if (front[b.name]){
+            var fb = f.getObjectByName(b.name);
+            if (frontRoots.indexOf(b.name) >= 0){
+              var keep = wq(fb);                                        /* 원본 모델 공간 방향 */
+              var follow = wq(b.parent).multiply(fb.quaternion);        /* 가슴 따라가기 */
+              keep.slerp(follow, followBody);
+              b.quaternion.copy(wq(b.parent).invert().multiply(keep));
+            } else {
+              b.quaternion.copy(fb.quaternion);
+            }
+          } else if (r.sb){
+            var w = wq(r.sb).multiply(r.srcW.clone().invert()).multiply(r.dstW);   /* 월드 델타 */
+            b.quaternion.copy(wq(b.parent).invert().multiply(w));
+          } else {
+            b.quaternion.copy(r.local);
+          }
+          var qa = b.quaternion;
+          quats.get(b.name).push(qa.x, qa.y, qa.z, qa.w);
+        }
+        d.updateWorldMatrix(true, true);
+        for (var pi = 0; pi < pawNames.length; pi++){ var py = wp(by(d, pawNames[pi])).y; if (py < minPaw) minPaw = py; }
+      }
+      return { quats: quats, hipsPos: hipsPos, minPaw: minPaw };
+    }
+
+    var out = pass(0);
+    var lift = Math.max(0, pawRestY - out.minPaw);   /* 클립 전체에 상수 보정 */
+    if (lift > 0) out = pass(lift);
+
+    /* 회전 + Hips 위치만 (다른 position/scale 트랙 금지) */
+    var tracks = bones.map(function(b){
+      return new THREE.QuaternionKeyframeTrack(b.name + '.quaternion', times.slice(), out.quats.get(b.name));
+    });
+    tracks.push(new THREE.VectorKeyframeTrack(dHips.name + '.position', times.slice(), out.hipsPos));
+    return { clip: new THREE.AnimationClip(o.name || 'GallopHybrid', srcClip.duration, tracks), ratio: ratio, lift: lift, keys: n + 1, minPaw: out.minPaw, pawRestY: pawRestY };
+  }
+
+  function w3tBuildPet(gltf, p, useFix, url, v5gltf){
     var root = w3tEnsurePetRoot();
     if (W3T.pet && W3T.pet.holder){ try { root.remove(W3T.pet.holder); } catch (e0) {} try { W3T.pet.mixer.stopAllAction(); } catch (e1) {} }
     try {
@@ -16437,8 +16587,27 @@ cat:[
       holder.scale.setScalar(scl);
       root.add(holder);
       var mixer = new THREE.AnimationMixer(src); var actions = {}; var clips = [];
-      (gltf.animations || []).forEach(function(c){ actions[c.name] = mixer.clipAction(c); clips.push(c.name); });
-      W3T.pet = { holder: holder, src: src, mixer: mixer, actions: actions, clips: clips, cur: null, clip: null, speed: null, p: p, url: url, fixed: !!useFix, h: h, w: +(sz2.x * scl).toFixed(3), l: +(sz2.z * scl).toFixed(3) };
+      var clipByName = {};
+      (gltf.animations || []).forEach(function(c){ actions[c.name] = mixer.clipAction(c); clips.push(c.name); clipByName[c.name] = c; });
+      var rec = { holder: holder, src: src, mixer: mixer, actions: actions, clips: clips, cur: null, clip: null, speed: null, p: p, url: url, fixed: !!useFix, h: h, w: +(sz2.x * scl).toFixed(3), l: +(sz2.z * scl).toFixed(3), hybrid: null };
+      /* 2026-12-29: 하이브리드 Gallop 굽기 (v5 자체 모델 백구·황구·흑구는 원본=v5 라 건너뜀) */
+      if (!p.v5 && v5gltf && W3T_V5.gallop && clipByName['Gallop'] && actions['Gallop']){
+        try {
+          var t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : 0;
+          var warns = [];
+          var onWarn = function(m){ if (warns.length < 8) warns.push(m); };
+          var hb = w3tBakeHybridGallop({ name: 'GallopHybrid', src: v5gltf.scene, srcClip: W3T_V5.gallop, dst: gltf.scene, dstClip: clipByName['Gallop'], frontRoots: W3T_DOG.frontRoots, pawNames: W3T_DOG.pawNames, map: {}, hipsName: 'Hips', followBody: W3T_DOG.followBody, phase: W3T_DOG.phase, fps: W3T_DOG.fps, onWarn: onWarn });
+          rec.actions['GallopHybrid'] = mixer.clipAction(hb.clip);
+          var vb = w3tBakeHybridGallop({ name: 'GallopV5', src: v5gltf.scene, srcClip: W3T_V5.gallop, dst: gltf.scene, dstClip: clipByName['Gallop'], frontRoots: [], pawNames: W3T_DOG.pawNames, map: {}, hipsName: 'Hips', followBody: 0, phase: 0, fps: W3T_DOG.fps, onWarn: onWarn });
+          rec.actions['GallopV5'] = mixer.clipAction(vb.clip);
+          rec.hybrid = { ok: true, ms: Math.round(performance.now() - t0), dur: +hb.clip.duration.toFixed(3), tracks: hb.clip.tracks.length, keys: hb.keys, ratio: +hb.ratio.toFixed(3), lift: +hb.lift.toFixed(3), warns: warns };
+        } catch (eHy) {
+          rec.hybrid = { ok: false, err: String((eHy && eHy.message) || eHy) };
+          try { console.warn('[w3t hybrid] 굽기 실패:', rec.hybrid.err); } catch (eCw) {}
+          try { delete rec.actions['GallopHybrid']; delete rec.actions['GallopV5']; } catch (eDl) {}
+        }
+      }
+      W3T.pet = rec;
       try { v36BrightenAnimal(holder, p.bright || (p.kind === 'cat' ? 'cat' : 'dog')); } catch (eBr) {}
       w3tPlayPetClip();
       W3T.petErr = null;
@@ -16457,11 +16626,32 @@ cat:[
     var i = names.indexOf(W3T.clipName);
     if (i < 0){ i = names.indexOf('Gallop'); if (i < 0) i = 0; W3T.clipName = names[i]; }
     W3T.clipIdx = i;
-    var act = rec.actions[W3T.clipName] || null; if (!act) return;
+    var actName = w3tDogActionName(rec, W3T.clipName);
+    var act = rec.actions[actName] || rec.actions[W3T.clipName] || null; if (!act) return;
     if (rec.cur && rec.cur !== act){ try { rec.cur.fadeOut(0.15); } catch (e0) {} }
     act.reset(); act.enabled = true; act.setLoop(THREE.LoopRepeat, Infinity); act.clampWhenFinished = false;
     act.setEffectiveWeight(1); act.setEffectiveTimeScale(1.0); act.fadeIn(0.12); act.play();
-    rec.cur = act; rec.clip = W3T.clipName; rec.speed = 1.0;
+    rec.cur = act; rec.clip = W3T.clipName; rec.clipActual = actName; rec.speed = 1.0;
+  }
+  /* 강아지 동작 이름 → 실제 액션 이름 — Gallop 만 비교 모드(원본/하이브리드/백구 v5 전체)로 갈린다 */
+  function w3tDogActionName(rec, want){
+    if (!rec || want !== 'Gallop') return want;
+    if (rec.p && rec.p.v5) return 'Gallop';
+    if (W3T.dogMode === 'hybrid' && rec.actions && rec.actions['GallopHybrid']) return 'GallopHybrid';
+    if (W3T.dogMode === 'v5' && rec.actions && rec.actions['GallopV5']) return 'GallopV5';
+    return 'Gallop';
+  }
+  function w3tSetDogMode(m){
+    m = (m === 'orig' || m === 'v5') ? m : 'hybrid';
+    if (W3T.dogMode === m){ w3tSyncHud(); return W3T.dogMode; }
+    W3T.dogMode = m;
+    try {
+      if (W3T.comp > 0){ w3tCompApplyDog(false); }
+      else if (W3T.pet && (W3T.clipName === 'Gallop' || (W3T.pet.cur && W3T.pet.cur._clip && /^Gallop/.test(W3T.pet.cur._clip.name)))) w3tPlayPetClip();
+    } catch (eDm) {}
+    w3tSyncHud();
+    toast('강아지 Gallop — ' + (m === 'orig' ? '원본' : m === 'hybrid' ? '하이브리드' : '백구 v5 전체'));
+    return W3T.dogMode;
   }
   function w3tStepClip(dir){
     if (W3T.comp > 0) w3tSetComp(0);   /* 동작명 수동 순환 = 동행 모드 끊고 동물 동작 따로 보기 */
@@ -16496,9 +16686,11 @@ cat:[
     var tok = ++W3T.petToken;
     W3T.petLoading = true; W3T.petErr = null;
     w3tSyncHud();
-    w3tLoadPetGltf(url, useFix).then(function(gltf){
+    var petP = w3tLoadPetGltf(url, useFix);
+    var v5P = p.v5 ? Promise.resolve(null) : w3tLoadV5().then(function(g){ return g; }, function(){ return null; });
+    Promise.all([petP, v5P]).then(function(res){
       if (tok !== W3T.petToken) return;
-      w3tBuildPet(gltf, p, useFix, url);
+      w3tBuildPet(res[0], p, useFix, url, res[1]);
       W3T.petLoading = false;
       w3tSyncHud();
     }, function(err){
@@ -16709,6 +16901,7 @@ cat:[
   function w3tTick(dt, now){
     if (W3T.pet && W3T.pet.mixer){ try { W3T.pet.mixer.update(dt || 0); } catch (e) {} }
     try { w3tCompTick(dt); } catch (eComp) {}
+    try { w3tLegFixFrame(); } catch (eLf) {}   /* 사람 mixer.update(dt) 직후 매 프레임 — Run 다리 보정(fixRunLegs) */
     try {
       var wk = (typeof WX !== 'undefined') ? WX.kind : 'clear';
       var key = wk + '|' + S.time;
@@ -16748,22 +16941,23 @@ cat:[
   }
 
   /* ============================================================
-     world3d-test (2026-12-28 rev3) — 사람 Run(anim_pack) · X다리 보정 · ◀ 동행 모드 ▶
+     world3d-test (2026-12-29 rev4) — 사람 Run(fixRunLegs) · ◀ 동행 모드 ▶
        · 사람 Run = 공용 anim_pack.glb(로컬 사본 assets/anim/, world3d-v4 원본 손대지 않음)을
-         현재 아바타 리그로 리타겟 → ch.actions['Run'] + 보정본 ch.actions['RunFix']
-       · X다리 보정 = Run 클립 LeftUpLeg/RightUpLeg 쿼터니언 트랙에 hip abduction(엉덩이 바깥 벌리기)
-         전방(+Z) 축 회전 ±12° 를 부모(Hips) 월드 회전으로 감싸 로컬 트랙에 적용 → RunFix (추가 다운로드 0 · 즉시 원본↔보정)
+         현재 아바타 리그로 리타겟 → ch.actions['Run']
+       · X다리 보정 = fixRunLegs.js 방식 — ±12° RunFix 클립을 빼고, mixer.update(dt) 직후 매 프레임
+         관절 위치로 루트 로컬 X만 조정: 무릎 간격 ≥ minGap(0.08 wu) · 발목 X = 무릎 X(정강이 바깥 꺾임 0) ·
+         뼈 길이 유지 · 발 방향(월드 쿼터니언) 원복. weight = Run 액션의 현재 가중치 → 보정↔원본 즉시
        · ◀ 동행 모드 ▶: 사람(왼쪽 살짝 앞) + 선택 강아지(오른쪽 살짝 뒤)가 운동장 순환 코스를 진행 방향으로 나란히 달린다
          추적 카메라는 뒤 3/4 시점 · 자유 시점(FREE)이면 사용자 궤도 유지 + 따라오기
      ============================================================ */
-  var W3T_ANIM = { state: 'idle', pack: null, err: null, fixErr: null, runClip: null, runFixClip: null, xlegTheta: 12, last: null };
+  var W3T_ANIM = { state: 'idle', pack: null, err: null, runClip: null, last: null };
   var W3T_COMP_DEFS = [
     { name: '동행 꺼짐',          hero: null,   heroTs: 1,    dog: null,     dogTs: 1,    speed: 0 },
     { name: '같이 걷기',          hero: 'Walk', heroTs: 1.12, dog: 'Walk',   dogTs: 1.12, speed: 0.56 },
-    { name: '빠른 산책',          hero: 'Walk', heroTs: 1.25, dog: 'Trot',   dogTs: 1.25, speed: 0.625 },
-    { name: '달리기 + Trot 1.25', hero: 'Run',  heroTs: 1.0,  dog: 'Trot',   dogTs: 1.25, speed: 1.42 },
-    { name: '달리기 + Trot 1.45', hero: 'Run',  heroTs: 1.0,  dog: 'Trot',   dogTs: 1.45, speed: 1.42 },
-    { name: '달리기 + Gallop',    hero: 'Run',  heroTs: 1.0,  dog: 'Gallop', dogTs: 1.0,  speed: 1.42 }
+    { name: '빠른 산책',          hero: 'Walk', heroTs: 1.25, dog: 'Gallop', dogTs: 0.85, speed: 0.625 },   /* 2026-12-29: 강아지 Gallop 통일 */
+    { name: '달리기',             hero: 'Run',  heroTs: 1.0,  dog: 'Gallop', dogTs: 1.0,  speed: 1.42 },   /* 2026-12-29: 달리기 = Gallop */
+    { name: '달리기 + Trot 1.25', hero: 'Run',  heroTs: 1.0,  dog: 'Trot',   dogTs: 1.25, speed: 1.42 },   /* 비교용 보조 */
+    { name: '달리기 + Trot 1.45', hero: 'Run',  heroTs: 1.0,  dog: 'Trot',   dogTs: 1.45, speed: 1.42 }    /* 비교용 보조 */
   ];
   var W3T_CP = { pts: [], cum: [], len: 1 };
   var W3T_CCAM = { on: false, theta: 0, dist: 32, targetDist: 32, phi: 0.87, tx: 0, ty: 0.30, tz: 0 };
@@ -16787,6 +16981,7 @@ cat:[
   function w3tOnHumanChanged(ch, gltf){
     if (!ch) return;
     if (gltf) ch.gltf = gltf;
+    W3T_LEG.fix = null; W3T_LEG.root = null; W3T_LEG.weight = 0; W3T_LEG.err = null; W3T_LEG.applied = false;   /* 새 아바타 루트 → 다리 보정 다시 부착 */
     if (W3T_ANIM.state === 'idle') w3tAnimKick();
     if (W3T_ANIM.state === 'ready' && ch.gltf){ try { w3tAnimAttach(ch, ch.gltf); } catch (eAtt0) {} }
   }
@@ -16818,13 +17013,10 @@ cat:[
       }
       var fixInfo = null;
       if (clips['Run']){
-        try {
-          var fx = w3tBuildRunFixClip(clips['Run'], gltf, W3T_ANIM.xlegTheta);
-          ch.mixer.clipAction(fx.clip); ch.actions['RunFix'] = ch.mixer.clipAction(fx.clip);
-          W3T_ANIM.runClip = clips['Run']; W3T_ANIM.runFixClip = fx.clip;
-          fixInfo = { thetaDeg: W3T_ANIM.xlegTheta, legs: fx.legs, keys: fx.keys };
-        } catch (eFix) { W3T_ANIM.fixErr = String((eFix && eFix.message) || eFix); }
+        W3T_ANIM.runClip = clips['Run'];
+        fixInfo = { legFix: true, minGapWu: W3T_LEG.minGap };   /* 보정은 클립이 아니라 매 프레임 관절 보정(w3tLegFixFrame)으로 */
       }
+      W3T_LEG.fix = null; W3T_LEG.root = null; W3T_LEG.err = null; W3T_LEG.applied = false;
       ch.__w3tAnim = { ok: true, clips: names.slice(), fix: fixInfo };
       W3T_ANIM.last = ch.__w3tAnim;
       return ch.__w3tAnim;
@@ -16834,49 +17026,141 @@ cat:[
       return ch.__w3tAnim;
     }
   }
-  /* Run 클립의 LeftUpLeg / RightUpLeg 회전 트랙 검사·보정:
-     · Run 원본은 골반(±0.058)에서 무릎이 몸 중앙(±0.005)으로 모였다가 정강이가 다시 바깥으로 벌어져(X자) 발은 ±0.045
-     · 각 키프레임에서 UpLeg 의 부모 월드 회전 qP = Armature × Hips(키) 를 구해,
-       qLocal' = qP⁻¹ · Rz(±θ) · qP · qLocal  (왼다리 +θ · 오른다리 −θ · 캐릭터 전방 +Z 축)
-       → 엉덩이 관절을 축으로 다리 전체를 바깥으로 벌림: 무릎·발 X좌표만 커지고 Z(앞뒤 스윙)은 그대로 */
-  function w3tBuildRunFixClip(runClip, gltf, thetaDeg){
-    var arm = gltf.scene.getObjectByName('Armature');
-    var qArm = arm ? arm.quaternion.clone() : new THREE.Quaternion();
-    var hipsT = null, i;
-    for (i = 0; i < runClip.tracks.length; i++) if (/Hips\.quaternion$/.test(runClip.tracks[i].name)) hipsT = runClip.tracks[i];
-    var rad = thetaDeg * Math.PI / 180;
-    var rzL = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), +rad);
-    var rzR = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -rad);
-    var outTracks = [], legs = [], nKeys = 0;
-    var qp = new THREE.Quaternion(), qh = new THREE.Quaternion(), qold = new THREE.Quaternion(), qnew = new THREE.Quaternion();
-    for (i = 0; i < runClip.tracks.length; i++){
-      var tr = runClip.tracks[i];
-      var isL = /LeftUpLeg\.quaternion$/.test(tr.name), isR = /RightUpLeg\.quaternion$/.test(tr.name);
-      if (!isL && !isR){ outTracks.push(tr.clone()); continue; }
-      var rz = isL ? rzL : rzR;
-      var vals = tr.values.slice();
-      var nk = tr.times.length; nKeys = Math.max(nKeys, nk);
-      var nH = hipsT ? (hipsT.values.length / 4) : 0;
-      for (var k = 0; k < nk; k++){
-        if (nH){ qh.fromArray(hipsT.values, (Math.min(k, nH - 1)) * 4); } else { qh.set(0, 0, 0, 1); }
-        qp.copy(qArm).multiply(qh).normalize();
-        qold.fromArray(vals, k * 4);
-        qnew.copy(qp).invert().multiply(rz).multiply(qp).multiply(qold).normalize();
-        qnew.toArray(vals, k * 4);
-      }
-      outTracks.push(new THREE.QuaternionKeyframeTrack(tr.name, tr.times.slice(), vals));
-      legs.push(isL ? 'LeftUpLeg' : 'RightUpLeg');
+  /* ---------- 사람 Run X다리 보정 — fixRunLegs.js 방식 (매 프레임 관절 위치 기반) ----------
+     기존 ±12° RunFix 클립(엉덩이 벌리기)을 대체. mixer.update(dt) 직후 매 프레임:
+       1) 무릎 X ≥ 중심 ± minGap/2 (기본 0.08 wu) → 엉덩이(UpLeg)를 돌려 무릎을 바깥으로
+       2) 발목 X = 무릎 X → 정면에서 정강이 바깥 꺾임 0
+       3) 뼈 길이 유지(withX) · 발 방향(월드 쿼터니언) 원복
+     weight = Run 액션의 현재 가중치(페이드인/아웃 중에도 부드럽게) · Run 원본 토글 시 weight 0 */
+  var W3T_LEG = { fix: null, root: null, minGap: 0.08, weight: 0, err: null, applied: false };
+
+  function w3tBoneBySuffix(root, n){
+    var b = root.getObjectByName(n);
+    if (b) return b;
+    b = root.getObjectByName('mixamorig:' + n) || root.getObjectByName('mixamorig' + n);
+    if (b) return b;
+    var found = null;
+    root.traverse(function(o){ if (!found && o.isBone && o.name.length >= n.length && o.name.slice(-n.length) === n) found = o; });
+    return found;
+  }
+  function w3tMakeLegFix(root, opts){
+    opts = opts || {};
+    var minGap = (opts.minGap != null) ? +opts.minGap : 0.08;
+    var names = ['LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot'];
+    var got = {};
+    for (var i = 0; i < names.length; i++){
+      var ob = w3tBoneBySuffix(root, names[i]);
+      if (!ob) throw new Error('bone not found: ' + names[i]);
+      got[names[i]] = ob;
     }
-    return { clip: new THREE.AnimationClip('RunFix', runClip.duration, outTracks), legs: legs, keys: nKeys };
+    var legs = ['Left', 'Right'].map(function(p){ return { up: got[p + 'UpLeg'], low: got[p + 'Leg'], foot: got[p + 'Foot'], side: 1 }; });
+    var pos = function(b){ return root.worldToLocal(b.getWorldPosition(new THREE.Vector3())); };
+    var worldQ = function(b){ return b.getWorldQuaternion(new THREE.Quaternion()); };
+    root.updateWorldMatrix(true, true);
+    var centerX = function(){ return (pos(legs[0].up).x + pos(legs[1].up).x) / 2; };
+    var c0 = centerX();
+    legs.forEach(function(l){ l.side = Math.sign(pos(l.up).x - c0) || 1; });
+    function setWorldQ(bone, q){
+      bone.quaternion.copy(worldQ(bone.parent).invert().multiply(q));
+      bone.updateWorldMatrix(false, true);
+    }
+    /* 뼈 길이를 유지한 채 끝점의 좌우(X)만 x 로 옮긴 목표점 */
+    function withX(start, end, x){
+      var L = start.distanceTo(end);
+      var dx = THREE.MathUtils.clamp(x - start.x, -L, L);
+      var r = Math.hypot(end.y - start.y, end.z - start.z);
+      var k = r > 1e-6 ? Math.sqrt(L * L - dx * dx) / r : 0;
+      return new THREE.Vector3(start.x + dx, start.y + (end.y - start.y) * k, start.z + (end.z - start.z) * k);
+    }
+    /* bone→child 방향이 target(루트 로컬)을 향하도록 회전 */
+    function aim(bone, child, target){
+      var o = bone.getWorldPosition(new THREE.Vector3());
+      var from = child.getWorldPosition(new THREE.Vector3()).sub(o).normalize();
+      var to = root.localToWorld(target.clone()).sub(o).normalize();
+      var dq = new THREE.Quaternion().setFromUnitVectors(from, to);
+      setWorldQ(bone, worldQ(bone).premultiply(dq));
+    }
+    function apply(weight){
+      if (weight == null) weight = 1;
+      if (weight <= 0) return;
+      root.updateWorldMatrix(true, true);
+      var half = minGap / root.getWorldScale(new THREE.Vector3()).x / 2;
+      var c = centerX();
+      for (var j = 0; j < legs.length; j++){
+        var l = legs[j];
+        var footQ = worldQ(l.foot);
+        /* 1) 무릎: 자기 쪽으로 최소 half 만큼 바깥 */
+        var H = pos(l.up), K = pos(l.low);
+        var kx = c + l.side * Math.max(l.side * (K.x - c), half);
+        aim(l.up, l.low, withX(H, K, THREE.MathUtils.lerp(K.x, kx, weight)));
+        /* 2) 정강이: 정면에서 수직 (발목 X = 무릎 X) */
+        var K2 = pos(l.low), A = pos(l.foot);
+        aim(l.low, l.foot, withX(K2, A, THREE.MathUtils.lerp(A.x, K2.x, weight)));
+        /* 3) 발 방향 원복 */
+        setWorldQ(l.foot, footQ);
+      }
+    }
+    /* 진단(루트 로컬): knee 자체가 자기 쪽 거리 · shinOut > 0 이면 정강이 바깥 꺾임 */
+    function measure(){
+      root.updateWorldMatrix(true, true);
+      var c = centerX();
+      return legs.map(function(l){
+        var K = pos(l.low), A = pos(l.foot);
+        return { knee: l.side * (K.x - c), shinOut: l.side * (A.x - K.x) };
+      });
+    }
+    return { apply: apply, measure: measure, minGap: minGap };
+  }
+  function w3tEnsureLegFix(){
+    var H = S.human; if (!H || !H.root) return null;
+    if (W3T_LEG.fix && W3T_LEG.root === H.root) return W3T_LEG.fix;
+    try {
+      W3T_LEG.fix = w3tMakeLegFix(H.root, { minGap: W3T_LEG.minGap });
+      W3T_LEG.root = H.root; W3T_LEG.err = null;
+    } catch (eLf0) {
+      W3T_LEG.fix = null; W3T_LEG.root = H.root; W3T_LEG.err = String((eLf0 && eLf0.message) || eLf0);
+    }
+    return W3T_LEG.fix;
+  }
+  function w3tLegFixFrame(){
+    var H = S.human; if (!H || !H.actions) return;
+    if (W3T.legMeasureBusy) return;
+    var runAct = H.actions['Run'];
+    var w = 0;
+    if (runAct && W3T.xlegFix && (H.current === runAct || runAct.isRunning())) w = runAct.getEffectiveWeight();
+    W3T_LEG.weight = Math.round((+w || 0) * 1000) / 1000;
+    if (w > 0.001){
+      var lf = w3tEnsureLegFix();
+      if (lf){ try { lf.apply(w); W3T_LEG.applied = true; } catch (eAp) {} }
+      return;
+    }
+    /* 보정 꿀기를 끈(또는 Run 이 끝난) 첫 프레임: 보드가 보정된 포즈를 들고 있으면 믹서가 다시 쓸게 한다.
+       three PropertyMixer.apply 는 직전 값과 같으면 setValue 를 건너뛰므로(정지 프레임에서 값이 안 바뀌면 보드가 보정본으로 눌러붙는다)
+       → 액션 time 을 1ms 이하로 살짝 밀어 새 값으로 보이게 한 뒤 mixer.update(0) */
+    if (W3T_LEG.applied){
+      try {
+        for (var k in H.actions){ var a = H.actions[k]; if (a && a.isRunning && a.isRunning() && a._clip){ a.time = (a.time + 0.00073) % (a._clip.duration || 1); } }
+        H.mixer.update(0);
+      } catch (eRst) {}
+      W3T_LEG.applied = false;
+    }
+  }
+  function w3tLegLive(){
+    var H = S.human; if (!H || !H.root || !H.model) return null;
+    var lf = w3tEnsureLegFix(); if (!lf) return null;
+    var scl = H.root.getWorldScale(new THREE.Vector3()).x;
+    var o = lf.measure();
+    return { kneeGapWu: +((o[0].knee + o[1].knee) * scl).toFixed(4), kneeLWu: +(o[0].knee * scl).toFixed(4), kneeRWu: +(o[1].knee * scl).toFixed(4), shinOutLWu: +(o[0].shinOut * scl).toFixed(4), shinOutRWu: +(o[1].shinOut * scl).toFixed(4) };
   }
   function w3tResolveClip(actions, want){
     if (!want) return { name: null, want: want, fallback: false };
     var order;
     if (want === 'Gallop') order = ['Gallop', 'Trot', 'Walk', 'Idle'];
+    else if (want === 'GallopHybrid') order = ['GallopHybrid', 'Gallop', 'Trot', 'Walk', 'Idle'];
+    else if (want === 'GallopV5') order = ['GallopV5', 'Gallop', 'Trot', 'Walk', 'Idle'];
     else if (want === 'Trot') order = ['Trot', 'Walk', 'Gallop', 'Idle'];
     else if (want === 'Walk') order = ['Walk', 'Trot', 'Gallop', 'Idle'];
     else if (want === 'Run') order = ['Run', 'Walk', 'Idle'];
-    else if (want === 'RunFix') order = ['RunFix', 'Run', 'Walk', 'Idle'];
     else order = [want, 'Walk', 'Idle'];
     for (var i = 0; i < order.length; i++){
       var nm = order[i];
@@ -16886,8 +17170,7 @@ cat:[
   }
   function w3tCompHeroWant(){
     var def = W3T_COMP_DEFS[W3T.comp]; if (!def || !def.hero) return null;
-    if (def.hero === 'Run') return W3T.xlegFix ? 'RunFix' : 'Run';
-    return def.hero;
+    return def.hero;   /* Run 클립 하나만 재생 — 보정↔원본은 w3tLegFixFrame 이 W3T.xlegFix 로 켜고 끈다 */
   }
   function w3tCompApplyHero(instant){
     if (!S.human || !W3T.comp) return null;
@@ -16911,7 +17194,8 @@ cat:[
   function w3tCompApplyDog(instant){
     var rec = W3T.pet; if (!rec || !W3T.comp) return null;
     var def = W3T_COMP_DEFS[W3T.comp]; if (!def || !def.dog) return null;
-    var res = w3tResolveClip(rec.actions, def.dog);
+    var wantAct = w3tDogActionName(rec, def.dog);   /* Gallop → 원본/하이브리드/백구 v5 전체 */
+    var res = w3tResolveClip(rec.actions, wantAct);
     W3T.compActual = W3T.compActual || {};
     W3T.compActual.dogWant = def.dog; W3T.compActual.dogClip = res.name; W3T.compActual.dogFallback = res.fallback;
     if (res.name){
@@ -16923,7 +17207,7 @@ cat:[
           act.setEffectiveWeight(1); act.fadeIn(instant ? 0.06 : 0.14); act.play();
         }
         act.setEffectiveTimeScale(def.dogTs);
-        rec.cur = act; rec.clip = res.name; rec.speed = def.dogTs;
+        rec.cur = act; rec.clip = def.dog; rec.clipActual = res.name; rec.speed = def.dogTs;
         W3T.compActual.dogTsActual = def.dogTs;
       } catch (eAd) {}
     }
@@ -17055,9 +17339,9 @@ cat:[
     on = !!on;
     if (W3T.xlegFix === on){ w3tSyncHud(); return W3T.xlegFix; }
     W3T.xlegFix = on;
-    if (W3T.comp > 0) w3tCompApplyHero(false);
+    try { if (S.human && S.human.mixer) S.human.mixer.update(0); } catch (eM0) {}   /* 원본으로 되돌린 포즈 위에서 다음 프레임 보정 재적용 */
     w3tSyncHud();
-    toast(on ? 'Run 다리 — 보정 (바깥 벌림 ' + W3T_ANIM.xlegTheta + '°)' : 'Run 다리 — 원본');
+    toast(on ? 'Run 다리 — 보정 (무릎 간격 ≥ ' + W3T_LEG.minGap + 'wu · 정강이 수직)' : 'Run 다리 — 원본');
     return W3T.xlegFix;
   }
   function w3tCompTick(dt){
@@ -17104,77 +17388,60 @@ cat:[
       }
     }
   }
-  /* ---------- X다리 실측 (순수 FK — 클립 키프레임별 무릎·허벅지·발목 옆 간격) ---------- */
-  function w3tClipPose(clip, ki){
-    var quats = {}, poss = {};
-    for (var i = 0; i < clip.tracks.length; i++){
-      var tr = clip.tracks[i];
-      var dot = tr.name.lastIndexOf('.'); if (dot < 0) continue;
-      var nm = tr.name.slice(0, dot), prop = tr.name.slice(dot + 1);
-      var idx = Math.min(ki, tr.times.length - 1);
-      if (prop === 'quaternion') quats[nm] = new THREE.Quaternion(tr.values[idx * 4], tr.values[idx * 4 + 1], tr.values[idx * 4 + 2], tr.values[idx * 4 + 3]);
-      else if (prop === 'position') poss[nm] = new THREE.Vector3(tr.values[idx * 3], tr.values[idx * 3 + 1], tr.values[idx * 3 + 2]);
+  /* ---------- X다리 실측 — fixRunLegs measure() 를 Run 클립 키프레임마다 원본/보정 비교 ----------
+     kneeGapWu = (왼 무릎 X + 오른 무릎 X) — 중심선 기준 양쪽 무릎 사이 실제 거리 (wu)
+     shinOutLWu/RWu = 발목 X - 무릎 X (wu) — +면 정강이가 바깥으로 꺾임 0 이면 정면 수직 */
+  function w3tMeasureLegFix(opts){
+    var H = S.human; if (!H || !H.root) return { ok: false, err: 'no_human' };
+    var runAct = H.actions && H.actions['Run'];
+    if (!runAct) return { ok: false, err: W3T_ANIM.err || 'no_run_clip', attach: (H && H.__w3tAnim) || W3T_ANIM.last };
+    var lf = w3tEnsureLegFix();
+    if (!lf) return { ok: false, err: W3T_LEG.err || 'bones_missing' };
+    var clip = runAct._clip || W3T_ANIM.runClip;
+    if (!clip) return { ok: false, err: 'no_clip' };
+    var scl = H.root.getWorldScale(new THREE.Vector3()).x;
+    var n = Math.max(4, (opts && opts.samples) || 16);
+    var dur = clip.duration || 0.8;
+    var rows = [];
+    function snap(m){ var o = m(); return { kneeGapWu: +((o[0].knee + o[1].knee) * scl).toFixed(4), kneeLWu: +(o[0].knee * scl).toFixed(4), kneeRWu: +(o[1].knee * scl).toFixed(4), shinOutLWu: +(o[0].shinOut * scl).toFixed(4), shinOutRWu: +(o[1].shinOut * scl).toFixed(4) }; }
+    var savedT = runAct.time, savedTS = H.mixer.timeScale;
+    var wasPaused = W3T.legMeasureBusy;
+    W3T.legMeasureBusy = true;   /* 측정 중 w3tLegFixFrame 이 끼어들지 않게 */
+    try {
+      H.mixer.timeScale = 1;   /* freezeAnim(timeScale 0) 상태에서도 update(0) 는 현재 시간 평가 — timeScale 은 무관하지만 1 로 고정 */
+      for (var k = 0; k < n; k++){
+        var t = dur * k / n;
+        runAct.time = t;
+        H.mixer.update(0);                 /* 클립 원본 포즈로 되돌림 */
+        H.root.updateWorldMatrix(true, true);
+        var o0 = snap(lf.measure);
+        lf.apply(1);
+        var o1 = snap(lf.measure);
+        rows.push({ t: +t.toFixed(3), orig: o0, fix: o1 });
+      }
+      runAct.time = savedT; H.mixer.update(0);
+    } finally {
+      H.mixer.timeScale = savedTS || 1;
+      W3T.legMeasureBusy = false;
     }
-    return { quats: quats, poss: poss };
+    function st(vals){ var mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals), sm = 0; for (var j = 0; j < vals.length; j++) sm += vals[j]; return { min: +mn.toFixed(4), avg: +(sm / vals.length).toFixed(4), max: +mx.toFixed(4) }; }
+    function col(side, key){ return rows.map(function(r){ return r[side][key]; }); }
+    var sum = {};
+    ['orig', 'fix'].forEach(function(side){ sum[side] = {}; ['kneeGapWu', 'kneeLWu', 'kneeRWu', 'shinOutLWu', 'shinOutRWu'].forEach(function(key){ sum[side][key] = st(col(side, key)); }); });
+    return { ok: true, minGapWu: lf.minGap, scale: +scl.toFixed(4), samples: n, dur: +dur.toFixed(3),
+      orig: sum.orig, fix: sum.fix,
+      rows: rows,
+      pass: { kneeGapMinGe: sum.fix.kneeGapWu.min >= lf.minGap - 0.002, kneeCrossedOrig: sum.orig.kneeLWu.min < 0 || sum.orig.kneeRWu.min < 0,
+              shinOutMaxWu: Math.max(Math.abs(sum.fix.shinOutLWu.max), Math.abs(sum.fix.shinOutLWu.min), Math.abs(sum.fix.shinOutRWu.max), Math.abs(sum.fix.shinOutRWu.min)) } };
   }
-  function w3tBoneWorld(model, bone, pose){
-    var chain = [], o = bone;
-    while (o && o !== model){ chain.unshift(o); o = o.parent; }
-    var accP = new THREE.Vector3(0, 0, 0), accQ = new THREE.Quaternion();
-    var lp = new THREE.Vector3(), lq = new THREE.Quaternion(), off = new THREE.Vector3();
-    for (var i = 0; i < chain.length; i++){
-      var n = chain[i];
-      lp.copy(n.position); lq.copy(n.quaternion);
-      if (pose.poss[n.name]) lp.copy(pose.poss[n.name]);
-      if (pose.quats[n.name]) lq.copy(pose.quats[n.name]);
-      off.copy(lp).applyQuaternion(accQ); accP.add(off);
-      accQ.multiply(lq);
+  function w3tSetMinGap(v){
+    var g = +v; if (!(g >= 0.04 && g <= 0.16)) return W3T_LEG.minGap;
+    W3T_LEG.minGap = g;
+    if (W3T_LEG.fix && W3T_LEG.root && S.human && W3T_LEG.root === S.human.root){
+      try { W3T_LEG.fix = w3tMakeLegFix(S.human.root, { minGap: g }); } catch (eMg) { W3T_LEG.err = String((eMg && eMg.message) || eMg); }
     }
-    return accP;
-  }
-  function w3tMeasureClip(clip, H){
-    if (!clip || !H || !H.model) return null;
-    var model = H.model, bones = {};
-    model.traverse(function(o){ if (o.isBone) bones[o.name] = o; });
-    function bfind(suf){ for (var k in bones) if (k.slice(-suf.length) === suf) return bones[k]; return null; }
-    var bLU = bfind('LeftUpLeg'), bRU = bfind('RightUpLeg'), bLL = bfind('LeftLeg'), bRL = bfind('RightLeg'), bLF = bfind('LeftFoot'), bRF = bfind('RightFoot');
-    if (!bLU || !bRU || !bLL || !bRL || !bLF || !bRF) return null;
-    var n = 0;
-    for (var i = 0; i < clip.tracks.length; i++) if (/UpLeg\.quaternion$/.test(clip.tracks[i].name)) n = Math.max(n, clip.tracks[i].times.length);
-    if (!n) n = 25;
-    var scl = (H.root && H.root.scale) ? H.root.scale.x : 0.8;
-    var samples = [];
-    for (var ki = 0; ki < n; ki++){
-      var pose = w3tClipPose(clip, ki);
-      var lu = w3tBoneWorld(model, bLU, pose), ru = w3tBoneWorld(model, bRU, pose);
-      var ll = w3tBoneWorld(model, bLL, pose), rl = w3tBoneWorld(model, bRL, pose);
-      var lf = w3tBoneWorld(model, bLF, pose), rf = w3tBoneWorld(model, bRF, pose);
-      var kneeSep = ll.x - rl.x, ankleSep = lf.x - rf.x;
-      var thighSep = (lu.x + ll.x) * 0.5 - (ru.x + rl.x) * 0.5;
-      var footY = Math.min(lf.y, rf.y);
-      samples.push({ k: ki, kneeSep: +kneeSep.toFixed(4), kneeSepWu: +(kneeSep * scl).toFixed(4), thighSep: +thighSep.toFixed(4), thighSepWu: +(thighSep * scl).toFixed(4), ankleSep: +ankleSep.toFixed(4), ankleSepWu: +(ankleSep * scl).toFixed(4), footY: +footY.toFixed(4), footYWu: +(footY * scl).toFixed(4), cross: kneeSep < 0 });
-    }
-    function stats(arr){ var mn = Math.min.apply(null, arr), mx = Math.max.apply(null, arr), s = 0; for (var j = 0; j < arr.length; j++) s += arr[j]; return { min: +mn.toFixed(4), avg: +(s / arr.length).toFixed(4), max: +mx.toFixed(4) }; }
-    var f = function(key){ return samples.map(function(s){ return s[key]; }); };
-    return {
-      keys: n, scale: +scl.toFixed(4),
-      kneeSep: stats(f('kneeSep')), kneeSepWu: stats(f('kneeSepWu')),
-      thighSep: stats(f('thighSep')), thighSepWu: stats(f('thighSepWu')),
-      ankleSep: stats(f('ankleSep')), ankleSepWu: stats(f('ankleSepWu')),
-      footY: stats(f('footY')), footYWu: stats(f('footYWu')),
-      crossFrames: samples.filter(function(s){ return s.cross; }).length,
-      samples: samples
-    };
-  }
-  function w3tMeasureXleg(){
-    var H = S.human; if (!H) return { ok: false, err: 'no_human' };
-    var runC = W3T_ANIM.runClip || (H.actions && H.actions['Run'] && H.actions['Run']._clip) || null;
-    var fixC = W3T_ANIM.runFixClip || (H.actions && H.actions['RunFix'] && H.actions['RunFix']._clip) || null;
-    if (!runC || !fixC) return { ok: false, err: W3T_ANIM.err || W3T_ANIM.fixErr || 'no_run_clip', attach: H.__w3tAnim || W3T_ANIM.last };
-    try { H.root.updateMatrixWorld(true); } catch (e0) {}
-    var o = w3tMeasureClip(runC, H), fx = w3tMeasureClip(fixC, H);
-    if (!o || !fx) return { ok: false, err: 'bones_missing' };
-    return { ok: true, thetaDeg: W3T_ANIM.xlegTheta, orig: o, fix: fx };
+    w3tSyncHud();
+    return W3T_LEG.minGap;
   }
   function w3tCompState(){
     var def = W3T_COMP_DEFS[W3T.comp] || W3T_COMP_DEFS[0];
@@ -17198,7 +17465,8 @@ cat:[
       dist: +W3T.compDist.toFixed(3),
       infoText: (document.getElementById('w3tCompInfo') || {}).textContent || '',
       compText: (document.getElementById('w3tCompName') || {}).textContent || '',
-      xlegFix: !!W3T.xlegFix, animState: W3T_ANIM.state, animErr: W3T_ANIM.err || W3T_ANIM.fixErr || null,
+      xlegFix: !!W3T.xlegFix, animState: W3T_ANIM.state, animErr: W3T_ANIM.err || W3T_LEG.err || null,
+      minGapWu: W3T_LEG.minGap, legWeight: W3T_LEG.weight, dogMode: W3T.dogMode,
       petId: rec ? rec.p.id : null,
       cam: W3T_CCAM.on ? { on: true, theta: +W3T_CCAM.theta.toFixed(3), dist: +W3T_CCAM.dist.toFixed(2), targetDist: W3T_CCAM.targetDist, phiDeg: +(W3T_CCAM.phi * 180 / Math.PI).toFixed(1), tx: +W3T_CCAM.tx.toFixed(2), tz: +W3T_CCAM.tz.toFixed(2) } : { on: false },
       free: !!FREE.on
@@ -17207,11 +17475,12 @@ cat:[
 
   /* ---------- 테스트 훅 (Playwright 검수용) ---------- */
   window.__W3T = {
-    pets: W3T_PETS.map(function(p){ return { id: p.id, name: p.name, grp: p.grp, hasFix: !!p.fix, orig: p.orig, fix: p.fix }; }),
+    pets: W3T_PETS.map(function(p){ return { id: p.id, name: p.name, grp: p.grp, hasFix: !!p.fix, orig: p.orig, fix: p.fix, v5: !!p.v5 }; }),
     outfits: W3T_HOUT.map(function(e){ return { g: e.g, id: e.id, title: e.title, grade: e.grade }; }),
     step: w3tStep, setMode: w3tSetMode, setGender: w3tSetGender, setClip: w3tSetClip, clipStep: w3tStepClip,
     clips: w3tClipNames, setFix: w3tSetFix,
-    setXLeg: w3tSetXLeg, xleg: w3tMeasureXleg,
+    setXLeg: w3tSetXLeg, xleg: w3tMeasureLegFix, legMeasure: w3tMeasureLegFix, legLive: w3tLegLive, setMinGap: w3tSetMinGap,
+    setDogMode: w3tSetDogMode, dogMode: function(){ return W3T.dogMode; },
     compStep: w3tCompStep, setComp: w3tSetComp, compState: w3tCompState,
     pauseComp: function(on){ W3T.compPaused = !!on; return W3T.compPaused; },
     setCompCam: function(d){ if (d > 0) W3T_CCAM.targetDist = +d; return W3T_CCAM.targetDist; },
@@ -17221,9 +17490,12 @@ cat:[
     compPath: function(){ w3tCompPathBuild(); return { len: +W3T_CP.len.toFixed(3), n: W3T_CP.pts.length, pts: W3T_CP.pts.map(function(p){ return [+p.x.toFixed(2), +p.z.toFixed(2)]; }) }; },
     freezeAnim: function(on){ on = !!on; try { if (S.human && S.human.mixer) S.human.mixer.timeScale = on ? 0 : 1; if (W3T.pet && W3T.pet.mixer) W3T.pet.mixer.timeScale = on ? 0 : 1; } catch (eFr) {} return on; },
     setHeroTime: function(t){ var H = S.human; if (!H || !H.current) return null; H.current.time = +t || 0; try { H.mixer.update(0); } catch (eTm) {} return +H.current.time.toFixed(3); },
+    setPetTime: function(t){ var rec = W3T.pet; if (!rec || !rec.cur) return null; rec.cur.time = +t || 0; try { rec.mixer.update(0); } catch (ePt) {} return +rec.cur.time.toFixed(3); },
+    fadeNow: function(dt){ dt = +dt || 0.8; var H = S.human; var ms = [H && H.mixer, W3T.pet && W3T.pet.mixer]; for (var i = 0; i < ms.length; i++){ var m = ms[i]; if (!m) continue; var ts = m.timeScale; m.timeScale = 1; try { m.update(dt); } catch (eFn) {} m.timeScale = ts; } return true; },
+    setPetPhase: function(frac){ var rec = W3T.pet; if (!rec || !rec.cur) return null; var d = rec.cur._clip ? rec.cur._clip.duration : 0; rec.cur.time = ((+frac || 0) % 1 + 1) % 1 * d; try { rec.mixer.update(0); } catch (ePp) {} return +rec.cur.time.toFixed(3); },
     compDefs: function(){ return W3T_COMP_DEFS.map(function(d){ return { name: d.name, hero: d.hero, heroTs: d.heroTs, dog: d.dog, dogTs: d.dogTs, speed: d.speed }; }); },
     resolveClip: function(names, want){ var o = {}; (names || []).forEach(function(n){ o[n] = 1; }); return w3tResolveClip(o, want); },
-    anim: function(){ var H = S.human; return { state: W3T_ANIM.state, err: W3T_ANIM.err, fixErr: W3T_ANIM.fixErr, thetaDeg: W3T_ANIM.xlegTheta, last: W3T_ANIM.last, attach: (H && H.__w3tAnim) || null, hasRun: !!(H && H.actions && H.actions['Run']), hasRunFix: !!(H && H.actions && H.actions['RunFix']), humanActions: H ? Object.keys(H.actions) : [] }; },
+    anim: function(){ var H = S.human; return { state: W3T_ANIM.state, err: W3T_ANIM.err, legErr: W3T_LEG.err || null, minGapWu: W3T_LEG.minGap, legWeight: W3T_LEG.weight, legFixReady: !!W3T_LEG.fix, last: W3T_ANIM.last, attach: (H && H.__w3tAnim) || null, hasRun: !!(H && H.actions && H.actions['Run']), humanActions: H ? Object.keys(H.actions) : [] }; },
     setDrawer: w3tSetDrawer, toggleDrawer: w3tToggleDrawer,
     wxStep: w3tWxStep, setWeather: function(k){ return w3tSetWeather(k, false); }, setTime: w3tSetTime,
     sfx: w3tPlaySfx, thunder: function(){ return w3tPlayThunder(true); },
@@ -17253,12 +17525,16 @@ cat:[
         petLoading: W3T.petLoading, petErr: W3T.petErr,
         petClip: curClip, petClipTarget: W3T.clipName, petClipIdx: W3T.clipIdx, petClipCount: (rec && rec.clips) ? rec.clips.length : 0,
         petClips: (rec && rec.clips) ? rec.clips.slice() : [], petClipText: cnEl ? cnEl.textContent : '',
+        petClipActual: (rec && rec.cur && rec.cur._clip && rec.cur._clip.name) || (rec && rec.clipActual) || null,
+        petActions: rec ? Object.keys(rec.actions) : [],
+        petV5: !!(rec && rec.p && rec.p.v5), petHybrid: rec ? rec.hybrid : null, dogMode: W3T.dogMode,
         petTimeScale: curTs, petTime: curTime,
         petBones: bones, petMeshes: meshes, petH: rec ? +rec.h.toFixed(3) : null, petPos: pr, petRootParent: !!(W3T.petRoot && W3T.petRoot.parent),
         drawerOpen: !!W3T.open, expText: expEl ? expEl.textContent : '', drawerHidden: drawEl ? !!drawEl.hidden : null,
         barRect: barR ? { x: +barR.x.toFixed(1), y: +barR.y.toFixed(1), w: +barR.width.toFixed(1), h: +barR.height.toFixed(1), bottom: +barR.bottom.toFixed(1) } : null,
         drawRect: (drawR && !drawEl.hidden) ? { x: +drawR.x.toFixed(1), y: +drawR.y.toFixed(1), w: +drawR.width.toFixed(1), h: +drawR.height.toFixed(1), bottom: +drawR.bottom.toFixed(1) } : null,
         fix: !!W3T.fix, free: !!FREE.on, compIdx: W3T.comp, xlegFix: !!W3T.xlegFix, animState: W3T_ANIM.state,
+        minGapWu: W3T_LEG.minGap, legWeight: W3T_LEG.weight, legErr: W3T_LEG.err || null,
         nameText: nameEl ? nameEl.textContent : '', idxText: idxEl ? idxEl.textContent : '',
         weather: (typeof WX !== 'undefined') ? WX.kind : null, weatherLabel: (typeof WX_LABEL !== 'undefined' && WX_LABEL[WX.kind]) || '',
         wxText: (document.getElementById('w3tWxName') || {}).textContent || '',
