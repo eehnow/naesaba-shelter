@@ -3,6 +3,7 @@
    - 댓글은 카드 안에서 바로 펼친다(인라인). 좋아요·댓글·사진 올리기는 yugidogtv-v2 공용 테이블.
    - 사진은 정적 WebP 썸네일(photoMap)만 쓴다. lazy-loading, IntersectionObserver 는 부모 뷰가 담당. */
 import * as authMachine from '../../m-v1/auth/authMachine.js';
+import * as overlayManager from '../../m-v1/ui/overlayManager.js';
 import * as feed from '../data/feed.js';
 import { esc, roomLabel } from '../data/format.js';
 import * as mediaViewer from './mediaViewer.js';
@@ -18,6 +19,13 @@ const PHOTO_BUSY = new Set();
 const PHOTO_IDX = new Map();    /* dogId → 현재 사진 번호 */
 const TOASTS = new Map();       /* dogId → 한 줄 안내 */
 const MAX_PHOTO_BATCH = 10;     /* v4.23: 한 번에 올릴 수 있는 사진 최대 장수 */
+/* v4.23d: 아이 댓글 삭제 확인 시트 ([취소] / [삭제]) — delcmt 1탭 즉시 삭제를 막고 반드시 확인을 거친다.
+   overlayManager 에 'cmtdel' 오버레이로 등록해 뒤로가기(popstate)·Esc 닫기를 그대로 지원한다. */
+let cmtDelEl = null;
+let cmtDelTarget = null;   /* { dogId, cmtId, author, text } */
+let cmtDelBusy = false;
+let cmtDelErr = '';
+let cmtDelRoot = null;     /* 확인 시트를 연 피드 패널 root — 삭제 뒤 그 카드만 다시 그린다 */
 const HEART = likeHeartSvg(16);
 const HEART_ON = likeHeartSvg(16);
 const CMT_ICO = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5c0 3.6-3.6 6.5-8 6.5-1 0-2-.15-2.9-.42L4.5 19.5l1.1-3.3C4.6 15 4 13.3 4 11.5 4 7.9 7.6 5 12 5s8 2.9 8 6.5Z"/></svg>';
@@ -143,6 +151,98 @@ export function commentsInnerHtml(dogId) {
   }
   const errHtml = '<p class="v3-cmt-err"' + (err ? '' : ' hidden') + ' role="alert">' + esc(err) + '</p>';
   return listHtml + errHtml + form;
+}
+
+/* ---------- v4.23d: 아이 댓글 삭제 확인 시트 ---------- */
+function ensureCmtDel() {
+  if (cmtDelEl) return cmtDelEl;
+  cmtDelEl = document.createElement('div');
+  cmtDelEl.id = 'v4-cmt-del-confirm';
+  cmtDelEl.className = 'v4-exit v4-del';
+  cmtDelEl.hidden = true;
+  cmtDelEl.setAttribute('aria-hidden', 'true');
+  cmtDelEl.innerHTML = [
+    '<div class="v4-exit-card" role="alertdialog" aria-modal="true" aria-labelledby="v4-cmt-del-title" aria-describedby="v4-cmt-del-desc">',
+    '  <p class="v4-exit-badge">댓글 삭제</p>',
+    '  <h2 class="v4-exit-title" id="v4-cmt-del-title">이 댓글을 삭제하시겠습니까?</h2>',
+    '  <p class="v4-exit-desc" id="v4-cmt-del-desc">삭제한 댓글은 되돌릴 수 없어요.</p>',
+    '  <p class="v4-cmt-del-preview" id="v4-cmt-del-preview" hidden></p>',
+    '  <p class="v4-del-err" id="v4-cmt-del-err" role="alert" hidden></p>',
+    '  <div class="v4-exit-actions">',
+    '    <button type="button" class="v3-btn v3-tone-gray v3-btn-big v4-exit-btn" data-cdel="cancel">취소</button>',
+    '    <button type="button" class="v3-btn v3-tone-red v3-btn-big v4-exit-btn" data-cdel="confirm">삭제</button>',
+    '  </div>',
+    '</div>',
+  ].join('\n');
+  document.body.appendChild(cmtDelEl);
+  overlayManager.registerOverlay({
+    id: 'cmtdel', el: cmtDelEl, dismissible: true, ttlMs: 2 * 60 * 1000,
+    onOpen: function () { cmtDelEl.hidden = false; },
+    onClose: function () {
+      cmtDelEl.hidden = true;
+      cmtDelEl.setAttribute('aria-hidden', 'true');
+      cmtDelTarget = null; cmtDelBusy = false; cmtDelErr = ''; cmtDelRoot = null;
+      const elErr = cmtDelEl.querySelector('#v4-cmt-del-err'); if (elErr) { elErr.textContent = ''; elErr.hidden = true; }
+      const cb = cmtDelEl.querySelector('[data-cdel="confirm"]'); if (cb) { cb.disabled = false; cb.textContent = '삭제'; }
+      const can = cmtDelEl.querySelector('[data-cdel="cancel"]'); if (can) can.disabled = false;
+    },
+  });
+  cmtDelEl.addEventListener('click', function (e) {
+    if (e.target === cmtDelEl) { overlayManager.closeOverlay('cmtdel', 'backdrop'); return; }
+    const b = e.target.closest('[data-cdel]');
+    if (!b) return;
+    if (b.getAttribute('data-cdel') === 'confirm') performCmtDelete();
+    else overlayManager.closeOverlay('cmtdel', 'cancel');
+  });
+  return cmtDelEl;
+}
+
+function openCmtDelConfirm(rootEl, dogId, cmtId) {
+  const id = String(dogId || '');
+  const cid = String(cmtId || '');
+  if (!id || !cid) return false;
+  const list = feed.commentsOf(id);
+  let hit = null;
+  for (let i = 0; i < list.length; i++) if (String(list[i].id) === cid) { hit = list[i]; break; }
+  if (!hit) return false;   /* 이미 사라진 댓글이면 확인창 없이 무시 */
+  ensureCmtDel();
+  cmtDelTarget = { dogId: id, cmtId: cid, author: String(hit.author_name || '익명'), text: String(hit.content || '').replace(/\s+/g, ' ').trim() };
+  cmtDelRoot = rootEl || null;
+  cmtDelBusy = false; cmtDelErr = '';
+  const pv = cmtDelEl.querySelector('#v4-cmt-del-preview');
+  if (pv) { pv.textContent = cmtDelTarget.author + ' · ' + cmtDelTarget.text; pv.hidden = !cmtDelTarget.text; }
+  const elErr = cmtDelEl.querySelector('#v4-cmt-del-err'); if (elErr) { elErr.textContent = ''; elErr.hidden = true; }
+  const cb = cmtDelEl.querySelector('[data-cdel="confirm"]'); if (cb) { cb.disabled = false; cb.textContent = '삭제'; }
+  const can = cmtDelEl.querySelector('[data-cdel="cancel"]'); if (can) can.disabled = false;
+  overlayManager.openOverlay('cmtdel');
+  setTimeout(function () { try { if (can) can.focus({ preventScroll: true }); } catch (e) { /* 무시 */ } }, 40);
+  return true;
+}
+
+async function performCmtDelete() {
+  if (cmtDelBusy || !cmtDelTarget) return;
+  const t = cmtDelTarget;
+  cmtDelBusy = true; cmtDelErr = '';
+  const cb = cmtDelEl.querySelector('[data-cdel="confirm"]');
+  const can = cmtDelEl.querySelector('[data-cdel="cancel"]');
+  if (cb) { cb.disabled = true; cb.textContent = '삭제 중…'; }
+  if (can) can.disabled = true;
+  try {
+    const ok = await feed.deleteComment(t.dogId, t.cmtId);
+    if (ok === false) { const er = new Error('delete_failed'); throw er; }
+    CMT_ERR.delete(t.dogId);
+    cmtDelBusy = false;
+    const r = cmtDelRoot;
+    overlayManager.closeOverlay('cmtdel', 'deleted');
+    if (r) refreshCard(r, t.dogId);
+  } catch (err) {
+    cmtDelBusy = false;
+    if (cb) { cb.disabled = false; cb.textContent = '삭제'; }
+    if (can) can.disabled = false;
+    cmtDelErr = '댓글을 지우지 못했어요. 잠시 후 다시 시도해 주세요.';
+    const elErr = cmtDelEl.querySelector('#v4-cmt-del-err');
+    if (elErr) { elErr.textContent = cmtDelErr; elErr.hidden = false; }
+  }
 }
 
 function shortTime(iso) {
@@ -364,15 +464,11 @@ export function bindFeed(root, opts) {
       return;
     }
     if (act === 'delcmt') {
-      const cid = btn.getAttribute('data-cmt-id');
+      /* v4.23d: 1탭 즉시 삭제 금지 — 확인 시트([취소]/[삭제])를 거친 뒤에만 지운다 */
+      e.preventDefault();
+      const cid = btn.getAttribute('data-cmt-id') || '';
       if (!cid) return;
-      try {
-        await feed.deleteComment(id, cid);
-        CMT_ERR.delete(id);
-      } catch (err) {
-        CMT_ERR.set(id, '댓글을 지우지 못했어요.');
-      }
-      refreshCard(root, id);
+      openCmtDelConfirm(root, id, cid);
       return;
     }
   });

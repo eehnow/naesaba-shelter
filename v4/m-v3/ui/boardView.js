@@ -2,12 +2,15 @@
    - 태그 칩은 DB 에 실제로 있는 값(공지 · 멍냥 신문 · 카페 소식 · 인스타 · 유튜브 · 틱톡 · 자유글)으로 만든다.
    - 고정 공지 2~3개를 맨 위에 따로 보여 준다(공지 필터일 때는 목록과 겹치므로 숨김).
    - 목록은 커서 페이지네이션 10개씩 (created_at.desc, id.desc + or=(created_at.lt.X, and(created_at.eq.X, id.lt.Y))).
-   - 목록 조회에는 body · image_url 을 절대 넣지 않는다 → 3.9MB 공지 원본은 이 목록에서 요청되지 않는다(상세에서만). */
+   - 목록 조회에는 body · image_url 을 절대 넣지 않는다 → 3.9MB 공지 원본은 이 목록에서 요청되지 않는다(상세에서만).
+   - v4.23d: 목록 카드 썸네일 자동 표시 — 정적 thumbMap 우선, 없는 글만 postThumb.js 가 image_url(not.like.*data:image* 로 base64 차단)과
+     영상 링크가 있는 글의 body 만 소량 보충 조회해 첫 http 사진·유튜브·틱톡 썸네일을 카드에 채운다. 실패(onerror)하면 조용히 태그 타일로 폴백. */
 import * as store from '../data/store.js';
 import * as overlayManager from '../../m-v1/ui/overlayManager.js';
 import * as authMachine from '../../m-v1/auth/authMachine.js';
 import { sbGetPage, sbInsert } from '../api.js';
-import { esc, stripTitlePrefix, nicknameOf } from '../data/format.js';
+import { esc, stripTitlePrefix, nicknameOf, tagClass, tagShort } from '../data/format.js';
+import { resolvePostThumbs } from '../data/postThumb.js';
 import { postCardHtml } from './cards.js';
 import * as link from './link.js';
 import * as share from './share.js';
@@ -83,6 +86,26 @@ export function init(panelEl) {
     const b = e.target.closest('[data-post-id]');
     if (b) link.openPost(b.dataset.postId);
   });
+  /* v4.23d: 썸네일 이미지 로드 실패(onerror — error 는 bubble 하지 않아 capture 로 받는다)
+     → data-thumb-alts 의 다음 후보 URL 로 한 번씩 넘기고, 모두 실패하면 깔끔한 태그 타일로 조용히 바꿔 준다. */
+  el.posts.addEventListener('error', function (e) {
+    const img = e.target;
+    if (!img || img.tagName !== 'IMG' || !img.getAttribute || img.getAttribute('data-post-thumb') !== '1') return;
+    let alts = [];
+    try { alts = JSON.parse(img.getAttribute('data-thumb-alts') || '[]'); } catch (err) { alts = []; }
+    if (Array.isArray(alts) && alts.length) {
+      const next = alts.shift();
+      if (alts.length) img.setAttribute('data-thumb-alts', JSON.stringify(alts)); else img.removeAttribute('data-thumb-alts');
+      img.src = next;
+      return;
+    }
+    const wrap = img.closest ? img.closest('.v2-post-thumb') : null;
+    if (wrap) {
+      const t = img.getAttribute('data-thumb-tag') || '소식';
+      wrap.className = 'v2-post-thumb is-tile v2-tile-' + tagClass(t);
+      wrap.innerHTML = '<span aria-hidden="true">' + esc(tagShort(t)) + '</span>';
+    }
+  }, true);
   el.posts.addEventListener('click', function (e) {
     /* v4.19(88번): 게시글마다 황금 '공유' 버튼 — 글 열기보다 먼저 처리 */
     const sh = e.target.closest('[data-post-share]');
@@ -172,6 +195,16 @@ async function loadPage(reset) {
     const arr = res.rows || [];
     const more = arr.length > PAGE;
     const pageRows = arr.slice(0, PAGE);
+    /* v4.23d: 이 페이지 카드들의 썸네일을 해석해 붙인다(정적 thumbMap 0ms · 없는 글만 소량 보충 조회, 실패해도 목록은 그대로) */
+    try {
+      const resolved = await resolvePostThumbs(pageRows);
+      pageRows.forEach(function (p) {
+        if (!p || !p.id) return;
+        const t = resolved.get(String(p.id));
+        if (t) p._thumb = t;
+      });
+    } catch (eT) { /* 썸네일을 못 풀어도 태그 타일로 목록은 그대로 보인다 */ }
+    if (mySeq !== seq) return;
     const fresh = [];
     let tagsAdded = false;
     pageRows.forEach(function (p) {
@@ -242,7 +275,8 @@ function renderSubline() {
 }
 
 export function debug() {
-  return { tag: tag, count: posts.length, hasMore: hasMore, total: total, loading: loading, ids: posts.map(function (p) { return p.id; }) };
+  return { tag: tag, count: posts.length, hasMore: hasMore, total: total, loading: loading, ids: posts.map(function (p) { return p.id; }),
+    thumbs: posts.map(function (p) { const t = p._thumb; return { id: String(p.id), tag: p.tag, source: t ? t.source : '', url: t ? t.url : '', count: t ? t.count : 0 }; }) };
 }
 
 /* ======================================================================
