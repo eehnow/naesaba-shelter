@@ -731,11 +731,17 @@ async function uploadPhotoToStorage(dogId, enc) {
   return SB_URL + '/storage/v1/object/public/' + STORAGE_BUCKET + '/' + path;
 }
 
+/* v4.23: 여러 장 한꺼번에 올리기 — 사진 한 장 업로드가 끝나면(배치 중간에는 부르지 않는다) 화면들에 한 번만 알린다 */
+export function notifyPhoto(dogId) { emit('photo:' + String(dogId || '')); }
+
 /* 사진 올리기: 로그인 필요.
    1) 1080px WebP 0.80 Blob → Supabase Storage 업로드(성공 시 공개 URL)
    2) Storage 가 아직 없으면(버킷/정책 SQL 전 404·400·403) base64 840px WebP 0.75 폴백
-   3) RPC naesaba_append_dog_photo 로 dogs.photos 맨 앞에 추가하고, 이번 화면에 바로 반영한다. */
-export async function uploadPhoto(dog, file) {
+   3) RPC naesaba_append_dog_photo 로 dogs.photos 맨 앞에 추가하고, 이번 화면에 바로 반영한다.
+   opts.skipEmit: true → 'photo:<id>' 이벤트를 이번 장에서는 보내지 않는다(여러 장 배치에서 마지막에 notifyPhoto 로 한 번)
+   opts.skipBoardPost: true → 게시판 '사진 새 소식' 글은 만들지 않는다(여러 장 배치에서 첫 장만) */
+export async function uploadPhoto(dog, file, opts) {
+  const upOpts = opts || {};
   if (!isLoggedIn()) return { ok: false, code: 'login' };
   if (!dog || !dog.id) return { ok: false, code: 'nodog' };
   if (!file || !file.type || file.type.indexOf('image/') !== 0) return { ok: false, code: 'notimage' };
@@ -768,17 +774,19 @@ export async function uploadPhoto(dog, file) {
   else setDbPhotos(id, [photoUrl].concat(DB_PHOTOS.get(id) || []), { silent: true });
   markPhotoUploaded(id);
   recordMyPhoto(id, photoUrl);   /* v4.15(40번): 본인이 올린 사진 — 나중에 본인만 삭제할 수 있게 기억 */
-  emit('photo:' + id);
+  if (!upOpts.skipEmit) emit('photo:' + id);
   rewardExp('photo', 'photo:' + id + ':' + photoUrl.slice(-36));   /* v4.19(90번): 사진 올리기 +3 EXP */
   /* 게시판에도 새 사진 소식 (best-effort — 실패해도 사진은 이미 올라갔다) */
-  try {
-    const who = nicknameOf(authMachine.getContext());
-    await sbInsert('board_posts', {
-      title: '사진 · ' + (dog.name || '아이') + ' 새 사진이 올라왔어요',
-      body: '아이 피드에 새 사진이 올라왔어요!',
-      author: who, tag: '자유글', image_url: photoUrl,
-    });
-  } catch (e) { /* 선택 사항 */ }
+  if (!upOpts.skipBoardPost) {
+    try {
+      const who = nicknameOf(authMachine.getContext());
+      await sbInsert('board_posts', {
+        title: '사진 · ' + (dog.name || '아이') + ' 새 사진이 올라왔어요',
+        body: '아이 피드에 새 사진이 올라왔어요!',
+        author: who, tag: '자유글', image_url: photoUrl,
+      });
+    } catch (e) { /* 선택 사항 */ }
+  }
   return { ok: true, dataUrl: photoUrl, url: photoUrl, mode: mode, storageStatus: storageStatus, photos: Array.isArray(res) ? res : null };
 }
 

@@ -11,6 +11,8 @@
              아바타 옆 같은 바닥선에 나란히 표시하고, 없으면(대부·대모 없음 · 시안 없음 · 로드 실패) 빈 자리로 비워 둔다.
              매칭 규칙은 world3d-v4 의 v35PetTypeFor 와 같다(3D 보호소에서 그 아이 옆에 서는 동물 체형 그대로 + 이름|방 해시).
              ※ 아이들 탭 · 아이 자세히의 사진 위치 맞추기 크롭 기능은 그대로 둔다.
+   - v4.23: 대부·대모 다중 지정 — 미니룸 옆에는 대표(가장 최근) 한 마리만, 아래 '대부·대모 중인 아이' 카드에는
+             지정한 모든 아이를 각각 누를 수 있는 카드로 나열한다(저장은 naesaba_v4_my_dog:<uid|guest> 배열).
    - 뺀 것: 긴 UUID(계정 ID) · 보호소 전체 통계 · 낡은 '배치도 2단계' 문구 · 어색한 상단 상점/도감/배치도 칩 · 로컬 기록 카드
    - '내사바' 글씨 탭(보호소 안내 시트)은 그대로 둔다(shell.js).
    - 아바타: world3d-v4 가 저장한 아바타(gender/outfit · 로컬 + world3d_state) → 같은 그림체의 2D 스티커(assets/stickers2d).
@@ -655,33 +657,38 @@ function findDogRecord(dogId) {
 function renderMyDog() {
   if (!el) return;
   const owner = store.ownerKey();
-  const mine = store.getMyDog(owner);
-  if (!mine) {
+  /* v4.23: 대부·대모 다중 지정 — 지정한 모든 아이를 각각 누를 수 있는 카드로 보여 준다 */
+  const list = store.getMyDogs(owner);
+  if (!list.length) {
     if (el.myDogTitle) el.myDogTitle.textContent = '대부·대모 중인 아이';
     el.myDogBody.innerHTML =
       '<p class="v3-slim-empty">' + (owner === 'guest' ? '아직 대부·대모 중인 아이가 없어요. 로그인하면 계정에 이어서 볼 수 있어요.' : '아직 대부·대모 중인 아이가 없어요. 아이들 탭에서 마음에 드는 아이를 대부·대모로 지정해 보세요.') + '</p>' +
       '<button type="button" class="v3-btn v3-tone-mint" data-goto-dogs>아이들 보러 가기</button>';
     return;
   }
-  const word = sponsorWordOf(findDogRecord(mine.dogId) || { sex: mine.sex });
-  if (el.myDogTitle) el.myDogTitle.textContent = word + ' 중인 아이';
-  const t = miniDogPhoto(mine.dogId);
-  const thumb = t
-    ? '<span class="v3-mydog-thumb"><img src="' + esc(t) + '" alt="" width="96" height="96" loading="lazy" decoding="async"></span>'
-    : '<span class="v3-mydog-thumb is-initial"><span aria-hidden="true">' + esc(String(mine.name || '?').slice(0, 1)) + '</span></span>';
-  const dObj = { id: mine.dogId, name: mine.name || mine.dogId, room_id: mine.room || '' };
-  el.myDogBody.innerHTML =
-    '<div class="v3-mydog-card">' +
-      '<button type="button" class="v3-mydog-open" data-dog-id="' + esc(mine.dogId) + '" aria-label="' + esc(mine.name || mine.dogId) + ' 자세히 보기">' +
+  const first = list[0];
+  const word = sponsorWordOf(findDogRecord(first.dogId) || { sex: first.sex });
+  if (el.myDogTitle) el.myDogTitle.textContent = (list.length > 1 ? '대부·대모 중인 아이' : (word + ' 중인 아이')) + (list.length > 1 ? ' (' + list.length + '마리)' : '');
+  const cards = list.map(function (m) {
+    const t = miniDogPhoto(m.dogId);
+    const thumb = t
+      ? '<span class="v3-mydog-thumb"><img src="' + esc(t) + '" alt="" width="96" height="96" loading="lazy" decoding="async"></span>'
+      : '<span class="v3-mydog-thumb is-initial"><span aria-hidden="true">' + esc(String(m.name || '?').slice(0, 1)) + '</span></span>';
+    const dObj = { id: m.dogId, name: m.name || m.dogId, room_id: m.room || '' };
+    return '<div class="v3-mydog-card">' +
+      '<button type="button" class="v3-mydog-open" data-dog-id="' + esc(m.dogId) + '" aria-label="' + esc(m.name || m.dogId) + ' 자세히 보기">' +
         thumb +
         '<span class="v3-mydog-info">' +
-          '<strong class="v3-mydog-name">' + esc(mine.name || mine.dogId) + '</strong>' +
+          '<strong class="v3-mydog-name">' + esc(m.name || m.dogId) + '</strong>' +
           '<span class="v3-mydog-roomline">' + feedCard.roomBadge(dObj) + '</span>' +
-          (owner === 'guest' ? '<span class="v3-mydog-note">이 기기에만 저장돼 있어요</span>' : '') +
         '</span>' +
       '</button>' +
       '<span class="v3-mydog-go" aria-hidden="true">›</span>' +
     '</div>';
+  }).join('');
+  el.myDogBody.innerHTML =
+    '<div class="v3-mydog-list">' + cards + '</div>' +
+    (owner === 'guest' ? '<p class="v3-mydog-note v3-mydog-list-note">이 기기에만 저장돼 있어요</p>' : '');
 }
 
 /* ---------- 상태 반영 ---------- */
@@ -826,7 +833,7 @@ export function debug() {
   const av = avatarInfo();
   return {
     state: currentState, loadedUid: actLoadedUid, pending: act.loading,
-    owner: store.ownerKey(), myDog: store.getMyDog(),
+    owner: store.ownerKey(), myDog: store.getMyDog(), myDogs: store.getMyDogs(store.ownerKey()).map(function (m) { return m.dogId; }),
     avatar: av, lv: exp.current().level || levelOf(), title: titleOf(),
     exp: exp.current().progress,
     expBar: el && el.expBox ? { hidden: el.expBox.hidden, width: el.expFill ? el.expFill.style.width : '', next: el.expNext ? el.expNext.textContent : '', pct: el.expPct ? el.expPct.textContent : '' } : null,

@@ -4,12 +4,19 @@
      공유 저장소 naesaba_v4_dog_crop_v1[dog_id] 에 저장되어 피드 카드·MY MINIROOM 아치 사진에도 자동 적용된다.
    - 대부·대모 중인 아이는 DB 스키마 변경 없이 로컬에만 저장한다: naesaba_v4_my_dog:<uid|guest> (키 이름 그대로)
        · owner 가 다르면 절대 읽지 않는다(guest 지정은 로그인 계정으로 넘어가지 않음)
+   - v4.23(0원 · DB 스키마 변경 0):
+       · 사진 한꺼번에 최대 10장(multiple) — 1080px WebP 순차 압축·업로드 + '3 / 10장 업로드 중…' 진행 표시
+       · 사진 아래 한 줄 아이 정보(dogs.memo 기존 컬럼 · PATCH) — 견사 이름 옆, '1 / 1' 앞.
+         빈 칸 = 투명 리퀴드 알약 '+ 아이 정보 추가' + 연필✎(연필촉 ↙ · 지우개 ↗), 채워지면 배경 없이 흰 글씨
+         연필 탭 또는 0.4초 길게 누르기 → 수정 시트(placeholder '+ 아이 정보 추가' · 빈 커서 · 전체 선택 없음)
+       · 하단 버튼 좌우 교체 — 왼쪽 '대부·대모', 오른쪽 '사진 올리기 +'
+       · 대부·대모 다중 지정 — '대부·대모 지정' ↔ '대부·대모 중 (해제)' (store.js 배열 저장 · 예전 단일 값 자동 이전)
    - 댓글은 LOGGED_IN 일 때만 보낸다. GUEST 에게는 깔끔한 로그인 안내를 보여 주고,
      로그인하면 보던 이 상세를 다시 열어 준다(shell.requestLogin). */
 import * as overlayManager from '../../m-v1/ui/overlayManager.js';
 import * as authMachine from '../../m-v1/auth/authMachine.js';
 import * as store from '../data/store.js';
-import { sbGet, sbInsert } from '../api.js';
+import { sbGet, sbInsert, sbPatch } from '../api.js';
 import { esc, roomLabel, dogStatus, zoneLines, fmtFull, relTime, fmtDateTime, nicknameOf, sponsorWordOf, dogSexRaw } from '../data/format.js';
 import { dogThumb } from '../data/thumbMap.js';
 import { BACK_SVG } from './cards.js';
@@ -39,6 +46,17 @@ let myMsg = '';
 let photoBusy = false;        /* 사진 올리는 중 */
 let photoMsg = '';            /* 사진 올리기 한 줄 안내 */
 let photoMsgTimer = null;
+/* v4.23: 사진 여러 장 한꺼번에(최대 10장) · 아이 한 줄 정보 수정 시트 */
+const MAX_PHOTO_BATCH = 10;
+const MEMO_PLACEHOLDER = '+ 아이 정보 추가';
+let memoSheetEl = null;
+let memoBusy = false;
+let memoErr = '';
+let memoPressTimer = null;
+let memoPressStart = null;
+let memoBlockClickUntil = 0;
+let memoSwallowClick = false;
+let memoSwallowTimer = null;
 /* v4.15(40번): 사진 삭제(교체 없음 — 삭제 + 사진 올리기 +만) */
 let photoDelConfirmEl = null;
 let photoDelUrl = '';
@@ -59,6 +77,8 @@ let cropDrag = null;
 let cropPinch = null;
 const CMT_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5c0 3.6-3.6 6.5-8 6.5-1 0-2-.15-2.9-.42L4.5 19.5l1.1-3.3C4.6 15 4 13.3 4 11.5 4 7.9 7.6 5 12 5s8 2.9 8 6.5Z"/></svg>';
 const PIN_SVG = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s6.2-5.4 6.2-10.4A6.2 6.2 0 0 0 5.8 10.6C5.8 15.6 12 21 12 21Z"/><circle cx="12" cy="10.6" r="2.1"/></svg>';
+/* v4.23: 연필 아이콘 — 연필촉(뾰족한 끝)은 왼쪽 아래(↙), 지우개 끝은 오른쪽 위(↗) */
+const PENCIL_SVG = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.15-4.05L16.6 4.5a1.9 1.9 0 0 1 2.69 0l.21.21a1.9 1.9 0 0 1 0 2.69L8.05 18.85 4 20Z"/><path d="M14.7 6.4l2.9 2.9"/></svg>';
 
 export function initDogDetail() {
   el = document.createElement('section');
@@ -99,15 +119,42 @@ export function initDogDetail() {
   ].join('\n');
   el.appendChild(photoDelConfirmEl);
 
+  /* v4.23: 아이 한 줄 정보(dogs.memo) 수정 시트 — 견사 이름 옆 알약·글씨(연필 ✎ / 0.4초 길게 누르기)로 연다 */
+  memoSheetEl = document.createElement('div');
+  memoSheetEl.id = 'v4-memo-sheet';
+  memoSheetEl.className = 'v4-exit v4-memo-edit';
+  memoSheetEl.hidden = true;
+  memoSheetEl.setAttribute('aria-hidden', 'true');
+  memoSheetEl.innerHTML = [
+    '<div class="v4-exit-card v4-memo-card" role="dialog" aria-modal="true" aria-labelledby="v4-memo-title">',
+    '  <p class="v4-exit-badge">아이 정보</p>',
+    '  <h2 class="v4-exit-title" id="v4-memo-title">아이 한 줄 소개</h2>',
+    '  <p class="v4-exit-desc" id="v4-memo-desc">구조지 · 나이 · 특징처럼 아이를 소개하는 한 줄을 적어 주세요.</p>',
+    '  <input type="text" id="v4-memo-input" class="v4-memo-input" maxlength="60" placeholder="+ 아이 정보 추가" autocomplete="off" enterkeyhint="done" aria-label="아이 정보 한 줄">',
+    '  <p class="v4-del-err" id="v4-memo-err" role="alert" hidden></p>',
+    '  <div class="v4-exit-actions">',
+    '    <button type="button" class="v3-btn v3-tone-gray v3-btn-big v4-exit-btn" data-memo="cancel">취소</button>',
+    '    <button type="button" class="v3-btn v3-tone-teal v3-btn-big v4-exit-btn" data-memo="save">저장</button>',
+    '  </div>',
+    '</div>',
+  ].join('\n');
+  el.appendChild(memoSheetEl);
+
   overlayManager.registerOverlay({
     id: 'dog',
     el: el,
     dismissible: true,
     ttlMs: 10 * 60 * 1000,
-    onClose: function () { try { mediaViewer.close(); } catch (e0) { /* 무시 */ } currentId = null; dog = null; comments = []; commentsState = 'idle'; posting = false; composeErr = ''; photoBusy = false; photoMsg = ''; clearTimeout(photoMsgTimer); photoMsgTimer = null; closePhotoDelConfirm(); heroList = []; heroIdx = 0; heroDrag = null; likeBusy = false; resetCropEdit(); },
+    onClose: function () { try { mediaViewer.close(); } catch (e0) { /* 무시 */ } currentId = null; dog = null; comments = []; commentsState = 'idle'; posting = false; composeErr = ''; photoBusy = false; photoMsg = ''; clearTimeout(photoMsgTimer); photoMsgTimer = null; closePhotoDelConfirm(); closeMemoEdit(); heroList = []; heroIdx = 0; heroDrag = null; likeBusy = false; resetCropEdit(); },
   });
 
   el.addEventListener('click', function (e) {
+    /* v4.23: 0.4초 길게 누르기로 시트가 열린 직후 올라오는 click 이 시트·배경을 잘못 누르지 않게 한 번 삼킨다 */
+    if (memoSwallowClick) {
+      memoSwallowClick = false; clearTimeout(memoSwallowTimer); memoSwallowTimer = null;
+      e.preventDefault(); e.stopPropagation();
+      return;
+    }
     if (e.target === el) { overlayManager.closeOverlay('dog', 'backdrop'); return; }
     const pdb = e.target.closest('[data-photodel]');
     if (pdb) {
@@ -116,11 +163,20 @@ export function initDogDetail() {
       return;
     }
     if (photoDelConfirmEl && !photoDelConfirmEl.hidden && e.target === photoDelConfirmEl) { closePhotoDelConfirm(); return; }
+    /* v4.23: 아이 정보 수정 시트 (저장·취소·배경 탭) */
+    const mbtn = e.target.closest('[data-memo]');
+    if (mbtn) {
+      if (mbtn.getAttribute('data-memo') === 'save') saveMemoEdit();
+      else closeMemoEdit();
+      return;
+    }
+    if (memoSheetEl && !memoSheetEl.hidden && e.target === memoSheetEl) { closeMemoEdit(); return; }
     if (e.target.closest('[data-close]')) { overlayManager.closeOverlay('dog', 'close_button'); return; }
     /* v4.19(89번): 풀폭 사진 탭 → 전체화면 확대 (스와이프 직후의 click · v4.21 사진 위치 맞추기 중에는 무시) */
     if (e.target.closest && e.target.closest('.v2-mag-hero') && !e.target.closest('button')) {
       if (cropEdit.on) return;
-      if (Date.now() < heroBlockClickUntil) return;
+      if (e.target.closest('[data-memo-wrap]')) return;   /* v4.23: 한 줄 정보 칸은 사진 크게보기 아님 */
+      if (Date.now() < heroBlockClickUntil || Date.now() < memoBlockClickUntil) return;
       openPhotoViewer(heroIdx);
       return;
     }
@@ -148,13 +204,15 @@ export function initDogDetail() {
     else if (act === 'crop-reset') { cropResetDefault(); }
     else if (act === 'crop-cancel') { finishCropEdit(false); }
     else if (act === 'crop-done') { finishCropEdit(true); }
+    /* v4.23: 한 줄 아이 정보 수정 (연필 ✎ 탭) */
+    else if (act === 'memo-edit') { openMemoEdit(); }
   });
   el.addEventListener('change', function (e) {
     const inp = e.target;
     if (!inp || !inp.matches || !inp.matches('input[data-detail-photo]')) return;
-    const file = inp.files && inp.files[0];
+    const files = Array.prototype.slice.call(inp.files || []);
     try { inp.value = ''; } catch (er) { /* 무시 */ }
-    if (file) uploadDetailPhoto(file);
+    if (files.length) uploadDetailPhotos(files);
   });
   el.addEventListener('submit', function (e) {
     const f = e.target.closest('form[data-form]');
@@ -163,8 +221,13 @@ export function initDogDetail() {
     if (f.dataset.form === 'dog') submitComment();
   });
   el.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && photoDelConfirmEl && !photoDelConfirmEl.hidden) {
-      e.preventDefault(); e.stopPropagation(); closePhotoDelConfirm(); return;
+    if (photoDelConfirmEl && !photoDelConfirmEl.hidden) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePhotoDelConfirm(); return; }
+    }
+    /* v4.23: 아이 정보 수정 시트 — Esc 닫기 · Enter 저장(한글 조합 중 Enter 는 무시) */
+    if (memoSheetEl && !memoSheetEl.hidden) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMemoEdit(); return; }
+      if (e.key === 'Enter' && e.target && e.target.id === 'v4-memo-input' && !e.isComposing) { e.preventDefault(); saveMemoEdit(); return; }
     }
     if (cropEdit.on && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finishCropEdit(false); return; }
     const inHero = e.target && e.target.closest && e.target.closest('[data-mag-hero]');
@@ -185,6 +248,7 @@ export function initDogDetail() {
     const hero = e.target && e.target.closest ? e.target.closest('[data-mag-hero]') : null;
     if (!hero) return;
     if (e.target.closest('button')) return;
+    if (e.target.closest('[data-memo-wrap]')) return;   /* v4.23: 한 줄 정보 칸 길게 누르기와 겹치지 않게 */
     if (!heroList || heroList.length < 2) return;
     heroDrag = { hero: hero, track: hero.querySelector('[data-mag-track]'), pid: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, axis: '', moved: false };
     try { hero.setPointerCapture(e.pointerId); } catch (er) { /* 무시 */ }
@@ -219,12 +283,22 @@ export function initDogDetail() {
   el.addEventListener('pointermove', onCropPointerMove);
   el.addEventListener('pointerup', onCropPointerUp);
   el.addEventListener('pointercancel', onCropPointerUp);
+  /* v4.23: 한 줄 아이 정보 — 연필(✎)은 click, 알약·글씨는 0.4초 길게 누르기로 수정 시트를 연다 */
+  el.addEventListener('pointerdown', onMemoPointerDown);
+  el.addEventListener('pointermove', onMemoPointerMove);
+  el.addEventListener('pointerup', onMemoPointerEnd);
+  el.addEventListener('pointercancel', onMemoPointerEnd);
+  /* 모바일 길게 누르기(contextmenu)로 정보 칸이 막히지 않게 */
+  el.addEventListener('contextmenu', function (e) {
+    if (e.target && e.target.closest && e.target.closest('[data-memo-wrap]')) e.preventDefault();
+  });
   /* v4.15(40번): 피드 카드·전체화면 뷰어에서 사진이 지워지면 열려 있는 상세의 사진 목록도 바로 맞춘다 */
   window.addEventListener('v4:feed', function (e) {
     const what = e && e.detail && e.detail.what;
     if (!what || !currentId) return;
     if (what === 'like:' + currentId) { syncMagCounts(); return; }
     if (what === 'photo-del:' + currentId || what === 'photo:' + currentId) {
+      if (photoBusy) return;   /* v4.23: 여러 장 올리는 중간에는 직접 반영 — 끝난 뒤 한 번만 다시 읽는다 */
       if (overlayManager.getStack().indexOf('dog') >= 0) loadDetail();
     }
   });
@@ -234,6 +308,7 @@ export function open(dogId) {
   const id = String(dogId || '');
   if (!id) return;
   resetCropEdit();
+  closeMemoEdit();
   currentId = id;
   myMsg = ''; composeErr = ''; posting = false;
   photoBusy = false; photoMsg = ''; clearTimeout(photoMsgTimer); photoMsgTimer = null;
@@ -323,6 +398,18 @@ function syncRoomChip(d) {
   slot.innerHTML = d0 ? roomChipHtml(d0.room_id, 'v2-mag-roomchip') : '';
 }
 
+/* v4.23: 사진 아래 견사 이름 옆 한 줄 아이 정보(dogs.memo) —
+   비었을 땐 투명 리퀴드 알약 '+ 아이 정보 추가' + 연필 ✎, 채워지면 배경 없이 흰 글씨 + 연필 ✎ */
+function memoHtml(d) {
+  const memo = String((d && d.memo) || '').trim();
+  const empty = !memo;
+  const label = empty ? '아이 정보 추가' : '아이 정보 수정';
+  return '<span class="v2-mag-memo' + (empty ? ' is-empty' : ' is-filled') + '" data-memo-wrap="1">' +
+      '<span class="v2-mag-memo-text" data-memo-text="1">' + esc(empty ? MEMO_PLACEHOLDER : memo) + '</span>' +
+      '<button type="button" class="v2-mag-memo-pen" data-action="memo-edit" aria-label="' + label + '">' + PENCIL_SVG + '</button>' +
+    '</span>';
+}
+
 function heroHtml(d, name, photoList) {
   const room = roomLabel(d.room_id);
   /* v4.20: 사진 우상단 공유 버튼 제거 — 아래 줄 [좋아요] [댓글] [입양 공유] 1개만 남긴다 */
@@ -330,7 +417,13 @@ function heroHtml(d, name, photoList) {
     return '<div class="v2-mag-hero is-initial" style="background:' + tintOfDog(d.id) + '" data-mag-hero role="button" tabindex="0" aria-label="' + esc(name) + ' · 아직 사진이 없어요">' +
       '<span class="v2-hero-initial" aria-hidden="true">' + esc(name.slice(0, 1)) + '</span>' +
       '<span class="v2-mag-shade" aria-hidden="true"></span>' +
-      '<div class="v2-mag-who"><strong class="v2-mag-name" id="v2-dog-title">' + esc(name) + '</strong><span class="v2-mag-room">' + esc(room) + '</span></div>' +
+      '<div class="v2-mag-who">' +
+        '<strong class="v2-mag-name" id="v2-dog-title">' + esc(name) + '</strong>' +
+        '<div class="v2-mag-strip">' +
+          '<span class="v2-mag-room">' + esc(room) + '</span>' +
+          memoHtml(d) +
+        '</div>' +
+      '</div>' +
     '</div>';
   }
   const slides = photoList.map(function (src, i) {
@@ -345,11 +438,18 @@ function heroHtml(d, name, photoList) {
     ? '<button type="button" class="v2-mag-nav l" data-action="photo-prev" aria-label="이전 사진">‹</button>' +
       '<button type="button" class="v2-mag-nav r" data-action="photo-next" aria-label="다음 사진">›</button>'
     : '';
+  /* v4.23: 사진 아래 한 줄 — [견사 이름] [한 줄 아이 정보 ✎] …… [1 / 1] 이 한 줄에 세로 가운데 정렬 */
   return '<div class="v2-mag-hero" data-mag-hero role="button" tabindex="0" aria-label="' + esc(name) + ' 사진 ' + (heroIdx + 1) + ' / ' + photoList.length + ' · 누르면 크게 보기 · 좌우로 넘겨 보세요">' +
     '<div class="v2-mag-track" data-mag-track style="transform:translateX(' + (-heroIdx * 100) + '%)">' + slides + '</div>' +
     '<span class="v2-mag-shade" aria-hidden="true"></span>' +
-    '<div class="v2-mag-who"><strong class="v2-mag-name" id="v2-dog-title">' + esc(name) + '</strong><span class="v2-mag-room">' + esc(room) + '</span></div>' +
-    '<span class="v2-mag-count" data-mag-count>' + (heroIdx + 1) + ' / ' + photoList.length + '</span>' +
+    '<div class="v2-mag-who">' +
+      '<strong class="v2-mag-name" id="v2-dog-title">' + esc(name) + '</strong>' +
+      '<div class="v2-mag-strip">' +
+        '<span class="v2-mag-room">' + esc(room) + '</span>' +
+        memoHtml(d) +
+        '<span class="v2-mag-count" data-mag-count>' + (heroIdx + 1) + ' / ' + photoList.length + '</span>' +
+      '</div>' +
+    '</div>' +
     dots + nav +
   '</div>';
 }
@@ -395,28 +495,25 @@ function photoToolsHtml(d) {
   '</div>';
 }
 
-/* v4.19(89번): 하단 — 사진 올리기 +(파스텔 피치) · 대부·대모 */
+/* v4.19(89번): 하단 — v4.23: 왼쪽 대부·대모(다중) · 오른쪽 사진 올리기 +(파스텔 피치 · 엄지 편한 오른쪽) */
 function bottomActionsHtml(d) {
   const owner = store.ownerKey();
-  const mine = store.getMyDog(owner);
-  const isMine = !!(mine && String(mine.dogId) === String(d.id));
+  const mineList = store.getMyDogs(owner);
+  const isMine = mineList.some(function (m) { return String(m.dogId) === String(d.id); });
   const loggedIn = authMachine.getState() === 'LOGGED_IN';
   const word = sponsorWordOf(d);
-  const mineWord = mine ? sponsorWordOf(store.peekDogLite(mine.dogId) || { sex: mine.sex }) : '대부·대모';
-  let btnLabel;
-  if (isMine) btnLabel = word + ' 해제';
-  else if (mine && String(mine.dogId) !== String(d.id)) btnLabel = word + ' 바꾸기';
-  else btnLabel = '대부·대모';
+  /* v4.23: 단일 '바꾸기' 없음 — 대부·대모 지정 ↔ 대부·대모 중 (해제), 여러 아이 함께 지정 가능 */
+  const btnLabel = isMine ? '대부·대모 중 (해제)' : '대부·대모 지정';
   let mineHint;
   if (isMine) mineHint = '지금 내 ' + word + ' 중인 아이예요. 내 정보에서 빠르게 볼 수 있어요.';
-  else if (mine) mineHint = '지금 ' + mineWord + ' 중인 아이는 ' + mine.name + ' · 바꾸면 이 아이가 ' + word + ' 아이로 저장돼요.';
+  else if (mineList.length) mineHint = '지금 ' + mineList.length + '마리와 인연을 맺고 있어요. 이 아이도 함께 ' + word + '로 지정할 수 있어요.';
   else mineHint = '지정하면 내 정보에서 이 아이를 빠르게 볼 수 있어요.';
   if (!loggedIn) mineHint += ' 로그인 전에는 이 기기에만 저장돼요.';
   const msg = myMsg || '';
   return '<div class="v2-mag-bottom">' +
-    '<button type="button" class="v3-btn v3-tone-peach v3-btn-big v2-photo-add" data-action="photo-add"' + (photoBusy ? ' disabled' : '') + '>' + (photoBusy ? '사진 올리는 중…' : '사진 올리기 +') + '</button>' +
-    '<input type="file" accept="image/*" class="v3-sr-input" data-detail-photo tabindex="-1" aria-hidden="true">' +
     '<button type="button" class="v3-btn v3-tone-teal v3-btn-big v2-mydog-btn" data-action="mydog" aria-pressed="' + (isMine ? 'true' : 'false') + '">' + esc(btnLabel) + '</button>' +
+    '<button type="button" class="v3-btn v3-tone-peach v3-btn-big v2-photo-add" data-action="photo-add"' + (photoBusy ? ' disabled' : '') + '>' + (photoBusy ? '사진 올리는 중…' : '사진 올리기 +') + '</button>' +
+    '<input type="file" accept="image/*" multiple class="v3-sr-input" data-detail-photo tabindex="-1" aria-hidden="true">' +
   '</div>' +
   '<p class="v2-photo-msg" data-detail-photo-msg role="status"' + (photoMsg ? '' : ' hidden') + '>' + esc(photoMsg) + '</p>' +
   '<p class="v2-mydog-hint">' + esc(mineHint) + '</p>' +
@@ -620,7 +717,7 @@ function requestPhotoAdd() {
   if (inp) { try { inp.value = ''; inp.click(); } catch (e) { /* 무시 */ } }
 }
 
-async function uploadDetailPhoto(file) {
+async function uploadDetailPhotos(fileList) {
   if (photoBusy || !dog) return;
   const targetId = String(dog.id);
   if (authMachine.getState() !== 'LOGGED_IN') {
@@ -628,40 +725,58 @@ async function uploadDetailPhoto(file) {
     link.requestLogin({ type: 'dog', id: targetId, notice: '사진을 올리려면 로그인해 주세요.' });
     return;
   }
-  if (!file || !file.type || file.type.indexOf('image/') !== 0) { setPhotoMsg('사진 파일을 골라 주세요', 3200); return; }
+  const files = Array.prototype.slice.call(fileList || []).filter(function (f) { return f && f.type && f.type.indexOf('image/') === 0; });
+  if (!files.length) { setPhotoMsg('사진 파일을 골라 주세요', 3200); return; }
+  /* v4.23: 한 번에 최대 10장 — 넘으면 안내하고 올리지 않는다 */
+  if (files.length > MAX_PHOTO_BATCH) { setPhotoMsg('사진은 한 번에 최대 10장까지 올릴 수 있어요', 4200); return; }
+  const total = files.length;
   photoBusy = true;
-  setPhotoMsg('사진을 올리는 중…');
-  let ok = false, msg = '', ms = 3200;
+  let okN = 0, failN = 0, needLogin = false;
   try {
-    const res = await feed.uploadPhoto(dog, file);
-    if (res && res.ok) {
-      ok = true; msg = '사진을 올렸어요';
-      if (currentId === targetId && dog && String(dog.id) === targetId) {
-        /* DB dogs.photos 와 같이 맨 앞에 넣는다 (RPC 가 맨 앞에 추가 → 최신이 [0]) */
-        const list = photosOf(dog);
-        if (res.dataUrl && list.indexOf(res.dataUrl) === -1) list.unshift(res.dataUrl);
-        dog.photos = list;
-        detailCache.set(targetId, { dog: dog, ts: Date.now() });
-      }
-    } else if (res && res.code === 'login') {
-      msg = '로그인하고 사진을 올려 주세요';
-      link.requestLogin({ type: 'dog', id: targetId, notice: '사진을 올리려면 로그인해 주세요.' });
-    } else {
-      msg = '사진 파일을 골라 주세요';
+    /* 한 장씩 순서대로 1080px WebP 압축 → Storage 업로드 → dogs.photos 맨 앞에 추가(순차라 겹침 없음) */
+    for (let i = 0; i < total; i++) {
+      setPhotoMsg(total > 1 ? ((i + 1) + ' / ' + total + '장 업로드 중…') : '사진을 올리는 중…');
+      try {
+        const res = await feed.uploadPhoto(dog, files[i], { skipEmit: true, skipBoardPost: i > 0 });
+        if (res && res.ok) {
+          okN++;
+          if (currentId === targetId && dog && String(dog.id) === targetId) {
+            /* DB dogs.photos 와 같이 맨 앞에 넣는다 (RPC 가 맨 앞에 추가 → 최신이 [0]) */
+            const list = photosOf(dog);
+            if (res.dataUrl && list.indexOf(res.dataUrl) === -1) list.unshift(res.dataUrl);
+            dog.photos = list;
+            detailCache.set(targetId, { dog: dog, ts: Date.now() });
+          }
+        } else if (res && res.code === 'login') {
+          needLogin = true;
+          break;
+        } else {
+          failN++;
+        }
+      } catch (e) { failN++; }
     }
-  } catch (e) {
-    msg = '사진을 올리지 못했어요. 잠시 후 다시 시도해 주세요.';
-    ms = 3600;
+  } finally {
+    photoBusy = false;
   }
-  photoBusy = false;
-  if (currentId !== targetId || !dog) return;
-  if (ok) {
-    photoMsg = msg;
-    renderAll();   /* 새 사진을 상세 맨 위에 바로 반영 + 피드 카드에도 v4:feed 로 알림 */
-    clearTimeout(photoMsgTimer);
-    photoMsgTimer = setTimeout(function () { photoMsg = ''; syncPhotoBar(); }, ms);
+  if (okN > 0) {
+    feed.notifyPhoto(targetId);   /* 피드 카드·홈·상세 목록을 한 번에 맞춘다 */
+    if (currentId === targetId && dog) {
+      let msg, ms = 3600;
+      if (total === 1) msg = '사진을 올렸어요';
+      else if (okN === total) msg = '사진 ' + okN + '장을 올렸어요';
+      else { msg = '사진 ' + okN + '장을 올렸어요 · ' + (total - okN) + '장은 올리지 못했어요'; ms = 4600; }
+      heroIdx = 0;   /* 새 사진이 맨 앞 — 첫 사진부터 바로 보이게 */
+      photoMsg = msg;
+      renderAll();
+      clearTimeout(photoMsgTimer);
+      photoMsgTimer = setTimeout(function () { photoMsg = ''; syncPhotoBar(); }, ms);
+    }
+    if (needLogin) link.requestLogin({ type: 'dog', id: targetId, notice: '사진을 올리려면 로그인해 주세요.' });
+  } else if (needLogin) {
+    setPhotoMsg('로그인하고 사진을 올려 주세요', 3200);
+    link.requestLogin({ type: 'dog', id: targetId, notice: '사진을 올리려면 로그인해 주세요.' });
   } else {
-    setPhotoMsg(msg, ms);
+    setPhotoMsg('사진을 올리지 못했어요. 잠시 후 다시 시도해 주세요.', 4200);
   }
 }
 
@@ -829,19 +944,133 @@ async function submitComment() {
 function toggleMyDog() {
   if (!dog) return;
   const owner = store.ownerKey();
-  const mine = store.getMyDog(owner);
   const w = sponsorWordOf(dog);
-  if (mine && String(mine.dogId) === String(dog.id)) {
-    store.clearMyDog(owner);
+  const had = store.isMyDog(dog.id, owner);
+  if (had) {
+    store.removeMyDog(dog.id, owner);
     myMsg = w + ' 중인 아이에서 빼 두었어요.';
-  } else if (mine) {
-    store.setMyDog({ id: dog.id, name: dog.name, room_id: dog.room_id, sex: dogSexRaw(dog) }, owner);
-    myMsg = mine.name + ' → ' + dog.name + ' · ' + w + ' 아이로 바꿨어요.';
   } else {
-    store.setMyDog({ id: dog.id, name: dog.name, room_id: dog.room_id, sex: dogSexRaw(dog) }, owner);
+    store.addMyDog({ id: dog.id, name: dog.name, room_id: dog.room_id, sex: dogSexRaw(dog) }, owner);
     myMsg = dog.name + ' · ' + w + ' 지정했어요.';
   }
   renderAll();
+}
+
+/* ---------- v4.23: 한 줄 아이 정보(dogs.memo) — 수정 시트 · 저장(PATCH) · 0.4초 길게 누르기 ---------- */
+function memoSheetOpen() { return !!(memoSheetEl && !memoSheetEl.hidden); }
+
+function setMemoErr(msg) {
+  memoErr = msg || '';
+  const errEl = memoSheetEl ? memoSheetEl.querySelector('#v4-memo-err') : null;
+  if (errEl) { errEl.textContent = memoErr; errEl.hidden = !memoErr; }
+}
+
+function openMemoEdit() {
+  if (!dog || !memoSheetEl || cropEdit.on) return;
+  if (authMachine.getState() !== 'LOGGED_IN') {
+    link.requestLogin({ type: 'dog', id: currentId, notice: '로그인하면 아이 정보를 남길 수 있어요.' });
+    return;
+  }
+  const name = String(dog.name || '아이');
+  const titleEl = memoSheetEl.querySelector('#v4-memo-title');
+  const descEl = memoSheetEl.querySelector('#v4-memo-desc');
+  if (titleEl) titleEl.textContent = name + ' · 한 줄 소개';
+  if (descEl) descEl.textContent = '구조지 · 나이 · 특징처럼 ' + name + '를 소개하는 한 줄을 적어 주세요.';
+  const inp = memoSheetEl.querySelector('#v4-memo-input');
+  if (inp) {
+    inp.value = String(dog.memo || '').trim();
+    inp.placeholder = MEMO_PLACEHOLDER;
+  }
+  memoBusy = false;
+  setMemoErr('');
+  const sb = memoSheetEl.querySelector('[data-memo="save"]');
+  const cb = memoSheetEl.querySelector('[data-memo="cancel"]');
+  if (sb) { sb.disabled = false; sb.textContent = '저장'; }
+  if (cb) cb.disabled = false;
+  memoSheetEl.hidden = false;
+  memoSheetEl.setAttribute('aria-hidden', 'false');
+  if (inp) {
+    setTimeout(function () {
+      try {
+        inp.focus({ preventScroll: true });
+        const n = inp.value.length;
+        inp.setSelectionRange(n, n);   /* 전체 선택 없음 — 빈 커서(내용이 있으면 맨 끝에) */
+      } catch (e) { /* 무시 */ }
+    }, 30);
+  }
+}
+
+function closeMemoEdit() {
+  clearTimeout(memoPressTimer); memoPressTimer = null; memoPressStart = null;
+  if (!memoSheetEl || memoSheetEl.hidden) return;
+  memoSheetEl.hidden = true;
+  memoSheetEl.setAttribute('aria-hidden', 'true');
+  memoErr = ''; memoBusy = false;
+}
+
+async function saveMemoEdit() {
+  if (!dog || memoBusy || !memoSheetEl) return;
+  const targetId = String(dog.id);
+  const inp = memoSheetEl.querySelector('#v4-memo-input');
+  const raw = String(inp ? inp.value : '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (authMachine.getState() !== 'LOGGED_IN') {
+    closeMemoEdit();
+    link.requestLogin({ type: 'dog', id: targetId, notice: '로그인하면 아이 정보를 남길 수 있어요.' });
+    return;
+  }
+  memoBusy = true; setMemoErr('');
+  const sb = memoSheetEl.querySelector('[data-memo="save"]');
+  const cb = memoSheetEl.querySelector('[data-memo="cancel"]');
+  if (sb) { sb.disabled = true; sb.textContent = '저장 중…'; }
+  if (cb) cb.disabled = true;
+  try {
+    /* 기존 dogs.memo 컬럼에 그대로 저장 — DB 스키마 변경 없음 */
+    await sbPatch('dogs?id=eq.' + encodeURIComponent(targetId), { memo: raw ? raw : null });
+    if (dog && String(dog.id) === targetId) {
+      dog.memo = raw;
+      detailCache.set(targetId, { dog: dog, ts: Date.now() });
+    }
+    memoBusy = false;
+    closeMemoEdit();
+    if (currentId === targetId && dog) {
+      renderAll();
+      setPhotoMsg(raw ? '아이 정보를 저장했어요' : '아이 정보를 지웠어요', 2400);
+    }
+  } catch (e) {
+    memoBusy = false;
+    if (sb) { sb.disabled = false; sb.textContent = '저장'; }
+    if (cb) cb.disabled = false;
+    setMemoErr(e && e.code === 'not_logged_in' ? '로그인하면 아이 정보를 남길 수 있어요.' : '아이 정보를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
+  }
+}
+
+/* 0.4초 길게 누르기 — 손가락이 8px 넘게 움직이면 취소(스크롤·사진 넘기기 방해 0) */
+function onMemoPointerDown(e) {
+  const wrap = e.target && e.target.closest ? e.target.closest('[data-memo-wrap]') : null;
+  if (!wrap) return;
+  if (e.target.closest('.v2-mag-memo-pen')) return;   /* 연필 ✎ 은 click 이 바로 연다 */
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  clearTimeout(memoPressTimer);
+  memoPressStart = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  memoPressTimer = setTimeout(function () {
+    memoPressTimer = null; memoPressStart = null;
+    memoBlockClickUntil = Date.now() + 600;
+    /* 시트가 열린 뒤 손가락을 떼면 그 자리의 click 이 시트·배경을 눌러 버리므로 한 번 삼킨다 */
+    memoSwallowClick = true;
+    clearTimeout(memoSwallowTimer);
+    memoSwallowTimer = setTimeout(function () { memoSwallowClick = false; memoSwallowTimer = null; }, 900);
+    openMemoEdit();
+  }, 400);
+}
+function onMemoPointerMove(e) {
+  if (!memoPressStart || e.pointerId !== memoPressStart.id) return;
+  if (Math.abs(e.clientX - memoPressStart.x) > 8 || Math.abs(e.clientY - memoPressStart.y) > 8) {
+    clearTimeout(memoPressTimer); memoPressTimer = null; memoPressStart = null;
+  }
+}
+function onMemoPointerEnd(e) {
+  if (memoPressStart && e && e.pointerId !== memoPressStart.id) return;
+  clearTimeout(memoPressTimer); memoPressTimer = null; memoPressStart = null;
 }
 
 /* ---------- v4.21: 사진 위치 맞추기 (아이 자세히 큰 사진 인라인 크롭) ----------
@@ -972,12 +1201,24 @@ function onCropPointerUp(e) {
 }
 
 export function debug() {
-  return { id: currentId, open: isOpen(), dog: dog ? { id: dog.id, name: dog.name, roomId: dog.room_id } : null, comments: comments.length, commentsState: commentsState, posting: posting,
+  return { id: currentId, open: isOpen(), dog: dog ? { id: dog.id, name: dog.name, roomId: dog.room_id, memo: dog.memo || '' } : null, comments: comments.length, commentsState: commentsState, posting: posting,
     photoDelOpen: !!(photoDelConfirmEl && !photoDelConfirmEl.hidden), photoDelUrl: photoDelUrl ? photoDelUrl.slice(0, 80) : '',
     heroIdx: heroIdx, heroCount: heroList.length, hasMagHero: !!(el && el.querySelector('[data-mag-hero]')), hasShare: !!(el && el.querySelector('[data-action="share"]')),
     hasLike: !!(el && el.querySelector('[data-action="like"]')), hasRoomChip: !!(el && el.querySelector('#v2-dog-roomslot [data-map-room], #v2-dog-roomslot .v4-room-jump')),
     hasDetailList: !!(el && el.querySelector('.v2-detail-list')), hasStrip: !!(el && el.querySelector('.v2-dog-strip')), like: dog ? feed.likeOf(dog.id) : null,
     hasCropOpen: !!(el && el.querySelector('[data-action="crop-open"]')),
     hasCropBar: !!(el && el.querySelector('#v2-dog-cropbar') && !el.querySelector('#v2-dog-cropbar').hidden),
+    /* v4.23 검수용 */
+    photoMultiple: !!(el && el.querySelector('input[data-detail-photo]') && el.querySelector('input[data-detail-photo]').hasAttribute('multiple')),
+    photoBusy: photoBusy, photoMsg: photoMsg,
+    memo: (function () {
+      const wrap = el ? el.querySelector('[data-memo-wrap]') : null;
+      const pen = el ? el.querySelector('.v2-mag-memo-pen') : null;
+      return { has: !!wrap, empty: !!(wrap && wrap.classList.contains('is-empty')), filled: !!(wrap && wrap.classList.contains('is-filled')),
+        text: wrap ? String(wrap.querySelector('[data-memo-text]') ? wrap.querySelector('[data-memo-text]').textContent : '') : '',
+        hasPen: !!pen, penInWrap: !!(wrap && pen && wrap.contains(pen)), sheetOpen: memoSheetOpen(), busy: memoBusy };
+    })(),
+    bottomOrder: el ? Array.prototype.map.call(el.querySelectorAll('.v2-mag-bottom [data-action]'), function (b) { return b.getAttribute('data-action') + ':' + b.textContent.trim(); }) : [],
+    mydog: (function () { const owner = store.ownerKey(); return { list: store.getMyDogs(owner).map(function (m) { return m.dogId; }), isMine: dog ? store.isMyDog(dog.id, owner) : false }; })(),
     crop: { on: cropEdit.on, dogId: cropEdit.dogId, x: Math.round(cropEdit.x * 10) / 10, y: Math.round(cropEdit.y * 10) / 10, z: Math.round(cropEdit.z * 100) / 100 } };
 }

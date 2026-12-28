@@ -1202,14 +1202,14 @@ body.v4-kb-open .v3-cmt-input { border-color: #9FE0CF; }
   background: linear-gradient(180deg, rgba(20, 16, 10, 0) 50%, rgba(18, 14, 9, 0.56) 100%);
 }
 .v2-mag-who {
-  position: absolute; left: 16px; right: 96px; bottom: 12px; display: flex; flex-direction: column; gap: 1px;
+  position: absolute; left: 16px; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 2px;
   pointer-events: none; color: #fff; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
 }
 .v2-mag-name { font-size: 1.7rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
 .v2-mag-room { font-size: 0.86rem; font-weight: 700; opacity: 0.95; }
 .v2-mag-share { position: absolute; top: 12px; right: 12px; z-index: 2; height: 40px; padding: 0 13px; }
 .v2-mag-count {
-  position: absolute; right: 12px; bottom: 12px; padding: 3px 10px; border-radius: 999px;
+  position: static; flex: none; margin-left: auto; align-self: center; padding: 3px 10px; border-radius: 999px;
   background: rgba(24, 20, 14, 0.62); color: #fff; font-size: 0.78rem; font-weight: 800;
   font-variant-numeric: tabular-nums; letter-spacing: 0.01em;
 }
@@ -1467,3 +1467,109 @@ body.v4-kb-open .v3-cmt-input { border-color: #9FE0CF; }
 .v4map-tag { display: flex; flex-direction: column; align-items: center; gap: 1px; white-space: normal; max-width: 230px; text-align: center; border-radius: 12px; padding: 5px 10px 6px; }
 .v4map-tag-room { display: block; white-space: nowrap; }
 .v4map-tag-dogs { display: block; font-size: 0.72rem; font-weight: 800; color: #fff6de; line-height: 1.25; word-break: keep-all; }
+
+/* ======================================================================
+   v4.23 — 빈 사진 칸 탭 → 사진 올리기 · 홈 '최근 댓글' · 사진 한 번에 최대 10장 ·
+           아이 한 줄 정보(dogs.memo) · 하단 버튼 좌우 교체 · 대부·대모 다중 · 종 업데이트 소식
+   ====================================================================== */
+
+/* ---------- ① 빈 사진 칸도 누를 수 있는 버튼 느낌 ---------- */
+.v3-ig-photo.is-empty { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.v3-ig-photo.is-empty:active { background: #ebe4d6; }
+.v3-ig-photo.is-empty:focus-visible { outline: 2px solid #0e8577; outline-offset: -3px; }
+
+/* ---------- ② 홈 '최근 댓글' 한 축 ---------- */
+.v3-rc-hint { flex: none; font-size: 0.76rem; font-weight: 700; color: var(--v3-muted); white-space: nowrap; }
+.v3-rc-pill {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 40px; padding: 5px 8px;
+  border-radius: 999px; font-size: 0.72rem; font-weight: 800; line-height: 1; white-space: nowrap;
+}
+.v3-rc-pill.is-dog { background: #e4f6ec; color: #1b6e58; }
+.v3-rc-pill.is-post { background: #e7eefb; color: #2b4f8a; }
+.v3-rc-preview { font-size: 0.92rem; font-weight: 600; color: var(--v3-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.35; }
+.v3-rc-preview b { font-weight: 800; margin-right: 4px; color: #153c33; }
+
+/* ---------- ④ 아이 한 줄 정보 — 사진 아래 [견사 이름] [정보 ✎] …… [1 / 1] 한 줄 세로 가운데 ---------- */
+.v2-mag-strip { display: flex; align-items: center; gap: 8px; min-width: 0; width: 100%; }
+.v2-mag-strip .v2-mag-room { flex: none; }
+.v2-mag-memo {
+  pointer-events: auto; display: inline-flex; align-items: center; gap: 5px; flex: 0 1 auto; min-width: 0; max-width: 100%;
+  font: inherit; font-size: 0.8rem; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em;
+  -webkit-tap-highlight-color: transparent; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.v2-mag-memo.is-empty {
+  padding: 4px 5px 4px 10px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.30);
+  -webkit-backdrop-filter: blur(10px) saturate(150%);
+  backdrop-filter: blur(10px) saturate(150%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30), 0 1px 6px rgba(0, 0, 0, 0.12);
+  color: rgba(255, 255, 255, 0.80);
+  text-shadow: none;
+}
+.v2-mag-memo.is-filled {
+  padding: 0; border: 0; background: none; border-radius: 0;
+  color: #fff; font-weight: 800;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+}
+.v2-mag-memo-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v2-mag-memo-pen {
+  appearance: none; flex: none; width: 26px; height: 26px; margin: 0; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 50%; background: transparent; color: inherit;
+  opacity: 0.72; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.v2-mag-memo-pen:active { opacity: 1; transform: translateY(1px); }
+.v2-mag-memo-pen svg { display: block; }
+.v2-mag-memo.is-filled .v2-mag-memo-pen { opacity: 0.62; }
+.v2-mag-memo.is-filled .v2-mag-memo-pen:active { opacity: 1; }
+
+/* 한 줄 정보 수정 시트 */
+.v4-memo-card { gap: 6px; }
+.v4-memo-input {
+  width: 100%; height: 50px; margin-top: 8px; padding: 0 14px; box-sizing: border-box;
+  border-radius: 14px; border: 1.5px solid #b5e0c6; background: #fff;
+  font: inherit; font-size: 1rem; font-weight: 700; color: var(--v3-ink); text-align: left;
+  outline: none;
+}
+.v4-memo-input::placeholder { color: #a59a8d; font-weight: 600; }
+.v4-memo-input:focus { border-color: #0e8577; box-shadow: 0 0 0 3px rgba(14, 133, 119, 0.14); }
+
+/* ---------- ⑥ 대부·대모 다중 — 내 정보 카드 목록 ---------- */
+.v3-mydog-list { display: flex; flex-direction: column; gap: 8px; }
+.v3-mydog-list-note { margin: 6px 2px 0; }
+
+/* ---------- ⑦ 종 업데이트 소식 ---------- */
+.v4nt-updates { margin: 2px 0 14px; }
+.v4up-empty { margin: 0; padding: 10px 2px; font-size: 0.86rem; color: var(--v3-muted); }
+.v4up-card {
+  padding: 13px 14px 12px; border-radius: 18px; border: 1.5px solid #cfe7db;
+  background: linear-gradient(180deg, #f4fbf7 0%, #ffffff 100%);
+  box-shadow: 0 2px 0 rgba(152, 203, 170, 0.35);
+}
+.v4up-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.v4up-badge {
+  padding: 3px 9px; border-radius: 999px; background: #0e8577; color: #fff;
+  font-size: 0.72rem; font-weight: 800; letter-spacing: -0.01em; line-height: 1.25;
+}
+.v4up-ver { font-size: 0.78rem; font-weight: 800; color: #1b6e58; font-variant-numeric: tabular-nums; }
+.v4up-date { margin-left: auto; font-size: 0.74rem; color: #8a7f72; font-variant-numeric: tabular-nums; }
+.v4up-title { margin: 8px 0 6px; font-size: 1.02rem; font-weight: 800; letter-spacing: -0.02em; color: #1d2a25; line-height: 1.35; word-break: keep-all; }
+.v4up-list { margin: 0; padding: 0 0 0 16px; display: flex; flex-direction: column; gap: 5px; }
+.v4up-list li { font-size: 0.9rem; font-weight: 600; color: #2e2a27; line-height: 1.5; word-break: keep-all; }
+.v4up-old { margin-top: 8px; }
+.v4up-old > summary {
+  list-style: none; cursor: pointer; padding: 8px 4px; font-size: 0.82rem; font-weight: 800; color: #6b8179;
+  display: flex; align-items: center; gap: 4px; touch-action: manipulation;
+}
+.v4up-old > summary::-webkit-details-marker { display: none; }
+.v4up-old > summary::before { content: '›'; font-size: 1rem; line-height: 1; }
+.v4up-old[open] > summary::before { content: '⌄'; }
+.v4up-old-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.v4up-old-row { display: flex; align-items: center; gap: 8px; padding: 7px 4px; border-top: 1px solid #eee8dd; font-size: 0.84rem; }
+.v4up-old-row:first-child { border-top: 0; }
+.v4up-old-ver { flex: none; font-weight: 800; color: #1b6e58; font-variant-numeric: tabular-nums; }
+.v4up-old-title { flex: 1 1 auto; min-width: 0; color: #2e2a27; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v4up-old-date { flex: none; font-size: 0.72rem; color: #8a7f72; }
+.v4nt-personal { border-top: 1px solid #eee8dd; padding-top: 12px; }
+.v4nt-sec-title { margin: 0 0 2px; font-size: 0.9rem; font-weight: 800; color: #1d2a25; letter-spacing: -0.02em; }

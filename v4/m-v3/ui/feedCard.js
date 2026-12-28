@@ -17,6 +17,7 @@ const POSTING = new Set();
 const PHOTO_BUSY = new Set();
 const PHOTO_IDX = new Map();    /* dogId → 현재 사진 번호 */
 const TOASTS = new Map();       /* dogId → 한 줄 안내 */
+const MAX_PHOTO_BATCH = 10;     /* v4.23: 한 번에 올릴 수 있는 사진 최대 장수 */
 const HEART = likeHeartSvg(16);
 const HEART_ON = likeHeartSvg(16);
 const CMT_ICO = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5c0 3.6-3.6 6.5-8 6.5-1 0-2-.15-2.9-.42L4.5 19.5l1.1-3.3C4.6 15 4 13.3 4 11.5 4 7.9 7.6 5 12 5s8 2.9 8 6.5Z"/></svg>';
@@ -55,7 +56,7 @@ export function feedCardHtml(d, opts) {
           '<button type="button" class="v3-ig-nav l" data-feed-act="prev" data-dog-id="' + esc(id) + '" aria-label="이전 사진">‹</button>' +
           '<button type="button" class="v3-ig-nav r" data-feed-act="next" data-dog-id="' + esc(id) + '" aria-label="다음 사진">›</button>' : '') +
       '</div>'
-    : '<div class="v3-ig-photo is-empty">' +
+    : '<div class="v3-ig-photo is-empty" data-feed-act="photo" data-dog-id="' + esc(id) + '" role="button" tabindex="0" aria-label="' + esc(name) + ' 첫 사진 올리기 · 사진 올리기">' +
         '<span class="v3-ig-paw" aria-hidden="true">' + PAW_BIG + '</span>' +
         '<span class="v3-ig-empty-name">' + esc(name) + '</span>' +
         '<span class="v3-ig-empty-sub">아직 사진이 없어요 · 첫 사진을 올려 주세요</span>' +
@@ -91,7 +92,7 @@ export function feedCardHtml(d, opts) {
       /* v4.18(83번): 튀는 빨간 버튼 → 좋아요·댓글과 어울리는 부드러운 파스텔 피치(v3.css 원본 톤) */
       '<button type="button" class="v3-btn v3-tone-peach v3-btn-sm v3-ig-add" data-feed-act="photo" data-dog-id="' + esc(id) + '">사진 올리기 +</button>' +
     '</div>' +
-    '<input type="file" accept="image/*" class="v3-sr-input" data-feed-photo="' + esc(id) + '" tabindex="-1" aria-hidden="true">' +
+    '<input type="file" accept="image/*" multiple class="v3-sr-input" data-feed-photo="' + esc(id) + '" tabindex="-1" aria-hidden="true">' +
     '<div class="v3-ig-toast" data-ig-toast="' + esc(id) + '"' + (toastTxt ? '' : ' hidden') + ' role="status">' + esc(toastTxt) + '</div>' +
     '<div class="v3-ig-comments" data-comments="' + esc(id) + '"' + (open ? '' : ' hidden') + '>' + commentsInnerHtml(id) + '</div>' +
     cap +
@@ -255,12 +256,12 @@ export function openComments(dogId, on) {
 
 export function isCommentsOpen(dogId) { return OPEN_CMT.has(String(dogId)); }
 
-function setToast(root, dogId, text) {
+function setToast(root, dogId, text, ms) {
   const id = String(dogId || '');
   TOASTS.set(id, text || '');
   const el = root && root.querySelector('[data-ig-toast="' + cssEsc(id) + '"]');
   if (el) { el.textContent = text || ''; el.hidden = !text; }
-  if (text) setTimeout(function () { if (TOASTS.get(id) === text) setToast(root, id, ''); }, 3200);
+  if (text) setTimeout(function () { if (TOASTS.get(id) === text) setToast(root, id, ''); }, ms || 3200);
 }
 
 /* 피드 위임 핸들러 — 패널 루트마다 한 번 바인딩한다. */
@@ -380,33 +381,42 @@ export function bindFeed(root, opts) {
     const inp = e.target;
     if (!inp || !inp.matches || !inp.matches('input[data-feed-photo]')) return;
     const id = inp.getAttribute('data-feed-photo');
-    const file = inp.files && inp.files[0];
-    if (!file || PHOTO_BUSY.has(id)) return;
+    /* v4.23: 여러 장 한꺼번에(최대 10장) — 한 장씩 순서대로 압축(1080px WebP)·업로드하고 진행 상황을 알려 준다 */
+    const files = Array.prototype.slice.call(inp.files || []).filter(function (f) { return f && f.type && f.type.indexOf('image/') === 0; });
+    try { inp.value = ''; } catch (er) {}
+    if (!files.length) { setToast(root, id, '사진 파일을 골라 주세요'); return; }
+    if (files.length > MAX_PHOTO_BATCH) { setToast(root, id, '사진은 한 번에 최대 10장까지 올릴 수 있어요', 3600); return; }
+    if (PHOTO_BUSY.has(id)) return;
     if (authMachine.getState() !== 'LOGGED_IN') {
       setToast(root, id, '로그인하고 사진을 올려 주세요');
       return;
     }
     const card = root.querySelector('[data-card-id="' + cssEsc(id) + '"]');
     const dog = card && card.__dog ? card.__dog : { id: id, name: '' };
+    const total = files.length;
     PHOTO_BUSY.add(id);
-    setToast(root, id, '사진을 올리는 중…');
-    try {
-      const res = await feed.uploadPhoto(dog, file);
-      if (res && res.ok) {
-        PHOTO_IDX.set(id, 0);
-        setToast(root, id, '사진을 올렸어요');
-        refreshCard(root, id);
-        if (o.onPhoto) o.onPhoto(id, dog);
-      } else if (res && res.code === 'login') {
-        setToast(root, id, '로그인하고 사진을 올려 주세요');
-      } else {
-        setToast(root, id, '사진 파일을 골라 주세요');
-      }
-    } catch (err) {
+    let okN = 0;
+    let needLogin = false;
+    for (let i = 0; i < total; i++) {
+      setToast(root, id, total > 1 ? ((i + 1) + ' / ' + total + '장 업로드 중…') : '사진을 올리는 중…', 60000);
+      try {
+        const res = await feed.uploadPhoto(dog, files[i], { skipEmit: true, skipBoardPost: i > 0 });
+        if (res && res.ok) { okN++; PHOTO_IDX.set(id, 0); }
+        else if (res && res.code === 'login') { needLogin = true; break; }
+      } catch (err) { /* 이 장은 실패 — 남은 사진은 계속 올린다 */ }
+    }
+    PHOTO_BUSY.delete(id);
+    if (okN > 0) {
+      feed.notifyPhoto(id);
+      if (total === 1) setToast(root, id, '사진을 올렸어요');
+      else if (okN === total) setToast(root, id, '사진 ' + okN + '장을 올렸어요', 3600);
+      else setToast(root, id, '사진 ' + okN + '장을 올렸어요 · ' + (total - okN) + '장은 올리지 못했어요', 4200);
+      refreshCard(root, id);
+      if (o.onPhoto) o.onPhoto(id, dog);
+    } else if (needLogin) {
+      setToast(root, id, '로그인하고 사진을 올려 주세요');
+    } else {
       setToast(root, id, '사진을 올리지 못했어요. 잠시 후 다시 시도해 주세요.');
-    } finally {
-      PHOTO_BUSY.delete(id);
-      try { inp.value = ''; } catch (er) {}
     }
   });
 
@@ -453,6 +463,11 @@ export function bindFeed(root, opts) {
     if (t.matches('[data-feed-act="open"]') && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
       if (o.openDog) o.openDog(t.getAttribute('data-dog-id') || '');
+    } else if (t.matches('[data-feed-act="photo"]') && (e.key === 'Enter' || e.key === ' ')) {
+      /* v4.23: 빈 사진 박스(data-feed-act="photo")는 키보드 Enter·Space 로도 사진 올리기 */
+      if (!t.classList || !t.classList.contains('v3-ig-photo')) return;   /* 버튼은 브라우저 기본 클릭 */
+      e.preventDefault();
+      t.click();
     } else if (t.matches('[data-feed-act="open-photo"]') && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
       t.click();

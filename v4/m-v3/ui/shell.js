@@ -460,7 +460,11 @@ export function initShell() {
   /* v4.19(90번): 알림 종 — 탭하면 유저용 알림 시트(폴링 0회 · 앱 열 때/복귀 때만 조회) */
   if (refs.bellBtn) refs.bellBtn.addEventListener('click', function () { notif.open(); });
   window.addEventListener('v4:exp', function () { syncHeaderLevel(); });
-  window.addEventListener('v4:notif', function (e) { syncBellDot(e && e.detail ? e.detail.unread : 0); });
+  /* v4.23: 종 빨간 점 = 내 활동 알림 + 아직 안 본 업데이트 소식 (bellUnread) */
+  window.addEventListener('v4:notif', function (e) {
+    const d = e && e.detail ? e.detail : null;
+    syncBellDot(d ? (d.bellUnread !== undefined ? d.bellUnread : d.unread) : 0);
+  });
   refs.loginBtn.addEventListener('click', function () {
     if (currentState === 'LOGGED_IN') setTab('me');
     else if (currentState === 'NEEDS_REAUTH') loginView.open('login', { notice: '다시 로그인해 주세요.' });
@@ -711,7 +715,8 @@ export function render(state, ctx) {
   }
   syncHeaderLevel();
   syncBellDot(0);
-  if (refs.bellBtn) refs.bellBtn.hidden = state !== 'LOGGED_IN';
+  /* v4.23: 종 = 업데이트 소식(로그인 전에도) + 내 활동 알림 — 로그인 전에도 보인다 */
+  if (refs.bellBtn) refs.bellBtn.hidden = false;
   refs.reauth.hidden = state !== 'NEEDS_REAUTH';
   syncBrandAvatar();
   notif.onAuth(state);

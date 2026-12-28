@@ -3,7 +3,9 @@
      (photos · zone · memo 같은 무거운 컬럼은 상세를 열 때 그 아이 1명만 받는다)
    - 게시글 목록에도 image_url · body 는 절대 넣지 않는다(원본 이미지는 상세에서만).
    - LOGGED_IN 이면 1단계 cache.js 에도 좁은 목록을 저장한다(빈 결과로 기존 캐시를 덮지 않는 규칙 그대로).
-   - 저장소 키는 naesaba_v4_* 만 쓴다: 대부·대모 중인 아이 = 'naesaba_v4_my_dog:<uid|guest>' (키 이름은 그대로 유지) */
+   - 저장소 키는 naesaba_v4_* 만 쓴다: 대부·대모 중인 아이 = 'naesaba_v4_my_dog:<uid|guest>' (키 이름은 그대로 유지)
+   - v4.23: 대부·대모 다중 지정 — 같은 키에 배열 [ {uid, dogId, name, room, sex, at}, … ] 로 저장(맨 앞 = 가장 최근/대표).
+     예전 단일 객체 {uid, dogId, …} 가 남아 있으면 읽는 순간 배열로 자동 이전해 준다(지정한 아이 유실 0). */
 import * as authMachine from '../../m-v1/auth/authMachine.js';
 import * as authService from '../../m-v1/auth/authService.js';
 import * as cache from '../../m-v1/data/cache.js';
@@ -195,37 +197,108 @@ export function getActivityTs() {
   return best;
 }
 
-/* ---------- 대부·대모 중인 아이 (naesaba_v4_my_dog:<uid|guest>) ---------- */
-export function getMyDog(owner) {
-  const o = owner === undefined ? ownerKey() : String(owner || 'guest');
-  try {
-    const raw = localStorage.getItem(MY_DOG_PREFIX + o);
-    if (!raw) return null;
-    const e = JSON.parse(raw);
-    if (!e || String(e.uid) !== o || !e.dogId) return null;
-    return e;
-  } catch (e) { return null; }
+/* ---------- 대부·대모 중인 아이 (naesaba_v4_my_dog:<uid|guest>) · v4.23 다중 지정 ----------
+   저장 값: 배열(맨 앞 = 대표/가장 최근) · 예전 단일 객체는 읽을 때 배열로 자동 이전한다.
+   owner(uid | guest) 가 다르면 절대 섞지 않는다. */
+const MY_DOG_MAX = 30;
+
+function ownerOf(owner) { return owner === undefined ? ownerKey() : String(owner || 'guest'); }
+
+function normMyDogEntry(e, o) {
+  if (!e || typeof e !== 'object') return null;
+  if (e.uid !== undefined && String(e.uid) !== o) return null;
+  const id = String(e.dogId || '').trim();
+  if (!id) return null;
+  return {
+    uid: o,
+    dogId: id,
+    name: String(e.name || ''),
+    room: String(e.room || e.room_id || ''),
+    sex: String(e.sex || ''),
+    at: String(e.at || ''),
+  };
 }
 
-export function setMyDog(dog, owner) {
-  const o = owner === undefined ? ownerKey() : String(owner || 'guest');
+function writeMyDogs(o, list) {
+  try { localStorage.setItem(MY_DOG_PREFIX + o, JSON.stringify((list || []).slice(0, MY_DOG_MAX))); } catch (e) { /* 저장소 오류는 조용히 */ }
+}
+
+/* 대부·대모 중인 아이 전부 — 맨 앞이 대표(가장 최근 지정) */
+export function getMyDogs(owner) {
+  const o = ownerOf(owner);
+  let raw = null;
+  try { raw = localStorage.getItem(MY_DOG_PREFIX + o); } catch (e) { return []; }
+  if (!raw) return [];
+  let parsed = null;
+  try { parsed = JSON.parse(raw); } catch (e) { return []; }
+  let legacySingle = false;
+  let arr = [];
+  if (Array.isArray(parsed)) arr = parsed;
+  else if (parsed && typeof parsed === 'object' && parsed.dogId) { arr = [parsed]; legacySingle = true; }
+  const out = [];
+  const seen = new Set();
+  arr.forEach(function (e) {
+    const n = normMyDogEntry(e, o);
+    if (!n || seen.has(n.dogId)) return;
+    seen.add(n.dogId);
+    out.push(n);
+  });
+  /* v4.23: 예전 단일 객체 {uid, dogId, …} → 배열로 자동 이전 (지정한 아이 유실 0) */
+  if (legacySingle && out.length) writeMyDogs(o, out);
+  return out;
+}
+
+/* 대표(가장 최근) 대부·대모 아이 한 마리 — 예전 단일 API 와 호환 */
+export function getMyDog(owner) {
+  return getMyDogs(owner)[0] || null;
+}
+
+export function isMyDog(dogId, owner) {
+  const id = String(dogId || '');
+  if (!id) return false;
+  return getMyDogs(owner).some(function (e) { return e.dogId === id; });
+}
+
+/* 대부·대모 추가(이미 있으면 맨 앞으로 올린다) */
+export function addMyDog(dog, owner) {
+  const o = ownerOf(owner);
+  if (!dog || !dog.id) return null;
   const entry = {
     uid: o,
     dogId: String(dog.id),
     name: String(dog.name || ''),
-    room: String(dog.room_id || ''),
+    room: String(dog.room_id || dog.room || ''),
     sex: String(dog.sex || ''),
     at: new Date().toISOString(),
   };
-  try { localStorage.setItem(MY_DOG_PREFIX + o, JSON.stringify(entry)); } catch (e) { /* 저장소 오류는 조용히 */ }
+  const rest = getMyDogs(o).filter(function (e) { return e.dogId !== entry.dogId; });
+  writeMyDogs(o, [entry].concat(rest).slice(0, MY_DOG_MAX));
   emit('mydog');
   return entry;
 }
 
+/* 대부·대모 해제(한 마리만) */
+export function removeMyDog(dogId, owner) {
+  const o = ownerOf(owner);
+  const id = String(dogId || '');
+  if (!id) return false;
+  const cur = getMyDogs(o);
+  const next = cur.filter(function (e) { return e.dogId !== id; });
+  if (next.length === cur.length) return false;
+  if (next.length) writeMyDogs(o, next);
+  else { try { localStorage.removeItem(MY_DOG_PREFIX + o); } catch (e) { /* 무시 */ } }
+  emit('mydog');
+  return true;
+}
+
+/* 예전 이름 호환 — 한 마리 추가와 같다(이제 여러 마리 가능) */
+export function setMyDog(dog, owner) { return addMyDog(dog, owner); }
+
+/* 전부 해제 */
 export function clearMyDog(owner) {
-  const o = owner === undefined ? ownerKey() : String(owner || 'guest');
+  const o = ownerOf(owner);
   try { localStorage.removeItem(MY_DOG_PREFIX + o); } catch (e) { /* 무시 */ }
   emit('mydog');
 }
 
-export function myDogKeyOf(owner) { return MY_DOG_PREFIX + (owner === undefined ? ownerKey() : String(owner || 'guest')); }
+export function myDogKeyOf(owner) { return MY_DOG_PREFIX + ownerOf(owner); }

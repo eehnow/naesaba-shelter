@@ -3,7 +3,10 @@
    - 내 글(게시판) · 내 사진(내가 올린 사진이 있는 아이) · 내 댓글(아이·게시판)에 달린
      새 댓글 · 좋아요를 모아 보여 주고, 탭하면 그 글/아이로 직행한다.
    - 같은 조회에서 public_profiles(level, exp) 도 한 줄 읽어 산책 화면 ↔ 커뮤니티 레벨을 맞춘다(exp.applyServerRow).
-   - 벨 빨간 점 = 마지막으로 알림을 연 시각(seen)보다 새 알림이 있을 때. 시트를 열면 모두 읽음 처리. */
+   - 벨 빨간 점 = 마지막으로 알림을 연 시각(seen)보다 새 알림이 있을 때. 시트를 열면 모두 읽음 처리.
+   - v4.23(0원 · DB 스키마 변경 0): 종 시트 맨 위에 '업데이트 소식' 추가 — 정적 파일 v4/updates.json(최신이 맨 앞)을
+     읽어 최신 버전 소식을 보여 준다. 마지막으로 본 버전(naesaba_v4_seen_update)과 다르면 종에 빨간 점,
+     종을 열면 본 것으로 기록해 점을 지운다. 폴링 0회(앱 열 때 1회 · 종 열 때 5분 쿨다운 1회) · 로그인 전에도 동작. */
 import * as overlayManager from '../../m-v1/ui/overlayManager.js';
 import * as authMachine from '../../m-v1/auth/authMachine.js';
 import { sbGet } from '../api.js';
@@ -16,11 +19,14 @@ import * as link from './link.js';
 const SYNC_COOLDOWN = 30000;
 const SEEN_PREFIX = 'naesaba_v4_notif_seen:';
 const LIST_PREFIX = 'naesaba_v4_notif_list:';
+const SEEN_UPDATE_KEY = 'naesaba_v4_seen_update';   /* v4.23: 마지막으로 본 업데이트 id */
+const UPDATES_URL = './updates.json';
+const UPDATES_TTL = 5 * 60 * 1000;
 
 const HEART_ICO = '<svg viewBox="0 0 24 24" width="18" height="18" fill="#42C4A4" aria-hidden="true"><path d="M12 20.4s-7.4-4.5-9.3-8.6C1.3 8.6 3.5 5 6.9 5c2 0 3.7 1.1 5.1 2.8C13.4 6.1 15.1 5 17.1 5c3.4 0 5.6 3.6 4.2 6.8-1.9 4.1-9.3 8.6-9.3 8.6Z"/></svg>';
 const CMT_ICO = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#0e8577" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5c0 3.6-3.6 6.5-8 6.5-1 0-2-.15-2.9-.42L4.5 19.5l1.1-3.3C4.6 15 4 13.3 4 11.5 4 7.9 7.6 5 12 5s8 2.9 8 6.5Z"/></svg>';
 
-let el = null, listEl = null, subEl = null, noteEl = null;
+let el = null, listEl = null, subEl = null, noteEl = null, updatesEl = null;
 let built = false;
 let uid = '';
 let items = [];
@@ -32,9 +38,17 @@ let lastOk = false;
 let syncedUid = '';
 let lastSyncAt = 0;
 let lastError = '';
+/* v4.23: 업데이트 소식 (정적 updates.json) */
+let updates = [];
+let updatesLoaded = false;
+let updatesLoading = null;
+let updatesFetchedAt = 0;
+let updateUnseen = false;
 
 function emit() {
-  try { window.dispatchEvent(new CustomEvent('v4:notif', { detail: { unread: unread, count: items.length, seenAt: seenAt } })); } catch (e) { /* 무시 */ }
+  recountUnread();
+  const bellUnread = unread + (updateUnseen ? 1 : 0);
+  try { window.dispatchEvent(new CustomEvent('v4:notif', { detail: { unread: unread, updateUnseen: updateUnseen, bellUnread: bellUnread, count: items.length, seenAt: seenAt } })); } catch (e) { /* 무시 */ }
 }
 function emitSync() {
   try { window.dispatchEvent(new CustomEvent('v4:notif-sync', { detail: { at: lastSyncAt, ok: lastOk } })); } catch (e) { /* 무시 */ }
@@ -70,6 +84,44 @@ function recountUnread() {
   let n = 0;
   for (let i = 0; i < items.length; i++) if ((Number(items[i].ts) || 0) > seenAt) n++;
   unread = n;
+}
+
+/* ---------- v4.23: 업데이트 소식 (v4/updates.json · 정적 파일 · DB 쓰기 0) ---------- */
+function seenUpdateId() {
+  try { return String(localStorage.getItem(SEEN_UPDATE_KEY) || ''); } catch (e) { return ''; }
+}
+function latestUpdateId() {
+  return (updates.length && updates[0]) ? String(updates[0].id || updates[0].version || '') : '';
+}
+function recountUpdateUnseen() {
+  const id = latestUpdateId();
+  updateUnseen = !!id && seenUpdateId() !== id;
+}
+function ensureUpdates(force) {
+  if (updatesLoading && !force) return updatesLoading;
+  if (!force && updatesLoaded && (Date.now() - updatesFetchedAt) < UPDATES_TTL) return Promise.resolve(updates);
+  updatesLoading = fetch(UPDATES_URL, { cache: 'no-cache' })
+    .then(function (res) { if (!res.ok) throw new Error('http_' + res.status); return res.json(); })
+    .then(function (arr) {
+      updates = Array.isArray(arr) ? arr.filter(function (u) { return u && typeof u === 'object' && (u.id || u.version); }) : [];
+      updatesLoaded = true; updatesFetchedAt = Date.now();
+      recountUpdateUnseen();
+      emit();
+      if (isOpen()) render();
+      return updates;
+    })
+    .catch(function () { recountUpdateUnseen(); return updates; })
+    .then(function (v) { updatesLoading = null; return v; });
+  return updatesLoading;
+}
+/* 종을 열면 최신 업데이트 id 를 '본 것'으로 기록 → 빨간 점 지움 */
+function markUpdatesSeen() {
+  const id = latestUpdateId();
+  if (!id) return;
+  if (seenUpdateId() === id) { recountUpdateUnseen(); return; }
+  try { localStorage.setItem(SEEN_UPDATE_KEY, id); } catch (e) { /* 무시 */ }
+  recountUpdateUnseen();
+  emit();
 }
 
 function loadCached(u) {
@@ -254,18 +306,23 @@ function build() {
   el.innerHTML = [
     '<div class="v4-sheet v4nt-sheet" role="document">',
     '  <header class="v4nt-head">',
-    '    <h2 class="v4-sheet-title" id="v4nt-title">새 알림</h2>',
+    '    <h2 class="v4-sheet-title" id="v4nt-title">알림 · 새 소식</h2>',
     '    <button type="button" class="v4-overlay-close" data-close aria-label="닫기">×</button>',
     '  </header>',
-    '  <p class="v4nt-sub" id="v4nt-sub">내 글 · 사진 · 댓글에 달린 반응을 모아 두었어요.</p>',
-    '  <ul class="v4nt-list" id="v4nt-list"></ul>',
-    '  <p class="v4nt-note" id="v4nt-note" role="status"></p>',
+    '  <section class="v4nt-updates" id="v4nt-updates" aria-label="업데이트 소식"></section>',
+    '  <div class="v4nt-personal">',
+    '    <h3 class="v4nt-sec-title">내 활동 알림</h3>',
+    '    <p class="v4nt-sub" id="v4nt-sub">내 글 · 사진 · 댓글에 달린 반응을 모아 두었어요.</p>',
+    '    <ul class="v4nt-list" id="v4nt-list"></ul>',
+    '    <p class="v4nt-note" id="v4nt-note" role="status"></p>',
+    '  </div>',
     '</div>',
   ].join('\n');
   document.body.appendChild(el);
   listEl = el.querySelector('#v4nt-list');
   subEl = el.querySelector('#v4nt-sub');
   noteEl = el.querySelector('#v4nt-note');
+  updatesEl = el.querySelector('#v4nt-updates');
 
   overlayManager.registerOverlay({
     id: 'notif', el: el, dismissible: true, ttlMs: 5 * 60 * 1000,
@@ -306,15 +363,47 @@ function itemHtml(it) {
 
 function render() {
   if (!built || !listEl) return;
-  if (!items.length) {
+  renderUpdates();
+  const logged = authMachine.getState() === 'LOGGED_IN';
+  if (!logged) {
+    listEl.innerHTML = '<li class="v4nt-empty">로그인하면 내 글 · 사진 · 댓글에 달린 반응을 여기에 모아 보여 드려요.</li>';
+  } else if (!items.length) {
     listEl.innerHTML = '<li class="v4nt-empty">아직 새 알림이 없어요.<br>내 글 · 사진 · 댓글에 댓글이나 하트가 달리면 여기에 모아 보여 드려요.</li>';
   } else {
     listEl.innerHTML = items.map(itemHtml).join('');
   }
   if (noteEl) {
-    noteEl.textContent = busy ? '새 알림을 확인하는 중…' : '앱을 열거나 다시 돌아올 때만 새 알림을 확인해요 (폴링 없음).';
+    noteEl.textContent = !logged ? '' : (busy ? '새 알림을 확인하는 중…' : '앱을 열거나 다시 돌아올 때만 새 알림을 확인해요 (폴링 없음).');
   }
-  if (subEl) subEl.textContent = items.length ? ('최근 반응 ' + items.length + '개 · 누르면 바로 이동해요') : '내 글 · 사진 · 댓글에 달린 반응을 모아 두었어요.';
+  if (subEl) subEl.textContent = (logged && items.length) ? ('최근 반응 ' + items.length + '개 · 누르면 바로 이동해요') : '내 글 · 사진 · 댓글에 달린 반응을 모아 두었어요.';
+}
+
+/* ---------- v4.23: 업데이트 소식 카드 (시트 맨 위) ---------- */
+function updateCardHtml(u, newest) {
+  const id = String(u.id || u.version || '');
+  const title = String(u.title || '새 소식');
+  const date = String(u.date || '');
+  if (!newest) {
+    return '<li class="v4up-old-row"><span class="v4up-old-ver">' + esc(id) + '</span><span class="v4up-old-title">' + esc(title) + '</span><span class="v4up-old-date">' + esc(date) + '</span></li>';
+  }
+  const lines = Array.isArray(u.items) ? u.items : [];
+  return '<article class="v4up-card" data-update-id="' + esc(id) + '">' +
+    '<div class="v4up-top"><span class="v4up-badge">업데이트</span><span class="v4up-ver">' + esc(id) + '</span>' + (date ? '<span class="v4up-date">' + esc(date) + '</span>' : '') + '</div>' +
+    '<h3 class="v4up-title">' + esc(title) + '</h3>' +
+    (lines.length ? '<ul class="v4up-list">' + lines.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : '') +
+  '</article>';
+}
+
+function renderUpdates() {
+  if (!updatesEl) return;
+  if (!updates.length) {
+    updatesEl.innerHTML = updatesLoaded ? '' : '<p class="v4up-empty">새 소식을 불러오는 중…</p>';
+    return;
+  }
+  const newest = updates[0];
+  const older = updates.slice(1);
+  updatesEl.innerHTML = updateCardHtml(newest, true) +
+    (older.length ? '<details class="v4up-old"><summary>지난 소식 보기 (' + older.length + ')</summary><ul class="v4up-old-list">' + older.map(function (u) { return updateCardHtml(u, false); }).join('') + '</ul></details>' : '');
 }
 
 function markSeen() {
@@ -328,9 +417,11 @@ function markSeen() {
 export function open() {
   build();
   if (!uid || uid !== store.currentUid()) loadCached(store.currentUid());
+  ensureUpdates(false);
   render();
   overlayManager.openOverlay('notif');
   markSeen();
+  markUpdatesSeen();           /* v4.23: 종을 열면 최신 업데이트를 본 것으로 → 빨간 점 지움 */
   if (isOpen()) render();      /* 읽음 표시(굵은 점) 반영 */
   maybeSync();                 /* 쿨다운(30초) 지났을 때만 조용히 한 번 */
 }
@@ -338,9 +429,10 @@ export function close() { if (isOpen()) overlayManager.closeOverlay('notif', 'cl
 export function isOpen() { return !!(el && overlayManager.getStack().indexOf('notif') >= 0); }
 
 export function onAuth(state) {
+  ensureUpdates(false);
   if (state === 'LOGGED_IN') {
     const u = store.currentUid();
-    if (!u) return;
+    if (!u) { emit(); return; }
     if (uid !== u) loadCached(u);
     if (syncedUid !== u) { syncedUid = u; syncNow(true); }   /* 앱 열 때 1회 */
   } else {
@@ -351,6 +443,7 @@ export function onAuth(state) {
 
 export function initNotif() {
   build();
+  ensureUpdates(false);        /* v4.23: 앱을 열 때 updates.json 1회만 가볍게 확인 (폴링 0회) */
   document.addEventListener('visibilitychange', function () { if (!document.hidden) maybeSync(); });
   window.addEventListener('pageshow', function (e) { if (e && e.persisted) maybeSync(); });
   window.addEventListener('focus', function () { maybeSync(); });
@@ -361,6 +454,7 @@ export function debug() {
     uid: uid, count: items.length, unread: unread, seenAt: seenAt,
     lastRun: lastRun, busy: busy, lastOk: lastOk, lastSyncAt: lastSyncAt, lastError: lastError,
     open: isOpen(),
+    updates: { loaded: updatesLoaded, count: updates.length, latestId: latestUpdateId(), seenId: seenUpdateId(), unseen: updateUnseen },
     items: items.slice(0, 12).map(function (it) { return { id: it.id, type: it.type, label: it.label, who: it.who, text: it.text, title: it.title, target: it.target, ts: it.ts }; }),
   };
 }

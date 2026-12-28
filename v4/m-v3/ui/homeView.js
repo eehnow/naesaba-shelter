@@ -1,6 +1,6 @@
 /* 내사바 v4 · m-v3 · 홈 탭 (승인 시안 v3 스타일)
    구성: 공지 바 → 내사바 3D 보호소 미리보기 카드(가벼운 WebP 루프, Three.js 없음) → 게시판 최근 글 3줄
-         → 공식 보호소 안내 슬림 링크(보호소 안내 시트) → 내사바 친구들 세로 인스타 무한 스크롤 피드
+         → v4.23: 최근 댓글 3줄(아이·글에 새로 달린 댓글 — 누르면 그 글/아이로 이동) → 공식 보호소 안내 슬림 링크(보호소 안내 시트) → 내사바 친구들 세로 인스타 무한 스크롤 피드
    - v4.15(31번): '내사바 친구들' = 세로 인스타 무한 스크롤 피드
        · 정렬: 최근 48시간 새 사진 · 새 댓글 · 좋아요가 있는 아이를 맨 위 최신순 → 나머지(사진 없는 아이 포함)는 오늘 날짜 시드 랜덤 셔플
        · Egress 보호: 첫 화면엔 2장만 → IntersectionObserver + loading="lazy" 로 3장씩 추가 렌더링 (추가 DB 조회 0회!)
@@ -22,6 +22,7 @@ let notices = [];
 let noticeIdx = 0;
 let noticeTimer = null;
 let recentPosts = [];
+let recentComments = [];   /* v4.23: 홈 '최근 댓글' 한 축 — [{kind:'post'|'dog', id, author, text, title, iso, ts}] 최신순 3개 */
 let recentInfo = { pool: 0, picked: [] };
 let activityTs = '';
 let loadedOnce = false;
@@ -55,6 +56,17 @@ const HOME_HTML = [
   '  </div>',
   '</section>',
 
+  /* v4.23: 홈 '최근 댓글' — 게시판 최근 글과 나란한 별도 한 축 (아이·글에 새로 달린 댓글) */
+  '<section class="v3-sec" aria-labelledby="v3-recent-cmts-title">',
+  '  <div class="v3-sec-head">',
+  '    <h2 class="v3-sec-title"><button type="button" class="v3-sec-title-btn" id="v3-recent-cmts-title" aria-label="최근 댓글 · 게시판 탭으로 이동">최근 댓글</button></h2>',
+  '    <span class="v3-rc-hint">아이 · 글에 새로 달린 댓글</span>',
+  '  </div>',
+  '  <div class="v3-recent-list" id="v3-recent-cmts-list">',
+  '    <p class="v3-slim-empty">불러오는 중…</p>',
+  '  </div>',
+  '</section>',
+
   '<button type="button" class="v3-official-link" id="v3-official-link" aria-haspopup="dialog">',
   '  <span class="v3-official-link-main">',
   '    <span class="v3-official-link-t">공식 보호소 안내 · 입양과 후원</span>',
@@ -82,6 +94,8 @@ export function init(panelEl) {
     noticeText: root.querySelector('#v3-notice-text'),
     recent: root.querySelector('#v3-recent-list'),
     recentTitle: root.querySelector('#v3-recent-title'),
+    recentCmts: root.querySelector('#v3-recent-cmts-list'),
+    recentCmtsTitle: root.querySelector('#v3-recent-cmts-title'),
     friendsTitle: root.querySelector('#v3-friends-title'),
     feed: root.querySelector('#v3-home-feed'),
     sentinel: root.querySelector('#v3-home-sentinel'),
@@ -105,6 +119,17 @@ export function init(panelEl) {
     const row = e.target.closest('[data-post-id]');
     if (row) link.openPost(row.dataset.postId);
   });
+  /* v4.23: 홈 '최근 댓글' — 글 댓글이면 그 게시글로, 아이 댓글이면 그 아이 상세로 */
+  if (el.recentCmts) el.recentCmts.addEventListener('click', function (e) {
+    const row = e.target.closest('[data-rc-kind]');
+    if (!row) return;
+    const kind = row.getAttribute('data-rc-kind');
+    const id = row.getAttribute('data-rc-id') || '';
+    if (!id) return;
+    if (kind === 'dog') link.openDog(id);
+    else link.openPost(id);
+  });
+  if (el.recentCmtsTitle) el.recentCmtsTitle.addEventListener('click', function () { link.setTab('board'); });
   if (el.more) el.more.addEventListener('click', function () { renderMore(false); });
   feedCard.bindFeed(el.feed, {
     openDog: link.openDog,
@@ -210,6 +235,7 @@ function refreshCards() {
 const RECENT_N = 3;
 const RECENT_POST_POOL = 24;
 const RECENT_CMT_POOL = 80;
+const RECENT_DOG_CMT_POOL = 10;   /* v4.23: 홈 '최근 댓글'용 — 아이 댓글 최신 몇 줄만 가볍게 */
 
 function tsOf(iso) { const t = Date.parse(String(iso || '')); return isNaN(t) ? 0 : t; }
 
@@ -217,10 +243,13 @@ function loadRecent() {
   const job = (async function () {
     const res = await Promise.all([
       sbGet('board_posts?select=id,title,author,tag,created_at&order=created_at.desc,id.desc&limit=' + RECENT_POST_POOL, { timeoutMs: 12000 }),
-      sbGet('board_comments?select=post_id,created_at&order=created_at.desc&limit=' + RECENT_CMT_POOL, { timeoutMs: 12000 }).catch(function () { return []; }),
+      /* v4.23: 같은 조회에 author · body 를 함께 받아 홈 '최근 댓글'에 그대로 쓴다 */
+      sbGet('board_comments?select=id,post_id,author,body,created_at&order=created_at.desc&limit=' + RECENT_CMT_POOL, { timeoutMs: 12000 }).catch(function () { return []; }),
+      sbGet('dog_comments?select=id,dog_id,author_name,content,created_at&order=created_at.desc&limit=' + RECENT_DOG_CMT_POOL, { timeoutMs: 12000 }).catch(function () { return []; }),
     ]);
     const pool = Array.isArray(res[0]) ? res[0].slice() : [];
     const cmts = Array.isArray(res[1]) ? res[1] : [];
+    const dogCmts = Array.isArray(res[2]) ? res[2] : [];
     const latest = new Map();   /* post_id → 마지막 댓글 시각(ms) */
     cmts.forEach(function (c) {
       const pid = String((c && c.post_id) || '');
@@ -288,13 +317,80 @@ function loadRecent() {
     };
     if (pool[0]) { store.noteLatestPost(pool[0].created_at); activityTs = pool[0].created_at; }
     renderRecent();
+    /* v4.23: 홈 '최근 댓글' — 게시판 댓글 + 아이 댓글을 최신순 3개 (별도 조회 1회 · 폴링 0회) */
+    await buildRecentComments(pool, cmts, dogCmts);
+    renderRecentComments();
     renderStamp();
     return recentPosts;
   })();
   return job.catch(function () {
     if (!recentPosts.length) renderRecent(true);
+    if (!recentComments.length) renderRecentComments(true);
     return recentPosts;
   });
+}
+
+/* v4.23: 게시판 댓글(board_comments: author·body) + 아이 댓글(dog_comments: author_name·content) 합쳐 최신순 3개 */
+async function buildRecentComments(pool, cmts, dogCmts) {
+  const postById = new Map();
+  pool.forEach(function (p) { if (p && p.id) postById.set(String(p.id), p); });
+  const bc = cmts
+    .filter(function (c) { return c && c.body && String(c.body).trim(); })
+    .slice(0, RECENT_N * 2)
+    .map(function (c) {
+      const pid = String(c.post_id || '');
+      const post = postById.get(pid);
+      return { kind: 'post', id: pid, author: String(c.author || '누군가'), text: String(c.body || '').trim(), title: post ? String(post.title || '') : '게시판 글', iso: c.created_at, ts: tsOf(c.created_at) };
+    });
+  /* 댓글이 달린 글이 최근 글 24개 밖이면 제목만 한 번 더 가볍게 받아 온다 */
+  const missIds = [];
+  bc.forEach(function (c) { if (c.id && !postById.has(c.id) && missIds.indexOf(c.id) < 0 && missIds.length < RECENT_N) missIds.push(c.id); });
+  if (missIds.length) {
+    try {
+      const extra = await sbGet('board_posts?select=id,title&id=in.(' + missIds.map(encodeURIComponent).join(',') + ')&limit=' + missIds.length, { timeoutMs: 8000 });
+      (Array.isArray(extra) ? extra : []).forEach(function (p) {
+        if (!p || !p.id || !p.title) return;
+        bc.forEach(function (c) { if (c.id === String(p.id)) c.title = String(p.title); });
+      });
+    } catch (e0) { /* 제목을 못 가져와도 '게시판 글' 로 보여 준다 */ }
+  }
+  /* 아이 이름은 이미 불러온 아이 명부(같은 요청 공유)에서 찾는다 — 없으면 그 댓글은 뺀다 */
+  try { await store.loadDogsIndex().catch(function () {}); } catch (e1) { /* 무시 */ }
+  const dc = dogCmts
+    .filter(function (c) { return c && c.content && String(c.content).trim() && c.dog_id; })
+    .map(function (c) {
+      const did = String(c.dog_id || '');
+      const lite = store.peekDogLite(did);
+      const dn = lite && lite.name ? String(lite.name) : '';
+      return { kind: 'dog', id: did, author: String(c.author_name || '누군가'), text: String(c.content || '').trim(), title: dn, iso: c.created_at, ts: tsOf(c.created_at) };
+    })
+    .filter(function (c) { return !!c.title; });
+  recentComments = bc.concat(dc)
+    .sort(function (a, b) { return (b.ts - a.ts) || (String(b.iso) > String(a.iso) ? 1 : -1); })
+    .slice(0, RECENT_N);
+}
+
+function renderRecentComments(failed) {
+  if (!el || !el.recentCmts) return;
+  if (failed && !recentComments.length) {
+    el.recentCmts.innerHTML = '<p class="v3-slim-empty">최근 댓글을 불러오지 못했어요.</p>';
+    return;
+  }
+  if (!recentComments.length) {
+    el.recentCmts.innerHTML = '<p class="v3-slim-empty">아직 새 댓글이 없어요.</p>';
+    return;
+  }
+  el.recentCmts.innerHTML = recentComments.map(function (c) {
+    const isDog = c.kind === 'dog';
+    return '<button type="button" class="v3-recent-row v3-rc-row" data-rc-kind="' + esc(c.kind) + '" data-rc-id="' + esc(c.id) + '">' +
+      '<span class="v3-rc-pill ' + (isDog ? 'is-dog' : 'is-post') + '">' + (isDog ? '아이' : '글') + '</span>' +
+      '<span class="v3-recent-main">' +
+        '<span class="v3-rc-preview"><b>' + esc(c.author) + '</b>' + esc(c.text) + '</span>' +
+        '<span class="v3-recent-meta">' + esc(c.title) + ' · ' + esc(relTime(c.iso)) + '</span>' +
+      '</span>' +
+      '<span class="v3-recent-go" aria-hidden="true">›</span>' +
+    '</button>';
+  }).join('');
 }
 
 function onFeedEvent(e) {
@@ -398,6 +494,7 @@ export function debug() {
     eagerFirst: el ? !!el.feed.querySelector('.v3-ig-card img[loading="eager"]') : false,
     lazyRest: el ? Array.prototype.filter.call(el.feed.querySelectorAll('.v3-ig-photo img'), function (i) { return i.getAttribute('loading') === 'lazy'; }).length : 0,
     recentList: recentInfo,
+    recentComments: recentComments.map(function (c) { return { kind: c.kind, id: c.id, author: c.author, title: c.title, text: c.text }; }),
     feed: feed.debug(),
   };
 }
