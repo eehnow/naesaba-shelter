@@ -34,6 +34,8 @@ const USER_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" st
 /* v4.19(90번) 미니멀 헤더 — 버튼 박스·테두리 없이 선 아이콘만(돋보기 → 종 → [Lv.N] 민트칩 + 닉네임) */
 const SEARCH_LINE_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.6"/><path d="M16 16l4.2 4.2"/></svg>';
 const BELL_LINE_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.2 16.2V11a5.8 5.8 0 0 1 11.6 0v5.2l1.6 2H4.6l1.6-2Z"/><path d="M10 20.2a2.2 2.2 0 0 0 4 0"/></svg>';
+/* v4.23b: 상단 공유 아이콘 ② 네모 위 화살표(아이폰 스타일 미니멀 — 열린 네모 상자 위로 올라가는 화살표 · 돋보기·종과 같은 22px·stroke 2.1) */
+const SHARE_LINE_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.6 10.2H6.4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h11.2a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-2.2"/><path d="M12 15.2V4.5"/><path d="M8.35 8.15 12 4.5l3.65 3.65"/></svg>';
 let pendingDeep = null;   /* v4.19(88번): ?dog= / ?post= 공유 딥링크 — 로그인/게스트 복원이 끝나면 그 화면을 바로 연다 */
 
 let appEl = null;
@@ -55,10 +57,11 @@ let subOverride = null;
      그 순간 가드가 사라져 앱이 바로 닫혀 버린다(틱톡·유튜브 영상글 뒤로가기 앱 종료의 원인).
    - 뒤로가기(popstate)가 오면 그 엔트리의 깊이(ev.state.p)에 맞춰 화면을 한 겹 닫는다.
      순서 고정: 영상·사진 보기 → 게시글 상세·팝업 → 탭(게시판 등) → 홈.
-   - 홈에서 뒤로가기 → 홈 가드가 벗겨져 base 에 닿으면 '앱을 종료하시겠습니까?' 확인 시트를 띄운다.
-       · 취소(탭 = 사용자 입력) → 홈 가드를 다시 민다
-       · 종료                  → history.back() — base 에서는 브라우저가 홈 화면 앱을 닫는다
-       · 시트가 떠 있는 채로 뒤로가기 한 번 더 → base 라서 그대로 앱 밖으로 (2회차 종료)
+   - 홈에서 뒤로가기 (v4.23b — 보통 앱처럼 두 번 누르면 닫기 · 확인 시트 없음):
+       · 1번째 → 아래 한 줄 스낵바 '종료하려면 다시 누르세요' 만 띄우고 머문다(홈 가드를 history.forward() 로 다시 세운다)
+       · 2초 안에 2번째 → 바로 나간다 (standalone/PWA·opener 창은 window.close() 먼저 → 아니면 history.back())
+       · 2초가 지나면 타이머가 풀려 다음 뒤로가기에 토스트가 다시 뜬다
+       · 카카오톡 인앱 브라우저는 뒤로가기로 못 나가니 → '왼쪽 위 × 버튼으로 닫아 주세요' 한 줄만 한 번
    - 화면의 X·뒤로 버튼·탭 이동처럼 직접 닫은 경우에는 syncNavHistory 가 history.go(-n) 로 엔트리를 걷어 낸다. */
 let navPos = 0;             /* 지금 서 있는 history 엔트리: 0 = base, 1 = 홈 가드, 2+ = 레이어(깊이 = p-1) */
 let retapCount = 0;         /* v4.12: 같은 탭을 한 번 더 누른 횟수(맨 위 스크롤 + 경량 재조회) */
@@ -67,13 +70,12 @@ let ignorePop = 0;          /* 우리가 history.go 로 걷어 낸 직후에 오
 let reconciling = false;    /* popstate 에서 화면을 닫는 중 — syncNavHistory 가 history 를 건드리지 않게 */
 let navSyncQueued = false;
 let homeGuardReady = false; /* 첫 사용자 입력(click) 뒤에만 홈 가드를 민다 */
-let exitSheetEl = null;
-let exitSheetOpen = false;
-let exitReturnFocus = null;
-/* v4.22: 종료 시도 상태 — 종료(confirm)를 누르면 window.close()/history.back() 를 시도하고,
-   브라우저 보안 정책으로 앱 밖으로 못 나가면 시트 안에 그 사실을 솔직히 안내한다(무한 재표시 없음). */
-let exitBusy = false;
-let exitLeft = false;
+/* v4.23b: 뒤로가기 두 번으로 앱 닫기 — 확인 시트·안내 상자 없음(팝업 0개) */
+const EXIT_ARM_MS = 2000;     /* 1번 뒤로가기 뒤 이 시간(2초) 안에 한 번 더 → 나간다 */
+let exitArmedUntil = 0;
+let exitBusy = false;         /* 나가는 중 — 가드를 다시 밀거나 토스트를 또 띄우지 않는다 */
+let exitLeft = false;         /* pagehide 가 떴다 = 실제로 화면을 떠났다 */
+let kakaoGuideShown = false;
 /* v4.18(91번): 탭 → 홈 전환이 깜빡이며 아이들 탭으로 되돌아가던 버그 수정
    - 원인: 탭마다 history 엔트리가 URL 해시(#dogs …)를 물고 있는데, 홈으로 갈 때 history.go(-1) 로
      앞 엔트리(홈 가드, URL 은 #dogs)로 돌아가면 브라우저가 hashchange(#home→#dogs)를 쏘고,
@@ -119,7 +121,7 @@ function navPushTo(p) {
 }
 
 function navFlush() {
-  if (reconciling || exitSheetOpen || exitBusy || !refs) return;
+  if (reconciling || exitBusy || !refs) return;
   const want = navLayerDepth() + 1;   /* 1 = 홈 가드 */
   if (want > navPos) {
     if (!homeGuardReady && want === 1) return;   /* 첫 사용자 입력(탭) 전에는 가드를 밀지 않는다 */
@@ -137,7 +139,7 @@ function navFlush() {
 }
 
 export function syncNavHistory() {
-  if (reconciling || exitSheetOpen || navSyncQueued) return;
+  if (reconciling || navSyncQueued) return;
   navSyncQueued = true;
   /* 한 번의 탭 안에서 연달아 일어난 열기/닫기(예: 게시글 위에 로그인 열기)를 한 번에 정리한다 */
   Promise.resolve().then(function () { navSyncQueued = false; navFlush(); });
@@ -165,124 +167,100 @@ function navReconcileToDepth(targetDepth) {
   }
 }
 
-/* ---------- 홈에서 뒤로가기: '앱을 종료하시겠습니까?' 확인 시트 ---------- */
-function buildExitSheet() {
-  if (exitSheetEl) return exitSheetEl;
-  exitSheetEl = document.createElement('div');
-  exitSheetEl.id = 'v4-exit-sheet';
-  exitSheetEl.className = 'v4-exit';
-  exitSheetEl.hidden = true;
-  exitSheetEl.setAttribute('aria-hidden', 'true');
-  exitSheetEl.innerHTML = [
-    '<div class="v4-exit-card" role="alertdialog" aria-modal="true" aria-labelledby="v4-exit-title" aria-describedby="v4-exit-desc">',
-    '  <p class="v4-exit-badge">내사바</p>',
-    '  <h2 class="v4-exit-title" id="v4-exit-title">앱을 종료하시겠습니까?</h2>',
-    '  <p class="v4-exit-desc" id="v4-exit-desc">한 번 더 뒤로 가기를 누르거나 <b>종료</b>를 누르면 앱을 나가요.</p>',
-    '  <p class="v4-exit-note" id="v4-exit-note" role="status" hidden></p>',
-    '  <div class="v4-exit-actions">',
-    '    <button type="button" class="v3-btn v3-tone-gray v3-btn-big v4-exit-btn" data-exit="cancel">취소</button>',
-    '    <button type="button" class="v3-btn v3-tone-red v3-btn-big v4-exit-btn" data-exit="confirm">종료</button>',
-    '  </div>',
-    '</div>',
-  ].join('\n');
-  document.body.appendChild(exitSheetEl);
-  exitSheetEl.addEventListener('click', function (e) {
-    if (e.target === exitSheetEl) { cancelExit(); return; }
-    const b = e.target.closest('[data-exit]');
-    if (!b) return;
-    if (b.dataset.exit === 'confirm') confirmExit();
-    else cancelExit();
-  });
-  exitSheetEl.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelExit(); }
-  });
-  return exitSheetEl;
+/* ---------- v4.23b: 홈에서 뒤로가기 = 두 번 누르면 앱 닫기 (보통 앱·쿠팡처럼) · 확인 시트 없음 ----------
+   · 1번째: 아래 한 줄 스낵바 '종료하려면 다시 누르세요' 만 띄우고 머문다(가드를 history.forward() 로 다시 세운다 — 새 엔트리 push 없음).
+   · 2초 안에 2번째: 바로 나간다 — standalone/PWA·opener 창은 window.close() 먼저, 아니면 history.back().
+   · 2초가 지나면 저절로 풀려 다음 뒤로가기에는 토스트가 다시 뜬다.
+   · 카카오톡 인앱 브라우저: 뒤로가기로는 못 나가니 한 줄 스낵바 '왼쪽 위 × 버튼으로 닫아 주세요' 만 한 번. */
+function isStandalonePwa() {
+  try {
+    if (navigator.standalone === true) return true;   /* iOS 홈 화면 앱 */
+    if (window.matchMedia && (
+      window.matchMedia('(display-mode: standalone)').matches ||
+      window.matchMedia('(display-mode: fullscreen)').matches ||
+      window.matchMedia('(display-mode: minimal-ui)').matches
+    )) return true;
+  } catch (e0) { /* 무시 */ }
+  return false;
 }
 
-function resetExitAttempt(el) {
-  exitBusy = false;
-  const note = (el || exitSheetEl) ? (el || exitSheetEl).querySelector('#v4-exit-note') : null;
-  if (note) { note.hidden = true; note.textContent = ''; }
-  const btns = (el || exitSheetEl) ? (el || exitSheetEl).querySelectorAll('[data-exit]') : [];
-  for (let i = 0; i < btns.length; i++) btns[i].disabled = false;
-}
-
-function openExitSheet() {
-  if (exitSheetOpen) return;
-  exitSheetOpen = true;
-  exitBusy = false;
-  exitLeft = false;
-  const el = buildExitSheet();
-  resetExitAttempt(el);
-  el.hidden = false;
-  el.classList.add('is-open');
-  el.setAttribute('aria-hidden', 'false');
-  try { exitReturnFocus = document.activeElement; } catch (e0) { /* 무시 */ }
-  const cancelBtn = el.querySelector('[data-exit="cancel"]');
-  if (cancelBtn) { try { cancelBtn.focus({ preventScroll: true }); } catch (e1) { /* 무시 */ } }
-}
-
-function closeExitSheet() {
-  if (!exitSheetOpen) return;
-  exitSheetOpen = false;
-  if (exitSheetEl) {
-    exitSheetEl.classList.remove('is-open');
-    exitSheetEl.setAttribute('aria-hidden', 'true');
-    exitSheetEl.hidden = true;
+/* 1번 뒤로가기에서 홈 가드를 다시 세운다 — 뒤로 가며 비워 둔 가드 엔트리로 forward (새 엔트리 push 없음) */
+function rearmHomeGuard() {
+  try { history.forward(); } catch (e0) {
+    try { navFlush(); } catch (e1) { /* 무시 */ }
   }
-  try { if (exitReturnFocus && exitReturnFocus.focus) exitReturnFocus.focus({ preventScroll: true }); } catch (e0) { /* 무시 */ }
-  exitReturnFocus = null;
 }
 
-function cancelExit() {
-  if (!exitSheetOpen || exitBusy) return;
-  closeExitSheet();
-  /* 이 탭은 사용자 입력(클릭)이다 — 홈 가드를 다시 밀어 다음 뒤로가기에 확인 시트가 또 뜨게 한다 */
-  navFlush();
-}
-
-/* v4.22 수정 — '종료'를 눌러도 아무 일도 없던 버그:
-   · 예전에는 시트를 먼저 닫고(exitSheetOpen=false) history.back() · window.close() 만 불렀다.
-     이미 base(p=0)까지 내려온 뒤라 일반 탭에서는 history.back() 이 아무 데도 가지 않았고,
-     window.close() 는 브라우저가 막아 콘솔 경고만 남기고 끝났다. 시트만 사라져 '종료가 안 되는' 것처럼 보였다.
-   · 이제: ① 스크립트로 연 창(opener 있음)은 window.close() 로 바로 닫고
-           ② 홈 화면 앱(PWA)·이전 페이지가 있으면 history.back() 으로 앱 밖으로 나간다.
-           ③ 그래도 이 화면에 남으면 모바일 브라우저 보안 정책상 탭을 닫을 수 없다는 사실을 시트 안에 안내한다.
-   · 종료 시도 중에는 시트를 열어 둔 채(exitBusy) navFlush 를 막아, 가드가 다시 밀리며 모달이 무한히
-     반복되는 일을 막는다. */
-function confirmExit() {
-  if (!exitSheetOpen || exitBusy) return;
+/* 앱 밖으로 나가는 길 — standalone/PWA·opener 창은 window.close() 먼저, 아니면(안 닫히면) history.back() */
+function leaveApp() {
+  if (exitBusy) return;
   exitBusy = true;
-  exitLeft = false;
-  const el = exitSheetEl;
-  const note = el ? el.querySelector('#v4-exit-note') : null;
-  const btns = el ? el.querySelectorAll('[data-exit]') : [];
-  for (let i = 0; i < btns.length; i++) btns[i].disabled = true;
-  if (note) { note.hidden = true; note.textContent = ''; }
-
-  /* ① 스크립트로 연 창은 window.close() 가 바로 닫는다 (일반 탭에서는 브라우저가 막으므로 부르지 않는다) */
-  let canScriptClose = false;
-  try { canScriptClose = !!window.opener; } catch (e0) { canScriptClose = false; }
-  if (canScriptClose) {
-    try { window.close(); } catch (e1) { /* 무시 */ }
-    let alreadyClosed = false;
-    try { alreadyClosed = !!window.closed; } catch (e2) { alreadyClosed = false; }
-    if (alreadyClosed) return;
+  exitArmedUntil = 0;
+  let canClose = false;
+  try { canClose = !!window.opener; } catch (e0) { canClose = false; }
+  if (!canClose) { try { canClose = isStandalonePwa(); } catch (e1) { canClose = false; } }
+  if (canClose) {
+    try { window.close(); } catch (e2) { /* 무시 */ }
+    let closed = false;
+    try { closed = !!window.closed; } catch (e3) { closed = false; }
+    if (closed) return;
   }
-
-  /* ② base(p=0) 위의 확인 시트 — 탭(사용자 제스처) 안에서 바로 history.back()
-        이전 페이지가 있으면 그 페이지로, 홈 화면에 추가한 앱(PWA)이면 홈 화면으로 빠져나간다 */
-  try { history.back(); } catch (e3) { /* 무시 */ }
-  /* ③ 앱 밖으로 나갔으면 문서가 내려가 이 타이머가 돌지 않는다. 그래도 남아 있으면 종료가 막힌 것 — 솔직히 안내 */
+  try { history.back(); } catch (e4) { /* 무시 */ }
+  /* 브라우저가 막아 아직 이 화면에 남아 있으면(일반 데스크톱 탭 등) 잠시 뒤 상태만 풀어 앱을 그대로 쓸 수 있게 한다(팝업·재시도 없음) */
   setTimeout(function () {
-    if (!exitSheetOpen || exitLeft || !exitBusy) return;
+    if (exitLeft) return;
     exitBusy = false;
-    for (let i = 0; i < btns.length; i++) btns[i].disabled = false;
-    if (note) {
-      note.hidden = false;
-      note.innerHTML = '이 브라우저는 앱이 탭을 직접 닫는 것을 막고 있어요.<br>휴대폰 홈 화면에 추가한 <b>앱(PWA)</b>이거나 뒤로 갈 화면이 있으면 종료되고, 일반 브라우저 탭이면 브라우저의 <b>탭 닫기</b>로 나가 주세요.';
-    }
-  }, 650);
+    exitArmedUntil = 0;
+  }, 600);
+}
+
+function onHomeBack() {
+  /* 카카오톡 인앱 브라우저 — 뒤로가기로는 못 나간다: 한 줄 안내만 한 번, 가드는 다시 세워 앱은 그대로 쓴다 */
+  if (isKakaoInApp()) {
+    if (!kakaoGuideShown) { kakaoGuideShown = true; showShellToast('왼쪽 위 × 버튼으로 닫아 주세요', 2000); }
+    rearmHomeGuard();
+    return;
+  }
+  const now = Date.now();
+  if (exitArmedUntil && now <= exitArmedUntil) {   /* 2초 안에 한 번 더 → 바로 나간다 */
+    leaveApp();
+    return;
+  }
+  exitArmedUntil = now + EXIT_ARM_MS;
+  showShellToast('종료하려면 다시 누르세요', EXIT_ARM_MS);
+  rearmHomeGuard();
+}
+
+/* ---------- v4.23b: 카카오톡 인앱 브라우저 → 외부 브라우저로 자동 이동 (한 세션에 한 번) ----------
+   - UA 에 KAKAOTALK 이 있으면 앱을 열자마자 kakaotalk://web/openExternal?url=<지금 주소> 로 외부 브라우저를 연다.
+   - sessionStorage 한 번 가드(naesaba_v4_kakao_ext_once)로 막혀도 다시 부르지 않는다(무한 반복 방지).
+   - 저장소가 막힌 환경에서도 이번 페이지 수명에서는 딱 한 번만 시도한다. */
+const KAKAO_ONCE_KEY = 'naesaba_v4_kakao_ext_once';
+let kakaoRedirect = { detected: false, tried: false, blocked: false, url: '' };
+let kakaoMemTried = false;
+
+export function isKakaoInApp() {
+  try { return /KAKAOTALK/i.test(String((typeof navigator !== 'undefined' && navigator.userAgent) || '')); }
+  catch (e0) { return false; }
+}
+
+export function kakaoAutoOpenExternal() {
+  kakaoRedirect = { detected: isKakaoInApp(), tried: false, blocked: false, url: '' };
+  if (!kakaoRedirect.detected) return false;
+  let already = false;
+  try {
+    already = !!sessionStorage.getItem(KAKAO_ONCE_KEY);
+    if (!already) sessionStorage.setItem(KAKAO_ONCE_KEY, String(Date.now()));
+  } catch (e1) {
+    already = kakaoMemTried;   /* 저장소가 막히면 이번 페이지 수명에서 딱 한 번만 */
+  }
+  if (already) { kakaoRedirect.blocked = true; return false; }
+  kakaoMemTried = true;
+  const target = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.href);
+  kakaoRedirect.tried = true;
+  kakaoRedirect.url = target;
+  try { location.href = target; } catch (e2) { /* 무시 */ }
+  return true;
 }
 
 function onNavPopState(ev) {
@@ -326,8 +304,8 @@ function onNavPopState(ev) {
     navFlush();
     return;
   }
-  /* 홈 + 열린 화면 없음 → 종료 확인 시트 */
-  openExitSheet();
+  /* 홈 + 열린 화면 없음 → 뒤로가기 두 번으로 앱 닫기 (확인 시트 없음) */
+  onHomeBack();
 }
 
 /* 브라우저 정책상 history 가드는 사용자 입력 뒤에만 밀 수 있다 — 첫 사용자 탭(click)에서 한 번 민다 */
@@ -364,6 +342,7 @@ function skeleton() {
     '      <div class="v3-header-right">',
     '        <button type="button" class="v3-ico-btn" id="v3-search-btn" aria-label="검색" aria-haspopup="dialog">' + SEARCH_LINE_SVG + '</button>',
     '        <button type="button" class="v3-ico-btn v3-bell-btn" id="v3-bell-btn" aria-label="알림" aria-haspopup="dialog" hidden>' + BELL_LINE_SVG + '<span class="v3-bell-dot" id="v3-bell-dot" hidden aria-hidden="true"></span></button>',
+    '        <button type="button" class="v3-ico-btn v3-share-top-btn" id="v3-share-btn" aria-label="공유">' + SHARE_LINE_SVG + '</button>',
     '        <button type="button" class="v3-user-btn" id="v3-login-btn" aria-label="로그인 또는 내 정보">' +
            '<span class="v3-lv-chip" id="v3-lv-chip" hidden>Lv.1</span><span id="v3-login-label" class="v3-user-name">로그인</span></button>',
     '      </div>',
@@ -396,6 +375,7 @@ function skeleton() {
 export function initShell() {
   if (built) return;
   built = true;
+  kakaoAutoOpenExternal();   /* v4.23b: 카카오톡 인앱 브라우저면 외부 브라우저로 한 번만 자동 이동 */
   appEl = document.getElementById('app');
   if (!appEl) return;
   appEl.innerHTML = skeleton();
@@ -409,6 +389,7 @@ export function initShell() {
     searchBtn: $('v3-search-btn'),
     bellBtn: $('v3-bell-btn'),
     bellDot: $('v3-bell-dot'),
+    shareBtn: $('v3-share-btn'),
     lvChip: $('v3-lv-chip'),
     loginBtn: $('v3-login-btn'),
     loginLabel: $('v3-login-label'),
@@ -459,6 +440,8 @@ export function initShell() {
   if (refs.searchBtn) refs.searchBtn.addEventListener('click', function () { search.open(); });
   /* v4.19(90번): 알림 종 — 탭하면 유저용 알림 시트(폴링 0회 · 앱 열 때/복귀 때만 조회) */
   if (refs.bellBtn) refs.bellBtn.addEventListener('click', function () { notif.open(); });
+  /* v4.23b: 상단 공유 — navigator.share → 미지원/실패(취소 제외) 시 링크 복사 + 토스트 */
+  if (refs.shareBtn) refs.shareBtn.addEventListener('click', function () { shareFromHeader(); });
   window.addEventListener('v4:exp', function () { syncHeaderLevel(); });
   /* v4.23: 종 빨간 점 = 내 활동 알림 + 아직 안 본 업데이트 소식 (bellUnread) */
   window.addEventListener('v4:notif', function (e) {
@@ -490,8 +473,8 @@ export function initShell() {
   window.addEventListener('pageshow', function () {
     if (!exitLeft) return;
     exitLeft = false;
-    if (exitSheetOpen) closeExitSheet();
-    if (exitSheetEl) resetExitAttempt(exitSheetEl);
+    exitBusy = false;
+    exitArmedUntil = 0;
   });
   /* 홈 종료 확인 가드는 첫 사용자 입력 뒤에만 민다 — capture 로 먼저 받아
      손가락 탭(touch)에서도 '사용자 입력이 있는 엔트리'로 기록되게 한다(pointerdown 은 터치에서 입력 인정이 안 됨) */
@@ -658,7 +641,7 @@ export function retapTab(name) {
   return true;
 }
 
-function showShellToast(msg) {
+function showShellToast(msg, ms) {
   let t = document.getElementById('v4-toast');
   if (!t) {
     t = document.createElement('div');
@@ -667,7 +650,75 @@ function showShellToast(msg) {
   }
   t.textContent = msg; t.classList.add('on');
   clearTimeout(showShellToast._t);
-  showShellToast._t = setTimeout(function () { t.classList.remove('on'); }, 1800);
+  showShellToast._t = setTimeout(function () { t.classList.remove('on'); }, (typeof ms === 'number' && ms > 0) ? ms : 1800);
+}
+
+/* ---------- v4.23b: 상단 공유 아이콘(② 네모 위 화살표) ----------
+   - 탭 → navigator.share({ title:'내사랑바둑이', text:'내사랑바둑이 보호소와 아이들을 만나 보세요!', url })
+   - ?dog= / ?post= 깊은 링크를 보고 있으면 지금 주소(해시만 뺀 주소), 아니면 깨끗한 기본 주소
+   - 미지원·실패(사용자가 공유창을 닫은 AbortError 는 복사하지 않는다) → 클립보드 복사(textarea 폴백) + '공유 링크를 복사했어요!' 토스트 */
+const CANONICAL_SHARE_URL = 'https://eehnow.github.io/naesaba-shelter/v4/';
+const SHARE_TITLE = '내사랑바둑이';
+const SHARE_TEXT = '내사랑바둑이 보호소와 아이들을 만나 보세요!';
+let lastShare = null;
+
+export function headerShareUrl() {
+  try {
+    const q = new URLSearchParams(location.search);
+    const dog = String(q.get('dog') || '').trim();
+    const post = String(q.get('post') || '').trim();
+    if (dog || post) return location.origin + location.pathname + location.search;
+  } catch (e0) { /* 무시 */ }
+  return CANONICAL_SHARE_URL;
+}
+
+async function copyShareLink(url) {
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(url);
+      return true;
+    }
+  } catch (e0) { /* 권한·비보안 컨텍스트 → textarea 폴백 */ }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = url;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.left = '-1000px'; ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { ta.setSelectionRange(0, url.length); } catch (e1) { /* 무시 */ }
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
+    ta.remove();
+    return ok;
+  } catch (e3) { return false; }
+}
+
+async function shareFromHeader() {
+  const url = headerShareUrl();
+  const data = { title: SHARE_TITLE, text: SHARE_TEXT, url: url };
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    try {
+      await navigator.share(data);
+      lastShare = { mode: 'share', url: url, title: SHARE_TITLE, text: SHARE_TEXT, at: Date.now() };
+      return { ok: true, mode: 'share', url: url };
+    } catch (e0) {
+      if (e0 && e0.name === 'AbortError') {
+        /* 사용자가 공유창을 닫음 → 링크 복사·토스트 없이 조용히 끝 */
+        lastShare = { mode: 'cancel', url: url, at: Date.now() };
+        return { ok: false, mode: 'cancel', url: url };
+      }
+    }
+  }
+  const copied = await copyShareLink(url);
+  if (copied) {
+    showShellToast('공유 링크를 복사했어요!');
+    lastShare = { mode: 'copy', url: url, at: Date.now() };
+    return { ok: true, mode: 'copy', url: url };
+  }
+  showShellToast('공유 링크를 복사하지 못했어요. 주소창의 주소를 복사해 주세요.');
+  lastShare = { mode: 'fail', url: url, at: Date.now() };
+  return { ok: false, mode: 'fail', url: url };
 }
 
 function clearPendingWatch() {
@@ -783,15 +834,21 @@ export function debugState() {
     navDepth: navLayerDepth(),
     ignorePop: ignorePop,
     homeGuardReady: homeGuardReady,
-    exitSheetOpen: exitSheetOpen,
     exitBusy: exitBusy,
-    exitNote: (exitSheetEl && exitSheetEl.querySelector('#v4-exit-note') && !exitSheetEl.querySelector('#v4-exit-note').hidden) ? exitSheetEl.querySelector('#v4-exit-note').textContent : '',
+    exitLeft: exitLeft,
+    exitArmedUntil: exitArmedUntil,
+    kakaoInApp: isKakaoInApp(),
+    kakaoGuideShown: kakaoGuideShown,
+    kakaoRedirect: Object.assign({}, kakaoRedirect),
     retapCount: retapCount,
     lvChip: refs && refs.lvChip ? refs.lvChip.textContent : '',
     lvHidden: refs && refs.lvChip ? refs.lvChip.hidden : null,
     bellHidden: refs && refs.bellBtn ? refs.bellBtn.hidden : null,
     bellDot: refs && refs.bellDot ? !refs.bellDot.hidden : null,
     nickname: refs && refs.loginLabel ? refs.loginLabel.textContent : '',
+    shareBtn: refs && refs.shareBtn ? !refs.shareBtn.hidden : null,
+    shareUrl: headerShareUrl(),
+    lastShare: lastShare ? Object.assign({}, lastShare) : null,
   };
 }
 

@@ -470,15 +470,16 @@ body {
 .v3-card .v4-empty { margin: 4px 0 0; color: var(--v3-muted); }
 
 /* ---------- 토스트 ---------- */
+/* v4.23b: 토스트 = 인스타그램식 하단 스낵바 — 글씨만(아이콘·이모지·테두리 없음) · 좌우 10px 여백 · 탭바 바로 위 8px */
 .v4-toast {
-  position: fixed; left: 50%; bottom: calc(var(--v3-nav-h) + env(safe-area-inset-bottom) + 16px); transform: translate(-50%, 8px);
-  z-index: 60; max-width: calc(100vw - 32px); padding: 9px 16px; border-radius: 999px;
-  background: rgba(46, 42, 39, 0.92); color: #fff; font-size: 0.88rem; font-weight: 800;
-  box-shadow: 0 6px 18px rgba(20, 16, 10, 0.25); opacity: 0; pointer-events: none; transition: opacity 0.2s ease, transform 0.2s ease;
+  position: fixed; left: 10px; right: 10px; bottom: calc(var(--tabbar-h, var(--v3-nav-h, 72px)) + 8px + env(safe-area-inset-bottom));
+  transform: translateY(8px);
+  z-index: 60; padding: 13px 16px; border-radius: 10px;
+  background: rgba(34, 34, 32, 0.74); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: #fff; font-size: 0.875rem; font-weight: 500; letter-spacing: -0.01em; line-height: 1.35;
+  text-align: left; opacity: 0; pointer-events: none; transition: opacity 0.2s ease, transform 0.2s ease;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.v4-toast.on { opacity: 1; transform: translate(-50%, 0); }
-.v4-exit-toast { z-index: 70; padding: 8px 18px; font-size: 0.88rem; }
+.v4-toast.on { opacity: 1; transform: translateY(0); }
 
 /* ---------- 오버레이(로그인 · 상세) v3 톤 ---------- */
 .v4-sheet { border-radius: 22px 22px 0 0; background: #fffdf9; }
@@ -641,7 +642,7 @@ body {
 .v4-pwa-guide-url { margin: 0; font-size: 0.92rem; font-weight: 800; color: #1b463a; line-height: 1.4; }
 .v4-pwa-guide-hint { font-size: 0.76rem; color: #8a7f72; }
 
-/* ---------- v4.11: 홈에서 뒤로가기 → '앱을 종료하시겠습니까?' 확인 시트 (v4.12: 게시글 삭제 확인창도 같은 시트를 쓴다) ---------- */
+/* ---------- 공용 확인·입력 대화상자(삭제 확인 · 한 줄 소개 편집) — v4.23b: 종료 확인 시트는 없앴고 이 대화상자 틀만 남는다 ---------- */
 .v4-exit {
   position: fixed; inset: 0; z-index: 1300; display: flex; align-items: center; justify-content: center;
   padding: 20px calc(20px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
@@ -663,8 +664,6 @@ body {
   letter-spacing: -0.03em; color: var(--v3-ink); line-height: 1.3; word-break: keep-all;
 }
 .v4-exit-desc { margin: 0; font-size: 0.86rem; color: var(--v3-muted); line-height: 1.45; word-break: keep-all; }
-.v4-exit-note { margin: 6px 0 0; padding: 8px 10px; border-radius: 12px; background: #fff4e3; border: 1.5px solid #f1d39a; font-size: 0.8rem; font-weight: 700; color: #7a5510; line-height: 1.45; word-break: keep-all; }
-.v4-exit-note[hidden] { display: none; }
 .v4-exit-actions { display: flex; gap: 10px; width: 100%; margin-top: 14px; }
 .v4-exit-btn { flex: 1 1 0; min-height: 50px; }
 .v4-exit-btn:disabled { opacity: 0.55; }
@@ -1573,3 +1572,30 @@ body.v4-kb-open .v3-cmt-input { border-color: #9FE0CF; }
 .v4up-old-date { flex: none; font-size: 0.72rem; color: #8a7f72; }
 .v4nt-personal { border-top: 1px solid #eee8dd; padding-top: 12px; }
 .v4nt-sec-title { margin: 0 0 2px; font-size: 0.9rem; font-weight: 800; color: #1d2a25; letter-spacing: -0.02em; }
+
+/* ======================================================================
+   v4.23b — 상단 헤더 공유 아이콘 복원 (② 네모 위 화살표 · 돋보기 → 종 → 공유 → [Lv.N] 민트칩 + 닉네임)
+   · 돋보기·종과 같은 44px 테두리 없는 버튼(같은 22px SVG · stroke 2.1) → 세로 가운데 정렬 동일
+   · 390px 에서도 '내사바 · 1보호소 · 누산리' 와 겹치지 않게 gap·패딩만 몇 px 조인다
+   · 380px 이하(360px 포함): 세 아이콘 모두 같은 40px 상자 · 브랜드/칩 여백을 살짝 줄여 한 줄 고정
+   ====================================================================== */
+.v3-header-row { gap: 8px; }
+/* 긴 닉네임이어도 '내사바 · 1보호소 · 누산리' 는 잘리지 않고, 닉네임만 말줄임으로 줄어든다 */
+.v3-brand { flex: none; }
+.v3-header-right { flex: 0 1 auto; min-width: 0; }
+.v3-user-btn { padding: 0 2px; min-width: 0; flex: 0 1 auto; }
+.v3-user-name { min-width: 0; }
+.v3-lv-chip { padding: 0 7px; }
+.v3-share-top-btn { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.v3-share-top-btn svg { display: block; }
+
+@media (max-width: 380px) {
+  .v3-header { padding-left: calc(10px + env(safe-area-inset-left)); padding-right: calc(10px + env(safe-area-inset-right)); }
+  .v3-brand { gap: 2px; }
+  .v3-brand-ico-btn { width: 40px; height: 40px; }
+  .v3-brand-name { font-size: 1.16rem; }
+  .v3-brand-sub { font-size: 0.68rem; letter-spacing: -0.01em; }
+  .v3-ico-btn { width: 40px; height: 40px; }
+  .v3-user-btn { gap: 4px; padding: 0 1px; }
+  .v3-lv-chip { padding: 0 6px; height: 21px; font-size: 0.7rem; }
+}
