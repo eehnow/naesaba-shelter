@@ -57,6 +57,7 @@ body{
 #ctrlRow{display:flex;gap:6px;}
 #ctrlRow .seg{flex:1 1 0;}
 .hidden{display:none !important;}
+#scanBtn{border:1px solid var(--line);background:#fff;padding:7px;border-radius:10px;font-family:inherit;font-size:12px;font-weight:800;color:var(--ink);}
 </style>
 </head>
 <body>
@@ -67,7 +68,7 @@ body{
   </div>
   <div id="stage">
     <div id="tagA" class="tag old">기존 원본</div>
-    <div id="tagB" class="tag new">솔기수정 후</div>
+    <div id="tagB" class="tag new">수정 후</div>
     <div id="loading">불러오는 중…</div>
     <div id="err"></div>
   </div>
@@ -76,10 +77,11 @@ body{
     <div id="meta"></div>
     <div id="modeSeg" class="seg accent">
       <button data-mode="orig">기존 원본</button>
-      <button data-mode="fixed">솔기수정 후</button>
+      <button data-mode="fixed">수정 후</button>
       <button data-mode="duo">나란히 비교</button>
     </div>
-    <div id="cleanBadge" class="seg hidden"><button disabled>불일치 0건 · 수정 불필요 (원본 그대로)</button></div>
+    <div id="cleanBadge" class="seg hidden"><button disabled>솔기 불일치 0건 · 늘어남은 따로 검사</button></div>
+    <button id="scanBtn" type="button">늘어남 검사</button>
     <div id="motions"></div>
     <div id="ctrlRow">
       <div id="speedSeg" class="seg">
@@ -102,17 +104,17 @@ body{
 (function () {
   'use strict';
   /* ---------------- 데이터 (24종: 강아지 19 · 고양이 2 · 펫의상 3) ----------------
-     src = world3d-v4/assets 원본(기존) · fx = 솔기수정 후 GLB(있을 때만) · sb/sa = 용량(byte) 전→후
+     src = world3d-v4/assets 원본(기존) · fx = 수정 후 GLB(있을 때만) · sb/sa = 용량(byte) 전→후
      dup = 겹친 동일좌표 그룹 · mb/ma = 웨이트 불일치 그룹 전→후 · vb = 정점 수 */
   var ANIMALS = [
-    {id:'baekgu',  name:'백구', grp:'강아지', src:'../world3d-v4/assets/baekgu_rigged_v5.glb', fx:'./baekgu_rigged_v5_seamfix.glb', sb:339588, sa:344232, vb:15139, dup:5308, mb:2275, ma:0, clips:9},
-    {id:'hwanggu', name:'황구', grp:'강아지', src:'../world3d-v4/assets/hwanggu_rigged_v5.glb', fx:'./hwanggu_rigged_v5_seamfix.glb', sb:361772, sa:366416, vb:15139, dup:5308, mb:2275, ma:0, clips:9},
-    {id:'heukgu',  name:'흑구', grp:'강아지', src:'../world3d-v4/assets/heukgu_rigged_v5_allblack.glb', fx:'./heukgu_rigged_v5_allblack_seamfix.glb', sb:332536, sa:337180, vb:15139, dup:5308, mb:2275, ma:0, clips:9},
-    {id:'bichon',  name:'비숑', grp:'강아지', src:'../world3d-v4/assets/pets/bichon_rigged_v4.glb', fx:null, sb:469312, sa:469312, vb:20166, dup:3634, mb:0, ma:0, clips:4},
+    {id:'baekgu',  name:'백구', grp:'강아지', src:'../world3d-v4/assets/baekgu_rigged_v5.glb', fx:'./baekgu_rigged_v5_seamfix.glb', sb:339588, sa:344076, vb:15139, dup:5308, mb:2275, ma:0, clips:9},
+    {id:'hwanggu', name:'황구', grp:'강아지', src:'../world3d-v4/assets/hwanggu_rigged_v5.glb', fx:'./hwanggu_rigged_v5_seamfix.glb', sb:361772, sa:366260, vb:15139, dup:5308, mb:2275, ma:0, clips:9},
+    {id:'heukgu',  name:'흑구', grp:'강아지', src:'../world3d-v4/assets/heukgu_rigged_v5_allblack.glb', fx:'./heukgu_rigged_v5_allblack_seamfix.glb', sb:332536, sa:337024, vb:15139, dup:5308, mb:2275, ma:0, clips:9},
+    {id:'bichon',  name:'비숑', grp:'강아지', src:'../world3d-v4/assets/pets/bichon_rigged_v4.glb', fx:'./bichon_rigged_v4_stretchfix.glb', sb:469312, sa:470736, vb:20166, dup:3634, mb:0, ma:0, clips:4},
     {id:'dachshund', name:'닥스훈트', grp:'강아지', src:'../world3d-v4/assets/pets16_rigged_v1/dachshund.glb', fx:null, sb:440928, sa:440928, vb:19999, dup:7493, mb:0, ma:0, clips:4},
     {id:'golden_retriever', name:'골든 리트리버', grp:'강아지', src:'../world3d-v4/assets/pets16_rigged_v1/golden_retriever.glb', fx:null, sb:437844, sa:437844, vb:21606, dup:8483, mb:0, ma:0, clips:4},
     {id:'husky_malamute', name:'허스키·말라뮤트', grp:'강아지', src:'../world3d-v4/assets/pets16_rigged_v1/husky_malamute.glb', fx:null, sb:479620, sa:479620, vb:20680, dup:7982, mb:0, ma:0, clips:4},
-    {id:'maltese', name:'말티즈', grp:'강아지', src:'../world3d-v4/assets/pets16_rigged_v1/maltese.glb', fx:null, sb:845620, sa:845620, vb:46125, dup:10448, mb:0, ma:0, clips:4},
+    {id:'maltese', name:'말티즈', grp:'강아지', src:'../world3d-v4/assets/pets16_rigged_v1/maltese.glb', fx:'./maltese_normalfix.glb', sb:845620, sa:825308, vb:46125, dup:10448, mb:0, ma:0, clips:4},
     {id:'mix_large_floppy', name:'믹스 대형 (접힌귀)', grp:'강아지', src:'../world3d-v4/assets/pets16_rigged_v1/mix_large_floppy.glb', fx:null, sb:504632, sa:504632, vb:21088, dup:8045, mb:0, ma:0, clips:4},
     {id:'mix_med_floppy', name:'믹스 중형 (접힌귀)', grp:'강아지', src:'../world3d-v4/assets/pets16_rigged_v1/mix_med_floppy.glb', fx:null, sb:436912, sa:436912, vb:19976, dup:7607, mb:0, ma:0, clips:4},
     {id:'mix_med_prick', name:'믹스 중형 (쫑긋귀)', grp:'강아지', src:'../world3d-v4/assets/pets16_rigged_v1/mix_med_prick.glb', fx:null, sb:454424, sa:454424, vb:21386, dup:8316, mb:0, ma:0, clips:4},
@@ -125,13 +127,13 @@ body{
     {id:'pyrenees_chow', name:'피레니즈·차우', grp:'강아지', src:'../world3d-v4/assets/pets16_rigged_v1/pyrenees_chow.glb', fx:null, sb:453228, sa:453228, vb:22501, dup:8849, mb:0, ma:0, clips:4},
     {id:'welsh_corgi', name:'웰시코기', grp:'강아지', src:'../world3d-v4/assets/pets16_rigged_v1/welsh_corgi.glb', fx:null, sb:455068, sa:455068, vb:22041, dup:8672, mb:0, ma:0, clips:4},
     {id:'cat_chubby', name:'고양이 (뚱냥이)', grp:'고양이', src:'../world3d-v4/assets/pets16_rigged_v1/cat_chubby.glb', fx:null, sb:432228, sa:432228, vb:21025, dup:8377, mb:0, ma:0, clips:4},
-    {id:'cat_cheese', name:'고양이 (치즈)', grp:'고양이', src:'../world3d-v4/assets/pets/cat_cheese_rigged_v4.glb', fx:null, sb:502656, sa:502656, vb:27411, dup:7571, mb:0, ma:0, clips:4},
-    {id:'baekgu_puffer', name:'백구 패딩', grp:'펫의상', src:'../world3d-v4/assets/pets/baekgu_puffer.glb', fx:null, sb:657204, sa:657204, vb:38795, dup:12280, mb:0, ma:0, clips:4},
-    {id:'baekgu_raincoat', name:'백구 레인코트', grp:'펫의상', src:'../world3d-v4/assets/pets/baekgu_raincoat.glb', fx:null, sb:658792, sa:658792, vb:35318, dup:12155, mb:0, ma:0, clips:4},
-    {id:'baekgu_vest', name:'백구 조끼', grp:'펫의상', src:'../world3d-v4/assets/pets/baekgu_vest.glb', fx:null, sb:684152, sa:684152, vb:39663, dup:12400, mb:0, ma:0, clips:4}
+    {id:'cat_cheese', name:'고양이 (치즈)', grp:'고양이', src:'../world3d-v4/assets/pets/cat_cheese_rigged_v4.glb', fx:'./cat_cheese_rigged_v4_stretchfix.glb', sb:502656, sa:501120, vb:27411, dup:7571, mb:0, ma:0, clips:4},
+    {id:'baekgu_puffer', name:'백구 패딩', grp:'펫의상', src:'../world3d-v4/assets/pets/baekgu_puffer.glb', fx:'./baekgu_puffer_stretchfix.glb', sb:657204, sa:656508, vb:38795, dup:12280, mb:0, ma:0, clips:4},
+    {id:'baekgu_raincoat', name:'백구 레인코트', grp:'펫의상', src:'../world3d-v4/assets/pets/baekgu_raincoat.glb', fx:'./baekgu_raincoat_stretchfix.glb', sb:658792, sa:657916, vb:35318, dup:12155, mb:0, ma:0, clips:4},
+    {id:'baekgu_vest', name:'백구 조끼', grp:'펫의상', src:'../world3d-v4/assets/pets/baekgu_vest.glb', fx:'./baekgu_vest_stretchfix.glb', sb:684152, sa:676844, vb:39663, dup:12400, mb:0, ma:0, clips:4}
   ];
   var GRPS = ['강아지','고양이','펫의상'];
-  var FADE = 0.28, FOV = 30, TARGET_H = 0.60, SEP = 0.78, GLB_VER = 'sf1';
+  var FADE = 0.28, FOV = 30, TARGET_H = 0.60, SEP = 0.78, GLB_VER = 'sf2';
   var VIEWS = { front: { azim: 0, elev: 10 }, side: { azim: 90, elev: 10 } };
 
   var state = { idx: 0, mode: 'duo', clip: 'Walk', speed: 1, view: 'side' };
@@ -452,7 +454,7 @@ body{
     var html = '';
     GRPS.forEach(function (g) {
       html += '<optgroup label="' + g + '">';
-      ANIMALS.forEach(function (a, i) { if (a.grp === g) html += '<option value="' + i + '">' + a.name + (a.fx ? '  ·  솔기수정' : '') + '</option>'; });
+      ANIMALS.forEach(function (a, i) { if (a.grp === g) html += '<option value="' + i + '">' + a.name + (a.fx ? '  ·  수정 후' : '') + '</option>'; });
       html += '</optgroup>';
     });
     selEl.innerHTML = html;
@@ -467,6 +469,7 @@ body{
     });
   }
   function setClip(c) {
+    clearScan();
     state.clip = c;
     activeUrls.forEach(function (u) { if (models[u]) playClip(models[u], c); });
     updateNow(); syncButtons();
@@ -474,6 +477,7 @@ body{
   function setMode(m) {
     var a = animal(); if (!a.fx) return;
     if (m === state.mode) return;
+    clearScan();
     state.mode = m; userMoved = false;
     applySelection();
   }
@@ -494,7 +498,7 @@ body{
   }
   function updateNow() {
     var a = animal();
-    var modeTxt = !a.fx ? '원본 (불일치 0)' : state.mode === 'orig' ? '기존 원본' : state.mode === 'fixed' ? '솔기수정 후' : '나란히 비교';
+    var modeTxt = !a.fx ? '원본 (불일치 0)' : state.mode === 'orig' ? '기존 원본' : state.mode === 'fixed' ? '수정 후' : '나란히 비교';
     var cls = (!a.fx || state.mode === 'fixed') ? 'sf' : '';
     nowEl.innerHTML = '<b>' + a.name + '</b><span>·</span><span class="' + cls + '">' + modeTxt + '</span><span>·</span><span class="cl">' + state.clip + '</span>' + (state.speed === 0.5 ? '<span>·</span><span>0.5x</span>' : '');
     var meta;
@@ -507,6 +511,7 @@ body{
   }
   function bindUI() {
     selEl.addEventListener('change', function () {
+      clearScan();
       state.idx = parseInt(selEl.value, 10) || 0;
       var a = animal();
       state.mode = a.fx ? 'duo' : 'fixed';
@@ -541,6 +546,84 @@ body{
     el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   }
 
+  /* ---------------- 늘어남 검사 ----------------
+     애니메이션 없는 기본 자세보다 변 길이가 STRETCH배 넘게(그리고 몸 크기의 3% 넘게) 늘어난 삼각형을 찾는다 */
+  var STRETCH = 2, SAMPLES = 16, held = false, scanning = false, marks = [];
+  var scanBtn = document.getElementById('scanBtn');
+  function pose(m, clip, time) {
+    m.mixer.stopAllAction(); m.active = null;
+    m.bones.forEach(function (b) { b.bone.position.copy(b.pos); b.bone.quaternion.copy(b.quat); });
+    if (clip) { var a = m.actions[clip]; a.reset().setEffectiveWeight(1).play(); a.time = time; m.mixer.update(0); m.activeClip = clip; }
+    m.root.updateMatrixWorld(true);
+  }
+  function posed(mesh) {
+    var p = mesh.geometry.attributes.position, out = new Float32Array(p.count * 3), v = new THREE.Vector3();
+    for (var i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); mesh.boneTransform(i, v); v.toArray(out, i * 3); }
+    return out;
+  }
+  function edge(p, a, b) { return Math.hypot(p[a*3] - p[b*3], p[a*3+1] - p[b*3+1], p[a*3+2] - p[b*3+2]); }
+  function stretched(geo, base, cur, minGrow) {
+    var ix = geo.index, n = ix ? ix.count : geo.attributes.position.count, hit = [], t = [0, 0, 0];
+    for (var f = 0; f < n; f += 3) {
+      for (var k = 0; k < 3; k++) t[k] = ix ? ix.getX(f + k) : f + k;
+      for (var e = 0; e < 3; e++) {
+        var a = t[e], b = t[(e + 1) % 3], L0 = edge(base, a, b), L1 = edge(cur, a, b);
+        if (L1 > L0 * STRETCH && L1 - L0 > minGrow) { hit.push(t[0], t[1], t[2]); break; }
+      }
+    }
+    return hit;
+  }
+  function clearScan() {
+    if (!held || scanning) return;
+    marks.forEach(function (o) { o.parent.remove(o); o.geometry.dispose(); }); marks = [];
+    held = false; scanBtn.textContent = '늘어남 검사';
+    delete scanBtn.dataset.result;
+    activeUrls.forEach(function (u) { pose(models[u]); playClip(models[u], state.clip); });
+    updateNow();
+  }
+  async function scanModel(m, label) {
+    var meshes = []; m.model.traverse(function (o) { if (o.isSkinnedMesh) meshes.push(o); });
+    pose(m);
+    var base = meshes.map(posed), box = new THREE.Box3();
+    base.forEach(function (p) { box.union(new THREE.Box3().setFromArray(p)); });
+    var size = box.getSize(new THREE.Vector3()), minGrow = Math.max(size.x, size.y, size.z) * 0.03;
+    var worst = { n: -1 };
+    for (var c = 0; c < m.clips.length; c++) {
+      var dur = m.actions[m.clips[c]].getClip().duration;
+      for (var s = 0; s < SAMPLES; s++) {
+        var time = dur * s / SAMPLES; pose(m, m.clips[c], time);
+        var cur = meshes.map(posed), hit = meshes.map(function (o, i) { return stretched(o.geometry, base[i], cur[i], minGrow); });
+        var n = hit.reduce(function (sum, h) { return sum + h.length / 3; }, 0);
+        if (n > worst.n) worst = { n: n, clip: m.clips[c], time: time, cur: cur, hit: hit };
+      }
+      scanBtn.textContent = label + ' 검사 중… ' + (c + 1) + '/' + m.clips.length;
+      await new Promise(function (r) { setTimeout(r, 0); });
+    }
+    pose(m, worst.clip, worst.time);
+    var mat = new THREE.MeshBasicMaterial({ color: 0xff2020, side: THREE.DoubleSide, depthTest: false, transparent: true, opacity: 0.75 });
+    meshes.forEach(function (mesh, i) {
+      var h = worst.hit[i], pos = new Float32Array(h.length * 3);
+      h.forEach(function (vi, k) { pos.set(worst.cur[i].subarray(vi * 3, vi * 3 + 3), k * 3); });
+      var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      var o = new THREE.Mesh(g, mat); o.frustumCulled = false; o.renderOrder = 5; mesh.add(o); marks.push(o);
+    });
+    return { label: label, n: worst.n, clip: worst.clip, time: +worst.time.toFixed(2) };
+  }
+  scanBtn.addEventListener('click', async function () {
+    if (!ready || loading || scanning) return;
+    if (held) { clearScan(); return; }
+    var panel = document.getElementById('panel'); panel.style.pointerEvents = 'none';
+    scanning = held = true;
+    try {
+      var out = [];
+      for (var i = 0; i < activeUrls.length; i++) out.push(await scanModel(models[activeUrls[i]], activeUrls.length > 1 ? (i ? '수정 후' : '기존') : '원본'));
+      state.clip = out[out.length - 1].clip; updateNow(); syncButtons();
+      metaEl.innerHTML = out.map(function (r) { return r.label + ': 늘어난 삼각형 <b>' + fmtNum(r.n) + '</b>개 (' + r.clip + ' ' + r.time + '초)'; }).join('<br>');
+      scanBtn.dataset.result = JSON.stringify(out);
+      scanBtn.textContent = '표시 끄고 다시 재생';
+    } finally { scanning = false; panel.style.pointerEvents = ''; }
+  });
+
   /* ---------------- 루프 ---------------- */
   function tick() {
     requestAnimationFrame(tick);
@@ -552,7 +635,7 @@ body{
     }
     controls.update();
     layoutDuo();
-    Object.keys(models).forEach(function (u) { var m = models[u]; if (m.root.visible) m.mixer.update(dt); });
+    Object.keys(models).forEach(function (u) { var m = models[u]; if (m.root.visible && !held) m.mixer.update(dt); });
     updateTags();
     renderer.render(scene, camera);
     frames++;
