@@ -1137,7 +1137,11 @@
   body.v4-sheet-open #try-pill, body.v4-v3sheet #try-pill, body.v4-land #try-pill { display: none !important; }
   @media (orientation: landscape) { #try-pill { display: none !important; } }
 </style>
-</head>
+<style id="w3thidecss">
+  /* world3d-test (2026-12-28 rev2): 상단 HUD · 하단 독 · 무료 시착 알약 숨김 — 최하단 1줄 유리 바만 남겨 화면을 비움 */
+  #v4hud, #v4botbar, #try-pill, #v4drawer .v4d-item[data-v4d="try"] { display: none !important; }
+</style>
+
 <body>
 <script>/* 2026-12-25: ?embed=1 이면 첫 페인트 전에 body.embed 를 붙여 중복 UI 깜빡임 0 */try{ if(new URLSearchParams(location.search).get('embed')==='1'){ document.documentElement.classList.add('embed-root'); document.body.classList.add('embed'); } }catch(e){}</script>
 <div id="stage" aria-label="내사바 3D 미니 디오라마"></div>
@@ -1197,7 +1201,6 @@
 <div id="v4scrim" hidden></div>
 <nav id="v4drawer" aria-label="메뉴" aria-hidden="true" hidden>
   <div class="v4d-list" role="menu">
-    <button type="button" class="v4d-item" data-v4d="try" role="menuitem">무료 시착</button>
     <button type="button" class="v4d-item" data-v4d="roster" role="menuitem">명단</button>
     <button type="button" class="v4d-item" data-v4d="garden" role="menuitem">텃밭</button>
     <button type="button" class="v4d-item" data-v4d="lottery" role="menuitem">복권·출석</button>
@@ -1221,7 +1224,6 @@
     <div class="v4-cards" id="try-cards"></div>
   </div>
 </div>
-<button type="button" id="try-pill" aria-label="무료 시착 열기">무료 시착</button>
 <div id="v4lottery" class="v4sheet" aria-hidden="true" hidden>
   <div class="v4s-head"><b id="v4l-title">복권 · 출석</b><button type="button" class="v4d-close" id="v4l-close">닫기</button></div>
   <div class="v4s-body" id="v4l-body"></div>
@@ -16062,15 +16064,14 @@ cat:[
     if (hb) hb.addEventListener('click', function(){ try { location.href = '../v4/'; } catch (e1) {} });
   })();
   // ============================================================
-  // world3d-test (2026-12-28) — 인게임 테스트 HUD (항상 보이는 엄지 조작 바)
-  //   ① ◀ ▶ 넘기기 : 사람 옷 24벌(여13+남11) · 동물 24종(9종 수정본 포함)  + 키보드 ← →
-  //   ② [여 | 남] 성별 토글 (같은 옷 id 가 있으면 유지, 없으면 그 성별 첫 옷)
-  //   ③ [자유 시점 ON/OFF] : ON = 360° 회전 + 초근접 줌 / OFF = 기본 쿼터뷰(홈 시점)로 복귀
-  //   ④ [Gallop 1.0x | Trot 1.25x] : 테스트 동물 클립·속도
-  //   ⑤ [수정 후 | 기존 원본] : 테스트 동물을 seamfix GLB(assets/pets_fix) ↔ 원본 GLB 로 비교
-  //   ⑥ 날씨 ◀ ▶ (맑음·흐림·안개·비·눈·천둥번개) · [낮|밤]
-  //   ⑦ 0KB Web Audio: 뽁!(똥·잡초) · 선물 오르골 · 천둥 ① 먼 저음 콰르릉 ↔ ③ 멀리서 굴러오는 천둥 (천둥번개 선택/8초마다 번갈아)
-  //   · 0원 · 로컬 GLB 만 · DB 쓰기 0 (기존 읽기 전용 가드 그대로)
+  // ============================================================
+  // world3d-test (2026-12-28 rev2) — 최하단 1줄 초투명 유리 바 + ▲ 확장 서랍
+  //   · 기본(닫힘) = 하단 1줄(높이 40px)뿐 — 상단 HUD·하단 독·무료 시착 알약 숨겨 화면을 비움
+  //     ◀ | 이름 N/24 · 여/남 | ▶  ·  [옷|동물] [여|남] [자유]  ·  ▲(▼)
+  //   · ▲ 펼침 서랍(바 바로 위): ◀ 동작명 i/N ▶ = 지금 테스트 동물 GLB 의 gltf.animations 전체 클립 순환
+  //     (예: 백구 수정본 = Walk·Trot·Gallop·Idle·Sit·Sniff·Sleep·Belly·Jump 9개 / 16종 = 4개)
+  //     · [수정 후 | 기존 원본] · 날씨 ◀ N/6 ▶ + [낮|밤] · 천둥(①↔③) · 뽁!(똥·잡초) · 선물 오르골 (0KB Web Audio)
+  //   · 키보드 ← → 유지 · 0원 · 로컬 GLB 만 · DB 쓰기 0 (기존 읽기 전용 가드 그대로)
   // ============================================================
   var W3T_FIX_DIR = 'assets/pets_fix/';
   var W3T_FIX_VER = 'sf2';
@@ -16103,7 +16104,8 @@ cat:[
   var W3T = {
     mode: 'outfit',        /* 'outfit' | 'pet' */
     oIdx: 0, pIdx: 0,
-    gallop: true,          /* true = Gallop 1.0x · false = Trot 1.25x */
+    open: false,           /* ▲ 확장 서랍 — 기본 닫힘 */
+    clipIdx: 0, clipName: null,   /* 테스트 동물의 gltf.animations 전체 클립 순환 (0-based) */
     fix: true,             /* true = 수정 후(seamfix) · false = 기존 원본 */
     spawned: false, pet: null, petRoot: null, petHome: null,
     cache: {}, cacheOrder: [], loading: {}, petToken: 0, petLoading: false, petErr: null,
@@ -16137,76 +16139,100 @@ cat:[
     if (!document.getElementById('w3tCss')){
       var css = document.createElement('style'); css.id = 'w3tCss';
       css.textContent = ''
-        + '#w3tHud{position:fixed;left:50%;top:calc(50px + env(safe-area-inset-top));transform:translateX(-50%);z-index:40;width:calc(100vw - 16px);max-width:440px;box-sizing:border-box;display:flex;flex-direction:column;gap:5px;padding:6px;border-radius:16px;background:rgba(24,22,20,.62);border:1px solid rgba(255,255,255,.28);box-shadow:0 4px 16px rgba(10,14,12,.28);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:#fff;font-family:"Pretendard Variable",Pretendard,system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;pointer-events:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}'
-        + '#w3tHud button{pointer-events:auto;font-family:inherit;touch-action:manipulation;-webkit-tap-highlight-color:transparent}'
-        + '#w3tHud .w3t-nav{display:flex;align-items:stretch;gap:5px}'
-        + '#w3tHud .w3t-arrow{flex:0 0 56px;height:52px;border-radius:13px;border:1px solid rgba(255,255,255,.42);background:rgba(255,255,255,.16);color:#fff;font-size:19px;font-weight:800;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer}'
-        + '#w3tHud .w3t-arrow:active{transform:scale(.95);background:rgba(255,255,255,.3)}'
-        + '#w3tHud .w3t-mid{flex:1 1 0;min-width:0;text-align:center;padding:2px 4px;line-height:1.12;display:flex;flex-direction:column;align-items:center;justify-content:center}'
-        + '#w3tName{max-width:100%;font-size:15px;font-weight:800;letter-spacing:-.02em;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 2px rgba(0,0,0,.45)}'
-        + '#w3tIdx{max-width:100%;font-size:11.5px;font-weight:800;color:#9fe6cf;font-variant-numeric:tabular-nums;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
-        + '#w3tHud .w3t-row{display:flex;align-items:stretch;gap:5px}'
-        + '#w3tHud .w3t-seg{display:flex;gap:2px;background:rgba(255,255,255,.10);border-radius:12px;padding:2px;min-width:0}'
-        + '#w3tHud .w3t-seg button{flex:1 1 0;min-width:0;min-height:44px;border:0;border-radius:10px;background:transparent;color:rgba(255,255,255,.80);font-size:12px;font-weight:800;letter-spacing:-.02em;padding:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;justify-content:center;gap:3px;cursor:pointer}'
-        + '#w3tHud .w3t-seg button.on{background:#2bb38e;color:#062a1f;box-shadow:0 1px 4px rgba(0,0,0,.25)}'
-        + '#w3tHud .w3t-seg button.dim{opacity:.42}'
-        + '#w3tHud .w3t-seg button small{font-size:9.5px;font-weight:800;opacity:.8}'
-        + '#w3tFree{flex:0 0 auto;min-height:44px;padding:0 10px;border-radius:12px;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.14);color:#fff;font-size:12px;font-weight:800;letter-spacing:-.02em;display:flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap;cursor:pointer}'
-        + '#w3tFree b{font-size:11px;font-weight:900}'
-        + '#w3tFree.on{background:#e0a14f;color:#231708;border-color:rgba(255,255,255,.55)}'
-        + '#w3tFree:active{transform:scale(.96)}'
-        + '#w3tHud .w3t-seg button.w3t-wxarr{flex:0 0 44px;padding:0;font-size:15px}'
-        + '#w3tWxName{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:800;letter-spacing:-.02em;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+        + '#w3tHud{position:fixed;left:50%;bottom:max(8px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:40;width:calc(100vw - 16px);max-width:440px;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;font-family:"Pretendard Variable",Pretendard,system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;color:#fff;pointer-events:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}'
+        + '#w3tHud *{box-sizing:border-box}'
+        + '#w3tHud button{pointer-events:auto;font-family:inherit;touch-action:manipulation;-webkit-tap-highlight-color:transparent;cursor:pointer}'
+        + '#w3tHud .w3t-glass{background:rgba(255,255,255,.22);-webkit-backdrop-filter:blur(12px) saturate(1.35);backdrop-filter:blur(12px) saturate(1.35);border:1px solid rgba(255,255,255,.58);box-shadow:0 4px 16px rgba(10,18,14,.18),inset 0 1px 0 rgba(255,255,255,.45)}'
+        + '#w3tBar{display:flex;align-items:center;gap:3px;height:40px;padding:0 4px;border-radius:999px;pointer-events:auto}'
+        + '#w3tHud .w3t-arr{flex:0 0 28px;width:28px;height:32px;padding:0;border:0;border-radius:12px;background:rgba(255,255,255,.18);color:#fff;font-size:13px;font-weight:900;line-height:1;display:flex;align-items:center;justify-content:center;text-shadow:0 1px 2px rgba(0,0,0,.35)}'
+        + '#w3tHud .w3t-arr:active{transform:scale(.93);background:rgba(255,255,255,.34)}'
+        + '#w3tMid{flex:1 1 0;min-width:0;display:flex;align-items:baseline;justify-content:center;gap:3px;padding:0 1px;line-height:1;white-space:nowrap;overflow:hidden}'
+        + '#w3tName{min-width:0;flex:0 1 auto;font-size:12px;font-weight:900;letter-spacing:-.035em;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.45);overflow:hidden;text-overflow:ellipsis}'
+        + '#w3tIdx{flex:0 0 auto;font-size:10px;font-weight:800;color:rgba(255,255,255,.94);font-variant-numeric:tabular-nums;text-shadow:0 1px 2px rgba(0,0,0,.40)}'
+        + '#w3tHud .w3t-seg{display:flex;align-items:center;gap:1px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.32);border-radius:999px;padding:1px;flex:0 0 auto}'
+        + '#w3tHud .w3t-seg button{height:28px;min-width:22px;padding:0 4px;border:0;border-radius:999px;background:transparent;color:rgba(255,255,255,.86);font-size:10.5px;font-weight:900;letter-spacing:-.03em;white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:2px;text-shadow:0 1px 1px rgba(0,0,0,.3)}'
+        + '#w3tHud .w3t-seg button.on{background:rgba(255,255,255,.94);color:#143a2c;text-shadow:none;box-shadow:0 1px 3px rgba(0,0,0,.18)}'
+        + '#w3tHud .w3t-seg button.dim{opacity:.4}'
+        + '#w3tHud .w3t-seg button:active{transform:scale(.95)}'
+        + '#w3tFree{flex:0 0 auto;height:30px;padding:0 6px;border-radius:999px;border:1px solid rgba(255,255,255,.42);background:rgba(255,255,255,.16);color:#fff;font-size:10.5px;font-weight:900;letter-spacing:-.03em;white-space:nowrap;display:flex;align-items:center;justify-content:center;text-shadow:0 1px 1px rgba(0,0,0,.3)}'
+        + '#w3tFree.on{background:#e0a14f;color:#231708;border-color:rgba(255,255,255,.62);text-shadow:none}'
+        + '#w3tFree:active{transform:scale(.95)}'
+        + '#w3tExp{flex:0 0 26px;width:26px;height:30px;padding:0;border:0;border-radius:999px;background:rgba(255,255,255,.18);color:#fff;font-size:10px;font-weight:900;display:flex;align-items:center;justify-content:center;text-shadow:0 1px 2px rgba(0,0,0,.35)}'
+        + '#w3tExp:active{transform:scale(.93);background:rgba(255,255,255,.34)}'
+        + '#w3tDraw{display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:20px;pointer-events:auto}'
+        + '#w3tDraw[hidden]{display:none !important}'
+        + '#w3tHud .w3t-drow{display:flex;align-items:stretch;gap:5px;min-width:0}'
+        + '#w3tHud .w3t-drow > *{min-width:0}'
+        + '#w3tClipSeg{flex:1 1 0;display:flex;align-items:stretch;gap:2px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.32);border-radius:999px;padding:2px}'
+        + '#w3tClipSeg button{flex:0 0 40px;height:34px;padding:0;border:0;border-radius:999px;background:rgba(255,255,255,.18);color:#fff;font-size:14px;font-weight:900;line-height:1;display:flex;align-items:center;justify-content:center;text-shadow:0 1px 2px rgba(0,0,0,.35)}'
+        + '#w3tClipSeg button:active{transform:scale(.93);background:rgba(255,255,255,.34)}'
+        + '#w3tClipName{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:900;letter-spacing:-.02em;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 2px rgba(0,0,0,.45);font-variant-numeric:tabular-nums}'
+        + '#w3tHud .w3t-dseg{flex:1 1 0;display:flex;gap:2px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.32);border-radius:999px;padding:2px}'
+        + '#w3tHud .w3t-dseg button{flex:1 1 0;min-width:0;height:34px;padding:0 4px;border:0;border-radius:999px;background:transparent;color:rgba(255,255,255,.86);font-size:11px;font-weight:900;letter-spacing:-.03em;white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:2px;text-shadow:0 1px 1px rgba(0,0,0,.3)}'
+        + '#w3tHud .w3t-dseg button.on{background:rgba(255,255,255,.94);color:#143a2c;text-shadow:none;box-shadow:0 1px 3px rgba(0,0,0,.18)}'
+        + '#w3tHud .w3t-dseg button.dim{opacity:.4}'
+        + '#w3tHud .w3t-dseg button:active{transform:scale(.95)}'
+        + '#w3tHud .w3t-dseg button.w3t-wxarr{flex:0 0 36px;padding:0;font-size:13px;background:rgba(255,255,255,.18);color:#fff}'
+        + '#w3tWxName{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:900;letter-spacing:-.03em;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 2px rgba(0,0,0,.45)}'
+        + '#w3tWxSeg{flex:1.55 1 0}'
+        + '#w3tTimeSeg{flex:1 1 0}'
+        + '#w3tSfxSeg button{font-size:11px}'
+        + '#w3tThunderNext{font-size:10px;font-weight:900;opacity:.9}'
         + 'body.v4-sheet-open #w3tHud, body.v4-v3sheet #w3tHud{display:none !important}'
-        + '#v52room:not([hidden]) ~ #w3tHud{top:calc(94px + env(safe-area-inset-top))}'
+        + 'body.w3t-open #v4toast{bottom:calc(250px + env(safe-area-inset-bottom)) !important}'
         + '@media (orientation:landscape) and (max-height:520px){#w3tHud{width:min(560px,calc(100vw - 16px))}}';
       document.head.appendChild(css);
     }
     var el = document.createElement('div');
     el.id = 'w3tHud'; el.setAttribute('role', 'group'); el.setAttribute('aria-label', '월드 테스트 도구');
     el.innerHTML = ''
-      + '<div class="w3t-nav">'
-      +   '<button type="button" id="w3tPrev" class="w3t-arrow" aria-label="이전 옷·동물">◀</button>'
-      +   '<div class="w3t-mid" aria-live="polite"><div id="w3tName">—</div><div id="w3tIdx">—</div></div>'
-      +   '<button type="button" id="w3tNext" class="w3t-arrow" aria-label="다음 옷·동물">▶</button>'
-      + '</div>'
-      + '<div class="w3t-row">'
-      +   '<div class="w3t-seg" id="w3tModeSeg" style="flex:1.2 1 0" role="group" aria-label="넘기기 대상">'
-      +     '<button type="button" data-w3t-mode="outfit">옷 24</button>'
-      +     '<button type="button" data-w3t-mode="pet">동물 24</button>'
+      + '<div id="w3tDraw" class="w3t-glass" hidden>'
+      +   '<div class="w3t-drow">'
+      +     '<div id="w3tClipSeg" role="group" aria-label="테스트 동물 동작 — 전체 클립">'
+      +       '<button type="button" id="w3tClipPrev" aria-label="이전 동작">◀</button>'
+      +       '<span id="w3tClipName" aria-live="polite">—</span>'
+      +       '<button type="button" id="w3tClipNext" aria-label="다음 동작">▶</button>'
+      +     '</div>'
       +   '</div>'
-      +   '<div class="w3t-seg" id="w3tGenderSeg" style="flex:0.95 1 0" role="group" aria-label="캐릭터 성별">'
+      +   '<div class="w3t-drow">'
+      +     '<div class="w3t-dseg" id="w3tFixSeg" role="group" aria-label="모델 비교">'
+      +       '<button type="button" data-w3t-fix="1">수정 후</button>'
+      +       '<button type="button" data-w3t-fix="0">기존 원본</button>'
+      +     '</div>'
+      +   '</div>'
+      +   '<div class="w3t-drow">'
+      +     '<div class="w3t-dseg w3t-wxseg" id="w3tWxSeg" role="group" aria-label="날씨 체험">'
+      +       '<button type="button" id="w3tWxPrev" class="w3t-wxarr" aria-label="이전 날씨">◀</button>'
+      +       '<span id="w3tWxName" aria-live="polite">맑음 1/6</span>'
+      +       '<button type="button" id="w3tWxNext" class="w3t-wxarr" aria-label="다음 날씨">▶</button>'
+      +     '</div>'
+      +     '<div class="w3t-dseg" id="w3tTimeSeg" role="group" aria-label="낮 밤">'
+      +       '<button type="button" data-w3t-time="day">낮</button>'
+      +       '<button type="button" data-w3t-time="night">밤</button>'
+      +     '</div>'
+      +   '</div>'
+      +   '<div class="w3t-drow">'
+      +     '<div class="w3t-dseg w3t-sfxseg" id="w3tSfxSeg" role="group" aria-label="효과음 테스트">'
+      +       '<button type="button" data-w3t-sfx="thunder">천둥 <b id="w3tThunderNext">①</b></button>'
+      +       '<button type="button" data-w3t-sfx="pop">뽁!(똥·잡초)</button>'
+      +       '<button type="button" data-w3t-sfx="gift">선물 오르골</button>'
+      +     '</div>'
+      +   '</div>'
+      + '</div>'
+      + '<div id="w3tBar" class="w3t-glass" role="group" aria-label="월드 테스트 1줄 바">'
+      +   '<button type="button" id="w3tPrev" class="w3t-arr" aria-label="이전 옷·동물">◀</button>'
+      +   '<div id="w3tMid" aria-live="polite"><b id="w3tName">—</b><span id="w3tIdx">—</span></div>'
+      +   '<button type="button" id="w3tNext" class="w3t-arr" aria-label="다음 옷·동물">▶</button>'
+      +   '<div class="w3t-seg" id="w3tModeSeg" role="group" aria-label="옷 동물">'
+      +     '<button type="button" data-w3t-mode="outfit">옷</button>'
+      +     '<button type="button" data-w3t-mode="pet">동물</button>'
+      +   '</div>'
+      +   '<div class="w3t-seg" id="w3tGenderSeg" role="group" aria-label="여 남">'
       +     '<button type="button" data-w3t-gender="f">여</button>'
       +     '<button type="button" data-w3t-gender="m">남</button>'
       +   '</div>'
-      +   '<button type="button" id="w3tFree" style="flex:1 1 0" aria-pressed="false">자유 시점 <b>OFF</b></button>'
-      + '</div>'
-      + '<div class="w3t-row">'
-      +   '<div class="w3t-seg" id="w3tClipSeg" style="flex:1.45 1 0" role="group" aria-label="동물 동작">'
-      +     '<button type="button" data-w3t-clip="gallop">Gallop <small>1.0x</small></button>'
-      +     '<button type="button" data-w3t-clip="trot">Trot <small>1.25x</small></button>'
-      +   '</div>'
-      +   '<div class="w3t-seg" id="w3tFixSeg" style="flex:1.15 1 0" role="group" aria-label="모델 비교">'
-      +     '<button type="button" data-w3t-fix="1">수정 후</button>'
-      +     '<button type="button" data-w3t-fix="0">기존 원본</button>'
-      +   '</div>'
-      + '</div>'
-      + '<div class="w3t-row">'
-      +   '<div class="w3t-seg w3t-wxseg" id="w3tWxSeg" style="flex:1.55 1 0" role="group" aria-label="날씨 체험">'
-      +     '<button type="button" id="w3tWxPrev" class="w3t-wxarr" aria-label="이전 날씨">◀</button>'
-      +     '<span id="w3tWxName" aria-live="polite">맑음 1/6</span>'
-      +     '<button type="button" id="w3tWxNext" class="w3t-wxarr" aria-label="다음 날씨">▶</button>'
-      +   '</div>'
-      +   '<div class="w3t-seg" id="w3tTimeSeg" style="flex:1 1 0" role="group" aria-label="낮 밤">'
-      +     '<button type="button" data-w3t-time="day">낮</button>'
-      +     '<button type="button" data-w3t-time="night">밤</button>'
-      +   '</div>'
-      + '</div>'
-      + '<div class="w3t-row">'
-      +   '<div class="w3t-seg w3t-sfxseg" id="w3tSfxSeg" style="flex:1 1 0" role="group" aria-label="로우파이 효과음 테스트">'
-      +     '<button type="button" data-w3t-sfx="pop">뽁! (똥·잡초)</button>'
-      +     '<button type="button" data-w3t-sfx="gift">선물 오르골</button>'
-      +   '</div>'
+      +   '<button type="button" id="w3tFree" aria-pressed="false">자유</button>'
+      +   '<button type="button" id="w3tExp" aria-label="테스트 도구 펼치기" aria-expanded="false" aria-controls="w3tDraw">▲</button>'
       + '</div>';
     el.addEventListener('click', function(e){
       e.stopPropagation();
@@ -16214,15 +16240,17 @@ cat:[
       var b = t.closest('button'); if (!b) return;
       if (b.id === 'w3tPrev'){ w3tStep(-1); return; }
       if (b.id === 'w3tNext'){ w3tStep(1); return; }
+      if (b.id === 'w3tExp'){ w3tToggleDrawer(); return; }
+      if (b.id === 'w3tClipPrev'){ w3tStepClip(-1); return; }
+      if (b.id === 'w3tClipNext'){ w3tStepClip(1); return; }
       if (b.id === 'w3tFree'){ toggleFreeCam(); return; }
       if (b.id === 'w3tWxPrev'){ w3tWxStep(-1); return; }
       if (b.id === 'w3tWxNext'){ w3tWxStep(1); return; }
       var v = b.getAttribute('data-w3t-mode'); if (v){ w3tSetMode(v); return; }
       v = b.getAttribute('data-w3t-gender'); if (v){ w3tSetGender(v); return; }
-      v = b.getAttribute('data-w3t-clip'); if (v){ w3tSetClip(v); return; }
       v = b.getAttribute('data-w3t-fix'); if (v !== null && v !== undefined && v !== ''){ w3tSetFix(v === '1'); return; }
       v = b.getAttribute('data-w3t-time'); if (v){ w3tSetTime(v); return; }
-      v = b.getAttribute('data-w3t-sfx'); if (v){ w3tPlaySfx(v); return; }
+      v = b.getAttribute('data-w3t-sfx'); if (v){ if (v === 'thunder') w3tPlayThunder(true); else w3tPlaySfx(v); w3tSyncHud(); return; }
     });
     el.addEventListener('pointerdown', function(e){ e.stopPropagation(); });
     document.body.appendChild(el);
@@ -16231,6 +16259,11 @@ cat:[
   function w3tSyncHud(){
     var el = document.getElementById('w3tHud'); if (!el) return;
     var i, b;
+    var draw = document.getElementById('w3tDraw');
+    if (draw) draw.hidden = !W3T.open;
+    var exp = document.getElementById('w3tExp');
+    if (exp){ exp.textContent = W3T.open ? '▼' : '▲'; exp.setAttribute('aria-expanded', W3T.open ? 'true' : 'false'); exp.setAttribute('aria-label', W3T.open ? '테스트 도구 접기' : '테스트 도구 펼치기'); }
+    try { document.body.classList.toggle('w3t-open', !!W3T.open); } catch (eB) {}
     var modeBtns = el.querySelectorAll('[data-w3t-mode]');
     for (i = 0; i < modeBtns.length; i++){ b = modeBtns[i]; var onM = b.getAttribute('data-w3t-mode') === W3T.mode; b.classList.toggle('on', onM); b.setAttribute('aria-pressed', onM ? 'true' : 'false'); }
     var tgt = w3tOutfitTarget();
@@ -16242,26 +16275,35 @@ cat:[
     if (W3T.mode === 'outfit'){
       var e = W3T_HOUT[W3T.oIdx] || W3T_HOUT[0];
       if (nameEl) nameEl.textContent = e.title;
-      if (idxEl) idxEl.textContent = (W3T.oIdx + 1) + ' / ' + W3T_HOUT.length + ' · ' + (e.g === 'm' ? '남' : '여') + (e.grade && e.grade !== '기본' ? ' · ' + e.grade : '');
+      if (idxEl) idxEl.textContent = (W3T.oIdx + 1) + '/' + W3T_HOUT.length + ' · ' + (e.g === 'm' ? '남' : '여');
     } else {
       var p = W3T_PETS[W3T.pIdx];
-      var fixTxt = p.fix ? (W3T.fix ? '수정 후' : '기존 원본') : '원본만';
       if (nameEl) nameEl.textContent = p.name;
-      if (idxEl) idxEl.textContent = (W3T.pIdx + 1) + ' / ' + W3T_PETS.length + ' · ' + p.grp + ' · ' + fixTxt + (W3T.petLoading ? ' · 불러오는 중…' : '');
+      if (idxEl) idxEl.textContent = (W3T.pIdx + 1) + '/' + W3T_PETS.length + ' · ' + p.grp + (W3T.petLoading ? ' · …' : '');
     }
-    var cBtns = el.querySelectorAll('[data-w3t-clip]');
-    for (i = 0; i < cBtns.length; i++){ b = cBtns[i]; var onC = (b.getAttribute('data-w3t-clip') === 'gallop') === !!W3T.gallop; b.classList.toggle('on', onC); b.setAttribute('aria-pressed', onC ? 'true' : 'false'); }
+    /* 동작 클립 — 지금 테스트 동물의 gltf.animations 전체 목록 기준 */
+    var cn = document.getElementById('w3tClipName');
+    var names = w3tClipNames(); var n = names.length;
+    if (cn){
+      if (!n){ cn.textContent = W3T.petLoading ? '불러오는 중…' : '—'; }
+      else {
+        var ci = W3T.clipIdx; if (ci < 0 || ci >= n) ci = 0;
+        cn.textContent = (W3T.clipName || names[ci]) + ' ' + (ci + 1) + '/' + n;
+      }
+    }
     var fBtns = el.querySelectorAll('[data-w3t-fix]');
     var curP = W3T_PETS[W3T.pIdx];
-    var noFix = (W3T.mode === 'pet' && curP && !curP.fix);
+    var noFix = !!(curP && !curP.fix);
     for (i = 0; i < fBtns.length; i++){ b = fBtns[i]; var is1 = b.getAttribute('data-w3t-fix') === '1'; var onF = is1 === !!W3T.fix; b.classList.toggle('on', onF); b.setAttribute('aria-pressed', onF ? 'true' : 'false'); b.classList.toggle('dim', is1 && noFix); }
     var fb = document.getElementById('w3tFree');
-    if (fb){ fb.classList.toggle('on', !!FREE.on); fb.setAttribute('aria-pressed', FREE.on ? 'true' : 'false'); fb.innerHTML = '자유 시점 <b>' + (FREE.on ? 'ON' : 'OFF') + '</b>'; }
+    if (fb){ fb.classList.toggle('on', !!FREE.on); fb.setAttribute('aria-pressed', FREE.on ? 'true' : 'false'); }
     var wxN = document.getElementById('w3tWxName');
     if (wxN){ var wk = (typeof WX !== 'undefined' && WX.kind) ? WX.kind : 'clear'; var wi = W3T_WX.indexOf(wk); wxN.textContent = ((typeof WX_LABEL !== 'undefined' && WX_LABEL[wk]) || '맑음') + ' ' + ((wi < 0 ? 0 : wi) + 1) + '/' + W3T_WX.length; }
     var tBtns = el.querySelectorAll('[data-w3t-time]');
     var tNow = (S.time === 'night') ? 'night' : 'day';
     for (i = 0; i < tBtns.length; i++){ b = tBtns[i]; var onT = b.getAttribute('data-w3t-time') === tNow; b.classList.toggle('on', onT); b.setAttribute('aria-pressed', onT ? 'true' : 'false'); }
+    var tn = document.getElementById('w3tThunderNext');
+    if (tn) tn.textContent = (W3T.thunderAlt % 2 === 0) ? '①' : '③';
   }
 
   /* ---------- 사람 옷 24벌 넘기기 · 성별 토글 ---------- */
@@ -16348,9 +16390,9 @@ cat:[
       var scl = h / Math.max(0.001, sz2.y);
       holder.scale.setScalar(scl);
       root.add(holder);
-      var mixer = new THREE.AnimationMixer(src); var actions = {};
-      (gltf.animations || []).forEach(function(c){ actions[c.name] = mixer.clipAction(c); });
-      W3T.pet = { holder: holder, src: src, mixer: mixer, actions: actions, cur: null, clip: null, speed: null, p: p, url: url, fixed: !!useFix, h: h, w: +(sz2.x * scl).toFixed(3), l: +(sz2.z * scl).toFixed(3) };
+      var mixer = new THREE.AnimationMixer(src); var actions = {}; var clips = [];
+      (gltf.animations || []).forEach(function(c){ actions[c.name] = mixer.clipAction(c); clips.push(c.name); });
+      W3T.pet = { holder: holder, src: src, mixer: mixer, actions: actions, clips: clips, cur: null, clip: null, speed: null, p: p, url: url, fixed: !!useFix, h: h, w: +(sz2.x * scl).toFixed(3), l: +(sz2.z * scl).toFixed(3) };
       try { v36BrightenAnimal(holder, p.bright || (p.kind === 'cat' ? 'cat' : 'dog')); } catch (eBr) {}
       w3tPlayPetClip();
       W3T.petErr = null;
@@ -16359,17 +16401,44 @@ cat:[
       toast('동물 모델 준비 실패');
     }
   }
+  function w3tClipNames(){
+    try { return (W3T.pet && W3T.pet.clips) ? W3T.pet.clips.slice() : []; } catch (e) { return []; }
+  }
   function w3tPlayPetClip(){
     var rec = W3T.pet; if (!rec) return;
-    var clip = W3T.gallop ? 'Gallop' : 'Trot';
-    var spd = W3T.gallop ? 1.0 : 1.25;
-    var act = rec.actions[clip] || rec.actions['Walk'] || rec.actions['Idle'] || null;
-    if (!act){ var ks = Object.keys(rec.actions); if (!ks.length) return; clip = ks[0]; act = rec.actions[clip]; }
+    var names = rec.clips || []; if (!names.length) return;
+    var i = names.indexOf(W3T.clipName);
+    if (i < 0){ i = names.indexOf('Gallop'); if (i < 0) i = 0; W3T.clipName = names[i]; }
+    W3T.clipIdx = i;
+    var act = rec.actions[W3T.clipName] || null; if (!act) return;
     if (rec.cur && rec.cur !== act){ try { rec.cur.fadeOut(0.15); } catch (e0) {} }
     act.reset(); act.enabled = true; act.setLoop(THREE.LoopRepeat, Infinity); act.clampWhenFinished = false;
-    act.setEffectiveWeight(1); act.setEffectiveTimeScale(spd); act.fadeIn(0.12); act.play();
-    rec.cur = act; rec.clip = clip; rec.speed = spd;
+    act.setEffectiveWeight(1); act.setEffectiveTimeScale(1.0); act.fadeIn(0.12); act.play();
+    rec.cur = act; rec.clip = W3T.clipName; rec.speed = 1.0;
   }
+  function w3tStepClip(dir){
+    var names = w3tClipNames(); var n = names.length;
+    if (!n){ toast('동작 클립을 아직 못 불러왔어요'); w3tSyncHud(); return; }
+    if (W3T.clipIdx < 0 || W3T.clipIdx >= n) W3T.clipIdx = 0;
+    W3T.clipIdx = ((W3T.clipIdx + (dir < 0 ? -1 : 1)) % n + n) % n;
+    W3T.clipName = names[W3T.clipIdx];
+    w3tPlayPetClip();
+    w3tSyncHud();
+    toast('동작 — ' + W3T.clipName + ' (' + (W3T.clipIdx + 1) + '/' + n + ')');
+  }
+  function w3tSetClip(name){
+    var names = w3tClipNames(); if (!names.length) return false;
+    var want = String(name == null ? '' : name).toLowerCase();
+    var i = -1;
+    for (var k = 0; k < names.length; k++) if (String(names[k]).toLowerCase() === want){ i = k; break; }
+    if (i < 0) return false;
+    W3T.clipIdx = i; W3T.clipName = names[i];
+    w3tPlayPetClip(); w3tSyncHud();
+    toast('동작 — ' + W3T.clipName + ' (' + (i + 1) + '/' + names.length + ')');
+    return true;
+  }
+  function w3tSetDrawer(on){ W3T.open = !!on; w3tSyncHud(); return W3T.open; }
+  function w3tToggleDrawer(){ return w3tSetDrawer(!W3T.open); }
   function w3tApplyPet(){
     if (!S || !S.scene) return;
     var p = W3T_PETS[W3T.pIdx]; if (!p) return;
@@ -16404,13 +16473,7 @@ cat:[
     W3T.mode = m;
     if (m === 'pet' && !W3T.pet && !W3T.petLoading && W3T.spawned) w3tApplyPet();
     w3tSyncHud();
-    toast(m === 'pet' ? '동물 24종 — ◀ ▶ 로 넘기고 Gallop / 수정 후 비교' : '사람 옷 24벌 — ◀ ▶ 로 넘기기');
-  }
-  function w3tSetClip(kind){
-    W3T.gallop = (kind !== 'trot');
-    w3tPlayPetClip();
-    w3tSyncHud();
-    toast(W3T.gallop ? '동물 동작 — Gallop 1.0x' : '동물 동작 — Trot 1.25x');
+    toast(m === 'pet' ? '동물 24종 — ◀ ▶ 로 넘기기 · ▲ 에서 동작 전체 클립' : '사람 옷 24벌 — ◀ ▶ 로 넘기기');
   }
   function w3tSetFix(on){
     on = !!on;
@@ -16637,9 +16700,11 @@ cat:[
   window.__W3T = {
     pets: W3T_PETS.map(function(p){ return { id: p.id, name: p.name, grp: p.grp, hasFix: !!p.fix, orig: p.orig, fix: p.fix }; }),
     outfits: W3T_HOUT.map(function(e){ return { g: e.g, id: e.id, title: e.title, grade: e.grade }; }),
-    step: w3tStep, setMode: w3tSetMode, setGender: w3tSetGender, setClip: w3tSetClip, setFix: w3tSetFix,
+    step: w3tStep, setMode: w3tSetMode, setGender: w3tSetGender, setClip: w3tSetClip, clipStep: w3tStepClip,
+    clips: w3tClipNames, setFix: w3tSetFix,
+    setDrawer: w3tSetDrawer, toggleDrawer: w3tToggleDrawer,
     wxStep: w3tWxStep, setWeather: function(k){ return w3tSetWeather(k, false); }, setTime: w3tSetTime,
-    sfx: w3tPlaySfx, thunder: function(){ return w3tPlayThunder(false); },
+    sfx: w3tPlaySfx, thunder: function(){ return w3tPlayThunder(true); },
     wxKinds: W3T_WX.slice(),
     audioState: function(){
       var a = (typeof WX !== 'undefined') ? WX.audio : null;
@@ -16653,6 +16718,10 @@ cat:[
       var bones = 0, meshes = 0;
       try { if (rec && rec.src) rec.src.traverse(function(o){ if (o.isBone) bones++; if (o.isMesh) meshes++; }); } catch (e2) {}
       var nameEl = document.getElementById('w3tName'), idxEl = document.getElementById('w3tIdx');
+      var barEl = document.getElementById('w3tBar'), drawEl = document.getElementById('w3tDraw');
+      var barR = barEl ? barEl.getBoundingClientRect() : null;
+      var drawR = drawEl ? drawEl.getBoundingClientRect() : null;
+      var cnEl = document.getElementById('w3tClipName'), expEl = document.getElementById('w3tExp');
       return {
         spawned: W3T.spawned, mode: W3T.mode, oIdx: W3T.oIdx, pIdx: W3T.pIdx, outfitTarget: w3tOutfitTarget(),
         heroGender: V37.gender, heroOutfit: V37.outfit, heroBusy: !!V37.busy, heroPend: V37.pend ? { g: V37.pend.gender, id: V37.pend.outfit } : null,
@@ -16660,9 +16729,14 @@ cat:[
         petId: p.id, petName: p.name, petGrp: p.grp, petHasFix: !!p.fix,
         petUrl: rec ? rec.url : null, petFixed: rec ? !!rec.fixed : false, petLoaded: !!rec,
         petLoading: W3T.petLoading, petErr: W3T.petErr,
-        petClip: curClip, petClipTarget: W3T.gallop ? 'Gallop' : 'Trot', petTimeScale: curTs, petTime: curTime,
+        petClip: curClip, petClipTarget: W3T.clipName, petClipIdx: W3T.clipIdx, petClipCount: (rec && rec.clips) ? rec.clips.length : 0,
+        petClips: (rec && rec.clips) ? rec.clips.slice() : [], petClipText: cnEl ? cnEl.textContent : '',
+        petTimeScale: curTs, petTime: curTime,
         petBones: bones, petMeshes: meshes, petH: rec ? +rec.h.toFixed(3) : null, petPos: pr, petRootParent: !!(W3T.petRoot && W3T.petRoot.parent),
-        gallop: !!W3T.gallop, fix: !!W3T.fix, free: !!FREE.on,
+        drawerOpen: !!W3T.open, expText: expEl ? expEl.textContent : '', drawerHidden: drawEl ? !!drawEl.hidden : null,
+        barRect: barR ? { x: +barR.x.toFixed(1), y: +barR.y.toFixed(1), w: +barR.width.toFixed(1), h: +barR.height.toFixed(1), bottom: +barR.bottom.toFixed(1) } : null,
+        drawRect: (drawR && !drawEl.hidden) ? { x: +drawR.x.toFixed(1), y: +drawR.y.toFixed(1), w: +drawR.width.toFixed(1), h: +drawR.height.toFixed(1), bottom: +drawR.bottom.toFixed(1) } : null,
+        fix: !!W3T.fix, free: !!FREE.on,
         nameText: nameEl ? nameEl.textContent : '', idxText: idxEl ? idxEl.textContent : '',
         weather: (typeof WX !== 'undefined') ? WX.kind : null, weatherLabel: (typeof WX_LABEL !== 'undefined' && WX_LABEL[WX.kind]) || '',
         wxText: (document.getElementById('w3tWxName') || {}).textContent || '',
