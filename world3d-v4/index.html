@@ -1776,6 +1776,10 @@
 <script src="vendor/meshopt_decoder.js?v=3.5"></script>
 <script src="vendor/OrbitControls.js?v=3.5"></script>
 <script src="assets/anim/anim_pack_retarget.js?v=p24f"></script>
+<!-- 1단계 모듈 분리(2026-12-28): 일반 script 태그 · 저장 형식 v:1 유지 · 로드 실패/legacy 플래그 시 본문 폴백 -->
+<script src="js/core/store.js?v=p1"></script>
+<script src="js/activity/care-machine.js?v=p1"></script>
+<script src="js/activity/care-adapter.js?v=p1"></script>
 <script>
 (function () {
   'use strict';
@@ -8192,8 +8196,14 @@ cat:[
   // ------------------------------------------------------------
   // 저장 상태 (밭 48칸 · 똥 · 옷장 · 출석 · 돌보기) — localStorage 캐시 + world3d_state 동기화
   // ------------------------------------------------------------
+  /* 1단계 모듈 분리(2026-12-28): 새 엔진(js/core/store.js · js/activity/care-*.js) 위임 게이트.
+     localStorage['naesaba-v4-care-engine']==='legacy' 또는 새 스크립트 로드 실패 → 기존 본문 경로(폴백). */
+  function w3dCareEngineLegacy(){ try { return localStorage.getItem('naesaba-v4-care-engine') === 'legacy'; } catch (e) { return false; } }
+  function w3dStoreExt(){ try { if (w3dCareEngineLegacy()) return null; return (typeof W3DStore !== 'undefined' && W3DStore && typeof W3DStore.fix === 'function') ? W3DStore : null; } catch (e) { return null; } }
+  function w3dCareExt(){ try { if (w3dCareEngineLegacy()) return null; if (!w3dStoreExt()) return null; return (typeof W3DCareAdapter !== 'undefined' && W3DCareAdapter && typeof W3DCareAdapter.ready === 'function' && W3DCareAdapter.ready()) ? W3DCareAdapter : null; } catch (e) { return null; } }
   var ST = { data: null, timer: null, applying: false };
   function stDefault(){
+    var S0 = w3dStoreExt(); if (S0) return S0.defaults();
     return { v: 1, slots: {}, poops: {},
       ward: { human: { hair: false, hat: null, vest: false, scarf: false }, pet: { neck: null, head: null, back: null } },
       att: { days: [] },
@@ -8201,6 +8211,7 @@ cat:[
       legend: 0, legends: [], rares: {}, rareCards: [], gifts: {}, legendSeeds: 0, gardenBag: {}, gardenPlaced: [] };   /* 24번: 재배 꽃 주머니 · 마당에 놓은 꽃 */
   }
   function stFixData(d){
+    var S0 = w3dStoreExt(); if (S0) return S0.fix(d);
     var df = stDefault();
     if (!d || d.v !== 1) return df;
     if (!d.slots) d.slots = df.slots;
@@ -8221,13 +8232,17 @@ cat:[
     return d;
   }
   function stLoadLocal(){
+    var S0 = w3dStoreExt();
+    if (S0){ ST.data = S0.load(); return ST.data; }
     var d = null; try { d = JSON.parse(localStorage.getItem(ST_KEY) || 'null'); } catch (e) {}
     ST.data = stFixData(d);
     return ST.data;
   }
   function stSave(){
     if (!ST.data) return;
-    try { localStorage.setItem(ST_KEY, JSON.stringify(ST.data)); } catch (e) {}
+    var S0 = w3dStoreExt();
+    if (S0) S0.save(ST.data);
+    else { try { localStorage.setItem(ST_KEY, JSON.stringify(ST.data)); } catch (e) {} }
     if (NET.loggedIn && NET.table3d){
       if (ST.timer) clearTimeout(ST.timer);
       ST.timer = setTimeout(function(){ stPush(); }, 900);
@@ -9774,6 +9789,7 @@ cat:[
   }
   var V4WALK = { lastReward: null, rewarded: 0 };
   function v4WalkRewardFinish(k, guestName){   // v4.9: 산책 완료 보상 — v3 doWalk 와 같은 규칙(1시간 쿨타임 · +1 코인/+2 경험치 · 50/100/200/300회 마일스톤)
+    var C0 = w3dCareExt(); if (C0) return C0.walkReward(k, guestName);
     try {
       if (!ST.data) stLoadLocal();
       var nm = guestName || ((k && k.names && k.names[0]) ? k.names[0] : '아이');
@@ -16011,6 +16027,31 @@ cat:[
 
   /* ---------- 77: 산책 · 낮잠 대기열 (타임스탬프만 저장 — 주기 폴링 0) ---------- */
   var V4_CARE_WALK_MS = 60 * 60 * 1000, V4_CARE_NAP_MS = 3 * 60 * 60 * 1000;
+  /* ---------- 1단계 모듈 분리(2026-12-28): care-adapter 연결 (legacy 플래그/로드 실패 시 미사용 → 아래 본문 그대로) ---------- */
+  try {
+    if (typeof W3DCareAdapter !== 'undefined' && W3DCareAdapter && W3DCareAdapter.init) W3DCareAdapter.init({
+      getState: function(){ if (!ST.data) stLoadLocal(); return ST.data; },
+      save: function(){ try { if (ST.data) stSave(); } catch (e) {} },
+      toast: function(txt, onTap, ms, key){ try { v4Toast(txt, onTap, ms, key); } catch (e) {} },
+      sfx: function(kind){ try { v4Sfx(kind); } catch (e) {} },
+      sayUi: function(msg){ v4CareSayLegacy(msg); },
+      rerenderSheet: function(sig){ try { if (V4.sheetKind === 'walkcare' && V4.sheetOpen){ var b0 = v4Dom('v4s-body'); if (b0){ b0.innerHTML = v4CareSheetHtml(); if (sig) b0.setAttribute('data-sig', v4CareSheetSig()); } } } catch (e) {} },
+      sheetOpenWalkcare: function(){ return !!(V4.sheetOpen && V4.sheetKind === 'walkcare'); },
+      openWalkSheet: function(){ try { v4OpenWalkSheet(); } catch (e) {} },
+      walkActive: function(){ return v4WalkActive(); },
+      escort: function(e){ return v4CareEscort(e); },
+      netAward: function(coin, exp){ netAward(coin, exp); },
+      openShareCard: function(n, auto){ openShareCard(n, auto); },
+      animPlayOnce: function(name, ms){ v4AnimPlayOnce(name, ms); },
+      setLastEval: function(now){ V4CARE.lastEval = now; },
+      rows: function(){ return V4DOGS.rows || []; },
+      kennels: function(){ return (typeof ROSTER !== 'undefined' && ROSTER) ? ROSTER.kennels : null; },
+      walkState: function(){ return V4WALK; },
+      fmtLeftToast: function(left){ try { toast('산책 완료! 다음 산책 보상까지 ' + fmtLeft(left)); } catch (e) {} },
+      rewardToast: function(nm){ try { toast('산책 완료! ' + nm + '랑 산책 · 동전 +1 · 경험치 +2'); } catch (e) {} },
+      napHarvest: function(e){ v4NapHarvest(e); }
+    });
+  } catch (eCA0) {}
   function v4CareFmt(ms){
     ms = Math.max(0, ms || 0); var s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
     if (h > 0) return h + '시간 ' + (m < 10 ? '0' : '') + m + '분';
@@ -16018,20 +16059,23 @@ cat:[
     return Math.max(1, ss) + '초';
   }
   function v4CareQueue(){
+    var C = w3dCareExt(); if (C) return C.queue();
     try { if (!ST.data) stLoadLocal(); if (!ST.data.care) ST.data.care = stDefault().care; if (!Array.isArray(ST.data.care.queue)) ST.data.care.queue = []; return ST.data.care.queue; } catch (e) { return []; }
   }
-  function v4CareSave(){ try { if (ST.data) stSave(); } catch (e) {} try { v4CareEval(false); } catch (e2) {} }
+  function v4CareSave(){ var C = w3dCareExt(); if (C) return C.saveAndEval(); try { if (ST.data) stSave(); } catch (e) {} try { v4CareEval(false); } catch (e2) {} }
   function v4CareFindDog(dogId, name){
+    var C = w3dCareExt(); if (C) return C.findDog(dogId, name);
     var q = v4CareQueue();
     for (var i = 0; i < q.length; i++) if (q[i] && ((dogId && q[i].dogId && String(q[i].dogId) === String(dogId)) || (name && q[i].name === name))) return q[i];
     return null;
   }
-  function v4CareById(id){ var q = v4CareQueue(); for (var i = 0; i < q.length; i++) if (q[i] && q[i].id === id) return q[i]; return null; }
+  function v4CareById(id){ var C = w3dCareExt(); if (C) return C.byId(id); var q = v4CareQueue(); for (var i = 0; i < q.length; i++) if (q[i] && q[i].id === id) return q[i]; return null; }
   /* v4 QA Q7(12-28): 산책을 마친 아이만 낮잠 가능 · 최근 산책 못 한 아이 추천용 기록 (v:1 유지) */
-  function v4CareWalkedMap(){ try { if (!ST.data) stLoadLocal(); if (!ST.data.care.walkedAt || typeof ST.data.care.walkedAt !== 'object') ST.data.care.walkedAt = {}; return ST.data.care.walkedAt; } catch (e) { return {}; } }
-  function v4CareMarkWalked(info){ try { var m = v4CareWalkedMap(), k = String((info && (info.dogId || info.name)) || '').trim(); if (!k) return; var t = Date.now(); m[k] = t; if (info && info.name && m[info.name] !== undefined) m[info.name] = t; else if (info && info.name) m[info.name] = t; try { if (ST.data) stSave(); } catch (e0) {} } catch (e) {} }
-  function v4CareWasWalked(info){ try { var m = v4CareWalkedMap(), k = String((info && (info.dogId || info.name)) || '').trim(); return !!(k && m[k]) || !!(info && info.name && m[info.name]); } catch (e) { return false; } }
+  function v4CareWalkedMap(){ var C = w3dCareExt(); if (C) return C.walkedMap(); try { if (!ST.data) stLoadLocal(); if (!ST.data.care.walkedAt || typeof ST.data.care.walkedAt !== 'object') ST.data.care.walkedAt = {}; return ST.data.care.walkedAt; } catch (e) { return {}; } }
+  function v4CareMarkWalked(info){ var C = w3dCareExt(); if (C) return C.markWalked(info); try { var m = v4CareWalkedMap(), k = String((info && (info.dogId || info.name)) || '').trim(); if (!k) return; var t = Date.now(); m[k] = t; if (info && info.name && m[info.name] !== undefined) m[info.name] = t; else if (info && info.name) m[info.name] = t; try { if (ST.data) stSave(); } catch (e0) {} } catch (e) {} }
+  function v4CareWasWalked(info){ var C = w3dCareExt(); if (C) return C.wasWalked(info); try { var m = v4CareWalkedMap(), k = String((info && (info.dogId || info.name)) || '').trim(); return !!(k && m[k]) || !!(info && info.name && m[info.name]); } catch (e) { return false; } }
   function v4CareRandPick(){
+    var C = w3dCareExt(); if (C) return C.randPick();
     try {
       var rows = (V4DOGS.rows || []).filter(function(d){ return d && d.name && d.room && !d.absent && String(d.room) !== 'adopted' && String(d.room) !== 'star' && ROSTER && ROSTER.kennels && ROSTER.kennels[d.room]; });
       if (!rows.length) return null;
@@ -16049,7 +16093,8 @@ cat:[
     } catch (e) { return null; }
   }
   /* v4 QA Q7(12-28): 바텀 시트가 열려 있으면 v4Toast 가 숨겨지므로 — 시트 안에도 한 줄 안내를 띄운다 */
-  function v4CareSay(msg){
+  function v4CareSay(msg){ var C = w3dCareExt(); if (C) return C.say(msg); v4CareSayLegacy(msg); }
+  function v4CareSayLegacy(msg){
     V4CARE.msg = String(msg || ''); V4CARE.msgAt = Date.now();
     try { v4Toast(V4CARE.msg, null, 2600, 'care:' + V4CARE.msg); } catch (eT) {}
     try {
@@ -16061,6 +16106,7 @@ cat:[
     } catch (e1) {}
   }
   function v4CareRandomWalk(){
+    var C = w3dCareExt(); if (C) return C.randomWalk();
     var d = v4CareRandPick();
     if (!d){ v4CareSay('추천할 아이를 찾지 못했어요 — [직접 선택]으로 골라 주세요'); return false; }
     var q = v4CareQueue();
@@ -16071,6 +16117,7 @@ cat:[
     return true;
   }
   function v4CareAdd(kind, info){
+    var C = w3dCareExt(); if (C) return C.add(kind, info);
     info = info || {}; kind = (kind === 'nap') ? 'nap' : 'walk';
     var nm = String(info.name || '').trim() || '아이', cur = v4CareFindDog(info.dogId, nm);
     if (cur){ if (cur.kind === kind) return cur;   // v4 QA Q7: 같은 요청 중복 등록은 알림 없이 무시
@@ -16087,6 +16134,7 @@ cat:[
   }
   /* 앱 열 때 1회 · 행동 직후 1회 · 복귀 30초 쿨다운 1회 — 폰 시계(Date.now)로만 계산 */
   function v4CareEval(talk){
+    var C = w3dCareExt(); if (C) return C.eval(talk);
     try {
       var q = v4CareQueue(), now = Date.now(), changed = false, readyNow = null;
       for (var i = 0; i < q.length; i++){
@@ -16192,6 +16240,7 @@ cat:[
     try { v4CareEval(false); } catch (eE) {}
   }
   function v4CareHarvest(id){
+    var C = w3dCareExt(); if (C) return C.harvest(id);
     var e = v4CareById(id); if (!e) return false;
     if (Date.now() < e.ready_at){ v4Toast(e.name + ' 아직 ' + v4CareFmt(e.ready_at - Date.now()) + ' 남았어요', null, 2000, 'carewait'); return false; }
     var q = v4CareQueue(), i = q.indexOf(e); if (i >= 0) q.splice(i, 1);
@@ -16275,6 +16324,7 @@ cat:[
     if (act === 'walk'){ var e2 = v4CareById(qid); if (e2) v4CareEscort(e2); return; }
   }
   function v4CareFinishWalk(nameOrK){
+    var C = w3dCareExt(); if (C) return C.finishWalk(nameOrK);
     /* v4 QA Q7(12-28): 견사 첫 아이가 아니라 실제로 산책한 그 아이 이름으로만 완료 처리 */
     try {
       var nm = (typeof nameOrK === 'string') ? nameOrK : ((nameOrK && (nameOrK.guestName || nameOrK.name)) || '');
@@ -17744,6 +17794,8 @@ cat:[
           v4qualitySet: function(tier){ return v4QualityApply(tier); },
           v4open: function(){ return { last: V4Q_OPEN.last, at: V4Q_OPEN.at, search: location.search, href: location.href, sheetOpen: !!V4.sheetOpen, sheetKind: V4.sheetKind, shop: !!(v4Dom('shop') && v4Dom('shop').classList.contains('open')), wardrobe: !!(v4Dom('wardrobe') && v4Dom('wardrobe').classList.contains('open')), codex: !!(v4Dom('codex') && v4Dom('codex').classList.contains('open')) }; },
           v4state: function(){ return { avatar: (ST.data && ST.data.avatar) || null, gender: V37.gender, outfit: V37.outfit, v: ST.data ? ST.data.v : null }; },
+          /* 1단계 모듈 분리(2026-12-28) 검수용 — 새 엔진(store/care) 위임 여부와 legacy 폴백 상태 */
+          v4engine: function(){ return { mode: w3dCareEngineLegacy() ? 'legacy' : 'new', store: !!w3dStoreExt(), care: !!w3dCareExt(), careReady: (typeof W3DCareAdapter !== 'undefined' && W3DCareAdapter && typeof W3DCareAdapter.ready === 'function') ? W3DCareAdapter.ready() : false, scripts: { store: !!(typeof W3DStore !== 'undefined' && W3DStore), machine: !!(typeof W3DCareMachine !== 'undefined' && W3DCareMachine), adapter: !!(typeof W3DCareAdapter !== 'undefined' && W3DCareAdapter) }, careKeys: Object.keys(ST.data && ST.data.care || {}) }; },
           v4statePatch: function(p){ try { if (ST.data && p) Object.assign(ST.data, p); return { avatar: (ST.data && ST.data.avatar) || null }; } catch (eSP) { return null; } },
           v4stPull: function(){ return stPull().then(function(){ return { avatar: (ST.data && ST.data.avatar) || null, gender: V37.gender, outfit: V37.outfit, hasSex: !!(ST.data && (ST.data.sex || ST.data.gender)) }; }); },
           ctxState: function(){ return { ctxLost: !!S.ctxLost, loopRunning: !!V36LOOP.running, frame: V36LOOP.frame }; },   // v3.8 (#107): 컨텍스트 상실·복구 검수용
