@@ -4,14 +4,20 @@
    - 목록은 커서 페이지네이션 10개씩 (created_at.desc, id.desc + or=(created_at.lt.X, and(created_at.eq.X, id.lt.Y))).
    - 목록 조회에는 body · image_url 을 절대 넣지 않는다 → 3.9MB 공지 원본은 이 목록에서 요청되지 않는다(상세에서만). */
 import * as store from '../data/store.js';
-import { sbGetPage } from '../api.js';
-import { esc, stripTitlePrefix } from '../data/format.js';
+import * as overlayManager from '../../m-v1/ui/overlayManager.js';
+import * as authMachine from '../../m-v1/auth/authMachine.js';
+import { sbGetPage, sbInsert } from '../api.js';
+import { esc, stripTitlePrefix, nicknameOf } from '../data/format.js';
 import { postCardHtml } from './cards.js';
 import * as link from './link.js';
 import * as share from './share.js';
 
 const PAGE = 10;
 const KNOWN_TAGS = ['공지', '멍냥 신문', '카페 소식', '인스타', '유튜브', '틱톡', '자유글'];
+/* v4.23c: 글쓰기 — 일반 로그인 사용자는 '공지' 빼고 모든 태그, 유기견TV·내사바만 '공지' 추가 */
+const WRITE_TAGS = ['자유글', '카페 소식', '멍냥 신문', '인스타', '유튜브', '틱톡'];
+const NOTICE_ALLOWED_NICKS = ['유기견TV', '내사바'];
+const DEFAULT_WRITE_TAG = '자유글';
 
 let root = null;
 let el = null;
@@ -28,6 +34,17 @@ let total = null;
 let seq = 0;
 let pinned = [];
 let activatedOnce = false;
+/* v4.23c: 하단 중앙 [+ 글쓰기] 알약 + 새 글 쓰기 시트 */
+let composeEl = null;
+let composeTagsEl = null;
+let composeTitleEl = null;
+let composeBodyEl = null;
+let composeErrEl = null;
+let composeSubmitEl = null;
+let composeTag = DEFAULT_WRITE_TAG;
+let composeBusy = false;
+let composeErr = '';
+let lastCompose = null;
 
 function panelHtml() {
   return [
@@ -40,6 +57,7 @@ function panelHtml() {
     '<p class="v2-empty" id="v2-posts-empty" hidden></p>',
     '<div class="v2-error-box" id="v2-posts-error" hidden><p></p><button type="button" class="v4-btn" data-retry>다시 시도</button></div>',
     '<button type="button" class="v2-more-btn" id="v2-posts-more" hidden>더 보기</button>',
+    '<button type="button" class="v4-bw-fab" id="v4-board-write" aria-label="새 글 쓰기" aria-haspopup="dialog"><span class="v4-bw-plus" aria-hidden="true">+</span><span>글쓰기</span></button>',
   ].join('\n');
 }
 
@@ -82,6 +100,9 @@ export function init(panelEl) {
     if (e.target.closest('[data-retry]')) loadPage(true);
   });
   el.more.addEventListener('click', function () { loadPage(false); });
+  const fab = root.querySelector('#v4-board-write');
+  if (fab) fab.addEventListener('click', function () { openCompose(); });
+  buildCompose();
   /* v4.12: 상세에서 게시글을 지우면 목록·고정 공지를 바로 다시 받아 온다 */
   window.addEventListener('v4:post-deleted', function () {
     if (!activatedOnce) return;
@@ -222,4 +243,189 @@ function renderSubline() {
 
 export function debug() {
   return { tag: tag, count: posts.length, hasMore: hasMore, total: total, loading: loading, ids: posts.map(function (p) { return p.id; }) };
+}
+
+/* ======================================================================
+   v4.23c — 게시판 글쓰기 (0원 · DB 스키마 변경 0)
+   - 게시판 탭 아래 가운데 리퀴드 유리 [+ 글쓰기] 알약을 누르면 새 글 쓰기 시트
+   - 시트: 태그 선택 · 제목 · 내용 · [올리기] → board_posts 에 그대로 INSERT (title, body, author, tag)
+   - 공지 권한: 닉네임이 정확히 '유기견TV' 또는 '내사바'(앞뒤 공백 제거)만 '공지' 태그가 보인다. 일반은 '공지' 없음
+   - 게스트가 누르면 로그인 안내 (link.requestLogin) */
+function myNickTrim() {
+  try { return String(nicknameOf(authMachine.getContext()) || '').trim(); } catch (e) { return ''; }
+}
+
+export function canWriteNotice() {
+  return NOTICE_ALLOWED_NICKS.indexOf(myNickTrim()) >= 0;
+}
+
+export function composeTags() {
+  return canWriteNotice() ? ['공지'].concat(WRITE_TAGS) : WRITE_TAGS.slice();
+}
+
+function buildCompose() {
+  if (composeEl) return;
+  composeEl = document.createElement('section');
+  composeEl.className = 'v4-overlay v4bw-overlay';
+  composeEl.id = 'v4-board-compose';
+  composeEl.setAttribute('role', 'dialog');
+  composeEl.setAttribute('aria-modal', 'true');
+  composeEl.setAttribute('aria-labelledby', 'v4bw-title');
+  composeEl.innerHTML = [
+    '<div class="v4-sheet v4bw-sheet" role="document">',
+    '  <header class="v4bw-head">',
+    '    <h2 class="v4-sheet-title" id="v4bw-title">새 글 쓰기</h2>',
+    '    <button type="button" class="v4-overlay-close" data-bw="close" aria-label="닫기">×</button>',
+    '  </header>',
+    '  <form class="v4bw-form" id="v4bw-form" novalidate>',
+    '    <p class="v4bw-label" id="v4bw-tag-label">태그 선택</p>',
+    '    <div class="v4bw-tags" id="v4bw-tags" role="group" aria-labelledby="v4bw-tag-label"></div>',
+    '    <label class="v4bw-field"><span>제목</span><input type="text" id="v4bw-title-input" maxlength="80" placeholder="제목을 적어 주세요" autocomplete="off" enterkeyhint="next"></label>',
+    '    <label class="v4bw-field"><span>내용</span><textarea id="v4bw-body" rows="6" maxlength="5000" placeholder="내용을 적어 주세요"></textarea></label>',
+    '    <p class="v4bw-err" id="v4bw-err" role="alert" hidden></p>',
+    '    <div class="v4bw-actions">',
+    '      <button type="button" class="v3-btn v3-tone-gray v3-btn-big v4bw-btn" data-bw="cancel">취소</button>',
+    '      <button type="submit" class="v3-btn v3-tone-teal v3-btn-big v4bw-btn" id="v4bw-submit">올리기</button>',
+    '    </div>',
+    '  </form>',
+    '</div>',
+  ].join('\n');
+  document.body.appendChild(composeEl);
+  composeTagsEl = composeEl.querySelector('#v4bw-tags');
+  composeTitleEl = composeEl.querySelector('#v4bw-title-input');
+  composeBodyEl = composeEl.querySelector('#v4bw-body');
+  composeErrEl = composeEl.querySelector('#v4bw-err');
+  composeSubmitEl = composeEl.querySelector('#v4bw-submit');
+
+  overlayManager.registerOverlay({
+    id: 'bw', el: composeEl, dismissible: true, ttlMs: 10 * 60 * 1000,
+    onClose: function () { composeBusy = false; composeErr = ''; setComposeErr(''); },
+  });
+  composeEl.addEventListener('click', function (e) {
+    if (e.target === composeEl) { overlayManager.closeOverlay('bw', 'backdrop'); return; }
+    const cl = e.target.closest('[data-bw]');
+    if (cl) {
+      overlayManager.closeOverlay('bw', cl.getAttribute('data-bw') === 'cancel' ? 'cancel' : 'close_button');
+      return;
+    }
+    const tb = e.target.closest('[data-bw-tag]');
+    if (tb) { selectComposeTag(tb.getAttribute('data-bw-tag') || DEFAULT_WRITE_TAG); return; }
+  });
+  composeEl.addEventListener('submit', function (e) {
+    e.preventDefault();
+    submitCompose();
+  });
+}
+
+function setComposeErr(msg) {
+  composeErr = msg || '';
+  if (composeErrEl) { composeErrEl.textContent = composeErr; composeErrEl.hidden = !composeErr; }
+}
+
+function renderComposeTags() {
+  if (!composeTagsEl) return;
+  const tags = composeTags();
+  if (tags.indexOf(composeTag) < 0) composeTag = DEFAULT_WRITE_TAG;
+  composeTagsEl.innerHTML = tags.map(function (t) {
+    const on = t === composeTag;
+    return '<button type="button" class="v4bw-tag' + (t === '공지' ? ' is-notice' : '') + (on ? ' is-active' : '') + '" data-bw-tag="' + esc(t) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(t) + '</button>';
+  }).join('');
+}
+
+function selectComposeTag(t) {
+  const tags = composeTags();
+  composeTag = tags.indexOf(t) >= 0 ? t : DEFAULT_WRITE_TAG;
+  renderComposeTags();
+  setComposeErr('');
+}
+
+export function isComposeOpen() {
+  return !!(composeEl && overlayManager.getStack().indexOf('bw') >= 0);
+}
+
+export function openCompose() {
+  if (authMachine.getState() !== 'LOGGED_IN') {
+    link.requestLogin({ notice: '로그인하면 글을 쓸 수 있어요.' });
+    return false;
+  }
+  buildCompose();
+  composeTag = DEFAULT_WRITE_TAG;
+  composeBusy = false;
+  composeTitleEl.value = '';
+  composeBodyEl.value = '';
+  composeSubmitEl.disabled = false;
+  composeSubmitEl.textContent = '올리기';
+  setComposeErr('');
+  renderComposeTags();
+  overlayManager.openOverlay('bw');
+  setTimeout(function () {
+    try { composeTitleEl.focus({ preventScroll: true }); } catch (e) { /* 무시 */ }
+  }, 60);
+  return true;
+}
+
+function showToast(msg) {
+  let t = document.getElementById('v4-toast');
+  if (!t) {
+    t = document.createElement('div');
+    t.id = 'v4-toast'; t.className = 'v4-toast'; t.setAttribute('role', 'status');
+    document.body.appendChild(t);
+  }
+  t.textContent = msg; t.classList.add('on');
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(function () { t.classList.remove('on'); }, 2200);
+}
+
+async function submitCompose() {
+  if (!composeEl || composeBusy) return;
+  if (authMachine.getState() !== 'LOGGED_IN') {
+    overlayManager.closeOverlay('bw', 'need_login');
+    link.requestLogin({ notice: '로그인하면 글을 쓸 수 있어요.' });
+    return;
+  }
+  const title = String(composeTitleEl.value || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  const body = String(composeBodyEl.value || '').replace(/\r\n/g, '\n').trim().slice(0, 5000);
+  if (!title) { setComposeErr('제목을 적어 주세요.'); try { composeTitleEl.focus(); } catch (e) { /* 무시 */ } return; }
+  if (!body) { setComposeErr('내용을 적어 주세요.'); try { composeBodyEl.focus(); } catch (e) { /* 무시 */ } return; }
+  const tags = composeTags();
+  let newTag = tags.indexOf(composeTag) >= 0 ? composeTag : DEFAULT_WRITE_TAG;
+  if (newTag === '공지' && !canWriteNotice()) newTag = DEFAULT_WRITE_TAG;   /* 이중 가드: 공지는 유기견TV·내사바만 */
+  const who = myNickTrim() || '내사바';
+  composeBusy = true; setComposeErr('');
+  composeSubmitEl.disabled = true;
+  composeSubmitEl.textContent = '올리는 중…';
+  try {
+    const row = { title: title, body: body, author: who, tag: newTag };
+    const created = await sbInsert('board_posts', row);
+    lastCompose = { ok: true, row: row, created: created || null };
+    composeBusy = false;
+    overlayManager.closeOverlay('bw', 'submitted');
+    showToast('글을 올렸어요');
+    await refreshAfterCompose(newTag);
+  } catch (e) {
+    composeBusy = false;
+    if (composeSubmitEl) { composeSubmitEl.disabled = false; composeSubmitEl.textContent = '올리기'; }
+    const st = (e && e.status) || 0;
+    const code = (e && e.code) || '';
+    lastCompose = { ok: false, status: st, code: code, error: String((e && e.message) || e) };
+    setComposeErr((st === 401 || st === 403 || code === 'not_logged_in') ? '글을 올릴 권한이 없거나 로그인이 만료됐어요. 다시 로그인해 주세요.' : '글을 올리지 못했어요. 잠시 후 다시 시도해 주세요.');
+  }
+}
+
+async function refreshAfterCompose(newTag) {
+  try { store.invalidatePosts(); } catch (e) { /* 무시 */ }
+  store.loadNotices({ force: true }).then(function (arr) {
+    pinned = (arr || []).slice(0, 3);
+    renderPinned();
+  }).catch(function () { /* 고정 공지는 없어도 됨 */ });
+  if (tag !== 'all' && tag !== newTag) { tag = 'all'; renderChips(); }
+  await loadPage(true);
+}
+
+export function debugCompose() {
+  return {
+    open: isComposeOpen(), tag: composeTag, tags: composeTags(), noticeAllowed: canWriteNotice(),
+    busy: composeBusy, error: composeErr, last: lastCompose,
+    fab: (function () { const f = root ? root.querySelector('#v4-board-write') : null; if (!f) return null; const r = f.getBoundingClientRect(); return { w: +r.width.toFixed(1), h: +r.height.toFixed(1), cx: +((r.left + r.right) / 2).toFixed(1), bottom: +r.bottom.toFixed(1), hidden: f.hidden || getComputedStyle(f).display === 'none' }; })(),
+  };
 }

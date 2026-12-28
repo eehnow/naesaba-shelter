@@ -1574,28 +1574,131 @@ body.v4-kb-open .v3-cmt-input { border-color: #9FE0CF; }
 .v4nt-sec-title { margin: 0 0 2px; font-size: 0.9rem; font-weight: 800; color: #1d2a25; letter-spacing: -0.02em; }
 
 /* ======================================================================
-   v4.23b — 상단 헤더 공유 아이콘 복원 (② 네모 위 화살표 · 돋보기 → 종 → 공유 → [Lv.N] 민트칩 + 닉네임)
-   · 돋보기·종과 같은 44px 테두리 없는 버튼(같은 22px SVG · stroke 2.1) → 세로 가운데 정렬 동일
-   · 390px 에서도 '내사바 · 1보호소 · 누산리' 와 겹치지 않게 gap·패딩만 몇 px 조인다
-   · 380px 이하(360px 포함): 세 아이콘 모두 같은 40px 상자 · 브랜드/칩 여백을 살짝 줄여 한 줄 고정
+   v4.23c — 상단 헤더 ③ 아바타 하단 중앙 Lv.N + 긴 닉네임만큼 🔍 🔔 📤 자동 왼쪽 밀림
+   · 아바타(원형) 아래 가장자리 가운데에 작은 Lv.N 배지 하나 — 절대 위치라 줄 높이를 안 키운다
+   · 오른쪽 묶음(🔍 🔔 📤 + 닉네임)은 flex:1 · justify-content:flex-end, 첫 아이콘 margin-left:auto
+     → 닉네임이 길어지면 🔍 🔔 📤 가 왼쪽으로 스르르 밀리고 닉네임은 말줄임 없이 다 보인다
+   · 🔍 🔔 📤 는 22px SVG · stroke 2.1 그대로, 세로 가운데 cy 는 아바타·닉네임과 같다
    ====================================================================== */
-.v3-header-row { gap: 8px; }
-/* 긴 닉네임이어도 '내사바 · 1보호소 · 누산리' 는 잘리지 않고, 닉네임만 말줄임으로 줄어든다 */
-.v3-brand { flex: none; }
-.v3-header-right { flex: 0 1 auto; min-width: 0; }
-.v3-user-btn { padding: 0 2px; min-width: 0; flex: 0 1 auto; }
-.v3-user-name { min-width: 0; }
-.v3-lv-chip { padding: 0 7px; }
+.v3-header-row { gap: 6px; }
+.v3-brand { flex: none; align-items: center; }
+.v3-avatar-wrap {
+  position: relative; flex: none; width: 44px; height: 44px;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.v3-avatar-wrap .v3-brand-ico-btn { width: 44px; height: 44px; }
+.v3-lv-chip {
+  position: absolute; left: 50%; bottom: -1px; transform: translateX(-50%); z-index: 1;
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  height: 17px; padding: 0 5px; margin: 0;
+  border-radius: 999px; background: #e4f6ec; border: 1.5px solid #b5e0c6; color: #0e8577;
+  font-size: 0.6rem; font-weight: 800; letter-spacing: -0.01em; line-height: 1; white-space: nowrap;
+  font-variant-numeric: tabular-nums; pointer-events: none;
+  box-shadow: 0 1px 2px rgba(46, 42, 39, 0.14);
+}
+.v3-lv-chip[hidden] { display: none; }
+.v3-header-right {
+  flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 1px;
+}
+.v3-header-right > #v3-search-btn { margin-left: auto; }
+.v3-ico-btn { width: 44px; height: 44px; flex: none; }
+.v3-user-btn { flex: 0 1 auto; min-width: 0; max-width: none; padding: 0 2px 0 3px; gap: 0; }
+.v3-user-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .v3-share-top-btn { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .v3-share-top-btn svg { display: block; }
 
-@media (max-width: 380px) {
+/* 390·412·360 처럼 좁은 폰: 아이콘·브랜드 글씨를 살짝 조여 닉네임 8글자까지 말줄임 0 */
+@media (max-width: 460px) {
   .v3-header { padding-left: calc(10px + env(safe-area-inset-left)); padding-right: calc(10px + env(safe-area-inset-right)); }
+  .v3-header-row { gap: 4px; }
   .v3-brand { gap: 2px; }
-  .v3-brand-ico-btn { width: 40px; height: 40px; }
-  .v3-brand-name { font-size: 1.16rem; }
-  .v3-brand-sub { font-size: 0.68rem; letter-spacing: -0.01em; }
+  .v3-avatar-wrap, .v3-avatar-wrap .v3-brand-ico-btn { width: 42px; height: 42px; }
+  .v3-brand-ico-btn.is-avatar .v3-brand-ico { width: 38px; height: 38px; }
+  .v3-brand-name { font-size: 1.12rem; }
+  .v3-brand-sub { font-size: 0.66rem; letter-spacing: -0.01em; }
   .v3-ico-btn { width: 40px; height: 40px; }
-  .v3-user-btn { gap: 4px; padding: 0 1px; }
-  .v3-lv-chip { padding: 0 6px; height: 21px; font-size: 0.7rem; }
+  .v3-user-name { font-size: 0.88rem; }
+  .v3-lv-chip { height: 16px; font-size: 0.58rem; bottom: 0; }
 }
+@media (max-width: 380px) {
+  .v3-header { padding-left: calc(7px + env(safe-area-inset-left)); padding-right: calc(7px + env(safe-area-inset-right)); }
+  .v3-header-row { gap: 3px; }
+  .v3-avatar-wrap, .v3-avatar-wrap .v3-brand-ico-btn { width: 40px; height: 40px; }
+  .v3-brand-ico-btn.is-avatar .v3-brand-ico { width: 36px; height: 36px; }
+  .v3-brand-name { font-size: 1.04rem; }
+  .v3-brand-sub { font-size: 0.6rem; }
+  .v3-ico-btn { width: 38px; height: 38px; }
+  .v3-user-name { font-size: 0.84rem; }
+}
+
+/* ======================================================================
+   v4.23c — 게시글 카드: '17분 전' 이 노란 공유 알약 뒤에 겹치던 것 수정 (flex 행 배치)
+   · 공유 버튼을 절대 위치에서 빼서 카드의 오른쪽 flex 칸으로 — 겹침이 구조적으로 0
+   ====================================================================== */
+.v2-post-card { position: relative; align-items: center; gap: 10px; }
+.v2-post-open { flex: 1 1 auto; min-width: 0; }
+.v2-post-card .v2-post-main { padding-right: 0; }
+.v2-post-card .v2-post-share { position: static; align-self: center; flex: none; margin-left: 0; z-index: auto; }
+
+/* ======================================================================
+   v4.23c — '+ 아이 정보 추가' 알약 전체가 하나의 터치 버튼 (연필 ✎ 포함)
+   ====================================================================== */
+.v2-mag-memo {
+  appearance: none; margin: 0; text-align: left; min-height: 32px;
+  cursor: pointer; touch-action: manipulation;
+}
+.v2-mag-memo:active { opacity: 0.82; }
+.v2-mag-memo:focus-visible { outline: 2px solid #fff; outline-offset: 2px; border-radius: 999px; }
+.v2-mag-memo.is-filled { padding: 2px 4px 2px 2px; }
+
+/* ======================================================================
+   v4.23c — 게시판 하단 중앙 리퀴드 유리 [+ 글쓰기] 알약 + 새 글 쓰기 시트
+   ====================================================================== */
+.v3-panel[data-tab="board"] { padding-bottom: 62px; }
+.v4-bw-fab {
+  position: fixed; left: 50%; bottom: calc(var(--v3-nav-h) + env(safe-area-inset-bottom) + 12px);
+  transform: translateX(-50%); z-index: 35;
+  appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 44px; padding: 0 20px 0 15px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.82); color: #1e765e;
+  border: 1.5px solid rgba(43, 143, 116, 0.55);
+  -webkit-backdrop-filter: blur(14px) saturate(160%); backdrop-filter: blur(14px) saturate(160%);
+  box-shadow: 0 6px 18px rgba(30, 60, 48, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.78);
+  font: inherit; font-weight: 800; font-size: 0.95rem; letter-spacing: -0.02em; line-height: 1; white-space: nowrap;
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.v4-bw-fab:active { transform: translateX(-50%) scale(0.97); }
+.v4-bw-fab:focus-visible { outline: 2px solid #0e8577; outline-offset: 3px; }
+.v4-bw-plus { font-size: 1.18rem; font-weight: 800; line-height: 1; margin-top: -1px; }
+
+.v4bw-sheet { padding-top: 18px; max-height: 90dvh; }
+.v4bw-head { display: flex; align-items: center; justify-content: space-between; padding-right: 46px; min-height: 32px; }
+.v4bw-head .v4-sheet-title { margin: 0; font-size: 1.15rem; font-weight: 800; }
+.v4bw-form { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
+.v4bw-label { margin: 0; font-size: 0.82rem; font-weight: 800; color: #6b8179; }
+.v4bw-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.v4bw-tag {
+  appearance: none; display: inline-flex; align-items: center; justify-content: center;
+  height: 36px; padding: 0 13px; border-radius: 999px;
+  border: 1.5px solid #e3dccf; background: #fff; color: #4a433d;
+  font: inherit; font-size: 0.86rem; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap;
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.v4bw-tag.is-active { background: #0e8577; border-color: #0b6c60; color: #fff; box-shadow: 0 2px 0 #085850; }
+.v4bw-tag.is-notice { border-color: #f0cf8e; background: #fff9ec; color: #8a5a00; }
+.v4bw-tag.is-notice.is-active { background: #b7791f; border-color: #9a6415; color: #fff; box-shadow: 0 2px 0 #7d5210; }
+.v4bw-field { display: flex; flex-direction: column; gap: 5px; font-size: 0.82rem; font-weight: 800; color: #6b8179; }
+.v4bw-field input, .v4bw-field textarea {
+  width: 100%; box-sizing: border-box; padding: 11px 13px; border-radius: 14px;
+  border: 1.5px solid #e3dccf; background: #fff; font: inherit; font-size: 1rem; font-weight: 600;
+  color: var(--v3-ink); outline: none; text-align: left;
+}
+.v4bw-field input { height: 48px; }
+.v4bw-field textarea { min-height: 128px; resize: vertical; line-height: 1.55; }
+.v4bw-field input:focus, .v4bw-field textarea:focus { border-color: #0e8577; box-shadow: 0 0 0 3px rgba(14, 133, 119, 0.14); }
+.v4bw-field input::placeholder, .v4bw-field textarea::placeholder { color: #a59a8d; font-weight: 600; }
+.v4bw-err { margin: 0; padding: 9px 11px; border-radius: 10px; background: #fdecea; color: #b83a30; font-size: 0.86rem; font-weight: 700; }
+.v4bw-err[hidden] { display: none; }
+.v4bw-actions { display: flex; gap: 10px; margin-top: 2px; }
+.v4bw-btn { flex: 1 1 0; min-height: 50px; }
+.v4bw-btn:disabled { opacity: 0.55; }

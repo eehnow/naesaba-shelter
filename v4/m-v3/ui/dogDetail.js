@@ -175,7 +175,7 @@ export function initDogDetail() {
     /* v4.19(89번): 풀폭 사진 탭 → 전체화면 확대 (스와이프 직후의 click · v4.21 사진 위치 맞추기 중에는 무시) */
     if (e.target.closest && e.target.closest('.v2-mag-hero') && !e.target.closest('button')) {
       if (cropEdit.on) return;
-      if (e.target.closest('[data-memo-wrap]')) return;   /* v4.23: 한 줄 정보 칸은 사진 크게보기 아님 */
+      if (e.target.closest('[data-memo-wrap]')) return;   /* v4.23: 한 줄 정보 칸은 사진 크게보기 아님(v4.23c: 알약 전체가 memo-edit 버튼) */
       if (Date.now() < heroBlockClickUntil || Date.now() < memoBlockClickUntil) return;
       openPhotoViewer(heroIdx);
       return;
@@ -248,7 +248,8 @@ export function initDogDetail() {
     const hero = e.target && e.target.closest ? e.target.closest('[data-mag-hero]') : null;
     if (!hero) return;
     if (e.target.closest('button')) return;
-    if (e.target.closest('[data-memo-wrap]')) return;   /* v4.23: 한 줄 정보 칸 길게 누르기와 겹치지 않게 */
+    /* v4.23: 한 줄 아이 정보 — v4.23c부터 알약(+ · 글씨 · 연필 ✎) 전체가 한 버튼이라 화면에선 tap · 키보드 Enter/Space · 0.4초 길게 누르기 모두 열린다 */
+    if (e.target.closest && e.target.closest('[data-memo-wrap]')) return;   /* 한 줄 정보 버튼 길게 누르기와 사진 넘기기 스와이프가 겹치지 않게 */
     if (!heroList || heroList.length < 2) return;
     heroDrag = { hero: hero, track: hero.querySelector('[data-mag-track]'), pid: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, axis: '', moved: false };
     try { hero.setPointerCapture(e.pointerId); } catch (er) { /* 무시 */ }
@@ -399,15 +400,16 @@ function syncRoomChip(d) {
 }
 
 /* v4.23: 사진 아래 견사 이름 옆 한 줄 아이 정보(dogs.memo) —
-   비었을 땐 투명 리퀴드 알약 '+ 아이 정보 추가' + 연필 ✎, 채워지면 배경 없이 흰 글씨 + 연필 ✎ */
+   비었을 땐 투명 리퀴드 알약 '+ 아이 정보 추가' + 연필 ✎, 채워지면 배경 없이 흰 글씨 + 연필 ✎
+   v4.23c: 알약(+) · 글씨 · 패딩 · 연필 ✎ 전체가 하나의 <button> 터치 영역 — 한 번 탭이면 바로 수정 시트 */
 function memoHtml(d) {
   const memo = String((d && d.memo) || '').trim();
   const empty = !memo;
   const label = empty ? '아이 정보 추가' : '아이 정보 수정';
-  return '<span class="v2-mag-memo' + (empty ? ' is-empty' : ' is-filled') + '" data-memo-wrap="1">' +
+  return '<button type="button" class="v2-mag-memo' + (empty ? ' is-empty' : ' is-filled') + '" data-memo-wrap="1" data-action="memo-edit" aria-label="' + esc(label) + '" title="' + esc(label) + '">' +
       '<span class="v2-mag-memo-text" data-memo-text="1">' + esc(empty ? MEMO_PLACEHOLDER : memo) + '</span>' +
-      '<button type="button" class="v2-mag-memo-pen" data-action="memo-edit" aria-label="' + label + '">' + PENCIL_SVG + '</button>' +
-    '</span>';
+      '<span class="v2-mag-memo-pen" aria-hidden="true">' + PENCIL_SVG + '</span>' +
+    '</button>';
 }
 
 function heroHtml(d, name, photoList) {
@@ -1048,7 +1050,7 @@ async function saveMemoEdit() {
 function onMemoPointerDown(e) {
   const wrap = e.target && e.target.closest ? e.target.closest('[data-memo-wrap]') : null;
   if (!wrap) return;
-  if (e.target.closest('.v2-mag-memo-pen')) return;   /* 연필 ✎ 은 click 이 바로 연다 */
+  if (e.target.closest('.v2-mag-memo-pen')) return;   /* 연필 ✎ 도 같은 버튼 — 한 번 탭이면 click 이 바로 연다 */
   if (e.pointerType === 'mouse' && e.button !== 0) return;
   clearTimeout(memoPressTimer);
   memoPressStart = { id: e.pointerId, x: e.clientX, y: e.clientY };
@@ -1216,7 +1218,12 @@ export function debug() {
       const pen = el ? el.querySelector('.v2-mag-memo-pen') : null;
       return { has: !!wrap, empty: !!(wrap && wrap.classList.contains('is-empty')), filled: !!(wrap && wrap.classList.contains('is-filled')),
         text: wrap ? String(wrap.querySelector('[data-memo-text]') ? wrap.querySelector('[data-memo-text]').textContent : '') : '',
-        hasPen: !!pen, penInWrap: !!(wrap && pen && wrap.contains(pen)), sheetOpen: memoSheetOpen(), busy: memoBusy };
+        hasPen: !!pen, penInWrap: !!(wrap && pen && wrap.contains(pen)), sheetOpen: memoSheetOpen(), busy: memoBusy,
+        wrapTag: wrap ? String(wrap.tagName || '').toLowerCase() : '',
+        wrapBtn: !!(wrap && wrap.tagName === 'BUTTON'),
+        wrapAction: wrap ? String(wrap.getAttribute('data-action') || '') : '',
+        wrapRect: wrap ? (function () { const r = wrap.getBoundingClientRect(); return { w: +r.width.toFixed(1), h: +r.height.toFixed(1) }; })() : null,
+        penRect: pen ? (function () { const r = pen.getBoundingClientRect(); return { w: +r.width.toFixed(1), h: +r.height.toFixed(1) }; })() : null };
     })(),
     bottomOrder: el ? Array.prototype.map.call(el.querySelectorAll('.v2-mag-bottom [data-action]'), function (b) { return b.getAttribute('data-action') + ':' + b.textContent.trim(); }) : [],
     mydog: (function () { const owner = store.ownerKey(); return { list: store.getMyDogs(owner).map(function (m) { return m.dogId; }), isMine: dog ? store.isMyDog(dog.id, owner) : false }; })(),

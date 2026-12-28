@@ -329,9 +329,12 @@ function skeleton() {
     '  <header class="v3-header" id="v3-header">',
     '    <div class="v3-header-row">',
     '      <div class="v3-brand">',
-    '        <button type="button" class="v3-brand-ico-btn" id="v3-brand-ico-btn" aria-label="보호소 안내 보기" aria-haspopup="dialog">',
-    '          <img class="v3-brand-ico" id="v3-brand-ico" src="./icons/icon-192.png" alt="" width="24" height="24" decoding="async">',
-    '        </button>',
+    '        <span class="v3-avatar-wrap" id="v3-avatar-wrap">',
+    '          <button type="button" class="v3-brand-ico-btn" id="v3-brand-ico-btn" aria-label="보호소 안내 보기" aria-haspopup="dialog">',
+    '            <img class="v3-brand-ico" id="v3-brand-ico" src="./icons/icon-192.png" alt="" width="24" height="24" decoding="async">',
+    '          </button>',
+    '          <span class="v3-lv-chip" id="v3-lv-chip" hidden>Lv.1</span>',
+    '        </span>',
     '        <button type="button" class="v3-brand-text-btn" id="v3-brand-btn" aria-label="내사바 · 보호소 안내 보기" aria-haspopup="dialog">',
     '          <span class="v3-brand-text">',
     '            <span class="v3-brand-name">내사바</span>',
@@ -344,7 +347,7 @@ function skeleton() {
     '        <button type="button" class="v3-ico-btn v3-bell-btn" id="v3-bell-btn" aria-label="알림" aria-haspopup="dialog" hidden>' + BELL_LINE_SVG + '<span class="v3-bell-dot" id="v3-bell-dot" hidden aria-hidden="true"></span></button>',
     '        <button type="button" class="v3-ico-btn v3-share-top-btn" id="v3-share-btn" aria-label="공유">' + SHARE_LINE_SVG + '</button>',
     '        <button type="button" class="v3-user-btn" id="v3-login-btn" aria-label="로그인 또는 내 정보">' +
-           '<span class="v3-lv-chip" id="v3-lv-chip" hidden>Lv.1</span><span id="v3-login-label" class="v3-user-name">로그인</span></button>',
+           '<span id="v3-login-label" class="v3-user-name">로그인</span></button>',
     '      </div>',
     '    </div>',
     '    <div class="v3-stamp" id="v3-stamp">',
@@ -756,8 +759,9 @@ export function render(state, ctx) {
   const logged = state === 'LOGGED_IN' || state === 'NEEDS_REAUTH';
   refs.loginBtn.classList.toggle('is-user', logged);
   if (state === 'LOGGED_IN') {
+    /* v4.23c: 닉네임은 자르지 않는다 — 길면 🔍 🔔 📤 가 왼쪽으로 밀리고, 정말 넘칠 때만 CSS 말줄임 */
     const nick = nicknameOf(currentCtx);
-    refs.loginLabel.textContent = nick.length > 7 ? nick.slice(0, 7) + '…' : nick;
+    refs.loginLabel.textContent = nick;
     exp.setFromProfile(currentCtx && currentCtx.profile ? currentCtx.profile : null);
   } else if (state === 'NEEDS_REAUTH') {
     refs.loginLabel.textContent = '다시 로그인';
@@ -846,6 +850,7 @@ export function debugState() {
     bellHidden: refs && refs.bellBtn ? refs.bellBtn.hidden : null,
     bellDot: refs && refs.bellDot ? !refs.bellDot.hidden : null,
     nickname: refs && refs.loginLabel ? refs.loginLabel.textContent : '',
+    lvChipParent: refs && refs.lvChip ? (refs.lvChip.parentElement ? refs.lvChip.parentElement.id : '') : '',
     shareBtn: refs && refs.shareBtn ? !refs.shareBtn.hidden : null,
     shareUrl: headerShareUrl(),
     lastShare: lastShare ? Object.assign({}, lastShare) : null,
