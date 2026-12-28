@@ -105,6 +105,9 @@ body{
 .seg.grow{flex:1 1 auto;}
 #speedSeg{flex:0 0 auto;width:96px;}
 #camSeg{flex:0 0 auto;width:118px;}
+#modeSeg button{font-size:12px;padding:0 2px;letter-spacing:-.045em;}
+.seg button.locked{cursor:default;}
+.seg button.locked:active{transform:none;}
 .seg button{
   flex:1 1 0;min-width:0;height:38px;padding:0 6px;border:0;border-radius:10px;
   background:transparent;color:var(--ink-soft);font-size:13px;font-weight:600;box-shadow:none;
@@ -133,10 +136,10 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
 <div id="app">
   <header id="hud">
     <h1 id="title">백구 모션 비교 <span class="zero">(0원)</span></h1>
-    <div id="now" aria-live="polite"><span id="nowClip">Walk</span><span id="nowSep">·</span><span id="nowMode">기존 v5</span><span id="nowNote"></span></div>
+    <div id="now" aria-live="polite"><span id="nowClip">Walk</span><span id="nowSep">·</span><span id="nowMode">v6 솔기수정</span><span id="nowNote"></span></div>
   </header>
   <main id="stage">
-    <div id="tags"><span class="tag" id="tagA">기존 v5</span><span class="tag" id="tagB">Labrador RT</span></div>
+    <div id="tags"><span class="tag" id="tagA">기존 v5</span><span class="tag" id="tagB">v6 솔기수정</span></div>
     <div id="loading" class="show">백구 불러오는 중…</div>
     <div id="err"></div>
   </main>
@@ -152,7 +155,8 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
     <div class="row">
       <div class="seg grow" id="modeSeg" role="group" aria-label="모션 세트">
         <button type="button" data-mode="v5">기존 v5</button>
-        <button type="button" data-mode="rt">Labrador RT</button>
+        <button type="button" data-mode="v6sf">v6 솔기수정</button>
+        <button type="button" data-mode="rtsf">RT 솔기수정</button>
       </div>
       <div class="seg" id="speedSeg" role="group" aria-label="속도">
         <button type="button" data-speed="0.5">0.5x</button>
@@ -170,6 +174,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
 </div>
 <script src="./vendor/three.min.js"></script>
 <script src="./vendor/GLTFLoader.js"></script>
+<script src="./vendor/meshopt_decoder.js"></script>
 <script src="./vendor/OrbitControls.js"></script>
 <script>
 (function () {
@@ -179,13 +184,20 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
   var FOV = 30;
   var TARGET_H = 0.60;          /* 바닥~머리 높이 정규화(m) */
   var SEP = 0.78;               /* 나란히 2마리 중심 간격(m) */
-  var DOG_URL = './baekgu_labrador_test.glb?v=1';
+  var GLB_VER = 'sf1';          /* GLB 캐시 버스터 */
+  var URLS = {
+    v5:   './baekgu_labrador_test.glb?v=' + GLB_VER,         /* 기존 v5 (원본 · 비교 기준) */
+    v6sf: './baekgu_rigged_v6_seamfix.glb?v=' + GLB_VER,     /* v6 솔기수정 (meshopt) */
+    rtsf: './baekgu_labrador_test_seamfix.glb?v=' + GLB_VER  /* RT 솔기수정 */
+  };
+  var FAMILIES = ['v5', 'v6sf', 'rtsf'];
+  var LABELS = { v5: '기존 v5', v6sf: 'v6 솔기수정', rtsf: 'RT 솔기수정' };
   var VIEWS = {
     front: { azim: 0,  elev: 10 },   /* 정면: 백구가 +Z를 보고 서므로 +Z 쪽에서 바라봄 */
     side:  { azim: 90, elev: 10 }    /* 옆면: +X 쪽에서 바라봄 */
   };
 
-  var state = { motion: 'Walk', mode: 'v5', speed: 1, view: 'side', duo: false };
+  var state = { motion: 'Walk', mode: 'v6sf', speed: 1, view: 'side', duo: false };
   var DOG_H = TARGET_H, DOG_L = 0.72, DOG_W = 0.32;
   var userMoved = false;
   var ready = false;
@@ -207,16 +219,18 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
   var duoBtn = document.getElementById('duoBtn');
 
   var renderer, scene, camera, controls, clock;
-  var dogA = null, dogB = null;
+  var dogs = { v5: null, v6sf: null, rtsf: null };
+  var duoA = null, duoB = null;   /* 나란히: 왼쪽 = 기존 v5 고정 / 오른쪽 = 선택한 솔기수정 */
 
   /* ---------------- 클립 규칙 ----------------
-     기존 v5: Walk/Trot/Gallop/Sniff/Sit/Sleep … (Lie 클립이 없어 Lie 요청 시 Sleep 재생)
-     Labrador RT: RT_Walk/RT_Trot/RT_Gallop/RT_Sniff/RT_Sit/RT_Lie
-       RT_Sit = 서 있음 → 앉기(3.0s, 한 번)
-       RT_Lie = 앉은 자세 → 눕기(3.33s, 한 번, Sit 에서 이어짐)
+     기존 v5    (baekgu_labrador_test.glb)          : Walk/Trot/Gallop/Idle/Sit/Sniff/Sleep/Belly/Jump (+RT_*)
+     v6 솔기수정 (baekgu_rigged_v6_seamfix.glb)       : Walk/Trot/Gallop/Idle/Sit/Sniff/Sleep/Belly/Jump (9개 · RT_* 없음)
+     RT 솔기수정 (baekgu_labrador_test_seamfix.glb)  : 위 9개 + RT_Walk/RT_Trot/RT_Gallop/RT_Sniff/RT_Sit/RT_Lie
+       → v5·v6 에는 Lie 클립이 없어 Lie 요청 시 Sleep 재생(배지 표기)
+       → RT_Sit = 서 있음 → 앉기(3.0s, 한 번) / RT_Lie = 앉은 자세 → 눕기(3.33s, 한 번, Sit 에서 이어짐)
   -------------------------------------------- */
   function resolveClip(family, motion) {
-    if (family === 'rt') {
+    if (family === 'rtsf') {
       if (motion === 'Sit') return { clip: 'RT_Sit', once: true };
       if (motion === 'Lie') return { clip: 'RT_Lie', once: true, chainFrom: 'RT_Sit' };
       return { clip: 'RT_' + motion, once: false };
@@ -225,7 +239,8 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
     return { clip: motion, once: false };
   }
 
-  function familyLabel(f) { return f === 'rt' ? 'Labrador RT' : '기존 v5'; }
+  function familyLabel(f) { return LABELS[f] || f; }
+  function duoRightFamily() { return state.mode === 'rtsf' ? 'rtsf' : 'v6sf'; }
 
   /* ---------------- 무대 ----------------
      잔디 + 격자 바닥 텍스처 (512px 타일 · 4×4칸) */
@@ -581,7 +596,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
         var p = dog.pending;
         dog.pending = null;
         playDogClip(dog, p, { once: true });
-        if (dog === dogA) updateNow();
+        if (dog === (state.duo ? duoA : dogs[state.mode])) updateNow();
       }
     });
 
@@ -653,13 +668,27 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
 
   function applyAll() {
     if (ready) {
-      var famA = state.duo ? 'v5' : state.mode;
-      playForDog(dogA, famA, state.motion);
+      FAMILIES.forEach(function (k) {
+        var d = dogs[k];
+        if (!d) return;
+        d.root.visible = false;
+        d.pending = null;
+      });
       if (state.duo) {
-        dogB.root.visible = true;
-        playForDog(dogB, 'rt', state.motion);
+        var rf = duoRightFamily();
+        duoA = dogs.v5; duoB = dogs[rf];
+        duoA.root.visible = true;
+        duoB.root.visible = true;
+        tagB.textContent = familyLabel(rf);
+        playForDog(duoA, 'v5', state.motion);
+        playForDog(duoB, rf, state.motion);
       } else {
-        if (dogB) { dogB.root.visible = false; dogB.pending = null; }
+        var d = dogs[state.mode];
+        if (d) {
+          d.root.visible = true;
+          d.root.position.set(0, 0, 0);
+          playForDog(d, state.mode, state.motion);
+        }
       }
     }
     updateNow();
@@ -668,11 +697,12 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
 
   function updateNow() {
     if (state.duo) {
+      var rf = duoRightFamily();
       var a = resolveClip('v5', state.motion);
-      var b = resolveClip('rt', state.motion);
+      var b = resolveClip(rf, state.motion);
       nowClipEl.textContent = a.clip + ' ↔ ' + b.clip;
-      nowModeEl.textContent = '나란히 2마리';
-      nowNoteEl.textContent = '';
+      nowModeEl.textContent = '나란히 v5 ↔ ' + (rf === 'rtsf' ? 'RT 솔기' : 'v6 솔기');
+      nowNoteEl.textContent = b.note || a.note || '';
     } else {
       var r = resolveClip(state.mode, state.motion);
       nowClipEl.textContent = r.clip;
@@ -684,17 +714,19 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
   /* 나란히 2마리: 화면 기준 좌우로 나눠 세워 어느 각도에서도 나란히 보이게 */
   var _right = new THREE.Vector3();
   function layoutDuo() {
-    if (!dogA) return;
+    if (!ready) return;
     if (!state.duo) {
-      dogA.root.position.set(0, 0, 0);
+      var solo = dogs[state.mode];
+      if (solo) solo.root.position.set(0, 0, 0);
       return;
     }
+    if (!duoA || !duoB) return;
     _right.setFromMatrixColumn(camera.matrixWorld, 0);
     _right.y = 0;
     if (_right.lengthSq() < 1e-8) _right.set(1, 0, 0);
     _right.normalize();
-    dogA.root.position.set(-_right.x * SEP * 0.5, 0, -_right.z * SEP * 0.5);
-    if (dogB) dogB.root.position.set(_right.x * SEP * 0.5, 0, _right.z * SEP * 0.5);
+    duoA.root.position.set(-_right.x * SEP * 0.5, 0, -_right.z * SEP * 0.5);
+    duoB.root.position.set(_right.x * SEP * 0.5, 0, _right.z * SEP * 0.5);
   }
 
   /* 머리 위 이름표 (2마리 모드) */
@@ -709,13 +741,13 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
     el.classList.toggle('show', _tv.z < 1 && Math.abs(_tv.x) < 1.1 && Math.abs(_tv.y) < 1.1);
   }
   function updateTags() {
-    if (!state.duo || !ready || !dogB) {
+    if (!state.duo || !ready || !duoA || !duoB) {
       tagA.classList.remove('show');
       tagB.classList.remove('show');
       return;
     }
-    placeTag(tagA, dogA);
-    placeTag(tagB, dogB);
+    placeTag(tagA, duoA);
+    placeTag(tagB, duoB);
   }
 
   /* ---------------- UI ---------------- */
@@ -726,11 +758,15 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
     modeBtns.forEach(function (b) {
-      var on = b.getAttribute('data-mode') === state.mode && !state.duo;
+      var m = b.getAttribute('data-mode');
+      var on = state.duo ? (m === 'v5' || m === state.mode) : (m === state.mode);
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      var locked = state.duo && m === 'v5';   /* 나란히 모드에서 왼쪽은 기존 v5 고정 */
+      b.classList.toggle('locked', locked);
+      if (locked) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
     });
-    modeSeg.classList.toggle('dim', state.duo);
+    modeSeg.classList.remove('dim');
     speedBtns.forEach(function (b) {
       var on = parseFloat(b.getAttribute('data-speed')) === state.speed;
       b.classList.toggle('on', on);
@@ -747,6 +783,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
 
   function toggleDuo() {
     state.duo = !state.duo;
+    if (state.duo && state.mode === 'v5') state.mode = 'v6sf';   /* 기본 비교: 왼쪽 v5 ↔ 오른쪽 v6 솔기수정 */
     applyAll();
     if (ready) {
       if (userMoved) {
@@ -767,8 +804,13 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
     });
     modeBtns.forEach(function (b) {
       b.addEventListener('click', function () {
-        if (state.duo) return;
         var m = b.getAttribute('data-mode');
+        if (state.duo) {
+          if (m === 'v5' || m === state.mode) return;   /* 왼쪽은 기존 v5 고정, 오른쪽 솔기수정만 전환 */
+          state.mode = m;
+          applyAll();
+          return;
+        }
         if (m === state.mode) return;
         state.mode = m;
         applyAll();
@@ -779,7 +821,8 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
         var s = parseFloat(b.getAttribute('data-speed')) || 1;
         if (s === state.speed) return;
         state.speed = s;
-        [dogA, dogB].forEach(function (d) {
+        FAMILIES.forEach(function (f) {
+          var d = dogs[f];
           if (!d) return;
           Object.keys(d.actions).forEach(function (k) { d.actions[k].setEffectiveTimeScale(s); });
         });
@@ -835,8 +878,10 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
     }
     controls.update();
     layoutDuo();
-    if (dogA) dogA.mixer.update(dt);
-    if (state.duo && dogB) dogB.mixer.update(dt);
+    FAMILIES.forEach(function (f) {
+      var d = dogs[f];
+      if (d && d.root.visible) d.mixer.update(dt);
+    });
     updateTags();
     renderer.render(scene, camera);
   }
@@ -850,7 +895,8 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
   }
 
   function onAllLoaded() {
-    DOG_H = dogA.dims.h; DOG_L = dogA.dims.l; DOG_W = dogA.dims.w;
+    var base = dogs.v5 || dogs.v6sf || dogs.rtsf;
+    DOG_H = base.dims.h; DOG_L = base.dims.l; DOG_W = base.dims.w;
     ready = true;
     loadingEl.classList.remove('show');
     controls.target.set(0, DOG_H * 0.42, 0);
@@ -868,37 +914,57 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
             looping: d.active.loop === THREE.LoopRepeat ? 'repeat' : (d.active.loop === THREE.LoopOnce ? 'once' : 'other')
           };
         }
+        function unanchored(dog) {
+          if (!dog || !dog.activeClip || !dog.drive[dog.activeClip]) return null;
+          var d = dog.drive[dog.activeClip];
+          var mx = 0;
+          dog.bones.forEach(function (b) {
+            if (!d.q[b.bone.uuid]) {
+              mx = Math.max(mx,
+                Math.abs(b.bone.quaternion.x - b.quat.x), Math.abs(b.bone.quaternion.y - b.quat.y),
+                Math.abs(b.bone.quaternion.z - b.quat.z), Math.abs(b.bone.quaternion.w - b.quat.w));
+            }
+          });
+          return +mx.toFixed(4);
+        }
+        var mainDog = state.duo ? duoA : dogs[state.mode];
+        var rightDog = state.duo ? duoB : null;
+        var clipsByFamily = {};
+        FAMILIES.forEach(function (k) { clipsByFamily[k] = dogs[k] ? Object.keys(dogs[k].actions) : []; });
         return {
           ready: ready,
           motion: state.motion, mode: state.mode, speed: state.speed, view: state.view, duo: state.duo,
-          clipA: dogA ? dogA.activeClip : null, clipB: dogB ? dogB.activeClip : null,
-          actA: act(dogA), actB: act(dogB),
-          pendingA: dogA ? dogA.pending : null, pendingB: dogB ? dogB.pending : null,
+          duoRight: state.duo ? duoRightFamily() : null,
+          clipA: mainDog ? mainDog.activeClip : null, clipB: rightDog ? rightDog.activeClip : null,
+          actA: act(mainDog), actB: act(rightDog),
+          pendingA: mainDog ? mainDog.pending : null, pendingB: rightDog ? rightDog.pending : null,
           dims: { h: +DOG_H.toFixed(3), l: +DOG_L.toFixed(3), w: +DOG_W.toFixed(3) },
-          bonesA: dogA ? dogA.bones.length : 0,
-          clips: dogA ? Object.keys(dogA.actions) : [],
-          posA: dogA ? dogA.root.position.toArray().map(function (n) { return +n.toFixed(3); }) : null,
-          posB: dogB ? dogB.root.position.toArray().map(function (n) { return +n.toFixed(3); }) : null,
+          bonesA: mainDog ? mainDog.bones.length : 0,
+          clips: mainDog ? Object.keys(mainDog.actions) : [],
+          clipsByFamily: clipsByFamily,
+          visible: {
+            v5: !!(dogs.v5 && dogs.v5.root.visible),
+            v6sf: !!(dogs.v6sf && dogs.v6sf.root.visible),
+            rtsf: !!(dogs.rtsf && dogs.rtsf.root.visible)
+          },
+          posA: mainDog ? mainDog.root.position.toArray().map(function (n) { return +n.toFixed(3); }) : null,
+          posB: rightDog ? rightDog.root.position.toArray().map(function (n) { return +n.toFixed(3); }) : null,
           camDist: +camera.position.distanceTo(controls.target).toFixed(3),
-          unanimatedDelta: (function () {
-            if (!dogA || !dogA.activeClip || !dogA.drive[dogA.activeClip]) return null;
-            var d = dogA.drive[dogA.activeClip];
-            var mx = 0;
-            dogA.bones.forEach(function (b) {
-              if (!d.q[b.bone.uuid]) {
-                mx = Math.max(mx,
-                  Math.abs(b.bone.quaternion.x - b.quat.x), Math.abs(b.bone.quaternion.y - b.quat.y),
-                  Math.abs(b.bone.quaternion.z - b.quat.z), Math.abs(b.bone.quaternion.w - b.quat.w));
-              }
-            });
-            return +mx.toFixed(4);
-          })(),
-          visibleB: !!(dogB && dogB.root.visible),
+          unanimatedDelta: unanchored(mainDog),
+          visibleB: !!(rightDog && rightDog.root.visible),
           tagShownA: tagA.classList.contains('show'), tagShownB: tagB.classList.contains('show'),
+          tagTextA: tagA.textContent, tagTextB: tagB.textContent,
           nowText: document.getElementById('now').textContent
         };
       }
     };
+  }
+
+  function fetchBuf(url) {
+    return fetch(url).then(function (resp) {
+      if (!resp.ok) throw new Error('HTTP ' + resp.status + ' ' + url);
+      return resp.arrayBuffer();
+    });
   }
 
   function boot() {
@@ -910,29 +976,26 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
     updateNow();
     syncButtons();
 
-    fetch(DOG_URL).then(function (resp) {
-      if (!resp.ok) throw new Error('HTTP ' + resp.status);
-      return resp.arrayBuffer();
-    }).then(function (buf) {
+    Promise.all([fetchBuf(URLS.v5), fetchBuf(URLS.v6sf), fetchBuf(URLS.rtsf)]).then(function (bufs) {
       var loader = new THREE.GLTFLoader();
-      var remaining = 2, failed = false;
-      function done() {
-        remaining--;
-        if (remaining === 0 && !failed) onAllLoaded();
-      }
+      if (window.MeshoptDecoder && loader.setMeshoptDecoder) loader.setMeshoptDecoder(window.MeshoptDecoder);
+      var remaining = FAMILIES.length, failed = false;
       function parseFail(e) {
         if (failed) return;
         failed = true;
         fail(e);
       }
-      loader.parse(buf, '', function (gltf) {
-        if (failed) return;
-        try { dogA = setupDog(gltf, 'A'); done(); } catch (e) { parseFail(e); }
-      }, parseFail);
-      loader.parse(buf.slice(0), '', function (gltf) {
-        if (failed) return;
-        try { dogB = setupDog(gltf, 'B'); dogB.root.visible = false; done(); } catch (e) { parseFail(e); }
-      }, parseFail);
+      FAMILIES.forEach(function (k, i) {
+        loader.parse(bufs[i].slice(0), '', function (gltf) {
+          if (failed) return;
+          try {
+            dogs[k] = setupDog(gltf, k);
+            dogs[k].root.visible = false;
+            remaining--;
+            if (remaining === 0) onAllLoaded();
+          } catch (e) { parseFail(e); }
+        }, parseFail);
+      });
     }).catch(fail);
   }
 
