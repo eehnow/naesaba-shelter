@@ -8201,7 +8201,29 @@ cat:[
   function w3dCareEngineLegacy(){ try { return localStorage.getItem('naesaba-v4-care-engine') === 'legacy'; } catch (e) { return false; } }
   function w3dStoreExt(){ try { if (w3dCareEngineLegacy()) return null; return (typeof W3DStore !== 'undefined' && W3DStore && typeof W3DStore.fix === 'function') ? W3DStore : null; } catch (e) { return null; } }
   function w3dCareExt(){ try { if (w3dCareEngineLegacy()) return null; if (!w3dStoreExt()) return null; return (typeof W3DCareAdapter !== 'undefined' && W3DCareAdapter && typeof W3DCareAdapter.ready === 'function' && W3DCareAdapter.ready()) ? W3DCareAdapter : null; } catch (e) { return null; } }
-  var ST = { data: null, timer: null, applying: false };
+  var ST = { data: null, timer: null, applying: false, snap: null, meta: null, pushBusy: false, pushAgain: false, retryT: 0 };
+  /* ② 저장 충돌 방지용 로컬 메타(세이브 본문 밖) — 마지막 서버 updated_at(baseAt) · 미전송 변경(dirty) · 계정(uid) */
+  var ST_META_KEY = 'naesaba-v4-world-state-meta';
+  function stMetaGet(){
+    if (ST.meta) return ST.meta;
+    var m = null; try { m = JSON.parse(localStorage.getItem(ST_META_KEY) || 'null'); } catch (e) { m = null; }
+    if (!m || typeof m !== 'object') m = {};
+    ST.meta = { baseAt: (typeof m.baseAt === 'string' && m.baseAt) ? m.baseAt : null, dirty: !!m.dirty, dirtyAt: (typeof m.dirtyAt === 'number') ? m.dirtyAt : 0, uid: String(m.uid || '') };
+    return ST.meta;
+  }
+  function stMetaSet(m){
+    var o = { baseAt: (m && typeof m.baseAt === 'string' && m.baseAt) ? m.baseAt : null, dirty: !!(m && m.dirty), dirtyAt: (m && typeof m.dirtyAt === 'number') ? m.dirtyAt : 0, uid: String((m && m.uid) || '') };
+    ST.meta = o;
+    try { localStorage.setItem(ST_META_KEY, JSON.stringify(o)); } catch (e) {}
+    return o;
+  }
+  function stSnapSet(){ try { ST.snap = ST.data ? JSON.stringify(ST.data) : null; } catch (e) { ST.snap = null; } }
+  function stHandlePushError(e){
+    try {
+      if (e && (e.status === 404 || (e.data && e.data.code === 'PGRST205') || (e.status === 400 && /world3d_state|relation|does not exist/i.test(String((e.data && e.data.message) || e.message || ''))))){ NET.table3d = false; }
+      /* 그 외 네트워크 오류는 dirty 를 유지해 다음 저장·다음 stPull 때 다시 올린다(추가 폴링 없음) */
+    } catch (e1) {}
+  }
   function stDefault(){
     var S0 = w3dStoreExt(); if (S0) return S0.defaults();
     return { v: 1, slots: {}, poops: {},
@@ -8233,7 +8255,7 @@ cat:[
   }
   function stLoadLocal(){
     var S0 = w3dStoreExt();
-    if (S0){ ST.data = S0.load(); return ST.data; }
+    if (S0){ ST.data = S0.load(); stSnapSet(); return ST.data; }
     var d = null; try { d = JSON.parse(localStorage.getItem(ST_KEY) || 'null'); } catch (e) {}
     ST.data = stFixData(d);
     return ST.data;
@@ -8241,8 +8263,15 @@ cat:[
   function stSave(){
     if (!ST.data) return;
     var S0 = w3dStoreExt();
-    if (S0) S0.save(ST.data);
-    else { try { localStorage.setItem(ST_KEY, JSON.stringify(ST.data)); } catch (e) {} }
+    if (S0){
+      if (typeof S0.touch === 'function'){
+        var prev = null; try { prev = ST.snap ? JSON.parse(ST.snap) : null; } catch (ePv) { prev = null; }
+        try { S0.touch(ST.data, Date.now(), prev); } catch (eT0) {}
+        var mm = stMetaGet(); mm.dirty = true; mm.dirtyAt = Date.now(); stMetaSet(mm);
+      }
+      S0.save(ST.data);
+      stSnapSet();
+    } else { try { localStorage.setItem(ST_KEY, JSON.stringify(ST.data)); } catch (e) {} }
     if (NET.loggedIn && NET.table3d){
       if (ST.timer) clearTimeout(ST.timer);
       ST.timer = setTimeout(function(){ stPush(); }, 900);
@@ -8250,6 +8279,30 @@ cat:[
   }
   function stPush(){
     if (!NET.loggedIn || !NET.table3d || NET.sim || !ST.data || !NET.user) return;
+    /* ② 새 엔진: 버전/타임스탬프 비교(CAS PATCH + 충돌 시 병합) — 오래된 탭이 최신 세이브를 덮어쓰지 못한다 */
+    var S0 = w3dStoreExt();
+    if (S0 && typeof S0.syncPush === 'function'){
+      if (ST.pushBusy){ ST.pushAgain = true; return; }
+      var meta = stMetaGet();
+      if (!meta.dirty) return;
+      ST.pushBusy = true;
+      var uid = NET.user.id;
+      var transport = {
+        getRemote: function(){ return sbGet('world3d_state', 'select=data,updated_at&user_id=eq.' + encodeURIComponent(uid) + '&limit=1').then(function(rows){ return (Array.isArray(rows) && rows[0]) ? rows[0] : null; }); },
+        insert: function(data, iso){ return sbReq('POST', 'world3d_state', 'on_conflict=user_id', { user_id: uid, data: data, updated_at: iso }, 'resolution=ignore-duplicates,return=representation').then(function(rows){ return (Array.isArray(rows) && rows[0]) ? rows[0] : null; }); },
+        casUpdate: function(data, iso, baseAt){ return sbReq('PATCH', 'world3d_state', 'user_id=eq.' + encodeURIComponent(uid) + '&updated_at=eq.' + encodeURIComponent(baseAt), { data: data, updated_at: iso }, 'return=representation').then(function(rows){ return (Array.isArray(rows) && rows[0]) ? rows[0] : null; }); }
+      };
+      S0.syncPush({ local: ST.data, meta: meta, transport: transport, now: Date.now() }).then(function(res){
+        ST.pushBusy = false;
+        if (res && res.error){ stHandlePushError(res.error); }
+        else if (res){
+          if (res.meta) stMetaSet({ baseAt: res.meta.baseAt, dirty: !!res.meta.dirty, dirtyAt: res.meta.dirtyAt, uid: uid });
+          if (res.merged && res.data){ try { ST.data = res.data; S0.save(ST.data); stSnapSet(); try { stApplyAll(); } catch (eA) {} } catch (eM) {} }
+        }
+        if (ST.pushAgain){ ST.pushAgain = false; if (stMetaGet().dirty) setTimeout(function(){ if (NET.loggedIn && NET.table3d) stPush(); }, 1200); }
+      }, function(e){ ST.pushBusy = false; stHandlePushError(e); });
+      return;
+    }
     sbPost('world3d_state', 'on_conflict=user_id', { user_id: NET.user.id, data: ST.data, updated_at: new Date().toISOString() }, 'resolution=merge-duplicates,return=minimal')
       .then(function(){}, function(e){
         if (e && (e.status === 404 || e.status === 400 || (e.data && e.data.code === 'PGRST205'))) NET.table3d = false;
@@ -8290,6 +8343,30 @@ cat:[
   function v37HeroHasText(id){ return !!(id && typeof v37HeroHas === 'function' && (v37HeroHas('f', id) || v37HeroHas('m', id))); }
   function stPull(){
     if (!NET.loggedIn || !NET.user) return Promise.resolve();
+    /* ② 새 엔진: 같은 계정의 미전송 로컬 변경이 있으면 서버 세이브와 섹션별 _ts 로 병합(덮어쓰기 0),
+       아니면 기존처럼 서버 세이브 채택 · 서버 행이 없으면 로컬을 업로드 */
+    var S0 = w3dStoreExt();
+    if (S0 && typeof S0.syncPull === 'function'){
+      var uid = NET.user.id;
+      return sbGet('world3d_state', 'select=data,updated_at&user_id=eq.' + encodeURIComponent(uid) + '&limit=1').then(function(rows){
+        var row = (Array.isArray(rows) && rows[0]) ? rows[0] : null;
+        var res = S0.syncPull({ local: ST.data, meta: stMetaGet(), row: row, now: Date.now(), uid: uid });
+        var d = res.data;
+        try { d = stMergeAvatar(d, row && row.data); } catch (eMA) {}
+        ST.data = d;
+        try { S0.save(ST.data); } catch (eSv) {}
+        stSnapSet();
+        stMetaSet({ baseAt: res.meta.baseAt, dirty: !!res.meta.dirty, dirtyAt: res.meta.dirtyAt, uid: uid });
+        try {
+          if (d.avatar && typeof V37 !== 'undefined' && (V37.gender !== d.avatar.gender || V37.outfit !== d.avatar.outfit)){
+            if (v37HeroHas(d.avatar.gender, d.avatar.outfit)) v37ApplyHero(d.avatar.gender, d.avatar.outfit, true);
+          }
+        } catch (eAV) {}
+        if (res.applied === 'merged' || res.meta.dirty) stPush();
+      }, function(e){
+        if (e && (e.status === 404 || e.status === 400 || (e.data && e.data.code === 'PGRST205'))) NET.table3d = false;
+      });
+    }
     return sbGet('world3d_state', 'select=data,updated_at&user_id=eq.' + encodeURIComponent(NET.user.id) + '&limit=1').then(function(rows){
       if (Array.isArray(rows) && rows[0] && rows[0].data && rows[0].data.v === 1){
         var d = stFixData(rows[0].data);
@@ -9652,7 +9729,7 @@ cat:[
   // ------------------------------------------------------------
   // 산책 동행 모션 — 순간이동 금지: 견사 문 앞까지 걸어가 데리고 나오고 / 다시 데려다 준다
   // ------------------------------------------------------------
-  var ESCORT = { phase: 'idle', k: null, guest: null, path: null, t: 0, from: null, guestName: null, waitOut: 0 };
+  var ESCORT = { phase: 'idle', k: null, guest: null, path: null, t: 0, from: null, guestName: null, waitOut: 0, walkId: '' };
 
   // ============================================================
   // v4.9 — 보호소 안쪽 견사 통로 코스 (에스코트 경로 · 원천 수리)
@@ -9788,8 +9865,8 @@ cat:[
     if (!k) return null; v49StartRoute(v49RouteToKennel(k), true); return v49KennelStand(k);
   }
   var V4WALK = { lastReward: null, rewarded: 0 };
-  function v4WalkRewardFinish(k, guestName){   // v4.9: 산책 완료 보상 — v3 doWalk 와 같은 규칙(1시간 쿨타임 · +1 코인/+2 경험치 · 50/100/200/300회 마일스톤)
-    var C0 = w3dCareExt(); if (C0) return C0.walkReward(k, guestName);
+  function v4WalkRewardFinish(k, guestName, walkId){   // v4.9: 산책 완료 보상 — v3 doWalk 와 같은 규칙(1시간 쿨타임 · +1 코인/+2 경험치 · 50/100/200/300회 마일스톤)
+    var C0 = w3dCareExt(); if (C0) return C0.walkReward(k, guestName, walkId);
     try {
       if (!ST.data) stLoadLocal();
       var nm = guestName || ((k && k.names && k.names[0]) ? k.names[0] : '아이');
@@ -9905,7 +9982,8 @@ cat:[
     var _gName = (_gItem && _gItem.name) || guestName || (k.names && k.names[0]) || '아이';
     guestName = _gName;
     ESCORT.phase = 'go'; ESCORT.k = k; ESCORT.t = 0; ESCORT.guestName = guestName; ESCORT.waitOut = 0;
-    try { v4CareAdd('walk', { dogId: (_gItem && _gItem.id) || k.id, name: _gName, room: k.id }); } catch (eCa0) {}
+    /* ② 대기열 등록은 아이 ID 기준(견사 k.id 금지) · walkId 를 ESCORT 에 보관해 완료·보상·낮잠 권한을 한 이벤트로 묶는다 */
+    try { var _ce = v4CareAdd('walk', { dogId: v4CareDogKey((_gItem && _gItem.id) || '', _gName), name: _gName, room: k.id }); ESCORT.walkId = (_ce && (_ce.walkId || _ce.id)) || ''; } catch (eCa0) { ESCORT.walkId = ''; }
     try { v37BarkFor(_gItem); } catch (eBk) {}   // 로우파이 울음 — 산책 시작 1회
     ROSTER.pinKey = null; ROSTER.pinUntil = 0; ROSTER.muteUntil = 0;
     S.mode = 'Walk'; updateUI();
@@ -9936,7 +10014,7 @@ cat:[
     var k = ESCORT.k;
     if (S.strolling) stopStrollPlain();
     if (ESCORT.phase === 'go' && !ESCORT.guest){   // v3.8: 데리러 가는 중 취소 — 손님 없는 'in' 고착 방지
-      ESCORT.phase = 'idle'; ESCORT.k = null; ESCORT.path = null; ESCORT.guestName = null; ESCORT.guest = null; ROSTER.guest = null; ESCORT.t = 0; ESCORT.waitOut = 0;
+      ESCORT.phase = 'idle'; ESCORT.k = null; ESCORT.path = null; ESCORT.guestName = null; ESCORT.guest = null; ROSTER.guest = null; ESCORT.t = 0; ESCORT.waitOut = 0; ESCORT.walkId = '';
       if (S.tapActive){ S.tapActive = false; S.tapTarget = null; S.tapRoute = null; }
       S.mode = 'Idle'; applyMode(); updateUI();
       return true;
@@ -9965,6 +10043,7 @@ cat:[
   function v35EscortFinishIn(){
     var k = ESCORT.k;
     var _gWalkName = (ESCORT.guest && ESCORT.guest.name) || ESCORT.guestName || '';   // v4 QA Q7(12-28): 실제로 산책한 그 아이 이름
+    var _gWalkId = ESCORT.walkId || '';   // ② 완료 이벤트(walkId) — 대기열 삭제·낮잠 1회 권한·코인 지급을 한 번만
     if (ESCORT.guest){
       ESCORT.guest.dead = true;   // v4.16 (49번): 늦게 로드되는 비동기 모델 빌드 차단
       if (ESCORT.guest.root && ESCORT.guest.root.parent) ESCORT.guest.root.parent.remove(ESCORT.guest.root);
@@ -9973,13 +10052,13 @@ cat:[
       k.guestOut = false;
       k.items.forEach(function(it){ it.root.visible = true; });
     }
-    ESCORT.guest = null; ROSTER.guest = null; ESCORT.k = null; ESCORT.phase = 'idle'; ESCORT.path = null; ESCORT.guestName = null; ESCORT.t = 0; ESCORT.waitOut = 0; ESCORT.bubOut = 0; ESCORT.bubT = 0; ESCORT.bubBackT = 0;
+    ESCORT.guest = null; ROSTER.guest = null; ESCORT.k = null; ESCORT.phase = 'idle'; ESCORT.path = null; ESCORT.guestName = null; ESCORT.walkId = ''; ESCORT.t = 0; ESCORT.waitOut = 0; ESCORT.bubOut = 0; ESCORT.bubT = 0; ESCORT.bubBackT = 0;
     S.edgeDog = null; S.strollGuest = null;
     // v4.16 (49번): 종료 즉시 목줄 고아 숨김
     try { LEASH.visible = false; if (LEASH.mesh) LEASH.mesh.visible = false; V37LEASH.d = 0; V37LEASH.target = null; } catch (eLh) {}
     S.mode = 'Idle'; applyMode(); updateUI();
-    try { v4CareFinishWalk(_gWalkName); } catch (eCf) {}
-    try { v4WalkRewardFinish(k, _gWalkName); } catch (eR) {}          // v4.9: 산책 완료 보상 (코인 · 경험치)
+    try { v4CareFinishWalk(_gWalkName, _gWalkId); } catch (eCf) {}
+    try { v4WalkRewardFinish(k, _gWalkName, _gWalkId); } catch (eR) {}          // v4.9: 산책 완료 보상 (코인 · 경험치)
     try { if (k) v49StartRoute(v49RouteFromKennel(k), false); } catch (eOut) {}   // 사람도 같은 통로로 밖으로 걸어 나온다
   }
   function v35OnHumanArrive(){
@@ -15701,7 +15780,7 @@ cat:[
              · 낮잠 버튼은 산책을 마친 아이만 활성(산책 없이 바로 낮잠 대기열로 빠지던 버그 차단) */
           var qa = ' data-qid="' + escAttr(x.d.id || x.d.name || '') + '" data-qname="' + escAttr(x.d.name || '') + '" data-qroom="' + escAttr(x.d.room || '') + '"';
           var inQ = null; for (var qi = 0; qi < _qList.length; qi++){ if (_qList[qi] && (_qList[qi].name === x.d.name || (x.d.id && _qList[qi].dogId === x.d.id))){ inQ = _qList[qi]; break; } }
-          var canNap = !!(_wkMap[x.d.id] || _wkMap[x.d.name]);
+          var canNap = v4CareCanNap({ dogId: x.d.id, name: x.d.name });
           var tag = '';
           if (inQ) tag = '<span class="v4r-qtag' + (inQ.kind === 'nap' ? ' nap' : '') + ' wait">' + (inQ.kind === 'nap' ? '낮잠 중' : '산책 중') + '</span>';
           else if (canNap) tag = '<span class="v4r-qtag nap">낮잠 가능</span>';
@@ -16031,6 +16110,7 @@ cat:[
   try {
     if (typeof W3DCareAdapter !== 'undefined' && W3DCareAdapter && W3DCareAdapter.init) W3DCareAdapter.init({
       getState: function(){ if (!ST.data) stLoadLocal(); return ST.data; },
+      dogKey: function(dogId, name){ return v4CareDogKey(dogId, name); },
       save: function(){ try { if (ST.data) stSave(); } catch (e) {} },
       toast: function(txt, onTap, ms, key){ try { v4Toast(txt, onTap, ms, key); } catch (e) {} },
       sfx: function(kind){ try { v4Sfx(kind); } catch (e) {} },
@@ -16074,6 +16154,17 @@ cat:[
   function v4CareWalkedMap(){ var C = w3dCareExt(); if (C) return C.walkedMap(); try { if (!ST.data) stLoadLocal(); if (!ST.data.care.walkedAt || typeof ST.data.care.walkedAt !== 'object') ST.data.care.walkedAt = {}; return ST.data.care.walkedAt; } catch (e) { return {}; } }
   function v4CareMarkWalked(info){ var C = w3dCareExt(); if (C) return C.markWalked(info); try { var m = v4CareWalkedMap(), k = String((info && (info.dogId || info.name)) || '').trim(); if (!k) return; var t = Date.now(); m[k] = t; if (info && info.name && m[info.name] !== undefined) m[info.name] = t; else if (info && info.name) m[info.name] = t; try { if (ST.data) stSave(); } catch (e0) {} } catch (e) {} }
   function v4CareWasWalked(info){ var C = w3dCareExt(); if (C) return C.wasWalked(info); try { var m = v4CareWalkedMap(), k = String((info && (info.dogId || info.name)) || '').trim(); return !!(k && m[k]) || !!(info && info.name && m[info.name]); } catch (e) { return false; } }
+  /* ② 아이 ID 기준(견사 k.id 금지) — DB dogs.id 우선, 없으면 이름 · 낮잠 1회 권한 보유 여부 */
+  function v4CareDogKey(dogId, name){
+    var d = String(dogId || '').trim(), nm = String(name || '').trim();
+    try { if (d && typeof ROSTER !== 'undefined' && ROSTER && ROSTER.kennels && ROSTER.kennels[d]) d = ''; } catch (e0) {}
+    if (!d && nm && typeof v4DogByName === 'function'){ try { var r = v4DogByName(nm); if (r && r.id) d = String(r.id); } catch (e1) {} }
+    return d || nm;
+  }
+  function v4CareCanNap(info){
+    var C = w3dCareExt(); if (C) return C.canNap(info);
+    try { var m = v4CareWalkedMap(), k = String((info && (info.dogId || info.name)) || '').trim(); return !!(k && m[k]) || !!(info && info.name && m[info.name]); } catch (e) { return false; }
+  }
   function v4CareRandPick(){
     var C = w3dCareExt(); if (C) return C.randPick();
     try {
@@ -16323,8 +16414,8 @@ cat:[
     if (act === 'wake'){ return; }   // v4 QA Q7(12-28): 깨우기 기능 제거
     if (act === 'walk'){ var e2 = v4CareById(qid); if (e2) v4CareEscort(e2); return; }
   }
-  function v4CareFinishWalk(nameOrK){
-    var C = w3dCareExt(); if (C) return C.finishWalk(nameOrK);
+  function v4CareFinishWalk(nameOrK, walkId){
+    var C = w3dCareExt(); if (C) return C.finishWalk(nameOrK, walkId);
     /* v4 QA Q7(12-28): 견사 첫 아이가 아니라 실제로 산책한 그 아이 이름으로만 완료 처리 */
     try {
       var nm = (typeof nameOrK === 'string') ? nameOrK : ((nameOrK && (nameOrK.guestName || nameOrK.name)) || '');
