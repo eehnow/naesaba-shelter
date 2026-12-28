@@ -1888,7 +1888,7 @@
 <script src="js/activity/care-adapter.js?v=p1c"></script>
 <!-- 1단계 코어(2026-12-29): 이동·회전 단일 기록자 movement.js · 기본 ON · ?move=0 이면 구코드로 즉시 롤백(?move=1 도 ON) -->
 <script>window.MOVEMENT_ON = (new URLSearchParams(location.search).get('move') !== '0');</script>
-<script src="js/movement.js?v=mv1"></script>
+<script src="js/movement.js?v=mv3"></script>
 <script>
 (function () {
   'use strict';
@@ -5183,7 +5183,7 @@
     S.strolling = true; S.strollBlend = 0; S.mode = 'Walk'; S.followActive = true; S._bubT = 0; S._bubGap = V4_BUB_GAP.next();
     S.human.blendFrom = { x: S.human.root.position.x, z: S.human.root.position.z, yaw: S.human.root.rotation.y };
     if (S.dog) S.dog.blendFrom = { x: S.dog.root.position.x, z: S.dog.root.position.z, yaw: S.dog.root.rotation.y };
-    if (MOVE_ON){ try { Movement.beginStroll(S.strollDist, V49_LOOP.lane || 0.20, 0.0, V49_LOOP.speed || 0.55); } catch (eMvS) {} }   // movement.js: 사람 스택에 산책 경로 올리기
+    if (MOVE_ON){ try { v4StrollReset(); Movement.beginStroll(S.strollDist, 0, 0.0, V49_LOOP.speed || 0.55, v4StrollTarget(0)); } catch (eMvS) {} }   // movement.js: 사람 스택에 산책 경로 올리기
     applyMode();
     updateUI();
   }
@@ -5194,7 +5194,9 @@
   }
   function stopStrollPlain(){
     if (!S.strolling) return;
+    if (MOVE_ON) v4StrollActEnd();
     S.strolling = false; S.mode = 'Idle';
+    if (MOVE_ON) v4RouteBase();   // 구역 동선 → 기본 코스로 되돌림
     if (typeof S !== 'undefined'){ S.edgeDog = null; }
     if (MOVE_ON){ try { Movement.clearHuman(); } catch (eMvE) {} }   // movement.js: 산책 작업 내림(아래가 비면 대기)
     applyMode();
@@ -5350,19 +5352,201 @@
       }
     }
   }
-  /* 1단계 코어(2026-12-29): 산책 컨트롤러 — transform 은 만지지 않고 Movement 스택에 경로·heel 상태만 넘긴다.
-     · 일시정지(detour) 중에는 동행견 heel 한 곳만 굴린다 (구 v4DetourTick 게스트 이동과의 1프레임 이중 쓰기 제거) */
+  /* ============================================================
+     3차 모션(2·3단계 · 2026-12-29) — 산책 동선 · 개성 동작 · 마중 (MOVE_ON 전용 · ?move=0 은 기존 V49_LOOP 그대로)
+       · 견사에 도착해 아이를 만나는 순간 구역을 뽑는다: 정문 밖 논길 50 · 운동장 20 · 보호소 나머지 20 · 논/밭/화단 10
+       · 모든 구간은 planRoute(A*)로 잇고, 막힌 자리·봉선포천 위 점이 하나라도 있으면 그 동선은 버린다
+       · 사람은 동선 위 '조금 앞 지점'만 따라간다 → 벽·탭 이동 뒤에도 끌려가거나 순간이동하지 않고 걸어서 다시 합류
+     ============================================================ */
+  var V4ROUTE = { zone: '', name: '', on: false, force: '', hist: { gate: 0, yard: 0, shelter: 0, field: 0 }, fail: [], ways: {
+    gate: [
+      { n: '정문 앞 논길(북)', p: [[6.9, 2.3], [7.9, 0.6], [8.9, -1.4], [9.9, -3.3], [10.4, -3.0], [9.4, -1.1], [8.4, 0.8], [7.3, 2.6]] },
+      { n: '정문 앞 논길(남)', p: [[6.8, 2.7], [6.1, 4.8], [5.1, 6.5], [3.8, 7.7], [3.4, 7.4], [4.7, 6.1], [5.9, 4.9], [6.4, 3.3]] },
+      { n: '보호소 아래 논길', p: [[3.4, 7.5], [1.4, 6.4], [-1.2, 4.75], [-4.2, 2.85], [-4.4, 2.55], [-1.0, 4.4], [1.6, 5.95], [3.5, 7.0]] }
+    ],
+    yard: [
+      { n: '운동장 큰 바퀴', p: [[5.2, -0.45], [3.2, -0.6], [1.25, -0.55], [1.2, 0.45], [1.2, 1.6], [1.7, 2.35], [2.8, 2.65], [4.35, 2.45], [5.5, 1.55], [5.6, 0.45]] },
+      { n: '운동장 작은 바퀴', p: [[4.9, 0.0], [3.4, -0.3], [2.0, 0.1], [1.7, 1.2], [2.6, 2.1], [4.0, 1.9], [4.9, 1.1]] }
+    ],
+    shelter: [
+      { n: '견사 앞길', p: [[5.8, -1.0], [3.0, -0.85], [0.3, -0.72], [-2.6, -0.72], [-5.2, -0.45], [-5.0, -0.2], [-2.8, -0.42], [0.2, -0.45], [3.0, -0.5], [5.9, -0.6]] },
+      { n: '동쪽 견사 옆길', p: [[6.3, -0.9], [7.4, -1.5], [7.9, -2.6], [8.2, -3.3], [7.7, -3.2], [7.5, -2.2], [7.1, -1.2], [6.0, -0.5]] }
+    ],
+    field: [
+      { n: '오른쪽 논', p: [[7.3, 2.6], [9.0, 3.4], [10.6, 2.4], [11.4, 0.6], [10.2, -0.2], [8.4, 0.9]] },
+      { n: '왼쪽 밭', p: [[2.4, 7.5], [0.2, 8.2], [-2.6, 7.0], [-4.4, 5.2], [-3.6, 4.0], [-0.8, 5.1]] },
+      { n: '화단길', p: [[9.7, -4.0], [9.9, -5.4], [10.6, -5.2], [10.5, -3.6], [9.9, -2.9]] }
+    ]
+  } };
+  function v4PolyCum(pts, closed){
+    var cum = [0], t = 0, n = closed ? pts.length : pts.length - 1;
+    for (var i = 0; i < n; i++){ var a = pts[i], b = pts[(i + 1) % pts.length]; t += Math.hypot(b.x - a.x, b.z - a.z); cum.push(t); }
+    return { pts: pts, cum: cum, len: t };
+  }
+  function v4RouteBuild(ways){
+    var w = [], i, k;
+    for (i = 0; i < ways.length; i++) if (navReachable(ways[i][0], ways[i][1]) && !v36InRiver(ways[i][0], ways[i][1])) w.push({ x: ways[i][0], z: ways[i][1] });
+    if (w.length < 4) return null;
+    var pts = [];
+    for (i = 0; i < w.length; i++){
+      var a = w[i], b = w[(i + 1) % w.length], seg = planRoute(a.x, a.z, b.x, b.z);
+      if (!seg || !seg.length) return null;
+      pts.push(a);
+      for (k = 0; k < seg.length - 1; k++) pts.push({ x: seg[k].x, z: seg[k].z });
+    }
+    /* 모서리 다듬기 — 다듬은 점이 길을 벗어나면 원래 모서리를 그대로 쓴다 */
+    var sm = [];
+    for (i = 0; i < pts.length; i++){
+      var pv = pts[(i + pts.length - 1) % pts.length], c = pts[i], nx = pts[(i + 1) % pts.length];
+      var q1 = { x: c.x * 0.75 + pv.x * 0.25, z: c.z * 0.75 + pv.z * 0.25 }, q2 = { x: c.x * 0.75 + nx.x * 0.25, z: c.z * 0.75 + nx.z * 0.25 };
+      if (navReachable(q1.x, q1.z) && navReachable(q2.x, q2.z) && navLine(q1, q2)){ sm.push(q1); sm.push(q2); } else sm.push(c);
+    }
+    var o = v4PolyCum(sm, true);
+    if (o.len < 4) return null;
+    for (var d = 0; d < o.len; d += 0.12){   // 봉선포천 위 0 · 도달 불가 0 확인
+      for (i = 0; i < sm.length - 1 && o.cum[i + 1] < d; i++);
+      var p = sm[i], q = sm[(i + 1) % sm.length], f = (d - o.cum[i]) / ((o.cum[i + 1] - o.cum[i]) || 1);
+      if (v36InRiver(p.x + (q.x - p.x) * f, p.z + (q.z - p.z) * f)) return null;
+    }
+    return o;
+  }
+  /* 구역 추첨 → 동선 교체 (V49_LOOP 자리에 끼워 넣어 말풍선·저장·복귀 코드가 그대로 동작) */
+  function v4RoutePick(){
+    V4ROUTE.on = false;
+    if (!MOVE_ON || !NAV.ready) return null;
+    var zone = V4ROUTE.force || Movement.pickZone(), list = V4ROUTE.ways[zone].slice();
+    while (list.length){
+      var v = list.splice((Math.random() * list.length) | 0, 1)[0], o = v4RouteBuild(v.p);
+      if (!o){ if (V4ROUTE.fail.length < 20) V4ROUTE.fail.push(v.n); continue; }
+      if (Math.random() < 0.5) o = v4PolyCum(o.pts.slice().reverse(), true);
+      V49_LOOP.pts = o.pts; V49_LOOP.cum = o.cum; V49_LOOP.len = o.len; V49_LOOP.lane = 0; PATH_LEN = o.len;
+      V4ROUTE.on = true; V4ROUTE.zone = zone; V4ROUTE.name = v.n; V4ROUTE.hist[zone]++;
+      return V4ROUTE;
+    }
+    v4RouteBase();
+    return null;
+  }
+  function v4RouteBase(){   // 기본 운동장 코스로 복귀
+    if (V49_LOOP.lane === 0.20 && !V4ROUTE.on) return;
+    var d = S.strollDist, b = S.strollBlend, e = S.strollEver;
+    V4ROUTE.on = false; V4ROUTE.zone = ''; V4ROUTE.name = ''; V49_LOOP.lane = 0.20;
+    initStrollPath();
+    S.strollDist = d; S.strollBlend = b; S.strollEver = e;
+  }
+  var V4STR = { join: null, js: 0, still: 0, fails: 0, actIn: 0, act: null, greets: 0, joins: 0 };
+  var V4STR_AHEAD = 0.34, _strP = new THREE.Vector3(), _strQ = new THREE.Vector3();
+  function v4StrollReset(){
+    V4STR.join = null; V4STR.js = 0; V4STR.still = 0; V4STR.fails = 0; V4STR.act = null; V4STR.actIn = 9 + Math.random() * 7;
+    var H = S.human.root.position; S.strollDist = v49LoopNearestS(H.x, H.z);
+  }
+  function v4LoopPt(s){
+    v49LoopPos(s, _strP); v49LoopPos(s + 0.06, _strQ);
+    var tx = _strQ.x - _strP.x, tz = _strQ.z - _strP.z, l = Math.hypot(tx, tz) || 1, ln = V49_LOOP.lane || 0; tx /= l; tz /= l;
+    return { x: _strP.x + tz * ln, z: _strP.z - tx * ln, tx: 0, tz: 0 };
+  }
+  function v4JoinPt(s){
+    var j = V4STR.join, i = 0; while (i < j.pts.length - 2 && j.cum[i + 1] <= s) i++;
+    var a = j.pts[i], b = j.pts[i + 1], f = Math.min(1, (s - j.cum[i]) / ((j.cum[i + 1] - j.cum[i]) || 1));
+    return { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, tx: 0, tz: 0 };
+  }
+  function v4StrollJoin(H, skip){
+    S.strollDist = v49LoopNearestS(H.x, H.z) + (skip || 0);
+    var g = v4LoopPt(S.strollDist), r = planRoute(H.x, H.z, g.x, g.z);
+    if (!r || !r.length) r = [{ x: g.x, z: g.z }];
+    V4STR.join = v4PolyCum([{ x: H.x, z: H.z }].concat(r), false); V4STR.js = 0; V4STR.joins++;
+  }
+  /* 지금 따라갈 앞쪽 지점 — 사람이 가까워진 만큼만 앞으로 나아간다 */
+  function v4StrollTarget(dt){
+    var H = S.human.root.position, p, k;
+    var hold = Movement.get('human'), moving = hold && hold.frameSpd > 0.05;
+    if (!V4STR.join){
+      p = v4LoopPt(S.strollDist);
+      if (Math.hypot(p.x - H.x, p.z - H.z) > 0.9) v4StrollJoin(H, 0);
+    }
+    V4STR.still = moving ? 0 : V4STR.still + dt;
+    if (V4STR.still > 1.4){   // 막힘 워치독: 길을 다시 찾고, 계속 막히면 조금 앞에서 합류
+      V4STR.still = 0; V4STR.fails++; v4StrollJoin(H, V4STR.fails > 1 ? 0.8 * V4STR.fails : 0);
+    } else if (moving && V4STR.fails && !V4STR.join) V4STR.fails = 0;
+    if (V4STR.join){
+      for (k = 0; k < 12; k++){
+        p = v4JoinPt(V4STR.js);
+        if (V4STR.js >= V4STR.join.len || Math.hypot(p.x - H.x, p.z - H.z) >= V4STR_AHEAD) break;
+        V4STR.js = Math.min(V4STR.join.len, V4STR.js + 0.03);
+      }
+      if (V4STR.js < V4STR.join.len || Math.hypot(p.x - H.x, p.z - H.z) > V4STR_AHEAD) return p;
+      V4STR.join = null;
+    }
+    for (k = 0; k < 6; k++){
+      p = v4LoopPt(S.strollDist);
+      if (Math.hypot(p.x - H.x, p.z - H.z) >= V4STR_AHEAD) break;
+      S.strollDist += 0.02;
+    }
+    return p;
+  }
+  /* 사람 산책 걸음 — 실제 이동 속도에 Walk 배속을 맞추고, 멈추면 Idle (발 미끄럼 0) */
+  function v4StrollGait(){
+    var H = S.human, a = Movement.get('human');
+    if (!H || !a || V4ANIM.oneshot || V36_TOOL.anim) return;
+    var walk = a.gait !== 'idle';
+    crossFadeTo(H, walk ? 'Walk' : 'Idle', 0.25, false);
+    if (walk && H.actions['Walk']) H.actions['Walk'].setEffectiveTimeScale(Math.max(0.6, Math.min(2.2, a.frameSpd * 2.04)));
+  }
+  /* 개성 동작 — 냄새 맡기 · 휴식 · 눈맞춤(쓰다듬기). 사람도 함께 천천히 멈췄다가 같이 다시 걷는다 */
+  var V4STR_ACTS = {
+    sniff: { w: 0.50, dur: 2.8, react: 'sniff', clip: 'Sniff' },
+    rest: { w: 0.25, dur: 4.2, react: 'loaf', clip: 'Sit' },
+    greet: { w: 0.25, dur: 3.0, react: 'wag', clip: '' },
+    squat: { w: 0, dur: 2.2, react: 'squat', clip: '' }
+  };
+  function v4StrollAct(name){
+    var gd = ESCORT.guest, def = V4STR_ACTS[name];
+    if (!def || !MOVE_ON || !S.strolling || S.strollPaused || !gd || !gd.ready || V4STR.act) return false;
+    if (!Movement.hold({ dur: def.dur + 0.4, face: name === 'greet' || name === 'rest' ? 'dog' : null })) return false;
+    if (!Movement.act(name, { dur: def.dur, face: name === 'greet' ? 'human' : null })){ Movement.endActs(); return false; }
+    V4STR.act = { name: name, on: false };
+    return true;
+  }
+  function v4StrollActEnd(){
+    var had = V4STR.act; V4STR.act = null;
+    if (!MOVE_ON) return;
+    try { Movement.endActs(); } catch (e0) {}
+    if (had && had.on){
+      try { for (var i = V4_REACT.act.length - 1; i >= 0; i--) if (V4_REACT.act[i].d === ESCORT.guest) v4ReactEnd(V4_REACT.act[i], i); } catch (e1) {}
+      if (V4ANIM.oneshot && V4ANIM.oneshot.name === 'Petting') v4AnimEndOneShot(true);
+    }
+  }
+  function v4StrollActTick(dt, gd){
+    var A = V4STR.act, d = Movement.get('dog'), h = Movement.get('human');
+    if (A){
+      if (!Movement.actName()){ v4StrollActEnd(); V4STR.actIn = 14 + Math.random() * 12; return; }
+      if (!A.on && d && d.frameSpd < 0.05 && h.frameSpd < 0.05){   // 둘 다 멈춘 뒤에 동작 시작
+        A.on = true; var def = V4STR_ACTS[A.name];
+        if (!(def.clip && gd.actions && gd.actions[def.clip])){ try { v4ReactPlay(gd, def.react, def.dur - 0.7); } catch (eR) {} }
+        if (A.name === 'greet'){ try { v4AnimPlayOnce('Petting', 1700, { force: true }); } catch (eP) {} }
+      }
+      return;
+    }
+    if (V4STR.join || !d || !h || d.gait === 'idle' || h.gait === 'idle') return;   // 합류·정지 중에는 시간을 세지 않는다
+    V4STR.actIn -= dt;
+    if (V4STR.actIn > 0) return;
+    var r = Math.random(), nm = r < 0.5 ? 'sniff' : (r < 0.75 ? 'rest' : 'greet');
+    if (!v4StrollAct(nm)) V4STR.actIn = 3;
+  }
+  /* 1단계 코어(2026-12-29) + 2·3단계: 산책 컨트롤러 — transform 은 만지지 않고 Movement 스택에 앞쪽 지점·heel 상태만 넘긴다.
+     · 일시정지(detour) 중에는 동행견 heel 한 곳만 굴린다 */
   function updateStrollMv(dt){
     var gd0 = (typeof ESCORT !== 'undefined' && ESCORT.phase === 'stroll' && ESCORT.guest) ? ESCORT.guest : null;
     if (S.strollPaused){
       if (gd0 && gd0.root) Movement.heel(gd0);   // 뒤 0.36 · 왼쪽 0.28 슬롯을 basisYaw 기준으로 추종 (사람은 탭 컨트롤러가 담당)
+      if (!S.tapActive) v4StrollGait();          // 도착해 작업하는 동안 제자리걸음 0
       return;
     }
-    S.strollDist += (V49_LOOP.speed || 0.55) * dt;
-    S.strollBlend = Math.min(1, S.strollBlend + dt / 0.55);   // 표시·호환용 상태값 (위치 블렌드는 Movement 가 부드럽게 합류)
-    var lane = V49_LOOP.lane || 0.20;
-    Movement.setStroll(S.strollDist, lane, 0.0, V49_LOOP.speed || 0.55);
-    if (gd0 && gd0.root) Movement.heel(gd0);
+    S.strollBlend = 1;   // 표시·호환용 상태값 (위치 블렌드는 Movement 가 부드럽게 합류)
+    var held = !!V4STR.act;
+    if (!held) Movement.setStroll(S.strollDist, 0, 0.0, V49_LOOP.speed || 0.55, v4StrollTarget(dt));
+    else V4STR.still = 0;
+    if (gd0 && gd0.root){ Movement.heel(gd0); v4StrollActTick(dt, gd0); }
+    v4StrollGait();
     S.edgeDog = gd0 || null;
     // v4 QA Q14(12-28): 산책 말풍선 — 20~35초에 1회 · 표시 3.2~3.8초
     if (gd0 && gd0.ready && typeof showBubble === 'function'){
@@ -6574,9 +6758,23 @@ cat:[
     try { v4Sfx(kind === 'clean' ? 'clean' : 'dig'); } catch (eSfx) {}
     return ta;
   }
+  /* 3차 모션: 작업 보상 장부 — 시작하면 잠그고, 동작이 끝난 순간 1번만 지급. 중간에 다른 곳을 톡 하면 보상 없이 취소.
+     ?move=0 에서는 false 를 돌려 기존 즉시 처리로 간다 */
+  function v4WorkBegin(key, dur, grant){ return !!(MOVE_ON && window.Movement && Movement.work.begin(key, { dur: dur, grant: grant })); }
+  function v4WorkBusy(){ return !!(MOVE_ON && window.Movement && Movement.work.busy()); }
+  function v4WorkCancel(){
+    if (!v4WorkBusy()) return false;
+    Movement.work.cancel();
+    try { if (P2.water){ P2.water.can.visible = false; if (P2.drops) P2.drops.forEach(function(d){ d.visible = false; }); P2.water = null; } } catch (e0) {}
+    try { if (V36_TOOL.anim){ V36_TOOL.anim = null; v36HideTools(); } } catch (e1) {}
+    try { if (V4ANIM.oneshot) v4AnimEndOneShot(false); } catch (e2) {}
+    try { if (S.human && S.human.model) S.human.model.rotation.x = 0; } catch (e3) {}
+    return true;
+  }
   function v36StartPoopClean(po){
     if (!po || !po.alive) return;
     if (!S._arriving && v4ActionBusy()) return;   // v4.16 (48번): 산책·동행·이동 중 똥 치우기 진입 금지 (목줄 고아 원인 차단)
+    if (MOVE_ON && !v4WorkBegin('poop:' + po.id, 1.5, function(){ if (po.alive) cleanPoop(po); })) return;   // 3차 모션: 1.5초 동작이 끝난 뒤 1회 지급 · 이미 작업 중이면 무시
     if (S.human){ mvFaceTo(po.x, po.z); }   // 1단계 코어: Movement 작업 응시(즉시 반전 0)
     S.tapActive = false; S.tapTarget = null;
     if (S.mode !== 'Idle'){ S.mode = 'Idle'; applyMode(); updateUI(); }
@@ -6585,7 +6783,7 @@ cat:[
     try { sparkleAt(po.x, 0.14, po.z); } catch (eSp0) {}
     try { if (po.group){ po.group.scale.setScalar(1.16); P2.fx.push({ obj: po.group, t: 0, dur: 0.5, from: 1.16, to: 1.0, kind: 'scale' }); } } catch (eSp1) {}
     if (!v4AnimPlayOnce('Harvesting', 1500, { tools: [['L', 'tool_dustpan_orange'], ['R', 'tool_broom']], target: po })){ v36PlayTool((v35Hash(po.id || ('p' + Math.round(po.x * 10))) % 2) ? 'shovel' : 'dig', po, 1.2, null); }
-    po._loveT = setTimeout(function(){ po._loveT = 0; if (po.alive) cleanPoop(po); }, 500);
+    if (!MOVE_ON) po._loveT = setTimeout(function(){ po._loveT = 0; if (po.alive) cleanPoop(po); }, 500);
   }
   var _v36ToolTick = function(dt){
     var ta = V36_TOOL.anim;
@@ -7598,6 +7796,7 @@ cat:[
       try { return v4StrollDetourGo('walk', null, x, z); } catch (eDt2) {}
     }
     if (typeof v4HardBusy === 'function' && !S._arriving && !S._v4NoDetour && v4HardBusy() && !v4EscortActive()) return null;   // 산책·에스코트 중에도 이동 허용 (에스코트는 끊지 않음)
+    if (MOVE_ON && !S._arriving && v4WorkCancel()) toast('하던 일을 멈췄어요');   // 3차 모션: 작업 중 이동 = 보상 없이 취소
     if (S.strolling && !S._v4NoDetour) stopStroll(true);   // v3.5: 탭 이동은 산책 복귀 연출 없이 바로 전환
     var hw = CO.W / 2 - 0.6, hd = CO.D / 2 - 0.6;
     x = Math.max(-hw, Math.min(hw, x)); z = Math.max(-hd, Math.min(hd, z));
@@ -7882,11 +8081,12 @@ cat:[
     if (H.actions['Jog']) H.actions['Jog'].setEffectiveTimeScale(1.0);
     if (V4ANIM.runOn && H.actions['Run']) H.actions['Run'].setEffectiveTimeScale(1.0);
     if (D && !D.trick && !D.catchUp){
-      /* 1단계 대개편: 빠른 이동은 깨진 Gallop 대신 Trot 1.25x (Trot 없는 모델은 Walk) */
-      var _fastClip = (dogRun && D.actions['Trot']) ? 'Trot' : 'Walk';
+      /* 3차 모션: 빠른 이동 = GallopHybrid → Gallop → Trot 1.25x → Walk */
+      var _fastClip = dogRun ? (v4FastClipName(D) || 'Walk') : 'Walk';
       crossFadeTo(D, dogMoving ? _fastClip : 'Idle', 0.22, false);
       if (D.actions['Walk']) D.actions['Walk'].setEffectiveTimeScale(dogRun && _fastClip === 'Walk' ? 1.25 : 1.35);
       if (D.actions['Trot']) D.actions['Trot'].setEffectiveTimeScale(1.25);
+      if (dogRun && D.actions[_fastClip] && /^Gallop/.test(_fastClip)) D.actions[_fastClip].setEffectiveTimeScale(v4FastTs(_fastClip, S.tapDogSpd));
     }
     if (!S.tapTarget){
       S.tapWait = (S.tapWait || 0) + dt;
@@ -7933,6 +8133,10 @@ cat:[
         if (!S.tapTarget) Movement.endTap();   // 도착: tap 작업 내림 (아래 stroll 이 있으면 그대로 유지)
       } else {
         var want = (lastLeg && dist > 2.2) ? T.jog : Math.min(T.jog, Math.max(0.16, dist * 3.0));
+        /* 3차 모션: 아이와 함께일 때는 아이 걸음에 맞춘다 — 산책 중 탭 0.62(천천히 함께) · 데려다주기 0.72 · 견사에서 나올 때 0.98(같이 달리기) */
+        if (underStroll) want = Math.min(want, 0.62);
+        else if (ESCORT.phase === 'back') want = Math.min(want, 0.72);
+        else if (ESCORT.phase === 'out') want = Math.min(want, 0.98);
         if (S.unstuck){
           var us = S.unstuck;
           if (us.phase === 'pause'){
@@ -7995,13 +8199,14 @@ cat:[
       if (cr.length > 90) cr.shift();
     }
     // ── 사람 애니메이션 (기존 규칙 그대로 · 실제 이동 여부는 Movement.frameSpd 기준) ──
-    var hMoved = MVH ? (MVH.frameSpd > 0.03) : false;
-    if (!window.__v36barPose){
+    var hMoved = (MVH && S.tapTarget) ? (MVH.frameSpd > 0.03) : false;   // 도착한 프레임부터 Idle (제자리걸음 0)
+    if (!window.__v36barPose && !(V4ANIM.oneshot && !S.tapTarget)){      // 도착해서 막 시작한 작업 모션은 덮지 않는다
       var _runC = (jogging && hMoved && !V4ANIM.oneshot) ? v4AnimRunClipName() : null;
       crossFadeTo(H, hMoved ? (_runC || ((jogging && H.actions['Jog']) ? 'Jog' : 'Walk')) : 'Idle', 0.2, false);
       V4ANIM.runOn = !!_runC;
     }
     if (H.actions['Walk'] && !H.actions['Jog'] && !S.strolling && !V4ANIM.runOn){ var _ts = Math.max(0.85, Math.min(2.4, (S.tapHumanSpd || 0.64) / 0.50)); H.actions['Walk'].setEffectiveTimeScale(_ts); }
+    if (H.actions['Walk'] && underStroll && hMoved) H.actions['Walk'].setEffectiveTimeScale(Math.max(0.6, Math.min(2.2, MVH.frameSpd * 2.04)));   // 산책 중 탭: 실제 속도에 맞춤
     if (H.actions['Jog']) H.actions['Jog'].setEffectiveTimeScale(1.0);
     if (V4ANIM.runOn && H.actions['Run']) H.actions['Run'].setEffectiveTimeScale(1.0);
     if (!S.tapTarget){
@@ -9051,6 +9256,7 @@ cat:[
       loadGLB('assets/' + DOG3D[pid]).then(function(gltf){
         if (!NET.peers[id] || !p.ch) return;
         var pc = setupChar(gltf, { x: p.x, z: p.z, rotY: 0 }, DOG_H, false);
+        v4HybAttach(pc, gltf, pid);
         crossFadeTo(pc, 'Idle', 0.01, true);
         p.pet = { kind: '3d', ch: pc };
       }, function(){});
@@ -9469,6 +9675,209 @@ cat:[
     }
     return clone;
   }
+  /* ============================================================
+     3차 모션(2026-12-29) — 강아지 hybridGallop (world3d-test 검증본 이식)
+       · 몸통·머리·목·꼬리·뒷다리 = 백구 v5 Gallop · 앞다리 = 각 강아지 원본 Gallop(가슴 따라가기 0.3)
+       · 짝 없는 뼈 = 기본 자세 고정 + console.warn 만 (크래시 0)
+       · 리깅 모델 1개당 1번만 굽고(V4HYB.clips) 여러 마리의 mixer 가 같은 클립을 나눠 쓴다
+       · v5 리그를 그대로 쓰는 백구·황구·흑구(Sniff 클립 보유)는 원본 Gallop 그대로 = 'native'
+     ============================================================ */
+  var V4HYB_DOG = { followBody: 0.3, phase: 0, fps: 30,
+    frontRoots: ['LeftFrontUpLeg', 'RightFrontUpLeg'],
+    pawNames: ['LeftFrontToe_End', 'RightFrontToe_End', 'LeftToe_End', 'RightToe_End'] };
+  var V4HYB = { state: 'idle', gltf: null, gallop: null, err: null, tried: 0, recs: {}, wait: [], pumping: false };
+  /* 하이브리드 굽기용 클론 — 원본 스킨드 클론 + 루트 초기화 + 최저 발 위치를 y=0 으로 lift */
+  function v4BakeClone(sceneObj){
+    var c = v35CloneSkinned(sceneObj);
+    c.position.set(0, 0, 0); c.quaternion.identity();
+    c.updateWorldMatrix(true, true);
+    var minY = Infinity, i, b, y;
+    for (i = 0; i < V4HYB_DOG.pawNames.length; i++){
+      b = c.getObjectByName(V4HYB_DOG.pawNames[i]);
+      if (b){ y = b.getWorldPosition(new THREE.Vector3()).y; if (y < minY) minY = y; }
+    }
+    if (isFinite(minY) && Math.abs(minY) > 1e-5){ c.position.y = -minY; c.updateWorldMatrix(true, true); }
+    return c;
+  }
+
+  /* hybridGallop.js 이식 — src(백구 v5) 클립의 회전과 Hips 높이를 dst 리그 뼈 이름에 월드 델타로 굽는다.
+     frontRoots 를 비우면 '백구 v5 전체' 클립. onWarn(str) 로 짝 없는 뼈를 모은다. */
+  function v4BakeHybridGallop(o){
+    var srcScene = o.src, srcClip = o.srcClip, dstScene = o.dst, dstClip = o.dstClip;
+    var frontRoots = o.frontRoots || [], pawNames = o.pawNames || V4HYB_DOG.pawNames, map = o.map || {};
+    var hipsName = o.hipsName || 'Hips';
+    var followBody = (o.followBody == null) ? 0.3 : o.followBody;
+    var phase = o.phase || 0, fps = o.fps || 30, onWarn = o.onWarn || null;
+    var s = v4BakeClone(srcScene), d = v4BakeClone(dstScene), f = v4BakeClone(dstScene);
+
+    var bones = [];
+    d.traverse(function(obj){ if (obj.isBone) bones.push(obj); });   /* 부모가 항상 먼저 */
+    function by(root, n){ var b = root.getObjectByName(n); if (!b) throw new Error('bone not found: ' + n); return b; }
+    function wq(obj){ return obj.getWorldQuaternion(new THREE.Quaternion()); }
+    function wp(obj){ return obj.getWorldPosition(new THREE.Vector3()); }
+
+    var front = {};
+    frontRoots.forEach(function(n){ by(d, n).traverse(function(b){ front[b.name] = 1; }); });
+
+    var rest = new Map();
+    bones.forEach(function(b){
+      var sb = s.getObjectByName(map[b.name] || b.name);
+      if (!sb && !front[b.name]){ var msg = 'src에 없는 뼈(고정됨): ' + b.name; if (onWarn) onWarn(msg); try { console.warn('[v4 hybrid] ' + msg); } catch (eCw) {} }
+      rest.set(b.name, { sb: sb, srcW: sb ? wq(sb) : null, dstW: wq(b), local: b.quaternion.clone() });
+    });
+
+    var sHips = by(s, map[hipsName] || hipsName), dHips = by(d, hipsName);
+    var sHipsRest = wp(sHips), dHipsRest = wp(dHips);
+    var ratio = dHipsRest.y / sHipsRest.y;
+    var pawRestY = Math.min.apply(null, pawNames.map(function(n){ return wp(by(d, n)).y; }));
+
+    var mixS = new THREE.AnimationMixer(s), mixF = new THREE.AnimationMixer(f);
+    mixS.clipAction(srcClip).play();
+    mixF.clipAction(dstClip).play();
+
+    var n = Math.ceil(srcClip.duration * fps);
+    var times = []; for (var ti = 0; ti <= n; ti++) times.push((ti / n) * srcClip.duration);
+    var tmpV = new THREE.Vector3();
+
+    function pass(lift){
+      var quats = new Map(), hipsPos = [];
+      bones.forEach(function(b){ quats.set(b.name, []); });
+      var minPaw = Infinity;
+      for (var i = 0; i <= n; i++){
+        var u = i / n;
+        mixS.setTime(u * srcClip.duration);
+        mixF.setTime(((u + phase) % 1) * dstClip.duration);
+        s.updateWorldMatrix(true, true);
+        f.updateWorldMatrix(true, true);
+        for (var bi = 0; bi < bones.length; bi++){
+          var b = bones[bi], r = rest.get(b.name);
+          if (b === dHips){
+            var p = wp(sHips).sub(sHipsRest).multiplyScalar(ratio).add(dHipsRest);
+            p.y += lift;
+            b.parent.updateWorldMatrix(true, false);
+            b.position.copy(b.parent.worldToLocal(p));
+            hipsPos.push(b.position.x, b.position.y, b.position.z);
+          }
+          if (front[b.name]){
+            var fb = f.getObjectByName(b.name);
+            if (frontRoots.indexOf(b.name) >= 0){
+              var keep = wq(fb);                                        /* 원본 모델 공간 방향 */
+              var follow = wq(b.parent).multiply(fb.quaternion);        /* 가슴 따라가기 */
+              keep.slerp(follow, followBody);
+              b.quaternion.copy(wq(b.parent).invert().multiply(keep));
+            } else {
+              b.quaternion.copy(fb.quaternion);
+            }
+          } else if (r.sb){
+            var w = wq(r.sb).multiply(r.srcW.clone().invert()).multiply(r.dstW);   /* 월드 델타 */
+            b.quaternion.copy(wq(b.parent).invert().multiply(w));
+          } else {
+            b.quaternion.copy(r.local);
+          }
+          var qa = b.quaternion;
+          quats.get(b.name).push(qa.x, qa.y, qa.z, qa.w);
+        }
+        d.updateWorldMatrix(true, true);
+        for (var pi = 0; pi < pawNames.length; pi++){ var py = wp(by(d, pawNames[pi])).y; if (py < minPaw) minPaw = py; }
+      }
+      return { quats: quats, hipsPos: hipsPos, minPaw: minPaw };
+    }
+
+    var out = pass(0);
+    var lift = Math.max(0, pawRestY - out.minPaw);   /* 클립 전체에 상수 보정 */
+    if (lift > 0) out = pass(lift);
+
+    /* 회전 + Hips 위치만 (다른 position/scale 트랙 금지) */
+    var tracks = bones.map(function(b){
+      return new THREE.QuaternionKeyframeTrack(b.name + '.quaternion', times.slice(), out.quats.get(b.name));
+    });
+    tracks.push(new THREE.VectorKeyframeTrack(dHips.name + '.position', times.slice(), out.hipsPos));
+    return { clip: new THREE.AnimationClip(o.name || 'GallopHybrid', srcClip.duration, tracks), ratio: ratio, lift: lift, keys: n + 1, minPaw: out.minPaw, pawRestY: pawRestY };
+  }
+
+  function v4HybLoad(){
+    if (V4HYB.state === 'loading' || V4HYB.state === 'ready' || V4HYB.tried >= 3) return;
+    V4HYB.state = 'loading'; V4HYB.tried++;
+    loadGLB('assets/baekgu_rigged_v5.glb').then(function(g){
+      var gal = null;
+      (g.animations || []).forEach(function(c){ if (c.name === 'Gallop') gal = c; });
+      if (!gal){ V4HYB.state = 'error'; V4HYB.err = '백구 v5 Gallop 클립 없음'; return; }
+      V4HYB.gltf = g; V4HYB.gallop = gal; V4HYB.state = 'ready'; V4HYB.err = null;
+      v4HybPump();
+    }, function(e){ V4HYB.state = 'error'; V4HYB.err = String((e && (e.message || e.type)) || e); });
+  }
+  /* 모델 1개 굽기 — 결과는 gltf 단위로 캐시 (실패해도 이유만 남기고 기존 폴백 사용) */
+  function v4HybRec(gltf, type){
+    var id = gltf.scene.uuid, rec = V4HYB.recs[id];
+    if (rec) return rec;
+    var by = {}; (gltf.animations || []).forEach(function(c){ by[c.name] = c; });
+    rec = { type: type || '', status: '', clip: null, reason: '', warns: [], ms: 0 };
+    if (by['Sniff'] && by['Gallop']){ rec.status = 'native'; rec.reason = '백구 v5 리그 자체 모델 — 원본 Gallop 그대로 사용'; }
+    else if (!by['Gallop']){ rec.status = 'failed'; rec.reason = 'Gallop 클립 없음'; }
+    else {
+      if (V4HYB.state !== 'ready') return null;
+      var t0 = performance.now();
+      try {
+        var hb = v4BakeHybridGallop({ name: 'GallopHybrid', src: V4HYB.gltf.scene, srcClip: V4HYB.gallop, dst: gltf.scene, dstClip: by['Gallop'],
+          frontRoots: V4HYB_DOG.frontRoots, pawNames: V4HYB_DOG.pawNames, map: {}, hipsName: 'Hips', followBody: V4HYB_DOG.followBody,
+          phase: V4HYB_DOG.phase, fps: V4HYB_DOG.fps, onWarn: function(m){ rec.warns.push(m); } });
+        rec.clip = hb.clip; rec.status = 'ok'; rec.lift = +hb.lift.toFixed(3); rec.ratio = +hb.ratio.toFixed(3); rec.dur = +hb.clip.duration.toFixed(3);
+      } catch (eB) {
+        rec.status = 'failed'; rec.reason = String((eB && eB.message) || eB);
+        try { console.warn('[v4 hybrid] 굽기 실패(' + rec.type + '): ' + rec.reason); } catch (eCw) {}
+      }
+      rec.ms = Math.round(performance.now() - t0);
+    }
+    V4HYB.recs[id] = rec;
+    return rec;
+  }
+  function v4HybApply(own, rec){
+    own.hybrid = rec.status;
+    if (rec.status === 'ok' && own.mixer && own.actions && !own.actions['GallopHybrid']) own.actions['GallopHybrid'] = own.mixer.clipAction(rec.clip);
+  }
+  /* 강아지 mixer 를 만든 직후 호출 — 아직 못 구웠으면 줄을 세우고, 한 번에 1종씩 나눠 굽는다(끊김 방지).
+     urgent = 산책 동행견(먼저 굽는다) */
+  function v4HybAttach(own, gltf, type, urgent){
+    try {
+      if (!own || !own.mixer || !own.actions || !gltf || !gltf.scene) return;
+      var known = V4HYB.recs[gltf.scene.uuid];
+      if (known){ v4HybApply(own, known); return; }
+      own.hybrid = 'pending';
+      V4HYB.wait[urgent ? 'unshift' : 'push']({ own: own, gltf: gltf, type: type });
+      if (V4HYB.state === 'ready') v4HybPump(); else v4HybLoad();
+    } catch (eH) {}
+  }
+  function v4HybPump(){
+    if (V4HYB.pumping) return;
+    V4HYB.pumping = true;
+    setTimeout(function(){
+      V4HYB.pumping = false;
+      var w = V4HYB.wait.shift(); if (!w) return;
+      if (!w.own.dead){ var rec = v4HybRec(w.gltf, w.type); if (rec) v4HybApply(w.own, rec); }
+      if (V4HYB.wait.length) v4HybPump();
+    }, 30);
+  }
+  /* 빠른 이동 클립 — GallopHybrid → (v5 자체 모델 · 굽기 실패) Gallop → Trot → Walk.
+     아직 굽는 중(pending)인 짧은 순간에는 깨진 원본 Gallop 대신 기존 폴백(Trot)을 쓴다 */
+  function v4FastClipName(g){
+    var a = g && g.actions; if (!a) return null;
+    if (a['GallopHybrid']) return 'GallopHybrid';
+    if (a['Gallop'] && g.hybrid !== 'pending') return 'Gallop';
+    return a['Trot'] ? 'Trot' : (a['Walk'] ? 'Walk' : null);
+  }
+  /* 갤럽 재생 배속 — 실제 속도에 맞춤(느릴 때 헛발질 0) · Trot/Walk 폴백은 기존 1.25x */
+  function v4FastTs(name, speed){
+    return (name === 'GallopHybrid' || name === 'Gallop') ? Math.max(0.80, Math.min(1.25, 0.85 + ((speed || 0.98) - 0.625) * 0.189)) : 1.25;
+  }
+  function v4HybInfo(){
+    var o = { state: V4HYB.state, err: V4HYB.err, ok: 0, native: 0, failed: 0, pending: V4HYB.wait.length, list: [] };
+    Object.keys(V4HYB.recs).forEach(function(k){
+      var r = V4HYB.recs[k]; o[r.status]++;
+      o.list.push({ type: r.type, status: r.status, reason: r.reason, ms: r.ms, lift: r.lift, dur: r.dur, warns: r.warns.length });
+    });
+    return o;
+  }
+
   // v3.6 (#15): bbox 2배 정규화 큐브 버그 수정 — 지오메트리 원본 정점에서 직접 실측 (스킨드 메시의 이중 스케일 bbox 무시)
   function v35RawBounds(root){
     root.updateMatrixWorld(true);
@@ -9618,7 +10027,7 @@ cat:[
           item.root.add(holder); item.model = holder; item.static = false;
           var mixer = new THREE.AnimationMixer(src); var actions = {};
           (gltf.animations || []).forEach(function(c){ actions[c.name] = mixer.clipAction(c); });
-          item.mixer = mixer; item.actions = actions;
+          item.mixer = mixer; item.actions = actions; v4HybAttach(item, gltf, _npType);
           if (actions['Idle']){ actions['Idle'].play(); item.cur = actions['Idle']; }
           // v3.8 (#84): 야외 NPC 는 지정 품종·무늬 그대로 (이로치 변종 랜덤 덮어쓰기 금지)
           try { v37ApplyNpcLook(n, src); } catch (eLook) {}
@@ -9634,7 +10043,7 @@ cat:[
           item.root.add(wrap2); item.model = wrap2;
           var mixer = new THREE.AnimationMixer(m); var actions = {};
           (gltf.animations || []).forEach(function(c){ actions[c.name] = mixer.clipAction(c); });
-          item.mixer = mixer; item.actions = actions; item.static = false;
+          item.mixer = mixer; item.actions = actions; item.static = false; v4HybAttach(item, gltf, _npType);
           if (actions['Idle']){ actions['Idle'].play(); item.cur = actions['Idle']; }
         }
       };
@@ -9735,7 +10144,7 @@ cat:[
     var mixer = new THREE.AnimationMixer(src); var actions = {};
     (tpl.animations || []).forEach(function(c){ actions[c.name] = mixer.clipAction(c); });
     if (actions['Idle']){ actions['Idle'].play(); it.cur = actions['Idle']; }
-    it.sharp = holder; it.mixer = mixer; it.actions = actions; it.static = false;
+    it.sharp = holder; it.mixer = mixer; it.actions = actions; it.static = false; v4HybAttach(it, tpl, it.type);
     if (v35ApplyVariant(src, it.variant) && it.variant && it.variant.iro) ROSTER.irochi++;   // v3.6 fix: UV 일치 모델(bichon)만 적용·집계
     try { v36BrightenAnimal(src, it.type === 'cat_chubby' ? 'cat' : 'dog'); } catch (eBr) {}   // v3.7 (#40) · v3.8 (#64): 세모 전용 톤은 야외 NPC 세모에만
     ROSTER.sharpReady++;
@@ -9952,7 +10361,11 @@ cat:[
     var cx = (k && isFinite(k.cx)) ? Number(k.cx) : 0;
     var dMid = Math.abs(cx - V49_MID_X);
     var dW = Math.abs(cx - V49CORR.xMin), dE = Math.abs(cx - V49CORR.xMouth);
-    if (dW + V49_END_MARGIN < dMid && dW <= dE) return 'w';   // 왼쪽 끝이 충분히 가깝다
+    if (dW + V49_END_MARGIN < dMid && dW <= dE){              // 왼쪽 끝이 충분히 가깝다
+      if (!MOVE_ON) return 'w';
+      var _wa = v49ApproachOf('w');                          // 3차 모션: 서쪽 틈은 담으로 막힌 자리(가장 가까운 길이 담 밖) → 중앙 입구로 (담 모서리에 끼임 0)
+      return (FENCE_POLY && pipW(_wa.x, _wa.z, FENCE_POLY)) ? 'w' : 'm';
+    }
     if (dE + V49_END_MARGIN < dMid && dE < dW) return 'e';    // 오른쪽 끝이 충분히 가깝다
     return 'm';                                                // 기본 = 중앙 메인 입구
   }
@@ -10013,6 +10426,13 @@ cat:[
     if (!yardM || !yardM.length) yardM = [{ x: ys.x, z: ys.z }];
     return legM.concat([woM], yardM);
   }
+  /* 3차 모션: 구역 동선이 정해졌으면 통로 출구 바로 앞까지만 '나가기'로 걷고, 거기서부터 천천히 함께 산책한다 */
+  function v4RouteOutTo(k){
+    if (!V4ROUTE.on) return v49RouteFromKennel(k);
+    var side = 'm', s0 = v49SideOf(k), g = V49_LOOP.pts[0];
+    if (s0 !== 'm' && v49PathLen(v49BuildRouteFrom(k, s0, g)) + V49_END_WIN < v49PathLen(v49BuildRouteFrom(k, 'm', g))) side = s0;
+    return v49BuildRouteFrom(k, side, v49ApproachOf(side));
+  }
   function v49RouteFromKennel(k, forceSide){
     var ys = v49YardStart();
     if (forceSide) return v49BuildRouteFrom(k, forceSide, ys);
@@ -10026,6 +10446,7 @@ cat:[
   function v49StartRoute(pts, noMode){
     if (!S.human || !pts || !pts.length) return null;
     if (S.strolling) stopStroll(true);
+    if (MOVE_ON) v4WorkCancel();
     S.tapRoute = pts; S.tapRi = 0;
     S.tapGoal = pts[pts.length - 1];
     S.tapTarget = pts[0];
@@ -10096,7 +10517,7 @@ cat:[
         guest.root.add(holder); guest.model = holder;
         var mixer = new THREE.AnimationMixer(src), actions = {};
         (gltf.animations || []).forEach(function(cl){ try { actions[cl.name] = mixer.clipAction(cl); } catch (ec) {} });
-        guest.mixer = mixer; guest.actions = actions;
+        guest.mixer = mixer; guest.actions = actions; v4HybAttach(guest, gltf, guest.type, true);
         if (actions['Idle']){ actions['Idle'].reset().play(); guest.cur = actions['Idle']; }
         else if (actions['Walk']){ actions['Walk'].reset().play(); guest.cur = actions['Walk']; }
         try { v36BrightenAnimal(guest.root, first.name === '세모' ? 'semo' : (guest.kind === 'cat' ? 'cat' : 'dog')); } catch (eBr) {}
@@ -10108,16 +10529,18 @@ cat:[
     return guest;
   }
   /* v4.16 (48번): 동행견 걷기/서기 애니메이션 공통 헬퍼 (speed > 0.05 일 때 Walk 재생 · static 폴백은 바운스)
-     1단계 대개편: 빠른 이동(fast)은 깨진 Gallop 대신 Trot 1.25x — Trot 클립이 없으면 Walk 1.25x 로 안전 폴백 */
+     3차 모션: 빠른 이동(fast) = GallopHybrid → Gallop → Trot 1.25x → Walk 1.25x (v4FastClipName) · 느린 산책은 Walk 유지 */
   function v35GuestAnim(g, moving, dt, fast){
     if (!g) return;
     if (g.mixer){
-      var act = null;
+      var act = null, fastNm = null;
       if (g.actions){
-        if (fast && moving && g.actions['Trot']) act = g.actions['Trot'];
+        fastNm = (fast && moving) ? v4FastClipName(g) : null;
+        if (fastNm) act = g.actions[fastNm];
+        else if (!moving && V4STR.act && V4STR.act.on && g === ESCORT.guest && g.actions[V4STR_ACTS[V4STR.act.name].clip]) act = g.actions[V4STR_ACTS[V4STR.act.name].clip];   // 3차 모션: 냄새 맡기·앉기 전용 클립(v5 계열)
         else act = (moving && g.actions['Walk']) ? g.actions['Walk'] : (g.actions['Idle'] || g.actions['Walk'] || null);
       }
-      var ts = moving ? 1.25 : 1.0;   /* Walk · Trot 모두 1.25x (기존과 동일 속도감) */
+      var ts = fastNm ? v4FastTs(fastNm, (MOVE_ON && window.Movement && Movement.get('dog')) ? Movement.get('dog').frameSpd : 0.98) : (moving ? 1.25 : 1.0);   /* Walk · Trot 1.25x · Gallop 은 실제 속도에 맞춤 */
       if (act && g.cur !== act){
         try { if (g.cur) g.cur.fadeOut(0.18); } catch (e0) {}
         try { act.reset(); act.setLoop(THREE.LoopRepeat, Infinity); act.setEffectiveTimeScale(ts); act.fadeIn(0.18).play(); } catch (e1) {}
@@ -10179,13 +10602,15 @@ cat:[
     ROSTER.guest = guest;
     guest.root.position.set(k.cx, 0, k.cz);
     var stand = v49KennelStand(k);
-    var outRoute = v49RouteFromKennel(k);   // 견사 앞 → 통로 → 동쪽 출구 → 산책 시작 자리
+    if (MOVE_ON) v4RoutePick();             // 3차 모션: 견사에서 만나는 순간 = 산책 시작 → 구역 추첨
+    var outRoute = v4RouteOutTo(k);         // 견사 앞 → 통로 → 출구 → 산책 시작 자리
     // v4.16 (48번): 견사 안(cx) → 문 안쪽(in) → 문(door) → 복도 중심선 → 동쪽 출구 → 운동장 (순간이동 0)
     ESCORT.path = [{ x: k.cx, z: k.cz }, { x: k.inX, z: k.inZ }, { x: k.doorX, z: k.doorZ }].concat(outRoute);
     ESCORT.t = 0; ESCORT.waitOut = 0; ESCORT.bubOut = 0; ESCORT.bubT = 0; ESCORT.bubBackT = 0;
     ESCORT.phase = 'out';
-    // 사람도 같은 통로로 함께 걸어 나온다
-    v49StartRoute(v49RouteFromKennel(k), false);
+    // 사람도 같은 통로로 함께 걸어 나온다 (3차 모션: 문 앞 마중 인사 → 함께 출발)
+    ESCORT.greet = MOVE_ON ? { t: 0, on: false, route: outRoute } : null;
+    if (!MOVE_ON) v49StartRoute(outRoute, false);
     showBubble('human', '같이 나가자!', 1600, 'happy');   // v4.16 (47번): '나와~' 교정
   }
   function v35EscortReturn(){
@@ -10199,7 +10624,7 @@ cat:[
       return true;
     }
     if (ESCORT.phase === 'in'){ return false; }   // 이미 견사 안으로 들어가는 중 — 끝날 때까지
-    ESCORT.phase = 'back'; ESCORT.waitOut = 0; ESCORT.bubBackT = 0; ESCORT.bubT = 0;
+    ESCORT.greet = null; ESCORT.phase = 'back'; ESCORT.waitOut = 0; ESCORT.bubBackT = 0; ESCORT.bubT = 0;
     S.mode = 'Walk'; updateUI();
     v49StartRoute(v49RouteToKennel(k), true);      // 같은 안쪽 통로로 되돌아간다
     toast(k.names[0] + ' 다시 데려다주는 중...');
@@ -10221,6 +10646,7 @@ cat:[
   }
   function v35EscortFinishIn(){
     var k = ESCORT.k;
+    var _pay = !MOVE_ON || (ESCORT.phase === 'in' && !!ESCORT.guest && Movement.work.once(ESCORT.walkId ? 'walk:' + ESCORT.walkId : ''));   // 3차 모션: 견사 안까지 데려다준 산책만 · 산책 1번당 정확히 1회
     var _gWalkName = (ESCORT.guest && ESCORT.guest.name) || ESCORT.guestName || '';   // v4 QA Q7(12-28): 실제로 산책한 그 아이 이름
     var _gWalkId = ESCORT.walkId || '';   // ② 완료 이벤트(walkId) — 대기열 삭제·낮잠 1회 권한·코인 지급을 한 번만
     if (ESCORT.guest){
@@ -10231,14 +10657,14 @@ cat:[
       k.guestOut = false;
       k.items.forEach(function(it){ it.root.visible = true; });
     }
-    ESCORT.guest = null; ROSTER.guest = null; ESCORT.k = null; ESCORT.phase = 'idle'; ESCORT.path = null; ESCORT.guestName = null; ESCORT.walkId = ''; ESCORT.t = 0; ESCORT.waitOut = 0; ESCORT.bubOut = 0; ESCORT.bubT = 0; ESCORT.bubBackT = 0;
+    ESCORT.guest = null; ESCORT.greet = null; ROSTER.guest = null; ESCORT.k = null; ESCORT.phase = 'idle'; ESCORT.path = null; ESCORT.guestName = null; ESCORT.walkId = ''; ESCORT.t = 0; ESCORT.waitOut = 0; ESCORT.bubOut = 0; ESCORT.bubT = 0; ESCORT.bubBackT = 0;
     if (MOVE_ON){ try { Movement.unbindDog(); } catch (eMvU) {} }   // movement.js: 동행견 액터 해제
     S.edgeDog = null; S.strollGuest = null;
     // v4.16 (49번): 종료 즉시 목줄 고아 숨김
     try { LEASH.visible = false; if (LEASH.mesh) LEASH.mesh.visible = false; V37LEASH.d = 0; V37LEASH.target = null; } catch (eLh) {}
     S.mode = 'Idle'; applyMode(); updateUI();
     try { v4CareFinishWalk(_gWalkName, _gWalkId); } catch (eCf) {}
-    try { v4WalkRewardFinish(k, _gWalkName, _gWalkId); } catch (eR) {}          // v4.9: 산책 완료 보상 (코인 · 경험치)
+    if (_pay) try { v4WalkRewardFinish(k, _gWalkName, _gWalkId); } catch (eR) {}          // v4.9: 산책 완료 보상 (코인 · 경험치)
     try { if (k) v49StartRoute(v49RouteFromKennel(k), false); } catch (eOut) {}   // 사람도 같은 통로로 밖으로 걸어 나온다
   }
   function v35OnHumanArrive(){
@@ -10246,6 +10672,11 @@ cat:[
     if (S.pendingPoop){
       var po0 = S.pendingPoop; S.pendingPoop = null;
       if (po0.alive && S.human && Math.hypot(S.human.root.position.x - po0.x, S.human.root.position.z - po0.z) < 0.6) v36StartPoopClean(po0);
+    }
+    /* 3차 모션: 데리러 가거나 데려다주는 길에 다른 곳을 톡 했다면 — 그 자리에서 견사까지 걸어간 뒤 이어서 진행 (순간이동 0) */
+    if (MOVE_ON && (ESCORT.phase === 'go' || ESCORT.phase === 'back') && ESCORT.k){
+      var _st = v49KennelStand(ESCORT.k), _hp = S.human.root.position;
+      if (Math.hypot(_hp.x - _st.x, _hp.z - _st.z) > 0.6){ v49StartRoute(v49RouteToKennel(ESCORT.k), true); return; }
     }
     if (ESCORT.phase === 'go'){ v35EscortBringOut(); return; }
     if (ESCORT.phase === 'back'){ v35EscortAtKennelOut(); return; }
@@ -10323,11 +10754,29 @@ cat:[
      돌아가기(back)는 Movement.heel(뒤 0.36 · 왼쪽 0.28 · 통로에선 발자취 추종)로 넘긴다.
      · 즉시 rotation.y = atan2 (각속도 0) 덮어쓰기 삭제 → approachYaw 제한 회전
      · v35GuestAnim 은 Movement.tick 이 프레임당 1회 호출 (mixer.update 중복 0) */
+  /* 마중 — 아이가 사람 쪽으로 천천히 돌아보며 꼬리를 흔들고, 사람은 마주 보고 손을 흔든다 (1.8초 · 순간이동·급회전 0).
+     먼저 다른 곳을 톡 하면 인사를 줄이고 바로 따라 나선다 */
+  function v4EscortGreet(g, dt){
+    var G = ESCORT.greet, H = S.human.root.position, p = g.root.position;
+    G.t += dt;
+    Movement.escortTarget(g, { tx: p.x, tz: p.z, dirYaw: Math.atan2(H.x - p.x, H.z - p.z), speed: 0, moving: true, maxYaw: 2.2 });
+    if (!G.on && g.ready){
+      G.on = true; G.t = Math.min(G.t, 0.2); V4STR.greets++; Movement.noteAct('welcome');
+      if (!S.tapActive) mvFaceTo(p.x, p.z);
+      try { v4ReactPlay(g, 'wag', 1.6); } catch (e0) {}
+      try { v4AnimPlayOnce('Waving', 1100, { force: true }); } catch (e1) {}
+    }
+    if (G.t < (g.ready ? 1.8 : 2.5) && !S.tapActive) return true;
+    var rt = G.route; ESCORT.greet = null; ESCORT.t = 0;
+    if (!S.tapActive){ if (V4ANIM.oneshot) v4AnimEndOneShot(true); v49StartRoute(rt, false); }
+    return false;
+  }
   function v35UpdateEscortMv(dt){
     if (ESCORT.phase === 'out' || ESCORT.phase === 'in'){
       var g = ESCORT.guest;
       if (!g){ if (ESCORT.phase === 'in'){ v35EscortFinishIn(); } return; }
       if (!ESCORT.path) return;
+      if (ESCORT.phase === 'out' && ESCORT.greet && v4EscortGreet(g, dt)) return;   // 3차 모션: 문 앞 마중
       var spdW = (ESCORT.phase === 'out' ? 0.98 : 0.62);
       ESCORT.t += spdW * dt;
       var path = ESCORT.path, total = 0, segs = [];
@@ -11766,7 +12215,7 @@ cat:[
     act.fadeIn(0.14); act.play();
     H.current = act;
     var _osId = ++V4ANIM.seq;
-    V4ANIM.oneshot = { id: _osId, name: name, until: performance.now() + dur * 1000, dur: dur, opts: opts };
+    V4ANIM.oneshot = { id: _osId, name: name, t0: performance.now(), until: performance.now() + dur * 1000, dur: dur, opts: opts };
     setTimeout(function(){ if (V4ANIM.oneshot && V4ANIM.oneshot.id === _osId){ try { v4AnimEndOneShot(true); } catch (eOs) {} } }, Math.round(dur * 1000) + 40);   /* 프레임이 느린 기기에서도 확실히 복귀 */
     V4ANIM.toolSides = null;
     if (opts.tools && opts.tools.length){
@@ -11796,6 +12245,7 @@ cat:[
     try { if (H.model) H.model.rotation.x = 0; } catch (eR) {}
     try {
       var moving = !!(S.tapActive || S.strolling || S.mode === 'Walk');
+      if (MOVE_ON && window.Movement && !S.tapActive && (S.strolling || v4EscortActive())){ var _mh = Movement.get('human'); moving = !!(_mh && _mh.frameSpd > 0.08); }
       var nm = moving ? (CLIP_MAP[S.strolling ? 'Stroll' : 'Walk'] || CLIP_MAP.Walk).human : (CLIP_MAP[S.mode] || CLIP_MAP.Idle).human;
       if (!H.actions[nm]) nm = 'Idle';
       if (H.current !== H.actions[nm]) crossFadeTo(H, nm, 0.2, false);
@@ -11806,6 +12256,9 @@ cat:[
     var os = V4ANIM.oneshot;
     if (!os) return;
     var moving = !!(S.tapActive || S.strolling || S.mode === 'Walk');
+    if (MOVE_ON && window.Movement && !S.tapActive && (S.strolling || v4EscortActive())){   // 산책 중 작업·눈맞춤처럼 실제로 멈춰 있으면 동작을 끝까지 보여 준다
+      var _mh = Movement.get('human'); moving = !!(_mh && _mh.frameSpd > 0.08 && now > (os.t0 || 0) + 300);   // 도착 직후 0.3초는 감속 중
+    }
     if ((typeof V36_TOOL !== 'undefined' && V36_TOOL.anim) || moving){ v4AnimEndOneShot(true); return; }
     if (now >= os.until){ v4AnimEndOneShot(true); }
   }
@@ -11830,6 +12283,146 @@ cat:[
     var p = ok[(Math.random() * ok.length) | 0];
     var o = p[2] ? { tools: p[2].tools } : {};
     return !!v4AnimPlayOnce(p[0], p[1], o);
+  }
+
+  /* ============================================================
+     3차 모션(2026-12-29) — 사람 다리 X자/안짱 보정 (Walk + Run · 24벌 공통 · 매 프레임 관절 위치 기반)
+       1) 무릎 X ≥ 골반 중심 ± minGap/2 → 허벅지(UpLeg)를 돌려 무릎을 바깥으로
+       2) 발목 X = 무릎 X → 정면에서 정강이 바깥 꺾임 0
+       3) 뼈 길이 유지(withX) · 발 방향(월드 쿼터니언) 원복
+     · weight = 재생 중인 Walk/Run(Jog) 유효 가중치 합(0~1) → 페이드인/아웃을 그대로 따라간다
+     · animate() 한 프레임: v4LegRestore() → mixer.update(dt) 1회 → v4LegFrame() 1회
+       PropertyMixer 는 값이 안 바뀐 뼈를 다시 쓰지 않으므로, 참고 구현의 mixer.update(0) 리셋 대신
+       '보정 전 자세를 되돌린 뒤 update' 로 같은 복원을 한다 → 프레임당 mixer.update 는 항상 1회
+     · 뼈 이름: 25뼈 mixamorig:LeftUpLeg/LeftLeg 와 22뼈 LeftUpperLeg/LeftLowerLeg(m07·m09) 둘 다 찾는다
+     ============================================================ */
+  var V4LEG = { on: true, minGap: 0.14, fix: null, root: null, err: null, applied: false, weight: 0, frames: 0, mixN: 0, log: {} };
+  var V4LEG_CLIPS = ['Walk', 'Run', 'Jog'];
+  var V4LEG_ALIAS = { UpLeg: ['UpLeg', 'UpperLeg'], Leg: ['Leg', 'LowerLeg'], Foot: ['Foot'] };
+  function v4LegBone(root, n){
+    var side = n.indexOf('Left') === 0 ? 'Left' : 'Right', al = V4LEG_ALIAS[n.slice(side.length)] || [n.slice(side.length)], found = null;
+    root.traverse(function(o){
+      if (found || !o.isBone) return;
+      var nm = String(o.name || '').replace(/^mixamorig[:_]?/i, '');
+      for (var i = 0; i < al.length; i++) if (nm === side + al[i]){ found = o; return; }
+    });
+    return found;
+  }
+  function v4MakeLegFix(root, opts){
+    opts = opts || {};
+    var minGap = (opts.minGap != null) ? +opts.minGap : V4LEG.minGap;
+    var names = ['LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot'];
+    var got = {};
+    for (var i = 0; i < names.length; i++){
+      var ob = v4LegBone(root, names[i]);
+      if (!ob) throw new Error('bone not found: ' + names[i]);
+      got[names[i]] = ob;
+    }
+    var legs = ['Left', 'Right'].map(function(p){ return { up: got[p + 'UpLeg'], low: got[p + 'Leg'], foot: got[p + 'Foot'], side: 1 }; });
+    var pos = function(b){ return root.worldToLocal(b.getWorldPosition(new THREE.Vector3())); };
+    var worldQ = function(b){ return b.getWorldQuaternion(new THREE.Quaternion()); };
+    root.updateWorldMatrix(true, true);
+    var centerX = function(){ return (pos(legs[0].up).x + pos(legs[1].up).x) / 2; };
+    var c0 = centerX();
+    legs.forEach(function(l){ l.side = Math.sign(pos(l.up).x - c0) || 1; });
+    /* 기본 자세(bind)에서 무릎 간격/발 간격 비율 — 정상 리그 0.83~0.88. f_cardigan 은 무릎 뼈가 거의 한가운데(0.05)에 박혀 있어
+       뼈를 minGap 만큼 벌리면 치마 옆자락이 찢어진다 → 그 오차(off)를 빼고 '보이는 무릎'이 minGap 이 되게 한다.
+       정상 리그는 off = 0 → 참고 구현과 같은 식(무릎 minGap · 발목 X = 무릎 X) */
+    var bindOff = 0;
+    root.traverse(function(o){
+      if (bindOff || !o.isSkinnedMesh || !o.skeleton) return;
+      var bx = function(b){ var i = o.skeleton.bones.indexOf(b); if (i < 0) return NaN; var m = o.skeleton.boneInverses[i]; return Math.abs(m.determinant()) < 1e-12 ? NaN : new THREE.Matrix4().copy(m).invert().elements[12]; };
+      var kn = Math.abs(bx(legs[0].low) - bx(legs[1].low)), ft = Math.abs(bx(legs[0].foot) - bx(legs[1].foot)), q = kn / ft;
+      if (isFinite(q) && q < 0.5) bindOff = 1 - q / 0.85;
+    });
+    function setWorldQ(bone, q){
+      bone.quaternion.copy(worldQ(bone.parent).invert().multiply(q));
+      bone.updateWorldMatrix(false, true);
+    }
+    /* 뼈 길이를 유지한 채 끝점의 좌우(X)만 x 로 옮긴 목표점 */
+    function withX(start, end, x){
+      var L = start.distanceTo(end);
+      var dx = THREE.MathUtils.clamp(x - start.x, -L, L);
+      var r = Math.hypot(end.y - start.y, end.z - start.z);
+      var k = r > 1e-6 ? Math.sqrt(L * L - dx * dx) / r : 0;
+      return new THREE.Vector3(start.x + dx, start.y + (end.y - start.y) * k, start.z + (end.z - start.z) * k);
+    }
+    /* bone→child 방향이 target(루트 로컬)을 향하도록 회전 */
+    function aim(bone, child, target){
+      var o = bone.getWorldPosition(new THREE.Vector3());
+      var from = child.getWorldPosition(new THREE.Vector3()).sub(o).normalize();
+      var to = root.localToWorld(target.clone()).sub(o).normalize();
+      var dq = new THREE.Quaternion().setFromUnitVectors(from, to);
+      setWorldQ(bone, worldQ(bone).premultiply(dq));
+    }
+    function apply(weight){
+      if (weight == null) weight = 1;
+      if (weight <= 0) return;
+      root.updateWorldMatrix(true, true);
+      var half = minGap / root.getWorldScale(new THREE.Vector3()).x / 2;
+      var c = centerX(), off = half * bindOff;   /* 정상 리그 0 */
+      for (var j = 0; j < legs.length; j++){
+        var l = legs[j];
+        var footQ = worldQ(l.foot);
+        /* 1) 무릎: 자기 쪽으로 최소 half 만큼 바깥 */
+        var H = pos(l.up), K = pos(l.low);
+        var kx = c + l.side * Math.max(l.side * (K.x - c), half - off);
+        aim(l.up, l.low, withX(H, K, THREE.MathUtils.lerp(K.x, kx, weight)));
+        /* 2) 정강이: 정면에서 수직 (발목 X = 무릎 X) */
+        var K2 = pos(l.low), A = pos(l.foot);
+        aim(l.low, l.foot, withX(K2, A, THREE.MathUtils.lerp(A.x, K2.x + l.side * off, weight)));
+        /* 3) 발 방향 원복 */
+        setWorldQ(l.foot, footQ);
+      }
+    }
+    /* 진단(루트 로컬): knee 자체가 자기 쪽 거리 · shinOut > 0 이면 정강이 바깥 꺾임 */
+    function measure(){
+      root.updateWorldMatrix(true, true);
+      var c = centerX();
+      return legs.map(function(l){
+        var K = pos(l.low), A = pos(l.foot);
+        return { knee: l.side * (K.x - c), shinOut: l.side * (A.x - K.x) };
+      });
+    }
+    /* 보정 직전(믹서가 쓴) 원본 자세 보관 → 다음 mixer.update 직전에 되돌린다 */
+    var bones = names.map(function(n){ return got[n]; }), raw = bones.map(function(b){ return b.quaternion.clone(); });
+    function keep(){ for (var a = 0; a < 6; a++) raw[a].copy(bones[a].quaternion); }
+    function restore(){ for (var b = 0; b < 6; b++) bones[b].quaternion.copy(raw[b]); }
+    return { apply: apply, measure: measure, keep: keep, restore: restore, bones: bones.map(function(b){ return b.name; }),
+      bindOff: bindOff, setGap: function(g){ minGap = +g; }, gap: function(){ return minGap; } };
+  }
+  /* 아바타(옷) 교체마다 새 뼈에 다시 붙인다 — 성공/실패를 벌별로 기록(진단) */
+  function v4LegEnsure(){
+    var H = S.human; if (!H || !H.root) return null;
+    if (V4LEG.root === H.root) return V4LEG.fix;
+    V4LEG.root = H.root; V4LEG.fix = null; V4LEG.err = null; V4LEG.applied = false;
+    try { V4LEG.fix = v4MakeLegFix(H.root, { minGap: V4LEG.minGap }); }
+    catch (eL) { V4LEG.err = String((eL && eL.message) || eL); try { console.warn('[v4 leg] 보정 부착 실패: ' + V4LEG.err); } catch (eCw) {} }
+    try { V4LEG.log[V37.gender + '_' + V37.outfit] = V4LEG.fix ? 'ok' : V4LEG.err; } catch (eLg) {}
+    return V4LEG.fix;
+  }
+  function v4LegRestore(){
+    if (!V4LEG.applied) return;
+    V4LEG.applied = false;
+    if (V4LEG.fix && S.human && V4LEG.root === S.human.root) V4LEG.fix.restore();
+  }
+  function v4LegFrame(){
+    var H = S.human; if (!H || !H.actions) return;
+    var fix = v4LegEnsure(), w = 0;
+    V4LEG.frames++;
+    if (V4LEG.on) for (var i = 0; i < V4LEG_CLIPS.length; i++){ var a = H.actions[V4LEG_CLIPS[i]]; if (a && a.isScheduled()) w += a.getEffectiveWeight(); }
+    w = Math.max(0, Math.min(1, w)); V4LEG.weight = w;
+    if (!fix || w <= 0.001) return;
+    fix.keep(); fix.apply(w); V4LEG.applied = true;
+  }
+  function v4LegInfo(){
+    var fix = v4LegEnsure(), o = { on: V4LEG.on, minGap: V4LEG.minGap, attached: !!fix, err: V4LEG.err, bones: fix ? fix.bones : null, bindOff: fix ? +fix.bindOff.toFixed(3) : null, weight: +V4LEG.weight.toFixed(3), frames: V4LEG.frames, mixerUpdates: V4LEG.mixN, log: V4LEG.log };
+    if (fix){
+      var ws = V4LEG.root.getWorldScale(new THREE.Vector3()).x, m = fix.measure();
+      o.kneeGap = +((m[0].knee + m[1].knee) * ws).toFixed(4);
+      o.shinOut = m.map(function(q){ return +(q.shinOut * ws).toFixed(4); });
+    }
+    return o;
   }
 
   function v37ApplyHero(gender, outfit, silent){
@@ -12404,31 +12997,41 @@ cat:[
       if (!rec.w) rec.w = [];
       var dk = dayKey();
       if (rec.w.indexOf(dk) >= 0){ toast('오늘은 이미 물을 줬어요 · 내일 또 줘요'); return; }
-      rec.w.push(dk); v36SaveSlot(slot); waterFx(slot); addReward(0, 2);
-      toast('물을 줬어요! 내일 또 줘요');
+      var _wDone = function(){
+        if (v36RecOf(slot) !== rec || rec.w.indexOf(dk) >= 0) return;   // 그 사이 바뀐 밭 · 이미 준 물 = 지급 0
+        rec.w.push(dk); v36SaveSlot(slot); addReward(0, 2);
+        toast('물을 줬어요! 내일 또 줘요');
+        v36SyncSlot(slot);
+        v37PlotBarRefresh(slot);
+      };
+      if (MOVE_ON){ if (!v4WorkBegin('water:' + slot.id, 2.4, _wDone)) return; mvFaceTo(slot.x, slot.z); }   // 3차 모션: 물을 다 준 뒤 1회 지급
+      waterFx(slot);
       try { v4Sfx('clean'); } catch (eS2) {}
-      v36SyncSlot(slot);
-      v37PlotBarRefresh(slot);
+      if (!MOVE_ON) _wDone();
       return;
     }
     if (act === 'harvest'){
       if (!rec || day < 7){ toast('아직 다 자라지 않았어요'); return; }
+      if (MOVE_ON && !v4WorkBegin('harvest:' + slot.id, 2.2, function(){ if (v36RecOf(slot) === rec && v36DayOf(rec) >= 7) v4HarvestNow(slot, rec); })) return;   // 3차 모션: 삽질이 끝난 뒤 1회 지급
       try { if (!v4AnimPlayOnce('Digging', 2200, { tool: 'tool_shovel', side: 'R', target: slot })) v36PlayTool('dig', slot, 1.05); } catch (eTh) {}   // 최종: anim_pack Digging(안전 태그 통과 시) · 폴백 호미 모션
-      var legendHit = false;
-      try { legendHit = (typeof v35Harvest === 'function') ? v35Harvest(slot) : false; } catch (e) {}
-      if (!legendHit){
-        var sp = slot.species || (rec && rec.sp);
-        try { v4PlantSeen(sp); } catch (ePsn) {}   // 2차 패치: 도감 식물 탭 기록
-        slot.rec = null; slot.day = 0;
-        setSlotStage(slot, 0);
-        addReward(10, 5);
-        var _flAdd = false; try { _flAdd = !!(sp && v4FlowerAdd(sp)); } catch (eFlA) {}   // 24번: 수확한 꽃은 꽃 주머니에
-        toast('수확 완료! +10 코인 · +5 경험치' + (sp ? ' · ' + v35PlantLabel(sp) : '') + (_flAdd ? ' · 꽃 주머니에 담았어요' : ''));
-        sparkleAt(slot.x, 0.28, slot.z);
-        try { v4Sfx('coin'); } catch (eS3) {}
-        try { var _nbk = nearestDogTo(slot.x, slot.z); if (_nbk) v37BarkFor(_nbk); } catch (eB) {}
-      }
+      if (!MOVE_ON) v4HarvestNow(slot, rec);
       return;
+    }
+  }
+  function v4HarvestNow(slot, rec){
+    var legendHit = false;
+    try { legendHit = (typeof v35Harvest === 'function') ? v35Harvest(slot) : false; } catch (e) {}
+    if (!legendHit){
+      var sp = slot.species || (rec && rec.sp);
+      try { v4PlantSeen(sp); } catch (ePsn) {}   // 2차 패치: 도감 식물 탭 기록
+      slot.rec = null; slot.day = 0;
+      setSlotStage(slot, 0);
+      addReward(10, 5);
+      var _flAdd = false; try { _flAdd = !!(sp && v4FlowerAdd(sp)); } catch (eFlA) {}   // 24번: 수확한 꽃은 꽃 주머니에
+      toast('수확 완료! +10 코인 · +5 경험치' + (sp ? ' · ' + v35PlantLabel(sp) : '') + (_flAdd ? ' · 꽃 주머니에 담았어요' : ''));
+      sparkleAt(slot.x, 0.28, slot.z);
+      try { v4Sfx('coin'); } catch (eS3) {}
+      try { var _nbk = nearestDogTo(slot.x, slot.z); if (_nbk) v37BarkFor(_nbk); } catch (eB) {}
     }
   }
   function v4PlantNow(slot){
@@ -14375,8 +14978,8 @@ cat:[
   function v4GardenRunTick(now){
     if (!V4GDRUN.act) return;
     if (v4HardBusy() || V4.sheetOpen){ v4GardenRunStop(); return; }
-    if (S.pendingPlot || S.tapActive || S.tapTarget){ V4GDRUN.wait = 0; return; }
-    if (!V4GDRUN.wait){ V4GDRUN.wait = now + 2600; return; }   // 삽질 · 심기 모션이 끝날 때까지
+    if (S.pendingPlot || S.tapActive || S.tapTarget || v4WorkBusy()){ V4GDRUN.wait = 0; return; }
+    if (!V4GDRUN.wait){ V4GDRUN.wait = now + (MOVE_ON && V4GDRUN.act === 'harvest' ? 500 : 2600); return; }   // 삽질 · 심기 모션이 끝날 때까지
     if (now < V4GDRUN.wait) return;
     V4GDRUN.wait = 0;
     var act = V4GDRUN.act, sl = (act === 'plant' && v4Seeds() <= 0) ? null : v4GardenNearest(act);
@@ -14772,11 +15375,11 @@ cat:[
      화면을 껐거나(탭 숨김) 같이 텃밭·소품에 들른 시간(strollPaused)은 세지 않는다. */
   var V4WALKT = { MS: 120000, ms: 0, last: 0 };
   function v4WalkAutoTick(now){
-    if (!S.strolling){ V4WALKT.ms = 0; V4WALKT.last = 0; return; }
+    if (!S.strolling && !(MOVE_ON && ESCORT.phase === 'out')){ V4WALKT.ms = 0; V4WALKT.last = 0; return; }   // 3차 모션: 견사에서 만난 순간부터 산책 시간
     var d = V4WALKT.last ? now - V4WALKT.last : 0; V4WALKT.last = now;
     if (S.strollPaused) return;
     V4WALKT.ms += Math.max(0, Math.min(1000, d));
-    if (V4WALKT.ms < V4WALKT.MS) return;
+    if (V4WALKT.ms < V4WALKT.MS || !S.strolling) return;
     V4WALKT.ms = 0;
     stopStroll();
   }
@@ -14889,6 +15492,7 @@ cat:[
   }
   function v4PlotAct(slot, act){
     if (v4FeedIsOpen()) return;
+    if (v4WorkBusy() && slot && Movement.work.state().active === act + ':' + slot.id) return;   // 3차 모션: 같은 칸 연타 = 하던 작업 계속
     if (S.strolling){   // v4.20: 산책 중에도 강아지·목줄 맨 채 같이 가서 꽃 심기·물주기·수확 → 다시 산책
       var sp0 = null; try { sp0 = v4NearestPlotStand(slot); } catch (eP0) {}
       if (sp0){ try { v4StrollDetourGo('plot', { slot: slot, act: act }, sp0.x, sp0.z); v4Toast('같이 가서 할게요', null, 1600, 'plotgo', true); } catch (eP1) {} }
@@ -17271,8 +17875,9 @@ cat:[
     var g = (typeof ESCORT !== 'undefined' && ESCORT.guest) ? ESCORT.guest : null; if (!g || !g.root || !g.ready) return;
     if (V4_WALKPOOP.pending){
       V4_WALKPOOP.pending.t += dt;
-      if (V4_WALKPOOP.pending.t >= 0.95){
+      if (V4_WALKPOOP.pending.t >= (MOVE_ON && V4STR.act ? 1.9 : 0.95)){
         var p = V4_WALKPOOP.pending; V4_WALKPOOP.pending = null;
+        if (MOVE_ON){ p.x = g.root.position.x; p.z = g.root.position.z; }   // 멈춘 자리
         try { v4SpawnPoopAt(p.x, p.z, { key: 'guest', name: g.name || '아이' }); v4Toast((g.name || '아이') + '가 응가를 했어요 — 치워 주면 +3 코인', null, 2400, 'walkpoop'); } catch (e) {}
       }
       return;
@@ -17281,7 +17886,8 @@ cat:[
     if (now >= V4_WALKPOOP.next){
       V4_WALKPOOP.next = now + 16000 + Math.random() * 18000;
       if (Math.random() < 0.45){
-        v4ReactPlay(g, 'squat', 1.5);
+        if (MOVE_ON && S.strollPaused) return;                       // 3차 모션: 들르는 중에는 다음 기회로
+        if (!(MOVE_ON && v4StrollAct('squat'))) v4ReactPlay(g, 'squat', 1.5);   // 함께 멈춰서 기다려 준다
         V4_WALKPOOP.pending = { t: 0, x: g.root.position.x, z: g.root.position.z };
       }
     }
@@ -17312,7 +17918,9 @@ cat:[
   function v4EscortActive(){ try { return !!(typeof ESCORT !== 'undefined' && ESCORT && ESCORT.phase && ESCORT.phase !== 'idle'); } catch (e) { return false; } }
   function v4StrollDetourGo(kind, data, tx, tz){
     if (!S.human) return null;
-    if (!V4DETOUR.active) V4DETOUR.startedAt = performance.now();
+    if (MOVE_ON) v4StrollActEnd();   // 3차 모션: 개성 동작 중이면 접고 함께 이동
+    V4STR.join = null;
+    if (!V4DETOUR.active || MOVE_ON) V4DETOUR.startedAt = performance.now();
     V4DETOUR.active = true; V4DETOUR.kind = kind || 'walk'; V4DETOUR.data = data || null; V4DETOUR.phase = 'go';
     S.strollPaused = true;
     S.tapRoute = null; S.tapTarget = null; S.tapActive = false; S.unstuck = null; S.blockT = 0;
@@ -17373,6 +17981,7 @@ cat:[
      · 대기 중인 보상 타이머(똥 치우기 _loveT) 취소 · 도구/원샷 모션 정리 · phase 를 go 로 되돌린다 */
   function v4DetourCancelWork(){
     if (!V4DETOUR.active) return false;
+    v4WorkCancel();   // 3차 모션: 장부에서 지움 → 지급 0
     try {
       if (V4DETOUR.kind === 'poop' && V4DETOUR.data && V4DETOUR.data._loveT){ clearTimeout(V4DETOUR.data._loveT); V4DETOUR.data._loveT = 0; }
     } catch (e0) {}
@@ -17405,8 +18014,10 @@ cat:[
        updateStrollMv 의 Movement.heel 한 곳만 기록(같은 프레임에 두 곳이 게스트를 덮어쓰던 1프레임 이중 쓰기 제거). */
     if (V4DETOUR.phase === 'work'){
       var anim = (typeof V36_TOOL !== 'undefined') ? V36_TOOL.anim : null;
+      if (v4WorkBusy()) return;                                                  // 3차 모션: 보상 지급까지 끝난 뒤에 산책 재개
+      if (MOVE_ON && V4ANIM.oneshot && now <= V4DETOUR.workUntil + 1200) return;  // 심기 모션도 끝까지
       if ((!anim && now >= V4DETOUR.workAt) || now > V4DETOUR.workUntil) v4DetourResume();
-    } else if (V4DETOUR.phase === 'go' && now > V4DETOUR.startedAt + 32000){
+    } else if (V4DETOUR.phase === 'go' && now > V4DETOUR.startedAt + (MOVE_ON ? 90000 : 32000)){
       v4DetourResume();
     }
   }
@@ -18111,7 +18722,7 @@ cat:[
     V36LOOP.last = _nm;
     var dt = Math.min(S.clock.getDelta(), 0.05);
     var now = _nm;
-    if (S.human) S.human.mixer.update(dt);
+    if (S.human){ v4LegRestore(); S.human.mixer.update(dt); V4LEG.mixN++; v4LegFrame(); }   // 3차 모션: 되돌리기 → mixer 1회 → 다리 보정 1회
     if (S.dogs && S.dogs.length){
       for (var di = 0; di < S.dogs.length; di++){
         var dg = S.dogs[di];
@@ -18127,7 +18738,7 @@ cat:[
     updateSnow(dt);   // v3.4 (#9) 겨울 눈 입자
     updateRain(dt);   // v3.5: 비 입자
     if (typeof v35Update === 'function') v35Update(dt, now);   // v3.5: 로스터 LOD · 목줄 · 동행 · 자연물 · 이름표 · 새 옷
-    if (MOVE_ON){ try { Movement.tick(dt); } catch (eMvT) {} }   // 1단계 코어: 사람 → 동행견 순서로 이번 프레임 transform 단일 기록
+    if (MOVE_ON){ try { Movement.work.tick(dt); Movement.tick(dt); } catch (eMvT) {} }   // 1단계 코어: 사람 → 동행견 순서로 이번 프레임 transform 단일 기록
     updateTimers(now);
     updateCamRubber(dt);   // v3.4 (#10): 좌우 회전 고무줄 복귀
     var tw = S.cameraTween;
@@ -18495,6 +19106,76 @@ cat:[
           },
           /* v4.16 (48/49번) 검수용 — 동행견 상태 · 목줄 유효성 · 상태 가드 */
           /* v4.16 검수용: 게임 루프를 렌더 없이 고정 dt 로 진행 (소프트웨어 GL 환경에서 걷기·동행 검증용) */
+          /* 3차 모션 진단 — 다리 보정(24벌) · hybridGallop(21종) */
+          v4leg: {
+            info: v4LegInfo,
+            set: function(o){ o = o || {}; if (o.on != null) V4LEG.on = !!o.on; if (o.minGap != null){ V4LEG.minGap = +o.minGap; if (V4LEG.fix) V4LEG.fix.setGap(V4LEG.minGap); } return v4LegInfo(); },
+            pose: function(clip, phase){   // 클립을 한 자세에 멈춰 세운다(확인·촬영용) — 이후 자세는 게임 루프의 mixer.update + 보정이 그대로 만든다
+              var H = S.human, a = H && H.actions[clip]; if (!a) return null;
+              H.mixer.stopAllAction(); a.reset(); a.enabled = true; a.setEffectiveWeight(1); a.play();
+              a.time = (phase || 0) * a.getClip().duration; a.setEffectiveTimeScale(0); H.current = a;
+              return { clip: clip, t: a.time, dur: a.getClip().duration };
+            },
+            sweep: function(clip, n){   // 한 바퀴 n등분: 보정 전/후 무릎 간격(좌우 합 · wu)과 정강이 꺾임, 뼈 길이 오차
+              var H = S.human, fix = v4LegEnsure(); if (!fix || !this.pose(clip, 0)) return null;
+              n = n || 16; var ws = H.root.getWorldScale(new THREE.Vector3()).x, act = H.current, o = { clip: clip, raw: [], fix: [], shinRaw: 0, shinFix: 0 };
+              v4LegRestore();
+              for (var i = 0; i < n; i++){
+                act.time = i / n * act.getClip().duration; H.mixer.update(0);
+                var m0 = fix.measure(); fix.keep(); fix.apply(1); var m1 = fix.measure(); fix.restore();
+                o.raw.push(+((m0[0].knee + m0[1].knee) * ws).toFixed(4)); o.fix.push(+((m1[0].knee + m1[1].knee) * ws).toFixed(4));
+                m0.forEach(function(q){ o.shinRaw = Math.max(o.shinRaw, Math.abs(q.shinOut * ws)); }); m1.forEach(function(q){ o.shinFix = Math.max(o.shinFix, Math.abs(q.shinOut * ws)); });
+              }
+              o.rawMin = Math.min.apply(null, o.raw); o.fixMin = Math.min.apply(null, o.fix); o.fixMax = Math.max.apply(null, o.fix);
+              return o;
+            }
+          },
+          v4route: {
+            force: function(z){ V4ROUTE.force = V4ROUTE.ways[z] ? z : ''; return V4ROUTE.force; },
+            state: function(){ return { on: V4ROUTE.on, zone: V4ROUTE.zone, name: V4ROUTE.name, len: +V49_LOOP.len.toFixed(2), hist: V4ROUTE.hist, fail: V4ROUTE.fail, join: !!V4STR.join, joins: V4STR.joins, fails: V4STR.fails, act: V4STR.act, actIn: +(V4STR.actIn || 0).toFixed(1), greets: V4STR.greets, timer: V4WALKT.ms, timerMax: V4WALKT.MS }; },
+            build: function(){ var o = []; Object.keys(V4ROUTE.ways).forEach(function(z){ V4ROUTE.ways[z].forEach(function(v){ var b = v4RouteBuild(v.p); o.push({ zone: z, name: v.n, ok: !!b, len: b ? +b.len.toFixed(1) : 0, pts: b ? b.pts.map(function(p){ return [+p.x.toFixed(2), +p.z.toFixed(2)]; }) : [] }); }); }); return o; },
+            histogram: function(n){ var h = {}; for (var i = 0; i < n; i++){ var z = Movement.pickZone(); h[z] = (h[z] || 0) + 1; } return h; },
+            act: v4StrollAct
+          },
+          v4work: {
+            state: function(){ return Movement.work.state(); }, cancel: v4WorkCancel,
+            coin: function(){ return { coin: P2.coin, exp: P2.exp }; },
+            slot: function(id, day){   // 확인용: 그 칸을 day 일차 식물로(메모리) — day 0 = 빈 칸
+              var sl = null; P2.slots.forEach(function(q){ if (q.id === id || (!id && !sl)) sl = q; }); if (!sl) return null;
+              if (day != null){ sl.rec = day ? { p: Date.now() - (day - 1) * 86400000 - 1000, w: [], sp: null, nb: 1 } : null; if (ST.data){ if (sl.rec) ST.data.slots[sl.id] = sl.rec; else delete ST.data.slots[sl.id]; } setSlotStage(sl, v36VisualOf(day)); }
+              return { id: sl.id, x: sl.x, z: sl.z, day: v36DayOf(v36RecOf(sl)), w: sl.rec && sl.rec.w ? sl.rec.w.length : 0 };
+            },
+            plot: function(id, act){ var sl = null; P2.slots.forEach(function(q){ if (q.id === id) sl = q; }); if (sl) v4PlotAct(sl, act); return !!sl; },
+            poops: function(){ return P2.poops.filter(function(p){ return p.alive; }).map(function(p){ return { id: p.id, x: p.x, z: p.z }; }); },
+            tapPoop: function(id){ var po = null; P2.poops.forEach(function(p){ if (p.alive && (!id || p.id === id)) po = po || p; }); if (po) v4TapPoop(po); return po ? po.id : null; }
+          },
+          v4hyb: {
+            info: v4HybInfo,
+            guest: function(){ var g = ESCORT.guest; return g ? { type: g.type, hybrid: g.hybrid, clip: g.cur ? g.cur.getClip().name : null, ts: g.cur ? +g.cur.getEffectiveTimeScale().toFixed(3) : 0, actions: Object.keys(g.actions || {}) } : null; },
+            mixers: function(){ return ROSTER.npcs.concat(ESCORT.guest ? [ESCORT.guest] : []).map(function(n){ return { key: n.key, type: n.type, hybrid: n.hybrid, has: !!(n.actions && n.actions['GallopHybrid']) }; }); },
+            bakeUrls: function(list){   // [{type,url}] 전부 읽어 구워 본다(24종 점검) → 게임과 같은 v4HybRec 사용
+              v4HybLoad();
+              return new Promise(function(done){
+                var i = 0, out = [];
+                (function next(){
+                  if (V4HYB.state === 'loading'){ setTimeout(next, 50); return; }
+                  if (i >= list.length){ done(out); return; }
+                  var it = list[i++];
+                  loadGLB(it.url).then(function(g){ var r = v4HybRec(g, it.type); out.push({ type: it.type, status: r ? r.status : 'not_ready', reason: r ? r.reason : V4HYB.err, warns: r ? r.warns : [], ms: r ? r.ms : 0, lift: r ? r.lift : 0 }); setTimeout(next, 0); },
+                    function(e){ out.push({ type: it.type, status: 'load_error', reason: String(e && e.message || e), warns: [] }); setTimeout(next, 0); });
+                })();
+              });
+            },
+            pose: function(type, url, x, z, yaw, clip, phase){   // 확인·촬영용: 임의 품종 1마리를 세우고 클립 한 자세로 멈춘다
+              return new Promise(function(done){ loadGLB(url).then(function(g){
+                var ch = setupChar(g, { x: x, z: z, rotY: yaw || 0 }, v37DogH(type), false); v4HybAttach(ch, g, type, true);
+                (function wait(){ if (ch.hybrid === 'pending'){ setTimeout(wait, 60); return; }
+                  var nm = clip || v4FastClipName(ch), a = ch.actions[nm]; a.reset().play(); a.time = (phase || 0) * a.getClip().duration; ch.mixer.update(0);
+                  window.__world.__posed = { set: function(p){ a.time = p * a.getClip().duration; ch.mixer.update(0); }, remove: function(){ S.scene.remove(ch.root); } };
+                  done({ clip: nm, hybrid: ch.hybrid, h: ch.height }); })();
+              }); });
+            }
+          },
           v4Sim: function(sec, step){
             step = step || 0.05; var n = Math.max(1, Math.ceil((sec || 1) / step)), i, dt, now;
             for (i = 0; i < n; i++){
@@ -18505,7 +19186,7 @@ cat:[
               try { updateDoors(dt); } catch (e2) {}
               try { updateFx(dt); } catch (e3) {}
               try { if (typeof v35Update === 'function') v35Update(dt, now); } catch (e4) {}
-              try { if (MOVE_ON) Movement.tick(dt); } catch (e8) {}   // 1단계 코어: 고정 dt 시뮬도 같은 단일 기록자
+              try { if (MOVE_ON){ Movement.work.tick(dt); Movement.tick(dt); } } catch (e8) {}   // 1단계 코어: 고정 dt 시뮬도 같은 단일 기록자
               try { updateTimers(now); } catch (e5) {}
               try { updateBubbles(now); } catch (e6) {}
               try { if (typeof updateNet === 'function') updateNet(dt); } catch (e7) {}
