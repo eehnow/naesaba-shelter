@@ -1,12 +1,12 @@
-/* 내사바 v4 전용 Service Worker — /naesaba-shelter/v4/ 만 담당한다. (v4.23d: 캐시 이름 naesaba-v4-v23d · 전 게시판 목록 썸네일 자동 표시(정적 thumbMap 우선 → 없는 글만 image_url 소량 보충, base64 차단, 유튜브·틱톡·멍냥신문 JSON·자유글 URL 모두) + onerror 태그 타일 폴백 · 아이 댓글 삭제 확인 시트([취소]/[삭제] · 뒤로가기/Esc) · 홈 '최근 소식' 4개(같은 태그 최대 1개) + 카드 안 최신 댓글 1줄 · 별도 '최근 댓글' 섹션 삭제 · v4.23c: Lv.N 배지·+아이 정보 추가 알약·새 댓글 알림·[+ 글쓰기] 시트)
-   - 캐시는 'naesaba-v4-v23d' 하나뿐이다. 루트(main) SW 의 'naesaba-shell-*' 캐시와 완전히 분리된다.
+/* 내사바 v4 전용 Service Worker — /naesaba-shelter/v4/ 만 담당한다. (v4.23e: 캐시 이름 naesaba-v4-v23e · 아이 자세히 사진 위치 맞추기 확대 시 옆 사진이 현재 사진 위로 삐져나오던 것 수정(.v2-mag-slide overflow:hidden) · '+ 아이 정보 추가 ✎' 빈 상태도 배경·테두리·블러·그림자 없이 흰 텍스트 + 연한 ✎만 · v4.23d: 전 게시판 목록 썸네일 자동 표시 + onerror 태그 타일 폴백 · 아이 댓글 삭제 확인 시트 · 홈 '최근 소식' 4개 + 카드 안 최신 댓글 1줄)
+   - 캐시는 'naesaba-v4-v23e' 하나뿐이다. 루트(main) SW 의 'naesaba-shell-*' 캐시와 완전히 분리된다.
    - activate 에서 지우는 것은 'naesaba-v4-' 로 시작하는 옛 캐시(naesaba-v4-v1 등)뿐이다.
      main 캐시(naesaba-shell-*)·localStorage 는 절대 건드리지 않는다.
    - Supabase(co주소) REST/Auth/Storage 요청은 절대 가로채지도, 캐시에 넣지도 않는다(그대로 네트워크로 통과).
    - /v4/ 밖의 같은 출처 요청도 건드리지 않는다.
    - network-first: 온라인일 땐 항상 새 내용, 오프라인일 때만 캐시로 응답한다.
      (같은 출처 /v4/ 정적 셸·에셋·WebP 썸네일만 응답 후 캐시에 복사한다) */
-const CACHE = 'naesaba-v4-v23d';
+const CACHE = 'naesaba-v4-v23e';
 const CACHE_PREFIX = 'naesaba-v4-';
 const V4_BASE = new URL('./', self.location.href).pathname; /* '/naesaba-shelter/v4/' */
 const SUPABASE_HOST = /(^|\.)supabase\.co$/i;
