@@ -16336,7 +16336,7 @@ cat:[
       else {
         var ca = W3T.compActual || {};
         function _cl(nm){ return nm === 'RunFix' ? 'Run 보정' : nm === 'Run' ? 'Run 원본' : (nm || '—'); }
-        cpI.textContent = '사람 ' + _cl(ca.heroClip) + (ca.heroFallback ? '(대체)' : '') + ' ' + cdef.heroTs + 'x · ' + (W3T.pet ? W3T.pet.p.name + ' ' : '') + _cl(ca.dogClip) + (ca.dogFallback ? '(대체)' : '') + ' ' + cdef.dogTs + 'x' + (W3T_ANIM.state !== 'ready' ? ' · Run 로딩…' : '');
+        cpI.textContent = '사람 ' + _cl(ca.heroClip) + (ca.heroFallback ? '(대체)' : '') + ' ' + (ca.heroTsActual || cdef.heroTs) + 'x · ' + (W3T.pet ? W3T.pet.p.name + ' ' : '') + _cl(ca.dogClip) + (ca.dogFallback ? '(대체)' : '') + ' ' + (ca.dogTsActual || cdef.dogTs) + 'x' + (W3T_ANIM.state !== 'ready' ? ' · Run 로딩…' : '');
       }
     }
     var xBtns = el.querySelectorAll('[data-w3t-xleg]');
@@ -16902,6 +16902,7 @@ cat:[
         var ts = def.heroTs;
         if (res.fallback && res.name === 'Walk') ts = Math.max(0.85, Math.min(2.4, (def.speed || 0.5) / 0.50));   /* Run 없는 아바타(22뼈 리그) → 빠른 걷기로 대체 */
         H.actions[res.name].setEffectiveTimeScale(ts);
+        W3T.compActual.heroTsActual = +(+ts).toFixed(2);
       } catch (eAh) {}
     }
     try { w3tSyncHud(); } catch (eSh0) {}
@@ -16923,6 +16924,7 @@ cat:[
         }
         act.setEffectiveTimeScale(def.dogTs);
         rec.cur = act; rec.clip = res.name; rec.speed = def.dogTs;
+        W3T.compActual.dogTsActual = def.dogTs;
       } catch (eAd) {}
     }
     try { w3tSyncHud(); } catch (eSh1) {}
@@ -17184,8 +17186,8 @@ cat:[
     return {
       idx: W3T.comp, name: def.name, count: W3T_COMP_DEFS.length,
       def: { hero: def.hero, heroTs: def.heroTs, dog: def.dog, dogTs: def.dogTs, speed: def.speed },
-      heroWant: ca ? ca.heroWant : null, heroClip: ca ? ca.heroClip : null, heroFallback: !!(ca && ca.heroFallback),
-      dogWant: ca ? ca.dogWant : null, dogClip: ca ? ca.dogClip : null, dogFallback: !!(ca && ca.dogFallback),
+      heroWant: ca ? ca.heroWant : null, heroClip: ca ? ca.heroClip : null, heroFallback: !!(ca && ca.heroFallback), heroTsActual: ca ? ca.heroTsActual : null,
+      dogWant: ca ? ca.dogWant : null, dogClip: ca ? ca.dogClip : null, dogFallback: !!(ca && ca.dogFallback), dogTsActual: ca ? ca.dogTsActual : null,
       heroNow: hclip, heroNowTs: hts, heroTime: htime, dogNow: dclip, dogNowTs: dts,
       heroPos: H ? [+H.root.position.x.toFixed(3), +H.root.position.z.toFixed(3)] : null,
       heroYaw: H ? +H.root.rotation.y.toFixed(3) : null,
