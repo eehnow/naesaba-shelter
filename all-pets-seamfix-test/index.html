@@ -40,24 +40,33 @@ body{
 #err{position:absolute;left:14px;right:14px;top:14px;padding:10px 12px;border-radius:12px;background:#fff3ef;border:1px solid rgba(180,60,30,.25);color:#8a2c10;font-size:12px;font-weight:700;display:none;z-index:4;}
 #err.show{display:block;}
 #panel{flex:0 0 auto;z-index:3;padding:8px 10px calc(var(--safe-b) + 8px);background:rgba(255,255,255,.82);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--line);border-radius:18px 18px 0 0;box-shadow:0 -4px 18px rgba(30,53,39,.07);display:flex;flex-direction:column;gap:6px;}
-#animalSel{width:100%;appearance:none;-webkit-appearance:none;padding:9px 30px 9px 12px;border-radius:12px;border:1px solid var(--line);background:var(--btn) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%235d7364' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 12px center;font-size:14px;font-weight:800;color:var(--ink);outline:none;}
+#navRow{display:flex;align-items:center;gap:8px;}
+#navRow .navArrow{flex:0 0 56px;height:52px;border-radius:14px;border:1px solid var(--line);background:#fff;color:var(--ink);font-family:inherit;font-size:18px;font-weight:800;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(30,53,39,.10);touch-action:manipulation;}
+#navRow .navArrow:active{transform:scale(.95);background:#eef6ea;}
+#navRow .navArrow:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
+#navMid{flex:1 1 0;min-width:0;text-align:center;line-height:1.12;}
+#navName{font-size:16px;font-weight:800;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#navIdx{font-size:11.5px;font-weight:800;color:var(--accent-deep);font-variant-numeric:tabular-nums;margin-top:2px;}
+#animalSel{width:100%;appearance:none;-webkit-appearance:none;padding:7px 28px 7px 11px;border-radius:11px;border:1px solid var(--line);background:var(--btn) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%235d7364' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 11px center;font-size:12.5px;font-weight:800;color:var(--ink);outline:none;}
 #meta{font-size:11px;line-height:1.35;color:var(--ink-soft);padding:0 3px;}
 #meta b{color:var(--ink);font-weight:800;}
 #meta .ok{color:var(--accent-deep);font-weight:800;}
 #meta .fix{color:var(--accent);font-weight:800;}
 .seg{display:flex;gap:4px;background:rgba(30,53,39,.06);padding:3px;border-radius:12px;}
-.seg button{flex:1 1 0;border:0;background:transparent;padding:7px 4px;border-radius:9px;font-size:12px;font-weight:800;color:var(--ink-soft);cursor:pointer;font-family:inherit;white-space:nowrap;}
+.seg button{flex:1 1 0;border:0;background:transparent;padding:9px 4px;border-radius:9px;font-size:12px;font-weight:800;color:var(--ink-soft);cursor:pointer;font-family:inherit;white-space:nowrap;touch-action:manipulation;}
 .seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 4px rgba(30,53,39,.14);}
 .seg button:disabled{opacity:.38;}
 .seg button.locked{opacity:.4;pointer-events:none;}
 .seg.accent button.on{background:var(--accent);color:#fff;}
 #motions{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;}
-#motions button{border:1px solid var(--line);background:var(--btn);padding:6px 11px;border-radius:999px;font-size:12px;font-weight:800;color:var(--ink-soft);cursor:pointer;font-family:inherit;line-height:1.2;}
+#motions button{min-height:40px;border:1px solid var(--line);background:var(--btn);padding:6px 12px;border-radius:999px;font-size:12.5px;font-weight:800;color:var(--ink-soft);cursor:pointer;font-family:inherit;line-height:1.2;touch-action:manipulation;}
+#motions button[data-clip="Gallop"],#motions button[data-clip="Trot"]{border-color:rgba(43,154,97,.45);background:#f4fbf6;color:var(--accent-deep);}
 #motions button.on{background:var(--accent);border-color:var(--accent);color:#fff;}
 #ctrlRow{display:flex;gap:6px;}
 #ctrlRow .seg{flex:1 1 0;}
 .hidden{display:none !important;}
-#scanBtn{border:1px solid var(--line);background:#fff;padding:7px;border-radius:10px;font-family:inherit;font-size:12px;font-weight:800;color:var(--ink);}
+#scanBtn{border:1px solid var(--line);background:#fff;padding:8px;border-radius:10px;font-family:inherit;font-size:12px;font-weight:800;color:var(--ink);touch-action:manipulation;}
+#now .spd{color:var(--accent-deep);font-weight:800;font-variant-numeric:tabular-nums;}
 </style>
 </head>
 <body>
@@ -73,26 +82,35 @@ body{
     <div id="err"></div>
   </div>
   <div id="panel">
+    <div id="navRow">
+      <button id="prevBtn" class="navArrow" type="button" aria-label="이전 동물">◀</button>
+      <div id="navMid" aria-live="polite">
+        <div id="navName"></div>
+        <div id="navIdx"></div>
+      </div>
+      <button id="nextBtn" class="navArrow" type="button" aria-label="다음 동물">▶</button>
+    </div>
     <select id="animalSel" aria-label="동물·펫의상 선택"></select>
-    <div id="meta"></div>
+    <div id="motions"></div>
     <div id="modeSeg" class="seg accent">
       <button data-mode="orig">기존 원본</button>
       <button data-mode="fixed">수정 후</button>
       <button data-mode="duo">나란히 비교</button>
     </div>
     <div id="cleanBadge" class="seg hidden"><button disabled>솔기 불일치 0건 · 늘어남은 따로 검사</button></div>
-    <button id="scanBtn" type="button">늘어남 검사</button>
-    <div id="motions"></div>
     <div id="ctrlRow">
       <div id="speedSeg" class="seg">
         <button data-speed="0.5">0.5x</button>
-        <button data-speed="1">1x</button>
+        <button data-speed="1">1.0x</button>
+        <button data-speed="1.25">1.25x</button>
       </div>
       <div id="camSeg" class="seg">
         <button data-view="front">정면</button>
         <button data-view="side">옆면</button>
       </div>
     </div>
+    <button id="scanBtn" type="button">늘어남 검사</button>
+    <div id="meta"></div>
   </div>
 </div>
 
@@ -133,10 +151,11 @@ body{
     {id:'baekgu_vest', name:'백구 조끼', grp:'펫의상', src:'../world3d-v4/assets/pets/baekgu_vest.glb', fx:'./baekgu_vest_stretchfix.glb', sb:684152, sa:676844, vb:39663, dup:12400, mb:0, ma:0, clips:4}
   ];
   var GRPS = ['강아지','고양이','펫의상'];
+  var CLIP_ORDER = ['Gallop','Trot','Walk','Idle','Sit','Sniff','Jump','Sleep','Belly'];
   var FADE = 0.28, FOV = 30, TARGET_H = 0.60, SEP = 0.78, GLB_VER = 'sf2';
   var VIEWS = { front: { azim: 0, elev: 10 }, side: { azim: 90, elev: 10 } };
 
-  var state = { idx: 0, mode: 'duo', clip: 'Walk', speed: 1, view: 'side' };
+  var state = { idx: 0, mode: 'duo', prefMode: 'duo', clip: 'Walk', speed: 1, view: 'side' };
   var DOG_H = TARGET_H, DOG_L = 0.72, DOG_W = 0.32;
   var userMoved = false, ready = false, loading = false, camAnim = null, frames = 0;
   var curClips = [];
@@ -146,6 +165,8 @@ body{
   var loadingEl = document.getElementById('loading'), errEl = document.getElementById('err');
   var nowEl = document.getElementById('now'), metaEl = document.getElementById('meta');
   var selEl = document.getElementById('animalSel');
+  var prevBtn = document.getElementById('prevBtn'), nextBtn = document.getElementById('nextBtn');
+  var navNameEl = document.getElementById('navName'), navIdxEl = document.getElementById('navIdx');
   var modeSeg = document.getElementById('modeSeg'), modeBtns = [].slice.call(modeSeg.querySelectorAll('button'));
   var cleanBadge = document.getElementById('cleanBadge');
   var motionsEl = document.getElementById('motions');
@@ -460,9 +481,15 @@ body{
     selEl.innerHTML = html;
     selEl.value = String(state.idx);
   }
+  function orderedClips(clips) {
+    var out = [];
+    CLIP_ORDER.forEach(function (c) { if (clips.indexOf(c) >= 0) out.push(c); });
+    clips.forEach(function (c) { if (out.indexOf(c) < 0) out.push(c); });
+    return out;
+  }
   function buildClipButtons() {
     motionsEl.innerHTML = '';
-    curClips.forEach(function (c) {
+    orderedClips(curClips).forEach(function (c) {
       var b = document.createElement('button'); b.type = 'button'; b.textContent = c; b.setAttribute('data-clip', c);
       b.addEventListener('click', function () { setClip(c); });
       motionsEl.appendChild(b);
@@ -478,9 +505,23 @@ body{
     var a = animal(); if (!a.fx) return;
     if (m === state.mode) return;
     clearScan();
-    state.mode = m; userMoved = false;
+    state.prefMode = m; state.mode = m; userMoved = false;
     applySelection();
   }
+  function selectAnimal(i) {
+    if (scanning) return;
+    var n = ANIMALS.length;
+    i = ((i % n) + n) % n;
+    if (i === state.idx) return;
+    clearScan();
+    state.idx = i;
+    selEl.value = String(i);
+    var a = animal();
+    state.mode = a.fx ? state.prefMode : 'fixed';
+    userMoved = false;
+    applySelection();
+  }
+  function stepAnimal(d) { selectAnimal(state.idx + d); }
   function syncButtons() {
     var a = animal(), fixed = !!a.fx;
     modeSeg.classList.toggle('hidden', !fixed);
@@ -496,11 +537,14 @@ body{
     speedBtns.forEach(function (b) { var on = parseFloat(b.getAttribute('data-speed')) === state.speed; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
     camBtns.forEach(function (b) { var on = !userMoved && b.getAttribute('data-view') === state.view; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
   }
+  function fmtSpeed(s) { return (s === 1 ? '1.0' : String(s)) + 'x'; }
   function updateNow() {
     var a = animal();
     var modeTxt = !a.fx ? '원본 (불일치 0)' : state.mode === 'orig' ? '기존 원본' : state.mode === 'fixed' ? '수정 후' : '나란히 비교';
     var cls = (!a.fx || state.mode === 'fixed') ? 'sf' : '';
-    nowEl.innerHTML = '<b>' + a.name + '</b><span>·</span><span class="' + cls + '">' + modeTxt + '</span><span>·</span><span class="cl">' + state.clip + '</span>' + (state.speed === 0.5 ? '<span>·</span><span>0.5x</span>' : '');
+    nowEl.innerHTML = '<b>' + a.name + '</b><span>·</span><span class="' + cls + '">' + modeTxt + '</span><span>·</span><span class="cl">' + state.clip + '</span><span>·</span><span class="spd">' + fmtSpeed(state.speed) + '</span>';
+    navNameEl.textContent = a.name;
+    navIdxEl.textContent = (state.idx + 1) + ' / ' + ANIMALS.length;
     var meta;
     if (a.fx) {
       meta = '겹친 정점 <b>' + fmtNum(a.dup) + '</b>그룹 · 불일치 <b>' + fmtNum(a.mb) + ' → ' + fmtNum(a.ma) + '</b> · ' + fmtKB(a.sb) + '→' + fmtKB(a.sa) + ' · 클립 ' + a.clips;
@@ -511,12 +555,16 @@ body{
   }
   function bindUI() {
     selEl.addEventListener('change', function () {
-      clearScan();
-      state.idx = parseInt(selEl.value, 10) || 0;
-      var a = animal();
-      state.mode = a.fx ? 'duo' : 'fixed';
-      userMoved = false;
-      applySelection();
+      selectAnimal(parseInt(selEl.value, 10) || 0);
+    });
+    prevBtn.addEventListener('click', function () { stepAnimal(-1); });
+    nextBtn.addEventListener('click', function () { stepAnimal(1); });
+    window.addEventListener('keydown', function (e) {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      var t = e.target, tag = t && t.tagName;
+      if (tag === 'SELECT' || tag === 'INPUT' || tag === 'TEXTAREA') return;
+      e.preventDefault();
+      stepAnimal(e.key === 'ArrowRight' ? 1 : -1);
     });
     modeBtns.forEach(function (b) { b.addEventListener('click', function () { setMode(b.getAttribute('data-mode')); }); });
     speedBtns.forEach(function (b) {
@@ -667,7 +715,12 @@ body{
           tagTextA: tagA.textContent, tagTextB: tagB.textContent,
           nowText: nowEl.textContent, metaText: metaEl.textContent,
           modeSegHidden: modeSeg.classList.contains('hidden'), cleanBadgeShown: !cleanBadge.classList.contains('hidden'),
-          errShown: errEl.classList.contains('show')
+          errShown: errEl.classList.contains('show'),
+          navNameText: navNameEl.textContent, navIdxText: navIdxEl.textContent,
+          navNumber: state.idx + 1, navTotal: ANIMALS.length,
+          clipButtons: [].slice.call(motionsEl.querySelectorAll('button')).map(function (b) { return b.textContent; }),
+          speedLabels: speedBtns.map(function (b) { return b.textContent; }),
+          scanResult: scanBtn.dataset.result || null
         };
       }
     };
