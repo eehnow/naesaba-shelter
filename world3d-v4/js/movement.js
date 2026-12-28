@@ -1,0 +1,676 @@
+/* world3d-v4 · js/movement.js — 사람·동행견 이동/회전 단일 기록자 (1단계 코어, 2026-12-29)
+   ── 원칙 ──────────────────────────────────────────────────────────────
+   · 살아있는 사람·동행견의 root.position.xz / root.rotation.y 는 Movement.tick(dt) 한 곳에서만 기록한다.
+   · 산책·에스코트·detour·탭 이동 컨트롤러는 스택에 상태만 올리고(push / pop / replaceTop) transform 은 만지지 않는다.
+   · 스택 맨 위 1개만 실행된다. 끼어들기 = push, 끝나면 pop(아래 상태로 자연 복귀 · 좌표 스냅 없음), 단계 전환 = replaceTop.
+   · 회전은 approachYaw(±π 최단각 · maxYaw 제한)만 쓴다 — 즉시 rotation.y 덮어쓰기(1프레임 180° 반전) 금지.
+   · 이동은 가속/감속 후 기존 collideMove / v49CollR / riverHit 를 그대로 호출하고,
+     충돌로 막힌 뒤의 실제 변위 (nx-px, nz-pz)/dt 로 frameSpd · basisYaw · gait 를 계산한다.
+   · 같은 프레임에 두 번 쓰면(writeCount > 1) 두 번째 쓰기는 버리고 probe 에 남긴다.
+   · 밖에서 root 를 몰래 바꾸면 다음 tick 첫머리에 stats.external 로 잡는다.
+   · 빌드 없는 ES5 IIFE · window.Movement · 롤백은 index.html 의 ?move=0 (window.MOVEMENT_ON = false).
+   ── 범위(1단계 코어) ──────────────────────────────────────────────────
+   · 기존 V49_LOOP 산책 동선과 ESCORT(go/out/stroll/back/in) 흐름 위에서 동작한다.
+   · 작업 액션 전체 리팩터링 · 강아지 개성 액션 · 50/20/20/10 새 동선 그래프는 다음 2·3단계.
+*/
+(function (root) {
+  'use strict';
+
+  var VERSION = 'mv1.0';
+
+  /* ── 설정 (1 wu = 2 m · 기존 V49_LOOP.speed 0.55 wu/s · TAPMOVE.speed 0.64 wu/s 와 같은 단위) ── */
+  var CFG = {
+    human: {
+      walk: 0.55, tap: 0.64, jog: 1.42,
+      accel: 4.0, decel: 7.0,
+      maxYawWalk: 3.6, maxYawRun: 5.0, maxYawWork: 1.8,
+      idleEnter: 0.08, walkEnter: 0.16, runEnter: 1.05, runExit: 0.85,
+      hold: 0.22, stop: 0.02, R: 0.24, basisYawRate: 3.2
+    },
+    dog: {
+      accel: 4.5, decel: 8.0,
+      maxYawWalk: 4.5, maxYawGallop: 6.5, maxYawWork: 2.0,
+      idleEnter: 0.08, walkEnter: 0.16, gallopEnter: 0.90, gallopExit: 0.70,
+      hold: 0.18, stop: 0.03, R: 0.20, basisYawRate: 6.0,
+      minWalk: 0.16, catchupErr: 0.85, catchupMul: 1.35, catchupMax: 1.15, catchupFloor: 0.55
+    },
+    heel: { behind: 0.36, left: 0.28 },     // 사람 basisYaw 기준 뒤 0.36 · 왼쪽 0.28 (빗변 ~0.46)
+    bigJump: 0.15,                           // 한 프레임 이동이 이보다 크면 순간이동으로 기록
+    yawSlack: 0.03                           // Δyaw 허용 여유(rad)
+  };
+
+  var enabled = true;
+  var hooks = {};
+  var human = null;      // 사람 액터
+  var dog = null;        // 동행견 액터 (ESCORT.guest)
+  var leash = null;      // 목줄 한계(0.60) 클램프 요청 — v35UpdateLeash 가 넣고 commit 이 강아지 이동에 적용
+  var time = 0;
+  var lastTick = { dt: 0, t: 0 };
+
+  var stats = {
+    frames: 0, ticks: 0,
+    yawJumps: 0, flutter: 0, moonwalk: 0, doubleWrite: 0, writeMax: 0,
+    external: 0, riverHits: 0, riverBlocks: 0, bigJumps: 0, collisionPush: 0,
+    transitions: 0, guestAnimCalls: 0,
+    yawSamples: [], flutterSamples: [], moonSamples: [], externalSamples: [],
+    riverSamples: [], bigJumpSamples: [], pushSamples: [], doubleSamples: [], transitionLog: []
+  };
+
+  /* ── 수학 헬퍼 ── */
+  function clamp(v, a, b){ return v < a ? a : (v > b ? b : v); }
+  function wrapPi(a){ a = (a + Math.PI) % (Math.PI * 2); if (a < 0) a += Math.PI * 2; return a - Math.PI; }
+  function approachYaw(cur, want, maxYaw, dt){
+    var d = wrapPi(want - cur), m = maxYaw * dt;
+    if (Math.abs(d) <= m) return cur + d;
+    return cur + (d < 0 ? -m : m);
+  }
+  function pushSample(arr, obj, cap){ if (arr.length < (cap || 20)) arr.push(obj); }
+
+  /* ── 액터 ── */
+  function makeActor(kind, rootObj, extra){
+    var sp = CFG[kind];
+    return {
+      kind: kind, root: rootObj, extra: extra || null,
+      speed: 0, frameSpd: 0, moved: 0, lastMove: 0,
+      basisYaw: rootObj.rotation.y,
+      gait: 'idle', gaitAge: 0, prevGait: 'idle', lastChangeAt: 0,
+      stack: [], face: null, trail: [],
+      writes: 0, maxYawApplied: sp.maxYawWalk,
+      moonN: 0,
+      cx: rootObj.position.x, cz: rootObj.position.z, cy: rootObj.rotation.y
+    };
+  }
+  function topOf(a){ return (a && a.stack.length) ? a.stack[a.stack.length - 1] : null; }
+  function replaceTopOf(a, task){ if (a.stack.length) a.stack[a.stack.length - 1] = task; else a.stack.push(task); return task; }
+  function findTask(a, id){ for (var i = 0; i < a.stack.length; i++) if (a.stack[i] && a.stack[i].id === id) return a.stack[i]; return null; }
+
+  function bindHuman(rootObj){
+    if (!rootObj || !rootObj.position) return null;
+    human = makeActor('human', rootObj, null);
+    return human;
+  }
+  function bindDog(guest){
+    if (!guest || !guest.root) return null;
+    if (dog && dog.extra === guest && dog.root === guest.root) return dog;
+    dog = makeActor('dog', guest.root, guest);
+    if (hooks.groundY){ try { dog.root.position.y = hooks.groundY('dog'); } catch (e) {} }
+    return dog;
+  }
+  function unbindDog(){ dog = null; leash = null; }
+
+  /* 목줄 한계 요청 — v35UpdateLeash 가 매 프레임 손(A)·목(B) 좌표와 최대 거리를 넣어 주면
+     commit 이 강아지 이동 뒤에 B 도 같이 이동한다고 보고 초과분만큼 사람 쪽으로 당긴다 (단일 기록 유지) */
+  function setLeash(req){ leash = (req && req.on) ? req : null; }
+
+  /* ── 하드 클램프: 봉선포천(하천) ── */
+  function riverHit(x, z){
+    if (!hooks.riverHit) return false;
+    try { return !!hooks.riverHit(x, z); } catch (e) { return false; }
+  }
+  function slotBlocked(x, z, R){
+    if (riverHit(x, z)) return true;
+    if (hooks.hasColl && hooks.hasColl() && hooks.collide){
+      try {
+        var rr = hooks.collide(x, z, x, z, hooks.collR ? hooks.collR(x, z, R) : R);
+        if (Math.hypot(rr[0] - x, rr[1] - z) > 0.03) return true;
+      } catch (e) {}
+    }
+    if (hooks.inCorridor && hooks.inCorridor(x, z) && hooks.corrZ){
+      try { if (Math.abs(hooks.corrZ(x) - z) > 0.14) return true; } catch (e2) {}
+    }
+    return false;
+  }
+
+  /* ── 걸음 상태(gait) — 문턱 히스테리시스 + 최소 체류 시간(hold) ──
+     · 다음 단계 후보가 hold(사람 0.22s · 개 0.18s) 이상 계속되어야 전이한다 → 단일 프레임 속도 튐으로 인한 떨림 0
+     · 전이 간격도 hold 이상으로 강제(최소 체류 시간 미만 전이 0) */
+  function updateGait(a, spd, dt){
+    var C = CFG[a.kind], g = a.gait, next = g;
+    if (a.kind === 'human'){
+      if (g === 'run') next = (spd < C.runExit) ? 'walk' : 'run';
+      else if (g === 'walk') next = (spd < C.idleEnter) ? 'idle' : (spd >= C.runEnter ? 'run' : 'walk');
+      else next = (spd >= C.walkEnter) ? (spd >= C.runEnter ? 'run' : 'walk') : 'idle';
+    } else {
+      if (g === 'gallop') next = (spd < C.gallopExit) ? 'walk' : 'gallop';
+      else if (g === 'walk') next = (spd < C.idleEnter) ? 'idle' : (spd >= C.gallopEnter ? 'gallop' : 'walk');
+      else next = (spd >= C.walkEnter) ? (spd >= C.gallopEnter ? 'gallop' : 'walk') : 'idle';
+    }
+    if (next !== g){
+      if (a.pendGait === next) a.pendAge = (a.pendAge || 0) + dt;
+      else { a.pendGait = next; a.pendAge = 0; }
+      if (a.pendAge >= C.hold - 1e-9 && (a.gaitAge || 0) >= C.hold - 1e-9){
+        var held = a.lastChangeAt ? (time - a.lastChangeAt) : 999;
+        stats.transitions++;
+        if (a.lastChangeAt && held < C.hold - 1e-6){
+          stats.flutter++;
+          pushSample(stats.flutterSamples, { t: +time.toFixed(2), kind: a.kind, from: g, to: next, held: +held.toFixed(3), hold: C.hold });
+        }
+        pushSample(stats.transitionLog, { t: +time.toFixed(2), kind: a.kind, from: g, to: next }, 40);
+        if (stats.transitionLog.length >= 40) stats.transitionLog.shift();
+        a.prevGait = g; a.gait = next; a.gaitAge = 0; a.lastChangeAt = time; a.pendGait = null; a.pendAge = 0;
+      }
+    } else { a.pendGait = null; a.pendAge = 0; }
+    a.gaitAge = (a.gaitAge || 0) + dt;
+  }
+
+  /* ── 단일 기록 커밋 ── */
+  function commit(a, nx, nz, nyaw, y, dt){
+    if (a.writes > 0){
+      stats.doubleWrite++;
+      pushSample(stats.doubleSamples, { t: +time.toFixed(2), kind: a.kind, writes: a.writes + 1 });
+      return false;
+    }
+    var p = a.root.position;
+    var px = p.x, pz = p.z, pyaw = a.root.rotation.y;
+    /* 목줄 한계(0.60 wu): 손 ↔ 목 거리가 넘으면 사람 쪽으로 당긴다 — 구 v35UpdateLeash 의 직접 쓰기를 여기로 옮김 */
+    if (a.kind === 'dog' && leash && leash.on){
+      var nckX = leash.bx + (nx - px), nckZ = leash.bz + (nz - pz);
+      var ldx = nckX - leash.ax, ldz = nckZ - leash.az, ld = Math.hypot(ldx, ldz);
+      if (ld > leash.max && ld > 1e-6){
+        /* 뒤로 끌려가는 모양(문워크) 방지 — 등지고 돌고 있을 때는 당기지 않고 선회를 기다린다 */
+        var pdx = -ldx / ld, pdz = -ldz / ld;
+        if (Math.sin(nyaw) * pdx + Math.cos(nyaw) * pdz > 0){
+          /* 한 프레임에 0.06 wu 씩만 부드럽게 당긴다 — 큰 한 번의 당김(순간이동) 0 */
+          var pull = Math.min(ld - leash.max, 0.06);
+          nx += pdx * pull; nz += pdz * pull;
+          if (riverHit(nx, nz)){ nx = px; nz = pz; }
+        }
+      }
+    }
+    p.x = nx; p.z = nz;
+    if (y != null) p.y = y;
+    a.root.rotation.y = nyaw;
+    a.writes = a.writes + 1;
+
+    var mdx = nx - px, mdz = nz - pz, moved = Math.hypot(mdx, mdz);
+    a.moved = moved; a.lastMove = moved;
+    var spd = dt > 1e-4 ? moved / dt : 0;
+    a.frameSpd = spd;
+
+    /* basisYaw: 실제 변위가 문턱을 넘을 때만 갱신, 정지 시 동결 — 이동 중에는 제한된 속도로 부드럽게 따라간다
+       (사람이 급히 돌아설 때 heel 슬롯이 순식간에 반대쪽으로 튀지 않게 · Claude 안 frameYaw 2.5 계열) */
+    if (spd > CFG[a.kind].idleEnter && moved > 1e-6){
+      var bWant = Math.atan2(mdx, mdz);
+      a.basisYaw = approachYaw(a.basisYaw, bWant, (a.kind === 'human' ? CFG.human.basisYawRate : CFG.dog.basisYawRate), dt);
+    }
+
+    /* Δyaw 점프 검사 */
+    var dyaw = Math.abs(wrapPi(nyaw - pyaw));
+    var lim = (a.maxYawApplied != null ? a.maxYawApplied : CFG[a.kind].maxYawWalk) * dt + CFG.yawSlack;
+    if (dyaw > lim + 1e-9){
+      stats.yawJumps++;
+      pushSample(stats.yawSamples, { t: +time.toFixed(2), kind: a.kind, dyaw: +dyaw.toFixed(4), limit: +lim.toFixed(4), dt: +dt.toFixed(3) });
+    }
+
+    /* 한 프레임 순간이동 검사 — collideMove 가 밀어낸 것(좀은 통로 반지름 전환 등)은 collisionPush 로 따로 센다 */
+    if (moved > CFG.bigJump){
+      if (a.pushFrame){
+        stats.collisionPush++;
+        pushSample(stats.pushSamples, { t: +time.toFixed(2), kind: a.kind, moved: +moved.toFixed(4), x: +nx.toFixed(2), z: +nz.toFixed(2) });
+      } else {
+        stats.bigJumps++;
+        pushSample(stats.bigJumpSamples, { t: +time.toFixed(2), kind: a.kind, moved: +moved.toFixed(4), x: +nx.toFixed(2), z: +nz.toFixed(2) });
+      }
+    }
+
+    /* 문워크: 속력 > 0.25 && dot(forward, vel) < -0.25 가 2프레임 연속 */
+    if (spd > 0.25 && moved > 1e-6){
+      var fx = Math.sin(nyaw), fz = Math.cos(nyaw);
+      var dot = (fx * mdx + fz * mdz) / moved;
+      if (dot < -0.25){
+        a.moonN++;
+        if (a.moonN === 2){
+          stats.moonwalk++;
+          pushSample(stats.moonSamples, { t: +time.toFixed(2), kind: a.kind, spd: +spd.toFixed(3), dot: +dot.toFixed(3) });
+        }
+      } else a.moonN = 0;
+    } else a.moonN = 0;
+
+    /* 봉선포천 침범 검사(하드 클램프를 뚫었을 때만 0 이 아님) */
+    if (riverHit(nx, nz)){
+      stats.riverHits++;
+      pushSample(stats.riverSamples, { t: +time.toFixed(2), kind: a.kind, x: +nx.toFixed(3), z: +nz.toFixed(3) });
+    }
+
+    updateGait(a, spd, dt);
+
+    a.cx = p.x; a.cz = p.z; a.cy = a.root.rotation.y;
+
+    /* 동행견 애니메이션은 여기 한 번만 (v35GuestAnim 1회 · mixer.update 중복 0) */
+    if (a.kind === 'dog' && a.extra && hooks.guestAnim){
+      try { hooks.guestAnim(a.extra, a.gait !== 'idle', dt, a.gait === 'gallop'); stats.guestAnimCalls++; } catch (eA) {}
+    }
+    return true;
+  }
+
+  /* ── 외부에서 몰래 바꾼 transform 탐지 ── */
+  function checkExternal(a){
+    var p = a.root.position, y = a.root.rotation.y;
+    if (Math.abs(p.x - a.cx) > 1e-4 || Math.abs(p.z - a.cz) > 1e-4 || Math.abs(wrapPi(y - a.cy)) > 1e-4){
+      stats.external++;
+      pushSample(stats.externalSamples, { t: +time.toFixed(2), kind: a.kind, dx: +(p.x - a.cx).toFixed(4), dz: +(p.z - a.cz).toFixed(4), dyaw: +wrapPi(y - a.cy).toFixed(4) });
+      a.cx = p.x; a.cz = p.z; a.cy = y;
+    }
+  }
+
+  /* ── 태스크별 1프레임 계산 ── */
+  function idleStep(a, dt, work){
+    var sp = CFG[a.kind];
+    a.speed = 0;
+    var p = a.root.position, yaw = a.root.rotation.y;
+    if (a.face){
+      var dx = a.face.x - p.x, dz = a.face.z - p.z;
+      if (dx * dx + dz * dz > 1e-6){
+        a.maxYawApplied = sp.maxYawWork;
+        yaw = approachYaw(yaw, Math.atan2(dx, dz), sp.maxYawWork, dt);
+      }
+    } else {
+      a.maxYawApplied = 0;   // lockYaw: 대기·작업 중 회전 드리프트 0
+    }
+    return { x: p.x, z: p.z, yaw: yaw, y: null };
+  }
+
+  /* 기존 V49_LOOP 경로 추종 (사람 산책) — 컨트롤러가 이번 프레임 s 를 넣어 준다
+     · 진행 방향(목표 쪽)을 향해 approachYaw · 등지고 있으면 제자리 선회 우선(문워크 0) */
+  function strollStep(a, t, dt){
+    var sp = CFG[a.kind];
+    var p = a.root.position, px = p.x, pz = p.z;
+    var smp = null;
+    try { smp = hooks.loopSample ? hooks.loopSample(t.s) : null; } catch (e) { smp = null; }
+    if (!smp){ a.speed = 0; a.maxYawApplied = 0; return { x: px, z: pz, yaw: a.root.rotation.y, y: null }; }
+    /* 왼쪽 법선 = (tz, -tx) */
+    var lane = t.lane || 0, ahead = t.ahead || 0;
+    var gx = smp.x + smp.tz * lane + smp.tx * ahead;
+    var gz = smp.z - smp.tx * lane + smp.tz * ahead;
+    var dx = gx - px, dz = gz - pz, dist = Math.hypot(dx, dz);
+    var vmax = t.speed || sp.walk;
+    var targetSpd = vmax;   // 경로 점은 계속 움직인다 — 도착 판정으로 속도를 0 으로 끊으면 걸음이 끊긴다(걷기↔대기 떨림)
+    a.speed = clamp(a.speed + clamp(targetSpd - a.speed, -sp.decel * dt, sp.accel * dt), 0, 10);
+    var yaw = a.root.rotation.y;
+    var wantYaw = dist > 1e-6 ? Math.atan2(dx, dz) : yaw;
+    var yawErr = Math.abs(wrapPi(wantYaw - yaw));
+    var maxY = (a.speed > 0.9) ? sp.maxYawRun : sp.maxYawWalk;
+    if (dist > 1e-4 && yawErr > 0.005) yaw = approachYaw(yaw, wantYaw, maxY, dt);
+    yawErr = Math.abs(wrapPi(wantYaw - yaw));
+    var face = Math.cos(yawErr);
+    if (face < 0) face = 0;
+    if (yawErr > 2.1) face = 0;
+    var step = Math.min(dist, a.speed * dt) * face;
+    var nx = px, nz = pz;
+    if (dist > 1e-6 && step > 0){ nx = px + dx / dist * step; nz = pz + dz / dist * step; }
+    if (riverHit(nx, nz)){ nx = px; nz = pz; a.speed = 0; }
+    a.maxYawApplied = maxY;
+    return { x: nx, z: nz, yaw: yaw, y: hooks.groundY ? hooks.groundY('human') : null };
+  }
+
+  /* 탭 이동(사람) — 목표까지 가속/감속 + 충돌 + 부드러운 회전 + 문워크 금지 */
+  function tapStep(a, t, dt){
+    var sp = CFG[a.kind];
+    var p = a.root.position, px = p.x, pz = p.z;
+    var dx = t.tx - px, dz = t.tz - pz, dist = Math.hypot(dx, dz);
+    var yaw = a.root.rotation.y;
+    var maxY = (a.speed > 0.95) ? sp.maxYawRun : sp.maxYawWalk;
+    var wantYaw = dist > 1e-6 ? Math.atan2(dx, dz) : yaw;
+    var yawErr = Math.abs(wrapPi(wantYaw - yaw));
+    if (dist > 1e-4 && yawErr > 0.005) yaw = approachYaw(yaw, wantYaw, maxY, dt);
+    yawErr = Math.abs(wrapPi(wantYaw - yaw));
+    /* 등지고 있으면(yawErr > 2.1) 제자리 선회 우선 → 뒷걸음(문워크) 0. cos² 로 앞을 볼수록 가속 */
+    var face = Math.cos(yawErr);
+    if (face < 0) face = 0;
+    if (yawErr > 2.1) face = 0;
+    var want = t.want || 0;
+    var targetSpd = (dist > 1e-4) ? want * face * face : 0;
+    a.speed = clamp(a.speed + clamp(targetSpd - a.speed, -sp.decel * dt, sp.accel * dt), 0, 10);
+    var step = (face > 0.001) ? Math.min(dist, a.speed * dt) : 0;
+    var nx = px, nz = pz;
+    if (dist > 1e-6 && step > 0){ nx = px + dx / dist * step; nz = pz + dz / dist * step; }
+    if (!t.free && hooks.hasColl && hooks.hasColl() && hooks.collide){
+      var R = (t.R || sp.R);
+      if (hooks.collR){ try { R = hooks.collR(px, pz, R); } catch (eR) {} }
+      var rr = hooks.collide(px, pz, nx, nz, R);
+      if (Math.hypot(rr[0] - nx, rr[1] - nz) > 0.1) a.pushFrame = true;
+      nx = rr[0]; nz = rr[1];
+    }
+    if (riverHit(nx, nz)){ nx = px; nz = pz; a.speed = 0; }
+    /* 도착해 멈춰 있을 때 작업 응시(face) 요청이 있으면 최대 작업 회전속도로 천천히 돌린다 */
+    if (a.face && dist <= 0.06 && Math.hypot(nx - px, nz - pz) < 1e-5){
+      var fx = a.face.x - nx, fz = a.face.z - nz;
+      if (fx * fx + fz * fz > 1e-6){
+        a.maxYawApplied = sp.maxYawWork;
+        yaw = approachYaw(yaw, Math.atan2(fx, fz), sp.maxYawWork, dt);
+        return { x: nx, z: nz, yaw: yaw, y: hooks.groundY ? hooks.groundY('human') : null };
+      }
+    }
+    a.maxYawApplied = maxY;
+    return { x: nx, z: nz, yaw: yaw, y: hooks.groundY ? hooks.groundY('human') : null };
+  }
+
+  /* 끼어들기 탈출 슬라이드 — 짧은 거리(0.10~0.24)를 충돌 무시하고 부드럽게 비켜 준다(회전 잠금) */
+  function slideStep(a, t, dt){
+    t.t = (t.t || 0) + dt;
+    var dur = t.dur || 0.42;
+    var k = Math.min(1, t.t / dur), e = k * k * (3 - 2 * k);
+    var nx = t.fx + (t.tx - t.fx) * e, nz = t.fz + (t.tz - t.fz) * e;
+    if (riverHit(nx, nz)){ nx = t.fx; nz = t.fz; }
+    var moved = Math.hypot(nx - a.root.position.x, nz - a.root.position.z);
+    a.speed = dt > 1e-4 ? moved / dt : 0;
+    a.maxYawApplied = 0;   // lockYaw
+    if (k >= 1){
+      t.done = true;
+      if (t.onDone){ try { t.onDone(); } catch (eO) {} }
+    }
+    return { x: nx, z: nz, yaw: a.root.rotation.y, y: hooks.groundY ? hooks.groundY(a.kind) : null };
+  }
+
+  /* 견사 마중 나가기/들어가기 — 컨트롤러가 넘긴 경로 위 지점으로 일정 속도로 따라간다 */
+  function escortStep(a, t, dt){
+    var sp = CFG.dog;
+    var p = a.root.position, px = p.x, pz = p.z;
+    var dx = t.tx - px, dz = t.tz - pz, dist = Math.hypot(dx, dz);
+    var speed = t.speed || 0.62;
+    var step = Math.min(dist, speed * dt);
+    var nx = px, nz = pz;
+    if (dist > 1e-6 && step > 0){ nx = px + dx / dist * step; nz = pz + dz / dist * step; }
+    if (riverHit(nx, nz)){ nx = px; nz = pz; }
+    var moved = Math.hypot(nx - px, nz - pz);
+    var yaw = a.root.rotation.y;
+    var maxY = t.fast ? sp.maxYawGallop : sp.maxYawWalk;
+    var wantYaw = dist > 1e-5 ? Math.atan2(dx, dz) : (t.dirYaw != null ? t.dirYaw : yaw);
+    if (moved > 1e-6) yaw = approachYaw(yaw, wantYaw, maxY, dt);
+    else if (t.dirYaw != null && t.moving !== false) yaw = approachYaw(yaw, t.dirYaw, maxY, dt);
+    /* 넓은 각이면 이동을 줄여 선회를 먼저(문워크 0) — 경로 위 지점은 그대로 따라간다 */
+    if (moved > 1e-6){
+      var yawErr2 = Math.abs(wrapPi(wantYaw - yaw));
+      var fc = Math.cos(yawErr2); if (fc < 0) fc = 0; if (yawErr2 > 2.1) fc = 0;
+      if (fc < 0.999 && dist > 1e-6){ nx = px + dx / dist * step * fc; nz = pz + dz / dist * step * fc; moved = Math.hypot(nx - px, nz - pz); }
+    }
+    a.speed = moved / dt;
+    a.maxYawApplied = maxY;
+    return { x: nx, z: nz, yaw: yaw, y: hooks.groundY ? hooks.groundY('dog') : null };
+  }
+
+  /* 동행견 heel — 사람의 basisYaw 기준 뒤 0.36 · 왼쪽 0.28 슬롯을 따라간다 (사람 먼저 갱신된 이번 프레임 기준) */
+  function heelStep(a, t, dt){
+    var sp = CFG.dog, hl = CFG.heel;
+    var p = a.root.position, px = p.x, pz = p.z;
+    if (!human){ a.speed = 0; a.maxYawApplied = 0; return { x: px, z: pz, yaw: a.root.rotation.y, y: null }; }
+    var hp = human.root.position;
+    var basis = (human.basisYaw != null) ? human.basisYaw : human.root.rotation.y;
+    var s = Math.sin(basis), c = Math.cos(basis);
+    /* 뒤 0.36 · 왼쪽 0.28 (왼쪽 = (cos yaw, -sin yaw)) */
+    var sx = hp.x - s * hl.behind + c * hl.left;
+    var sz = hp.z - c * hl.behind - s * hl.left;
+
+    /* 사람 발자취 — 좁은 통로·문에서 옆자리가 막히면 따라가며 통로 중심으로 붙인다 */
+    var trail = a.trail;
+    var lastT = trail.length ? trail[trail.length - 1] : null;
+    if (!lastT || Math.hypot(hp.x - lastT.x, hp.z - lastT.z) > 0.12){
+      trail.push({ x: hp.x, z: hp.z });
+      if (trail.length > 8) trail.shift();
+    }
+    while (trail.length > 1 && Math.hypot(px - trail[0].x, pz - trail[0].z) < 0.16) trail.shift();
+
+    var tx = sx, tz = sz;
+    if (slotBlocked(sx, sz, sp.R)){
+      var ddx = hp.x - px, ddz = hp.z - pz, dd = Math.hypot(ddx, ddz);
+      if (dd > 0.05){ tx = hp.x - ddx / dd * hl.behind; tz = hp.z - ddz / dd * hl.behind; }
+      else { tx = hp.x - s * hl.behind; tz = hp.z - c * hl.behind; }
+      if (hooks.inCorridor && hooks.inCorridor(tx, tz) && hooks.corrZ){
+        try { tz = hooks.corrZ(tx); } catch (eC) {}
+      }
+    } else if (trail.length > 1 && Math.hypot(hp.x - trail[trail.length - 1].x, hp.z - trail[trail.length - 1].z) > 0.05){
+      /* 통로에서 막혔던 순간이 지나면 발자취를 비운다 */
+      a.trailTrailT = (a.trailTrailT || 0) + dt;
+    }
+
+    /* 목줄 한계(0.60) 안쪽으로 슬롯 목표를 맞춘다 — 목표 자체가 목줄 사정거리 밖이면 매 프레임 끌려오며 걸음이 떨리므로
+       목표를 사람 손 쪽으로 살짝 당겨 둔다 (commit 의 목줄 클램프는 안전망으로만 남는다) */
+    if (leash && leash.on){
+      var neckOx = leash.bx - px, neckOz = leash.bz - pz;
+      var lx2 = tx + neckOx - leash.ax, lz2 = tz + neckOz - leash.az;
+      var ld2 = Math.hypot(lx2, lz2), llim = leash.max - 0.02;
+      if (ld2 > llim && ld2 > 1e-6){ var lp2 = ld2 - llim; tx -= lx2 / ld2 * lp2; tz -= lz2 / ld2 * lp2; }
+    }
+    var dx = tx - px, dz = tz - pz, err = Math.hypot(dx, dz);
+    var lead = human.frameSpd || 0;
+    var vmax;
+    if (err > sp.catchupErr) vmax = Math.min(sp.catchupMax, Math.max(sp.catchupFloor, lead * sp.catchupMul));
+    else vmax = Math.max(sp.minWalk, lead + err * 2.4);
+    var yaw = a.root.rotation.y;
+    var maxY = (a.speed > 0.9) ? sp.maxYawGallop : sp.maxYawWalk;
+    var wantYaw = err > 1e-6 ? Math.atan2(dx, dz) : yaw;
+    var yawErr = Math.abs(wrapPi(wantYaw - yaw));
+    if (err > 1e-4 && yawErr > 0.005) yaw = approachYaw(yaw, wantYaw, maxY, dt);
+    yawErr = Math.abs(wrapPi(wantYaw - yaw));
+    var face = Math.cos(yawErr); if (face < 0) face = 0; if (yawErr > 2.1) face = 0;   // 등지고 있으면 제자리 선회 우선(문워크 0)
+    var targetSpd = (err <= sp.stop) ? 0 : vmax;
+    a.speed = clamp(a.speed + clamp(targetSpd - a.speed, -sp.decel * dt, sp.accel * dt), 0, 10);
+    var step = Math.min(err, a.speed * dt) * face;
+    var nx = px, nz = pz;
+    if (err > 1e-6 && step > 0){ nx = px + dx / err * step; nz = pz + dz / err * step; }
+    if (hooks.hasColl && hooks.hasColl() && hooks.collide){
+      var R = sp.R;
+      if (hooks.collR){ try { R = hooks.collR(px, pz, R); } catch (eR) {} }
+      var rr = hooks.collide(px, pz, nx, nz, R);
+      if (Math.hypot(rr[0] - nx, rr[1] - nz) > 0.1) a.pushFrame = true;
+      nx = rr[0]; nz = rr[1];
+    }
+    if (hooks.inCorridor && hooks.inCorridor(nx, nz) && hooks.corrZ){
+      /* 통로 중심선 보정도 한 프레임 0.04 wu 씩만 (통로에 막 들어설 때 순간이동 방지) */
+      try { var cz = hooks.corrZ(nx); var czd = (cz - nz) * Math.min(1, dt * 8); if (czd > 0.04) czd = 0.04; else if (czd < -0.04) czd = -0.04; nz += czd; } catch (eC2) {}
+    }
+    if (riverHit(nx, nz)){ nx = px; nz = pz; a.speed = 0; }
+    a.maxYawApplied = maxY;
+    return { x: nx, z: nz, yaw: yaw, y: hooks.groundY ? hooks.groundY('dog') : null };
+  }
+
+  /* ── 액터 1명 실행 ── */
+  function runActor(a, dt){
+    while (a.stack.length && topOf(a).done) a.stack.pop();
+    var t = topOf(a);
+    a.pushFrame = false;
+    var out;
+    if (!t) out = idleStep(a, dt, false);
+    else if (t.id === 'stroll') out = strollStep(a, t, dt);
+    else if (t.id === 'tap') out = tapStep(a, t, dt);
+    else if (t.id === 'slide') out = slideStep(a, t, dt);
+    else if (t.id === 'escortPath') out = escortStep(a, t, dt);
+    else if (t.id === 'heel') out = heelStep(a, t, dt);
+    else if (t.id === 'work') out = idleStep(a, dt, true);
+    else out = idleStep(a, dt, false);
+    commit(a, out.x, out.z, out.yaw, out.y, dt);
+  }
+
+  /* ── 프레임 1회 진입점 ── */
+  function tick(dt){
+    if (!enabled) return;
+    dt = Math.min(Math.max(dt || 0, 0), 0.05);
+    if (!(dt > 0)) return;
+    time += dt;
+    stats.frames++;
+    lastTick = { dt: dt, t: time };
+    if (human){ human.writes = 0; checkExternal(human); runActor(human, dt); }   // 사람 먼저
+    if (dog){ dog.writes = 0; checkExternal(dog); runActor(dog, dt); }           // 강아지는 이번 프레임 사람 위치·basisYaw 를 읽는다
+    var wm = Math.max(human ? human.writes : 0, dog ? dog.writes : 0);
+    if (wm > stats.writeMax) stats.writeMax = wm;
+    stats.ticks++;
+  }
+
+  /* ── 외부 API ── */
+  function beginStroll(s, lane, ahead, speed){
+    if (!human) return;
+    var t = findTask(human, 'stroll');
+    if (!t){ human.stack.length = 0; t = { id: 'stroll' }; human.stack.push(t); }
+    else {
+      /* 기존 stroll 을 맨 위로 */
+      var i = human.stack.indexOf(t);
+      if (i >= 0 && i < human.stack.length - 1){ human.stack.splice(i, 1); human.stack.push(t); }
+      else if (i < human.stack.length - 1){ human.stack.length = i + 1; }
+    }
+    t.s = s; t.lane = lane; t.ahead = ahead; t.speed = speed; t.done = false;
+    human.face = null;
+  }
+  function setStroll(s, lane, ahead, speed){
+    if (!human) return;
+    var t = topOf(human);
+    if (t && t.id === 'stroll'){ t.s = s; t.lane = lane; t.ahead = ahead; t.speed = speed; return; }
+    beginStroll(s, lane, ahead, speed);
+  }
+  function setTap(opts){
+    if (!human || !opts) return;
+    var t = topOf(human);
+    if (t && t.id === 'tap'){
+      if (Math.hypot(opts.tx - t.tx, opts.tz - t.tz) > 0.05) human.face = null;
+      t.tx = opts.tx; t.tz = opts.tz; t.want = opts.want; t.free = !!opts.free; t.R = opts.R;
+      return;
+    }
+    var want = { id: 'tap', tx: opts.tx, tz: opts.tz, want: opts.want, free: !!opts.free, R: opts.R };
+    if (opts.underStroll && t && t.id === 'stroll'){ human.stack.push(want); human.face = null; return; }
+    if (opts.underStroll && t && t.id === 'work'){ replaceTopOf(human, want); human.face = null; return; }   // 작업 취소 → 탭 이동
+    human.stack.length = 0; human.stack.push(want); human.face = null;
+  }
+  function endTap(){
+    if (!human) return;
+    var t = topOf(human);
+    if (t && (t.id === 'tap' || t.id === 'slide')) human.stack.pop();
+  }
+  function slide(opts){
+    if (!human || !opts) return;
+    human.face = null;
+    replaceTopOf(human, { id: 'slide', fx: opts.fx, fz: opts.fz, tx: opts.tx, tz: opts.tz, dur: opts.dur || 0.42, t: 0, onDone: opts.onDone, done: false });
+  }
+  function pushWork(){
+    if (!human) return;
+    replaceTopOf(human, { id: 'work', lock: true });
+    human.face = null;
+  }
+  function popToStroll(){
+    if (!human) return;
+    while (human.stack.length > 1) human.stack.pop();
+    if (human.stack.length === 1 && human.stack[0].id !== 'stroll') human.stack.length = 0;
+    human.face = null;
+  }
+  function clearHuman(){
+    if (!human) return;
+    human.stack.length = 0; human.face = null; human.trail = [];
+  }
+  function faceTo(kind, x, z){
+    var a = kind === 'dog' ? dog : human;
+    if (!a) return false;
+    a.face = { x: x, z: z };
+    return true;
+  }
+  function heel(guest){
+    if (!guest || !guest.root) return;
+    var d = bindDog(guest);
+    if (!d) return;
+    var t = topOf(d);
+    if (t && t.id === 'heel') return;
+    d.stack.length = 0; d.stack.push({ id: 'heel' });
+  }
+  function escortTarget(guest, opts){
+    if (!guest || !guest.root || !opts) return;
+    var d = bindDog(guest);
+    if (!d) return;
+    var t = topOf(d);
+    if (!t || t.id !== 'escortPath'){ d.stack.length = 0; t = { id: 'escortPath' }; d.stack.push(t); }
+    t.tx = opts.tx; t.tz = opts.tz; t.dirYaw = opts.dirYaw; t.speed = opts.speed; t.fast = !!opts.fast; t.moving = opts.moving !== false;
+  }
+  function teleport(kind, x, z, yaw){
+    var a = kind === 'dog' ? dog : human;
+    if (!a) return false;
+    var p = a.root.position;
+    p.x = x; p.z = z;
+    if (yaw != null) a.root.rotation.y = yaw; else yaw = a.root.rotation.y;
+    a.cx = x; a.cz = z; a.cy = yaw;
+    a.speed = 0; a.frameSpd = 0; a.moved = 0; a.lastMove = 0; a.basisYaw = yaw;
+    a.gait = 'idle'; a.gaitAge = 0; a.moonN = 0; a.face = null; a.trail = [];
+    if (a.kind === 'human'){ a.stack.length = 0; }
+    return true;
+  }
+
+  /* ── 진단 프로브 ── */
+  function snap(a){
+    if (!a) return null;
+    var t = topOf(a);
+    return {
+      x: +a.root.position.x.toFixed(3), z: +a.root.position.z.toFixed(3),
+      yaw: +a.root.rotation.y.toFixed(3), basisYaw: +a.basisYaw.toFixed(3),
+      speed: +a.speed.toFixed(3), frameSpd: +a.frameSpd.toFixed(3), moved: +a.moved.toFixed(4),
+      gait: a.gait, gaitAge: +a.gaitAge.toFixed(3), state: t ? t.id : 'idle',
+      stack: a.stack.map(function (k) { return k.id; }),
+      writes: a.writes, maxYaw: a.maxYawApplied, face: a.face ? true : false
+    };
+  }
+  function snapshot(){
+    return {
+      on: !!enabled, version: VERSION, time: +time.toFixed(3), frames: stats.frames,
+      lastDt: lastTick.dt,
+      stats: {
+        frames: stats.frames, ticks: stats.ticks,
+        yawJumps: stats.yawJumps, flutter: stats.flutter, moonwalk: stats.moonwalk,
+        doubleWrite: stats.doubleWrite, writeMax: stats.writeMax, external: stats.external,
+        riverHits: stats.riverHits, riverBlocks: stats.riverBlocks, bigJumps: stats.bigJumps, collisionPush: stats.collisionPush,
+        transitions: stats.transitions, guestAnimCalls: stats.guestAnimCalls
+      },
+      samples: {
+        yaw: stats.yawSamples.slice(0, 5), flutter: stats.flutterSamples.slice(0, 5), moon: stats.moonSamples.slice(0, 5),
+        external: stats.externalSamples.slice(0, 5), river: stats.riverSamples.slice(0, 5),
+        bigJump: stats.bigJumpSamples.slice(0, 5), push: stats.pushSamples.slice(0, 5), double: stats.doubleSamples.slice(0, 5)
+      },
+      transitions: stats.transitionLog.slice(-12),
+      human: snap(human), dog: snap(dog)
+    };
+  }
+  function reset(){
+    stats.frames = 0; stats.ticks = 0; stats.yawJumps = 0; stats.flutter = 0; stats.moonwalk = 0;
+    stats.doubleWrite = 0; stats.writeMax = 0; stats.external = 0; stats.riverHits = 0; stats.riverBlocks = 0;
+    stats.bigJumps = 0; stats.collisionPush = 0; stats.transitions = 0; stats.guestAnimCalls = 0;
+    stats.yawSamples.length = 0; stats.flutterSamples.length = 0; stats.moonSamples.length = 0;
+    stats.externalSamples.length = 0; stats.riverSamples.length = 0; stats.bigJumpSamples.length = 0;
+    stats.pushSamples.length = 0; stats.doubleSamples.length = 0; stats.transitionLog.length = 0;
+    if (human) human.moonN = 0;
+    if (dog) dog.moonN = 0;
+  }
+
+  function init(h){
+    hooks = h || {};
+    enabled = (root.MOVEMENT_ON !== false);
+    return true;
+  }
+  function setEnabled(on){
+    enabled = !!on;
+    if (!enabled){ if (human) clearHuman(); dog = null; }
+    return enabled;
+  }
+
+  var API = {
+    version: VERSION, CFG: CFG, stats: stats,
+    init: init, setEnabled: setEnabled,
+    isOn: function () { return !!enabled && root.MOVEMENT_ON !== false; },
+    bindHuman: bindHuman, bindDog: bindDog, unbindDog: unbindDog,
+    beginStroll: beginStroll, setStroll: setStroll, setTap: setTap, endTap: endTap,
+    slide: slide, pushWork: pushWork, popToStroll: popToStroll, clearHuman: clearHuman,
+    faceTo: faceTo, heel: heel, escortTarget: escortTarget, teleport: teleport, setLeash: setLeash,
+    tick: tick, reset: reset, snapshot: snapshot, probe: snapshot,
+    get: function (kind) { return kind === 'dog' ? dog : human; },
+    heelSlot: function () {
+      if (!human) return null;
+      var basis = human.basisYaw != null ? human.basisYaw : human.root.rotation.y;
+      var s = Math.sin(basis), c = Math.cos(basis);
+      return { x: human.root.position.x - s * CFG.heel.behind + c * CFG.heel.left, z: human.root.position.z - c * CFG.heel.behind - s * CFG.heel.left };
+    },
+    riverHit: riverHit,
+    approachYaw: approachYaw
+  };
+
+  root.Movement = API;
+  root.__mvProbe = {
+    on: (root.MOVEMENT_ON !== false),
+    reset: reset,
+    snapshot: snapshot,
+    stats: stats,
+    actors: function () { return { human: snap(human), dog: snap(dog) }; },
+    cfg: CFG
+  };
+})(typeof window !== 'undefined' ? window : this);

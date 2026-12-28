@@ -2005,11 +2005,15 @@
 <script src="js/core/store.js?v=p1c"></script>
 <script src="js/activity/care-machine.js?v=p1c"></script>
 <script src="js/activity/care-adapter.js?v=p1c"></script>
+<!-- 1단계 코어(2026-12-29): 이동·회전 단일 기록자 movement.js · 기본 ON · ?move=0 이면 구코드로 즉시 롤백(?move=1 도 ON) -->
+<script>window.MOVEMENT_ON = (new URLSearchParams(location.search).get('move') !== '0');</script>
+<script src="js/movement.js?v=mv1"></script>
 <script>
 (function () {
   'use strict';
 
   var Q = new URLSearchParams(location.search);
+  var MOVE_ON = (window.MOVEMENT_ON !== false) && !!(window.Movement);   // movement.js 단일 기록자 사용 여부 (기본 true · ?move=0 롤백)
   // 2026-12-25: ?embed=1 — 원래 홈페이지 틀(index.html) 안에 들어가는 모드. 부모(같은 출처)와 postMessage 로 연결한다.
   var EMBED = Q.get('embed') === '1';
   function parentPost(msg){
@@ -5369,6 +5373,7 @@
   }
   function setMode(mode){
     if (S.strolling) S.strolling = false;
+    if (MOVE_ON){ try { Movement.clearHuman(); } catch (eMvM) {} }   // movement.js: 산책·탭 작업 스택 비움
     S.tapTarget = null; S.tapActive = false; S.tapHumanSpd = 0; S.tapDogSpd = 0;   // v3.0(item7): 버튼 조작 시 탭 이동 취소
     S.mode = (mode === 'Walk') ? 'Walk' : 'Idle';
     applyMode();
@@ -5389,6 +5394,7 @@
     S.strolling = true; S.strollBlend = 0; S.mode = 'Walk'; S.followActive = true; S._bubT = 0; S._bubGap = V4_BUB_GAP.next();
     S.human.blendFrom = { x: S.human.root.position.x, z: S.human.root.position.z, yaw: S.human.root.rotation.y };
     if (S.dog) S.dog.blendFrom = { x: S.dog.root.position.x, z: S.dog.root.position.z, yaw: S.dog.root.rotation.y };
+    if (MOVE_ON){ try { Movement.beginStroll(S.strollDist, V49_LOOP.lane || 0.20, 0.0, V49_LOOP.speed || 0.55); } catch (eMvS) {} }   // movement.js: 사람 스택에 산책 경로 올리기
     applyMode();
     updateUI();
   }
@@ -5401,6 +5407,7 @@
     if (!S.strolling) return;
     S.strolling = false; S.mode = 'Idle';
     if (typeof S !== 'undefined'){ S.edgeDog = null; }
+    if (MOVE_ON){ try { Movement.clearHuman(); } catch (eMvE) {} }   // movement.js: 산책 작업 내림(아래가 비면 대기)
     applyMode();
     updateUI();
   }
@@ -5505,6 +5512,7 @@
     }
   }
   function updateStroll(dt){
+    if (MOVE_ON) return updateStrollMv(dt);   // 1단계 코어: transform 쓰기는 Movement.tick 한 곳만
     var gd0 = (typeof ESCORT !== 'undefined' && ESCORT.phase === 'stroll' && ESCORT.guest) ? ESCORT.guest : null;
     if (S.strollPaused){   // v4 QA Q9(12-28): 공동 작업 detour 중에도 동행견이 사람을 따라 걷는다 (제자리 멈춤·끌림 0)
       if (gd0 && gd0.root && gd0.ready && S.human){
@@ -5544,6 +5552,32 @@
     S.edgeDog = gd || null;
     // v4 QA Q14(12-28): 산책 말풍선 — v24.7/v24.8 원래 규칙 복원: 20~35초에 1회 · 표시 3.2~3.8초 (기존 5.4초마다 3초는 너무 잦음)
     if (gd && gd.ready && typeof showBubble === 'function'){
+      if (S._bubT == null) S._bubT = 0;
+      if (S._bubGap == null) S._bubGap = V4_BUB_GAP.next();
+      S._bubT += dt;
+      if (S._bubT >= S._bubGap){
+        S._bubT = 0; S._bubGap = V4_BUB_GAP.next();
+        var _len = V49_LOOP.len || 1, _sd = ((S.strollDist % _len) + _len) % _len;
+        try { showBubble('guest', v4BubWalkLine(_sd / _len), V4_BUB_GAP.dur(), 'happy'); } catch (eBubW) {}
+      }
+    }
+  }
+  /* 1단계 코어(2026-12-29): 산책 컨트롤러 — transform 은 만지지 않고 Movement 스택에 경로·heel 상태만 넘긴다.
+     · 일시정지(detour) 중에는 동행견 heel 한 곳만 굴린다 (구 v4DetourTick 게스트 이동과의 1프레임 이중 쓰기 제거) */
+  function updateStrollMv(dt){
+    var gd0 = (typeof ESCORT !== 'undefined' && ESCORT.phase === 'stroll' && ESCORT.guest) ? ESCORT.guest : null;
+    if (S.strollPaused){
+      if (gd0 && gd0.root) Movement.heel(gd0);   // 뒤 0.36 · 왼쪽 0.28 슬롯을 basisYaw 기준으로 추종 (사람은 탭 컨트롤러가 담당)
+      return;
+    }
+    S.strollDist += (V49_LOOP.speed || 0.55) * dt;
+    S.strollBlend = Math.min(1, S.strollBlend + dt / 0.55);   // 표시·호환용 상태값 (위치 블렌드는 Movement 가 부드럽게 합류)
+    var lane = V49_LOOP.lane || 0.20;
+    Movement.setStroll(S.strollDist, lane, 0.0, V49_LOOP.speed || 0.55);
+    if (gd0 && gd0.root) Movement.heel(gd0);
+    S.edgeDog = gd0 || null;
+    // v4 QA Q14(12-28): 산책 말풍선 — 20~35초에 1회 · 표시 3.2~3.8초
+    if (gd0 && gd0.ready && typeof showBubble === 'function'){
       if (S._bubT == null) S._bubT = 0;
       if (S._bubGap == null) S._bubGap = V4_BUB_GAP.next();
       S._bubT += dt;
@@ -6760,8 +6794,7 @@ cat:[
       v36AttachTool('R', 'tool_homi');
     }
     if (S.human && target && target.x != null){
-      var yy = Math.atan2(target.x - S.human.root.position.x, target.z - S.human.root.position.z);
-      S.human.root.rotation.y = yy;
+      mvFaceTo(target.x, target.z);   // 1단계 코어: 즉시 덮어쓰기 대신 Movement 작업 응시(최대 1.8 rad/s) · ?move=0 이면 기존 즉시 회전
     }
     try { v4Sfx(kind === 'clean' ? 'clean' : 'dig'); } catch (eSfx) {}
     return ta;
@@ -6769,7 +6802,7 @@ cat:[
   function v36StartPoopClean(po){
     if (!po || !po.alive) return;
     if (!S._arriving && v4ActionBusy()) return;   // v4.16 (48번): 산책·동행·이동 중 똥 치우기 진입 금지 (목줄 고아 원인 차단)
-    if (S.human){ var yy = Math.atan2(po.x - S.human.root.position.x, po.z - S.human.root.position.z); S.human.root.rotation.y = yy; }
+    if (S.human){ mvFaceTo(po.x, po.z); }   // 1단계 코어: Movement 작업 응시(즉시 반전 0)
     S.tapActive = false; S.tapTarget = null;
     if (S.mode !== 'Idle'){ S.mode = 'Idle'; applyMode(); updateUI(); }
     /* 1단계 대개편 C5-2: 톡! 1.5초 — 0.5초 반짝임(팝!) + 1.0초 선물 공개(+3 코인 · 고마워 말풍선 1.5초) · 실패/꽝/제한 문구 0% */
@@ -7787,6 +7820,11 @@ cat:[
     if (S.strolling && !S._v4NoDetour && !(typeof V4DETOUR !== 'undefined' && V4DETOUR.active && S.strollPaused)){
       try { return v4StrollDetourGo('walk', null, x, z); } catch (eDt) {}
     }
+    /* 1단계 코어(2026-12-29): detour 중 맵 탭 = 작업 중이면 보상 없이 취소한 뒤 탭 지점으로 다시 걷기 (확정 규칙) */
+    if (MOVE_ON && typeof V4DETOUR !== 'undefined' && V4DETOUR.active && S.strollPaused && !S._v4NoDetour){
+      if (V4DETOUR.phase === 'work'){ try { v4DetourCancelWork(); } catch (eCw) {} }
+      try { return v4StrollDetourGo('walk', null, x, z); } catch (eDt2) {}
+    }
     if (typeof v4HardBusy === 'function' && !S._arriving && !S._v4NoDetour && v4HardBusy() && !v4EscortActive()) return null;   // 산책·에스코트 중에도 이동 허용 (에스코트는 끊지 않음)
     if (S.strolling && !S._v4NoDetour) stopStroll(true);   // v3.5: 탭 이동은 산책 복귀 연출 없이 바로 전환
     var hw = CO.W / 2 - 0.6, hd = CO.D / 2 - 0.6;
@@ -7902,6 +7940,7 @@ cat:[
     return null;
   }
   function updateTapWalk(dt){
+    if (MOVE_ON) return updateTapWalkMv(dt);   // 1단계 코어: 탭 이동 컨트롤러 (transform 은 Movement.tick 만 기록)
     if (S.strolling && !S.strollPaused) return;
     if (!S.human || (!S.tapActive && !S.tapTarget)) return;
     var H = S.human, D = S.dog, T = TAPMOVE;
@@ -8084,6 +8123,119 @@ cat:[
         S.tapActive = false; S.tapRoute = null; S.tapWait = 0;
         S.mode = 'Idle'; updateUI();
       }
+    } else S.tapWait = 0;
+  }
+  /* 1단계 코어(2026-12-29): 탭 이동 컨트롤러 — 경유지·끼임·탈출 상태만 관리하고
+     실제 이동·회전은 Movement.setTap / slide / endTap 으로 요청한다 (transform 직접 쓰기 0).
+     · 속도·가속·충돌·문워크 방지·Δyaw 제한은 movement.js 의 tapStep 이 담당
+     · 실제 이동량(MVH.lastMove · MVH.frameSpd · MVH.speed)으로 막힘 판정·애니메이션을 맞춘다 */
+  function updateTapWalkMv(dt){
+    if (S.strolling && !S.strollPaused) return;
+    if (!S.human || (!S.tapActive && !S.tapTarget)) return;
+    var H = S.human, T = TAPMOVE;
+    var MVH = Movement.get('human');
+    var moving = false, jogging = false;
+    var underStroll = !!S.strolling;
+    if (S.escape && S.tapActive && S.tapTarget){
+      var es = S.escape, ex0 = H.root.position.x, ez0 = H.root.position.z;
+      var edx = es.tx - ex0, edz = es.tz - ez0, ed = Math.hypot(edx, edz);
+      if (ed <= 0.07){
+        S.escape = null; S.unstuck = null; S.blockT = 0; S.trapN = 0; S.stuck = null;
+        var _ego = S.escapeGoal || S.tapGoal || S.tapTarget;
+        if (_ego){ try { startTapWalk(_ego.x, _ego.z, S.escapeNoMode); } catch (eEs0) {} }
+      } else {
+        Movement.setTap({ tx: es.tx, tz: es.tz, want: 0.95, free: true, R: COLL.R, underStroll: underStroll });
+        S.tapHumanSpd = 0.95; moving = true;
+        crossFadeTo(H, 'Walk', 0.15, false);
+      }
+    } else if (S.tapActive && S.tapTarget){
+      var dx = S.tapTarget.x - H.root.position.x, dz = S.tapTarget.z - H.root.position.z;
+      var dist = Math.hypot(dx, dz);
+      var lastLeg = !S.tapRoute || S.tapRi >= S.tapRoute.length - 1;
+      var arrive = lastLeg ? T.arrive : 0.11;
+      if (dist <= arrive){
+        S.tapRi = (S.tapRi || 0) + 1;
+        if (S.tapRoute && S.tapRi < S.tapRoute.length){ S.tapTarget = S.tapRoute[S.tapRi]; S.tapHumanSpd *= 0.6; }
+        else { S.tapTarget = null; S.tapHumanSpd = 0; S.bypass = false; S._arriving = true; try { v35OnHumanArrive(); } catch (e) {} S._arriving = false; }
+        S.stuck = null;
+        if (!S.tapTarget) Movement.endTap();   // 도착: tap 작업 내림 (아래 stroll 이 있으면 그대로 유지)
+      } else {
+        var want = (lastLeg && dist > 2.2) ? T.jog : Math.min(T.jog, Math.max(0.16, dist * 3.0));
+        if (S.unstuck){
+          var us = S.unstuck;
+          if (us.phase === 'pause'){
+            us.t += dt;
+            var curS0 = MVH ? (MVH.speed || 0) : (S.tapHumanSpd || 0);
+            S.tapHumanSpd = Math.max(0, curS0 * Math.max(0, 1 - dt * 16));
+            Movement.setTap({ tx: H.root.position.x, tz: H.root.position.z, want: 0, R: COLL.R, underStroll: underStroll });
+            moving = false;
+            if (us.t >= 0.30){
+              us.phase = 'slide'; us.t = 0; us.fx = H.root.position.x; us.fz = H.root.position.z;
+              Movement.slide({ fx: us.fx, fz: us.fz, tx: us.tx, tz: us.tz, dur: 0.42,
+                onDone: function(){ S.unstuck = null; S.blockT = 0; S.stuck = null; try { reRouteHuman(); } catch (eRR) {} } });
+            }
+          } else {
+            S.tapHumanSpd = 0.08; moving = true;   // slide 는 Movement.tick 이 진행·완료 처리
+          }
+        } else {
+          Movement.setTap({ tx: S.tapTarget.x, tz: S.tapTarget.z, want: want, R: COLL.R, underStroll: underStroll });
+          var movedNow = MVH ? (MVH.lastMove || 0) : 0;
+          var curSpd = MVH ? (MVH.speed || 0) : 0;
+          var expectMv = curSpd * dt;
+          if (expectMv > 1e-4 && movedNow < expectMv * 0.45){
+            S.blockT = (S.blockT || 0) + dt;
+          } else {
+            S.blockT = Math.max(0, (S.blockT || 0) - dt * 1.5);
+            S.trapN = 0;
+          }
+          S.tapHumanSpd = curSpd;
+          moving = (MVH ? (MVH.frameSpd || 0) : 0) > 0.03;
+          jogging = curSpd > 0.95;
+          if ((S.blockT || 0) > 0.24){
+            var esc = pickUnstuckSpot(H.root.position.x, H.root.position.z);
+            if (esc){
+              S.unstuck = { phase: 'pause', t: 0, tx: esc.x, tz: esc.z };
+              S.blockT = 0; S.bypass = false;
+            } else {
+              S.blockT = 0;
+              S.trapN = (S.trapN || 0) + 1;
+              if (S.trapN >= 2 && NAV.ready){
+                var ti = navNearestFree(H.root.position.x, H.root.position.z, 140, true);
+                if (ti >= 0){
+                  var tc = navCellXZ(ti);
+                  S.escape = { tx: tc.x, tz: tc.z };
+                  S.escapeGoal = S.tapGoal || S.tapTarget; S.escapeNoMode = true;
+                  S.trapN = 0; S.unstuck = null;
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    // ── 사람 발자취(Breadcrumb) — 0.17 wu 간격 ──
+    if (!S.crumbs) S.crumbs = [];
+    var cr = S.crumbs;
+    var hpx = H.root.position.x, hpz = H.root.position.z;
+    var lastC = cr.length ? cr[cr.length - 1] : null;
+    if (!lastC || Math.hypot(hpx - lastC.x, hpz - lastC.z) >= 0.17){
+      cr.push({ x: hpx, z: hpz });
+      if (cr.length > 90) cr.shift();
+    }
+    // ── 사람 애니메이션 (기존 규칙 그대로 · 실제 이동 여부는 Movement.frameSpd 기준) ──
+    var hMoved = MVH ? (MVH.frameSpd > 0.03) : false;
+    if (!window.__v36barPose){
+      var _runC = (jogging && hMoved && !V4ANIM.oneshot) ? v4AnimRunClipName() : null;
+      crossFadeTo(H, hMoved ? (_runC || ((jogging && H.actions['Jog']) ? 'Jog' : 'Walk')) : 'Idle', 0.2, false);
+      V4ANIM.runOn = !!_runC;
+    }
+    if (H.actions['Walk'] && !H.actions['Jog'] && !S.strolling && !V4ANIM.runOn){ var _ts = Math.max(0.85, Math.min(2.4, (S.tapHumanSpd || 0.64) / 0.50)); H.actions['Walk'].setEffectiveTimeScale(_ts); }
+    if (H.actions['Jog']) H.actions['Jog'].setEffectiveTimeScale(1.0);
+    if (V4ANIM.runOn && H.actions['Run']) H.actions['Run'].setEffectiveTimeScale(1.0);
+    if (!S.tapTarget){
+      S.tapWait = (S.tapWait || 0) + dt;
+      S.tapActive = false; S.tapRoute = null; S.tapWait = 0;
+      S.mode = 'Idle'; updateUI();
     } else S.tapWait = 0;
   }
 
@@ -9994,7 +10146,10 @@ cat:[
     if (show){ if (!v35LeashEnds()) show = false; }
     if (show){
       var ddx = _lB.x - _lA.x, ddz = _lB.z - _lA.z, ddh = Math.hypot(ddx, ddz), MAXD = 0.60;
-      if (ddh > MAXD && D && D.root){
+      if (MOVE_ON && window.Movement){
+        /* 1단계 코어: 직접 쓰기 대신 Movement 에 넘긴다 — commit 이 강아지 이동 뒤에 같은 한계(0.60)로 당김 */
+        try { Movement.setLeash({ on: true, ax: _lA.x, az: _lA.z, bx: _lB.x, bz: _lB.z, max: MAXD }); } catch (eLc0) {}
+      } else if (ddh > MAXD && D && D.root){
         var pull = ddh - MAXD;   // v3.8: 손 쪽으로 당김 (이전 부호 반대 → 강아지를 멀리 밀어내던 버그 수정)
         D.root.position.x -= ddx / ddh * pull; D.root.position.z -= ddz / ddh * pull;
         _lB.x -= ddx / ddh * pull; _lB.z -= ddz / ddh * pull;
@@ -10003,7 +10158,7 @@ cat:[
     }
     LEASH.visible = !!show;
     LEASH.mesh.visible = !!show;
-    if (!show) return;
+    if (!show){ if (MOVE_ON && window.Movement){ try { Movement.setLeash(null); } catch (eLc1) {} } return; }
     LEASH.visibleFrames++;
     var TS = LEASH.TS, RS = LEASH.RS;
     var arr = LEASH.mesh.geometry.attributes.position.array;
@@ -10367,6 +10522,7 @@ cat:[
       k.items.forEach(function(it){ it.root.visible = true; });
     }
     ESCORT.guest = null; ROSTER.guest = null; ESCORT.k = null; ESCORT.phase = 'idle'; ESCORT.path = null; ESCORT.guestName = null; ESCORT.walkId = ''; ESCORT.t = 0; ESCORT.waitOut = 0; ESCORT.bubOut = 0; ESCORT.bubT = 0; ESCORT.bubBackT = 0;
+    if (MOVE_ON){ try { Movement.unbindDog(); } catch (eMvU) {} }   // movement.js: 동행견 액터 해제
     S.edgeDog = null; S.strollGuest = null;
     // v4.16 (49번): 종료 즉시 목줄 고아 숨김
     try { LEASH.visible = false; if (LEASH.mesh) LEASH.mesh.visible = false; V37LEASH.d = 0; V37LEASH.target = null; } catch (eLh) {}
@@ -10386,6 +10542,7 @@ cat:[
     try { v37OnHumanArriveExtra(); } catch (e37) {}
   }
   function v35UpdateEscort(dt){
+    if (MOVE_ON) return v35UpdateEscortMv(dt);   // 1단계 코어: transform 쓰기는 Movement.tick 만 기록
     if (ESCORT.phase === 'out' || ESCORT.phase === 'in'){
       var g = ESCORT.guest;
       if (!g){ if (ESCORT.phase === 'in'){ v35EscortFinishIn(); } return; }   // v3.8: 손님 없는 'in' 고착 자동 종료
@@ -10450,6 +10607,55 @@ cat:[
       }
       v35GuestAnim(g2, moving2 || dd > 0.06, dt);
       ESCORT.bubBackT = (ESCORT.bubBackT || 0) + dt;   // v4 QA Q14: 돌아가는 길 반복 말풍선 제거 — 20~35초 규칙은 stroll 에서만
+    }
+  }
+  /* 1단계 코어(2026-12-29): 에스코트 컨트롤러 — 나가기(out)/들어가기(in)는 경로 위 지점을 Movement.escortTarget 으로,
+     돌아가기(back)는 Movement.heel(뒤 0.36 · 왼쪽 0.28 · 통로에선 발자취 추종)로 넘긴다.
+     · 즉시 rotation.y = atan2 (각속도 0) 덮어쓰기 삭제 → approachYaw 제한 회전
+     · v35GuestAnim 은 Movement.tick 이 프레임당 1회 호출 (mixer.update 중복 0) */
+  function v35UpdateEscortMv(dt){
+    if (ESCORT.phase === 'out' || ESCORT.phase === 'in'){
+      var g = ESCORT.guest;
+      if (!g){ if (ESCORT.phase === 'in'){ v35EscortFinishIn(); } return; }
+      if (!ESCORT.path) return;
+      var spdW = (ESCORT.phase === 'out' ? 0.98 : 0.62);
+      ESCORT.t += spdW * dt;
+      var path = ESCORT.path, total = 0, segs = [];
+      for (var i = 0; i < path.length - 1; i++){ var l = Math.hypot(path[i + 1].x - path[i].x, path[i + 1].z - path[i].z); segs.push(l); total += l; }
+      var d = Math.min(ESCORT.t, total), acc = 0, pos = path[path.length - 1], dirx = 0, dirz = 1;
+      for (var s = 0; s < segs.length; s++){
+        if (d <= acc + segs[s] || s === segs.length - 1){
+          var k2 = segs[s] > 1e-5 ? Math.min(1, (d - acc) / segs[s]) : 1;
+          pos = { x: path[s].x + (path[s + 1].x - path[s].x) * k2, z: path[s].z + (path[s + 1].z - path[s].z) * k2 };
+          dirx = path[s + 1].x - path[s].x; dirz = path[s + 1].z - path[s].z;
+          break;
+        }
+        acc += segs[s];
+      }
+      var moving = ESCORT.t < total;
+      Movement.escortTarget(g, { tx: pos.x, tz: pos.z, dirYaw: Math.atan2(dirx, dirz), speed: spdW, fast: ESCORT.phase === 'out', moving: moving });
+      ESCORT.bubT = (ESCORT.bubT || 0) + dt;
+      if (g.ready && !ESCORT.bubOut){ ESCORT.bubOut = 1; try { showBubble('guest', v4BubWalkLine(0.1), 2000, 'happy'); } catch (eB0) {} }
+      if (ESCORT.t >= total){
+        if (ESCORT.phase === 'out'){
+          // 사람이 운동장 시작 자리에 도착하면 산책 시작 (최대 6초만 기다림)
+          var H1 = S.human && S.human.root.position;
+          var gEnd = path[path.length - 1];
+          var humanNear = H1 && Math.hypot(H1.x - gEnd.x, H1.z - gEnd.z) < 1.2;
+          if (!humanNear && S.tapActive){ ESCORT.waitOut = (ESCORT.waitOut || 0) + dt; if (ESCORT.waitOut < 6) return; }
+          ESCORT.waitOut = 0; ESCORT.phase = 'stroll'; ESCORT.t = 0;
+          S.edgeDog = g; S.strollGuest = g;
+          startStrollPlain();
+          toast(g.name + '랑 산책 시작! (목줄을 잡았어요)');
+          try { showBubble('guest', v4BubWalkLine(0.2), V4_BUB_GAP.dur(), 'happy'); } catch (eB2) {}
+          S._bubT = 0; S._bubGap = V4_BUB_GAP.next();
+        } else {
+          v35EscortFinishIn();
+        }
+      }
+    } else if (ESCORT.phase === 'back' && ESCORT.guest && S.human){
+      Movement.heel(ESCORT.guest);   // 사람 뒤 슬롯 추종 (통로 발자취·중심선 보정 포함 · 단일 기록)
+      ESCORT.bubBackT = (ESCORT.bubBackT || 0) + dt;
     }
   }
 
@@ -11993,7 +12199,7 @@ cat:[
       V4ANIM.toolSides = [[side, opts.tool]];
     }
     if (opts.target && opts.target.x != null && opts.face !== false){
-      try { H.root.rotation.y = Math.atan2(opts.target.x - H.root.position.x, opts.target.z - H.root.position.z); } catch (eTg) {}
+      try { mvFaceTo(opts.target.x, opts.target.z); } catch (eTg) {}   // 1단계 코어: Movement 작업 응시
     }
     if (opts.sfx){ try { v4Sfx(opts.sfx); } catch (eSx) {} }
     return { ok: true, name: name, dur: dur };
@@ -12062,6 +12268,7 @@ cat:[
       try { prev.mixer.stopAllAction(); } catch (e2) {}
       try { prev.root.traverse(function(o){ if (o.isMesh){ if (o.geometry) o.geometry.dispose(); if (o.material){ if (o.material.map) o.material.map.dispose(); o.material.dispose(); } } }); } catch (eD) {}
       S.human = ch;
+      try { if (MOVE_ON) Movement.bindHuman(S.human.root); } catch (eMvHb) {}   // 1단계 코어: 외형 교체 시 새 사람 root 로 재바인딩
       V37.gender = g; V37.outfit = id;
       try { v4AnimOnHuman(ch, gltf); } catch (eAn0) {}   /* 2026-12-28 최종: anim_pack 11클립 재리타겟(안전 태그·리그 불일치 자동 스킵) */
       try { crossFadeTo(ch, (CLIP_MAP[S.mode] || CLIP_MAP.Idle).human, 0.01, true); applyTimescales(); } catch (e3) {}
@@ -13103,7 +13310,7 @@ cat:[
     var st = v37WeedStore(); if (st && st.pulled.indexOf(w.id) < 0){ st.pulled.push(w.id); try { stSave(); } catch (e) {} }
     if (w.hit){ var i = P2.pick.indexOf(w.hit); if (i >= 0) P2.pick.splice(i, 1); if (w.hit.parent) w.hit.parent.remove(w.hit); w.hit = null; }
     if (w.wrap){
-      if (S.human) S.human.root.rotation.y = Math.atan2(w.x - S.human.root.position.x, w.z - S.human.root.position.z);
+      if (S.human) mvFaceTo(w.x, w.z);   // 1단계 코어: Movement 작업 응시
       try { v36PlayTool('dig', w, 0.7); } catch (eT) {}
       var now = performance.now(); var o = w.wrap;
       P2.fx.push({ obj: o, t: 0, dur: 0.26, from: 1, to: 0.02, kind: 'scale' });
@@ -15611,6 +15818,7 @@ cat:[
       // 1) 사람 자리 · 방향
       S.human.root.position.x = st.hx; S.human.root.position.z = st.hz;
       if (typeof st.hy === 'number') S.human.root.rotation.y = st.hy;
+      if (MOVE_ON){ try { Movement.teleport('human', S.human.root.position.x, S.human.root.position.z, S.human.root.rotation.y); Movement.unbindDog(); } catch (eMvR) {} }   // 1단계 코어: 복원 순간이동 기준선 동기화
       // 2) 시간대
       if (st.time && st.time !== S.time){ try { applyTime(st.time); syncTimeBtn(); } catch (eT) {} }
       // 3) 카메라 (각도 · 거리 · 타깃)
@@ -15638,6 +15846,7 @@ cat:[
           var guest = v35MakeGuest(k, st.esc.g);
           if (guest){ k.guestOut = true; k.items.forEach(function(it){ it.root.visible = false; }); ESCORT.guest = guest; ROSTER.guest = guest; ESCORT.k = k; ESCORT.phase = 'stroll'; S.edgeDog = guest; S.strollGuest = guest; }
           if (st.esc.ph === 'stroll' || !guest) startStrollPlain();
+          if (MOVE_ON && guest){ try { Movement.heel(guest); var hh0 = S.human.root.position, hy0 = S.human.root.rotation.y; Movement.teleport('dog', hh0.x - Math.sin(hy0) * 0.36, hh0.z - Math.cos(hy0) * 0.36, hy0); } catch (eMvRs) {} }   // 1단계 코어: 복원 시 동행견을 사람 옆으로 (씬 전환)
         } catch (eS) {}
       } else if (st.esc && k && st.esc.ph === 'go'){
         try { ESCORT.phase = 'go'; ESCORT.k = k; ESCORT.guestName = st.esc.g || null; ESCORT.waitOut = 0; S.mode = 'Walk'; v49StartRoute(v49RouteToKennel(k), true); updateUI(); } catch (eG) {}
@@ -16987,6 +17196,7 @@ cat:[
         V4_SIT.active = true; V4_SIT.until = performance.now() + 9000;
         S.human.root.position.x = x; S.human.root.position.z = z + 0.18; S.human.root.position.y = V4_SIT.y0 - 0.16;
         S.human.root.rotation.y = Math.PI;   // 벤치 앞쪽(남쪽)을 바라보고 앉기
+        if (MOVE_ON){ try { Movement.teleport('human', S.human.root.position.x, S.human.root.position.z, S.human.root.rotation.y); } catch (eMvSit) {} }   // 1단계 코어: 앉기 장면전환 기준선 동기화
         try { S.mode = 'Idle'; applyMode(); updateUI(); } catch (e1) {}
         try { v4AnimPlayOnce('Sitting', 2600); } catch (eStA) {}   /* 최종: anim_pack Sitting(바지 의상만 · 치마/원피스는 스킵) */
         try { showBubble('human', '아~ 편하다', 1800, 'happy'); } catch (e2) {}
@@ -17532,12 +17742,15 @@ cat:[
     S._v4NoDetour = true;
     var r = null;
     try { r = startTapWalk(tx, tz, true); } catch (e) {} finally { S._v4NoDetour = false; }
+    /* 1단계 코어: 작업/이전 탭 위를 바로 tap 작업으로 바꿔 끼운다 (다음 프레임 기다리지 않음) */
+    if (MOVE_ON && S.tapTarget && window.Movement){ try { Movement.setTap({ tx: S.tapTarget.x, tz: S.tapTarget.z, want: 0.64, free: !!S.escape, R: COLL.R, underStroll: !!S.strolling }); } catch (eMvDg) {} }
     return r || { x: tx, z: tz };
   }
   function v4DetourArrive(){
     if (!V4DETOUR.active) return;
     var k = V4DETOUR.kind, data = V4DETOUR.data, now = performance.now();
     V4DETOUR.phase = 'work'; V4DETOUR.workAt = now + 240; V4DETOUR.workUntil = now + 2200;
+    if (MOVE_ON){ try { Movement.pushWork(); } catch (eMvW) {} }   // 1단계 코어: 사람 스택 top = 작업 잠금(lockYaw · 작업 응시만)
     try {
       if (k === 'poop'){ if (data && data.alive && S.human && Math.hypot(S.human.root.position.x - data.x, S.human.root.position.z - data.z) < 0.9) v36StartPoopClean(data); V4DETOUR.workUntil = now + 2400; }
       else if (k === 'plot'){
@@ -17560,6 +17773,17 @@ cat:[
       S.strollPaused = false;
       var H = S.human.root.position;
       try { S.strollDist = v49LoopNearestS(H.x, H.z); } catch (e0) {}
+      if (MOVE_ON){
+        /* 1단계 코어(2026-12-29): strollBlend=0 리셋·blendFrom 덮어쓰기 삭제 →
+           스택에서 작업/탭만 내리면 Movement 가 지금 자리에서 부드럽게 경로로 합류한다(복귀 순간 튕김 0) */
+        S.strollBlend = 1;
+        try { Movement.popToStroll(); } catch (eMvP) {}
+        var gdM = (typeof ESCORT !== 'undefined' && ESCORT.guest) ? ESCORT.guest : null;
+        if (gdM && gdM.root){ try { Movement.heel(gdM); } catch (eMvH) {} }
+        try { S.mode = 'Walk'; applyMode(); updateUI(); } catch (e1) {}
+        try { v4Toast('다시 산책을 이어가요', null, 1500, 'detourback'); } catch (e2) {}
+        return;
+      }
       S.strollBlend = 0;
       var gd = (typeof ESCORT !== 'undefined' && ESCORT.guest) ? ESCORT.guest : null;
       S.human.blendFrom = { x: H.x, z: H.z, yaw: S.human.root.rotation.y };
@@ -17568,22 +17792,40 @@ cat:[
       try { v4Toast('다시 산책을 이어가요', null, 1500, 'detourback'); } catch (e2) {}
     }
   }
+  /* 1단계 코어(2026-12-29): 작업 중 맵 탭 = 작업을 보상 없이 취소 (확정 규칙)
+     · 대기 중인 보상 타이머(똥 치우기 _loveT) 취소 · 도구/원샷 모션 정리 · phase 를 go 로 되돌린다 */
+  function v4DetourCancelWork(){
+    if (!V4DETOUR.active) return false;
+    try {
+      if (V4DETOUR.kind === 'poop' && V4DETOUR.data && V4DETOUR.data._loveT){ clearTimeout(V4DETOUR.data._loveT); V4DETOUR.data._loveT = 0; }
+    } catch (e0) {}
+    try { if (typeof V36_TOOL !== 'undefined' && V36_TOOL.anim){ V36_TOOL.anim = null; try { v36HideTools(); } catch (eT0) {} } } catch (e1) {}
+    try { if (typeof V4ANIM !== 'undefined' && V4ANIM.oneshot) v4AnimEndOneShot(false); } catch (e2) {}
+    try { if (S.human && S.human.model) S.human.model.rotation.x = 0; } catch (e3) {}
+    V4DETOUR.phase = 'go'; V4DETOUR.startedAt = performance.now(); V4DETOUR.workAt = 0; V4DETOUR.workUntil = 0;
+    try { S.mode = 'Walk'; } catch (e4) {}
+    return true;
+  }
   function v4DetourTick(dt, now){
     if (!V4DETOUR.active) return;
-    try {
-      var gd = (typeof ESCORT !== 'undefined' && ESCORT.guest && ESCORT.guest.root) ? ESCORT.guest : null;
-      if (gd && S.human && gd.root){
-        var H = S.human.root.position, gx = gd.root.position.x, gz = gd.root.position.z;
-        var dx = gx - H.x, dz = gz - H.z, dd = Math.hypot(dx, dz) || 0.0001;
-        var back = 0.30;
-        if (dd > back + 0.05){
-          var tx = H.x + (dx / dd) * back, tz = H.z + (dz / dd) * back;
-          stepToward(gd, tx, tz, Math.min(1.15, 0.55 + dd * 1.5), dt, 10, 0.16);
+    if (!MOVE_ON){
+      try {
+        var gd = (typeof ESCORT !== 'undefined' && ESCORT.guest && ESCORT.guest.root) ? ESCORT.guest : null;
+        if (gd && S.human && gd.root){
+          var H = S.human.root.position, gx = gd.root.position.x, gz = gd.root.position.z;
+          var dx = gx - H.x, dz = gz - H.z, dd = Math.hypot(dx, dz) || 0.0001;
+          var back = 0.30;
+          if (dd > back + 0.05){
+            var tx = H.x + (dx / dd) * back, tz = H.z + (dz / dd) * back;
+            stepToward(gd, tx, tz, Math.min(1.15, 0.55 + dd * 1.5), dt, 10, 0.16);
+          }
+          gd.root.position.y = 0;
+          try { v35GuestAnim(gd, dd > back + 0.07, dt); } catch (eA) {}
         }
-        gd.root.position.y = 0;
-        try { v35GuestAnim(gd, dd > back + 0.07, dt); } catch (eA) {}
-      }
-    } catch (e) {}
+      } catch (e) {}
+    }
+    /* 1단계 코어(2026-12-29): MOVE_ON 이면 이 함수는 게스트를 건드리지 않는다 —
+       updateStrollMv 의 Movement.heel 한 곳만 기록(같은 프레임에 두 곳이 게스트를 덮어쓰던 1프레임 이중 쓰기 제거). */
     if (V4DETOUR.phase === 'work'){
       var anim = (typeof V36_TOOL !== 'undefined') ? V36_TOOL.anim : null;
       if ((!anim && now >= V4DETOUR.workAt) || now > V4DETOUR.workUntil) v4DetourResume();
@@ -18247,6 +18489,47 @@ cat:[
     v37Update = function(dt, now){ prev(dt, now); try { v52Tick(dt, now); } catch (e) {} };
   })();
 
+  // ============================================================
+  // 1단계 코어(2026-12-29): js/movement.js 연결 — 사람·동행견 transform 의 단일 기록자
+  //   · MOVE_ON = window.MOVEMENT_ON && window.Movement (기본 ON · ?move=0 이면 모든 분기가 건너져 기존 구코드 그대로)
+  //   · Movement.tick(dt) 이 사람 먼저 → 동행견 순서로 프레임당 1번만 root.xz · rotation.y 를 기록한다.
+  // ============================================================
+  var _mvP1 = new THREE.Vector3(), _mvP2 = new THREE.Vector3();
+  function mvFaceTo(x, z){
+    if (MOVE_ON && window.Movement){ try { if (Movement.faceTo('human', x, z)) return; } catch (e) {} }
+    if (S.human) S.human.root.rotation.y = Math.atan2(x - S.human.root.position.x, z - S.human.root.position.z);
+  }
+  function mvInit(){
+    if (!MOVE_ON || !window.Movement) return false;
+    Movement.init({
+      collide: function(px, pz, nx, nz, R){ return collideMove(px, pz, nx, nz, R); },
+      collR: function(px, pz, R){ return v49CollR(px, pz, R); },
+      hasColl: function(){ return !!(COLL && COLL.segs && COLL.segs.length); },
+      riverHit: function(x, z){ return v36InRiver(x, z); },
+      loopSample: function(s){
+        v49LoopPos(s, _mvP1); v49LoopPos(s + 0.06, _mvP2);
+        var tx = _mvP2.x - _mvP1.x, tz = _mvP2.z - _mvP1.z, l = Math.hypot(tx, tz) || 1;
+        return { x: _mvP1.x, z: _mvP1.z, tx: tx / l, tz: tz / l };
+      },
+      groundY: function(kind){ return kind === 'human' ? 0.03 : 0; },
+      guestAnim: function(g, moving, dt, fast){
+        try { v35GuestAnim(g, moving, dt, fast); } catch (eG) {}
+        try {
+          /* 산책·heel 걷기 재생속도를 실제 변위에 맞춘다(발 미끄럼 0) — 기존 updateStroll 규칙과 같은 값 */
+          if (g && g.actions && g.actions['Walk'] && g.cur === g.actions['Walk'] && !fast){
+            var a = Movement.get('dog');
+            var sp = a ? (a.frameSpd || 0) : 0;
+            g.actions['Walk'].setEffectiveTimeScale(Math.max(0.75, Math.min(2.4, sp / 0.44)));
+          }
+        } catch (eTs) {}
+      },
+      inCorridor: function(x, z){ return v49InCorridor(x, z); },
+      corrZ: function(x){ return v49CorrZ(x); }
+    });
+    if (S.human && S.human.root) Movement.bindHuman(S.human.root);
+    return true;
+  }
+
   v4WorldInit();
 
   // ============================================================
@@ -18280,6 +18563,7 @@ cat:[
     updateSnow(dt);   // v3.4 (#9) 겨울 눈 입자
     updateRain(dt);   // v3.5: 비 입자
     if (typeof v35Update === 'function') v35Update(dt, now);   // v3.5: 로스터 LOD · 목줄 · 동행 · 자연물 · 이름표 · 새 옷
+    if (MOVE_ON){ try { Movement.tick(dt); } catch (eMvT) {} }   // 1단계 코어: 사람 → 동행견 순서로 이번 프레임 transform 단일 기록
     updateTimers(now);
     updateCamRubber(dt);   // v3.4 (#10): 좌우 회전 고무줄 복귀
     var tw = S.cameraTween;
@@ -18392,6 +18676,7 @@ cat:[
         // v3.5: 테스트용 야외 고정 백구·황구·흑구 제거 — 사람 + 동행 백구 1마리만 로드, 나머지 실제 보호소 아이들은 로스터(v35SetupRoster)
         var hc = { x: wx(350), z: wz(262), rotY: deg(22), brighten: true };
         S.human = setupChar(res[0], hc, HUMAN_H, false);   // v3.8 (#89/#102): 확정 히어로 2.70등신(1.80 → HUMAN_H 0.80 wu · posed 실측 정규화)
+        try { mvInit(); } catch (eMvI) {}   // 1단계 코어: movement.js 훅 연결 + 사람 액터 바인딩 (?move=0 이면 미사용)
         try { v4AnimOnHuman(S.human, res[0]); } catch (eAn1) {}   /* 최종: anim_pack 준비되면 재리타겟 */
         if (typeof V35_BAEKGU !== 'undefined') V35_BAEKGU = res[1];   // 백구 GLB 는 야외 NPC 럭키 모델로만 사용 (v4.11)
         /* v4.11: 내 아바타를 따라다니는 고정 백구(펫 기능) 인게임 완전 삭제 */
@@ -18617,7 +18902,7 @@ cat:[
           v4LotOpenScratch: v4LotOpenScratch, v4LotRoll: function(n){ var o = { coin: 0, seed: 0, item: 0 }; for (var i = 0; i < n; i++){ o[v4RollPrize('normal').kind]++; } return o; }, v4LotRollGold: function(n){ var o = { coin: 0, item: 0 }; for (var i = 0; i < n; i++){ o[v4RollPrize('gold').kind]++; } return o; }, v4LotClaimMs: v4LotClaimMs,
           v4IdleTest: function(){ V36_TOOL.anim = null; V36_TOOL.nextIdle = 0; v4IdleMotion(performance.now()); return window.__world.v4ToolState(); },
           v4DbgRiver: function(){ var rr = COLL.segs.filter(function(s){ return s.tag === 'river'; }); return { segs: COLL.segs.length, river: rr.length, sample: rr.slice(0,2), R: COLL.R }; },
-          v4PoopCleanTest: function(i){ var ps = P2.poops.filter(function(p){ return p.alive; }); var po = ps[i || 0]; if (!po) return null; if (S.human){ S.human.root.position.x = po.x; S.human.root.position.z = po.z; } v36StartPoopClean(po); return window.__world.v4ToolState(); },
+          v4PoopCleanTest: function(i){ var ps = P2.poops.filter(function(p){ return p.alive; }); var po = ps[i || 0]; if (!po) return null; if (S.human){ S.human.root.position.x = po.x; S.human.root.position.z = po.z; if (MOVE_ON) try { Movement.teleport('human', po.x, po.z, S.human.root.rotation.y); } catch (eMvT1) {} } v36StartPoopClean(po); return window.__world.v4ToolState(); },
           v4RiverInfo: function(x, z){ var RIV = null; try { RIV = L.river.polygon.map(function(p){ return [wx(p[0]), wz(p[1])]; }); } catch (e) {} return RIV ? { inside: pipW(x, z, RIV), poly: RIV } : null; },
           v4Collide: function(x, z, nx, nz){ return collideMove(x, z, nx, nz, COLL.R); },
           /* v4 QA(12-28) 검수용 읽기 훅 — 동작 변경 0 */
@@ -18640,7 +18925,7 @@ cat:[
             kennelList: function(){ return Object.keys(ROSTER.kennels).map(function(id){ var k = ROSTER.kennels[id]; return { id: id, cx: +k.cx.toFixed(2), names: (k.names || []).slice(), items: (k.items || []).length }; }); }
           },
           v4SlotList: function(){ return P2.slots.slice(0, 4).map(function(sl){ return { id: sl.id, x: sl.x, z: sl.z }; }); },
-          v4GoToSlot: function(id){ for (var i = 0; i < P2.slots.length; i++) if (P2.slots[i].id === id){ var sp = plotStandPoint(P2.slots[i]); if (S.human){ S.human.root.position.x = sp.x; S.human.root.position.z = sp.z; } return sp; } return null; },
+          v4GoToSlot: function(id){ for (var i = 0; i < P2.slots.length; i++) if (P2.slots[i].id === id){ var sp = plotStandPoint(P2.slots[i]); if (S.human){ S.human.root.position.x = sp.x; S.human.root.position.z = sp.z; if (MOVE_ON) try { Movement.teleport('human', sp.x, sp.z, S.human.root.rotation.y); } catch (eMvT2) {} } return sp; } return null; },
           v4PropsAt: function(){ try { return { bench: OP.props['prop_wood_bench'] ? { x: OP.props['prop_wood_bench'].x, z: OP.props['prop_wood_bench'].z } : null, keys: Object.keys(OP.props).slice(0, 6) }; } catch (e) { return null; } },
           v4CodexState: function(){
             var el = document.getElementById('codex'); var body = document.getElementById('codex-body');
@@ -18658,6 +18943,7 @@ cat:[
               try { updateDoors(dt); } catch (e2) {}
               try { updateFx(dt); } catch (e3) {}
               try { if (typeof v35Update === 'function') v35Update(dt, now); } catch (e4) {}
+              try { if (MOVE_ON) Movement.tick(dt); } catch (e8) {}   // 1단계 코어: 고정 dt 시뮬도 같은 단일 기록자
               try { updateTimers(now); } catch (e5) {}
               try { updateBubbles(now); } catch (e6) {}
               try { if (typeof updateNet === 'function') updateNet(dt); } catch (e7) {}
@@ -18731,7 +19017,7 @@ cat:[
           routeTo: function(x, z){ return planRoute(S.human.root.position.x, S.human.root.position.z, x, z); },
           rawWalkTo: function(x, z){ if (S.strolling) stopStroll(); S.tapRoute = [{ x: x, z: z }]; S.tapRi = 0; S.tapTarget = { x: x, z: z }; S.tapActive = true; S.tapHumanSpd = 0; S.tapDogSpd = 0; S.followActive = true; S.mode = 'Walk'; return { x: x, z: z }; },
           slotPos: function(id){ for (var i = 0; i < P2.slots.length; i++) if (P2.slots[i].id === id){ var s = P2.slots[i]; return [s.x, 0.14, s.z]; } return null; },
-          setHuman: function(x, z){ if (S.human){ S.human.root.position.x = x; S.human.root.position.z = z; } return S.human ? [S.human.root.position.x, S.human.root.position.z] : null; },
+          setHuman: function(x, z){ if (S.human){ S.human.root.position.x = x; S.human.root.position.z = z; if (MOVE_ON) try { Movement.teleport('human', x, z, S.human.root.rotation.y); } catch (eMvT3) {} } return S.human ? [S.human.root.position.x, S.human.root.position.z] : null; },
           insideFence: function(x, z){ return FENCE_POLY ? pipW(x, z, FENCE_POLY) : null; },
           gateMid: function(){ return GATE_MID ? [GATE_MID.x, GATE_MID.z] : null; },
           collCount: function(){ return COLL.segs.length; },
@@ -18769,6 +19055,7 @@ cat:[
             var path = ESCORT.path || []; var total = 0; for (var i = 0; i < path.length - 1; i++) total += Math.hypot(path[i + 1].x - path[i].x, path[i + 1].z - path[i].z);
             ESCORT.t = total + 0.01; ESCORT.waitOut = 0; try { S.tapActive = false; S.tapTarget = null; } catch (e0) {}
             try { v35UpdateEscort(0.001); } catch (e1) {}
+            if (MOVE_ON && ESCORT.guest && path.length){ try { var ge = path[path.length - 1]; Movement.heel(ESCORT.guest); Movement.teleport('dog', ge.x, ge.z, ESCORT.guest.root.rotation.y); } catch (eMvLg) {} }   // 1단계 코어: 건너뛰는 테스트 지름길도 같은 끝 자리로
             return { ok: true, phase: ESCORT.phase, guest: ESCORT.guest ? (ESCORT.guest.name || ESCORT.guest.key) : null, guestKey: ESCORT.guest ? ESCORT.guest.key : null, pathLen: path.length, total: +total.toFixed(2), height: ESCORT.guest ? ESCORT.guest.height : null };
           },
           stopEscortWalk: function(){ return v35EscortReturn(); },
