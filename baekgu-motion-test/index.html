@@ -1,0 +1,943 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#e9f2e3">
+<meta name="color-scheme" content="only light">
+<link rel="icon" href="data:,">
+<title>백구 모션 비교 (0원)</title>
+<style>
+:root{
+  --ink:#1e3527;
+  --ink-soft:#5d7364;
+  --line:rgba(30,53,39,.12);
+  --accent:#2b9a61;
+  --accent-deep:#228250;
+  --card:rgba(255,255,255,.84);
+  --btn:rgba(255,255,255,.80);
+  --safe-t:env(safe-area-inset-top, 0px);
+  --safe-b:env(safe-area-inset-bottom, 0px);
+}
+*{box-sizing:border-box;}
+html,body{height:100%;margin:0;padding:0;}
+body{
+  position:fixed;inset:0;width:100%;height:100dvh;overflow:hidden;
+  background:linear-gradient(180deg,#f2f8ff 0%,#eaf4ff 16%,#e8f3e6 42%,#e1efdc 68%,#dcebd5 100%);
+  color:var(--ink);
+  font-family:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased;
+  -webkit-user-select:none;user-select:none;
+  -webkit-touch-callout:none;
+  -webkit-tap-highlight-color:transparent;
+  overscroll-behavior:none;
+  touch-action:none;
+}
+#app{position:fixed;inset:0;display:flex;flex-direction:column;}
+
+/* 상단 안내 */
+#hud{
+  flex:0 0 auto;
+  padding:calc(var(--safe-t) + 10px) 12px 8px;
+  text-align:center;
+  pointer-events:none;
+}
+#title{margin:0;font-size:17px;font-weight:800;letter-spacing:-.02em;line-height:1.25;color:var(--ink);}
+#title .zero{font-size:13px;font-weight:700;color:var(--accent);margin-left:3px;letter-spacing:0;}
+#now{
+  margin-top:6px;display:inline-flex;align-items:center;gap:6px;max-width:100%;
+  padding:4px 12px;border-radius:999px;
+  background:var(--card);border:1px solid var(--line);
+  box-shadow:0 2px 10px rgba(30,53,39,.06);
+  font-size:12px;line-height:1.25;color:var(--ink-soft);white-space:nowrap;
+}
+#nowClip{font-weight:800;color:var(--ink);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;}
+#nowSep{color:rgba(30,53,39,.35);}
+#nowMode{font-weight:600;}
+#nowNote{font-weight:700;color:var(--accent);}
+#nowNote:empty{display:none;}
+
+/* 3D 무대 */
+#stage{position:relative;flex:1 1 auto;min-height:0;overflow:hidden;}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none;outline:none;}
+#tags{position:absolute;inset:0;pointer-events:none;overflow:hidden;}
+.tag{
+  position:absolute;left:0;top:0;transform:translate(-50%,-100%);
+  padding:3px 10px;border-radius:999px;white-space:nowrap;
+  background:rgba(255,255,255,.92);border:1px solid var(--line);
+  font-size:11.5px;font-weight:800;color:var(--ink);
+  box-shadow:0 2px 10px rgba(30,53,39,.12);
+  opacity:0;transition:opacity .2s ease;
+}
+.tag.show{opacity:1;}
+
+#loading{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  padding:9px 16px;border-radius:999px;background:var(--card);border:1px solid var(--line);
+  font-size:13px;font-weight:600;color:var(--ink-soft);
+  opacity:0;transition:opacity .3s ease;pointer-events:none;white-space:nowrap;
+}
+#loading.show{opacity:1;}
+#err{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  max-width:min(320px,84vw);padding:14px 16px;border-radius:16px;text-align:center;
+  background:rgba(255,255,255,.94);border:1px solid var(--line);
+  box-shadow:0 10px 30px rgba(30,53,39,.16);
+  font-size:13px;line-height:1.55;color:var(--ink);
+  display:none;z-index:6;
+}
+#err.show{display:block;}
+
+/* 하단 버튼 */
+#panel{
+  flex:0 0 auto;
+  padding:10px 12px calc(var(--safe-b) + 12px);
+  display:flex;flex-direction:column;gap:8px;
+  background:rgba(255,255,255,.72);
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+  border-top:1px solid rgba(255,255,255,.9);
+  box-shadow:0 -6px 22px rgba(30,53,39,.08);
+}
+#motions{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;}
+#motions button{height:44px;padding:0 2px;font-size:13px;letter-spacing:-.02em;}
+.row{display:flex;gap:8px;align-items:stretch;}
+.seg{display:flex;gap:2px;padding:3px;border-radius:13px;background:rgba(30,53,39,.075);min-width:0;}
+.seg.grow{flex:1 1 auto;}
+#speedSeg{flex:0 0 auto;width:96px;}
+#camSeg{flex:0 0 auto;width:118px;}
+.seg button{
+  flex:1 1 0;min-width:0;height:38px;padding:0 6px;border:0;border-radius:10px;
+  background:transparent;color:var(--ink-soft);font-size:13px;font-weight:600;box-shadow:none;
+}
+.seg button.on{background:#fff;color:var(--accent-deep);font-weight:800;box-shadow:0 1px 6px rgba(30,53,39,.16);}
+.seg.dim{opacity:.45;}
+.seg.dim button.on{background:transparent;color:var(--ink-soft);box-shadow:none;font-weight:600;}
+
+button{
+  font:inherit;color:var(--ink);
+  border:1px solid var(--line);background:var(--btn);border-radius:12px;
+  cursor:pointer;
+  -webkit-user-select:none;user-select:none;
+  transition:background .16s ease,color .16s ease,border-color .16s ease,transform .08s ease,box-shadow .16s ease;
+}
+button:active{transform:scale(.97);}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+#motions button.on, #duoBtn.on{
+  background:var(--accent);border-color:var(--accent);color:#fff;font-weight:800;
+  box-shadow:0 4px 14px rgba(43,154,97,.30);
+}
+#duoBtn{flex:1 1 auto;height:44px;font-size:13px;font-weight:700;letter-spacing:-.01em;}
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="hud">
+    <h1 id="title">백구 모션 비교 <span class="zero">(0원)</span></h1>
+    <div id="now" aria-live="polite"><span id="nowClip">Walk</span><span id="nowSep">·</span><span id="nowMode">기존 v5</span><span id="nowNote"></span></div>
+  </header>
+  <main id="stage">
+    <div id="tags"><span class="tag" id="tagA">기존 v5</span><span class="tag" id="tagB">Labrador RT</span></div>
+    <div id="loading" class="show">백구 불러오는 중…</div>
+    <div id="err"></div>
+  </main>
+  <footer id="panel">
+    <div id="motions" role="group" aria-label="동작">
+      <button type="button" data-motion="Walk">Walk</button>
+      <button type="button" data-motion="Trot">Trot</button>
+      <button type="button" data-motion="Gallop">Gallop</button>
+      <button type="button" data-motion="Sniff">Sniff</button>
+      <button type="button" data-motion="Sit">Sit</button>
+      <button type="button" data-motion="Lie">Lie</button>
+    </div>
+    <div class="row">
+      <div class="seg grow" id="modeSeg" role="group" aria-label="모션 세트">
+        <button type="button" data-mode="v5">기존 v5</button>
+        <button type="button" data-mode="rt">Labrador RT</button>
+      </div>
+      <div class="seg" id="speedSeg" role="group" aria-label="속도">
+        <button type="button" data-speed="0.5">0.5x</button>
+        <button type="button" data-speed="1">1x</button>
+      </div>
+    </div>
+    <div class="row">
+      <div class="seg" id="camSeg" role="group" aria-label="카메라">
+        <button type="button" data-view="front">정면</button>
+        <button type="button" data-view="side">옆면</button>
+      </div>
+      <button type="button" id="duoBtn" aria-pressed="false">나란히 2마리 비교</button>
+    </div>
+  </footer>
+</div>
+<script src="./vendor/three.min.js"></script>
+<script src="./vendor/GLTFLoader.js"></script>
+<script src="./vendor/OrbitControls.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var FADE = 0.3;               /* 클립 전환 페이드(초) */
+  var FOV = 30;
+  var TARGET_H = 0.60;          /* 바닥~머리 높이 정규화(m) */
+  var SEP = 0.78;               /* 나란히 2마리 중심 간격(m) */
+  var DOG_URL = './baekgu_labrador_test.glb?v=1';
+  var VIEWS = {
+    front: { azim: 0,  elev: 10 },   /* 정면: 백구가 +Z를 보고 서므로 +Z 쪽에서 바라봄 */
+    side:  { azim: 90, elev: 10 }    /* 옆면: +X 쪽에서 바라봄 */
+  };
+
+  var state = { motion: 'Walk', mode: 'v5', speed: 1, view: 'side', duo: false };
+  var DOG_H = TARGET_H, DOG_L = 0.72, DOG_W = 0.32;
+  var userMoved = false;
+  var ready = false;
+  var camAnim = null;
+
+  var stage = document.getElementById('stage');
+  var tagA = document.getElementById('tagA');
+  var tagB = document.getElementById('tagB');
+  var loadingEl = document.getElementById('loading');
+  var errEl = document.getElementById('err');
+  var nowClipEl = document.getElementById('nowClip');
+  var nowModeEl = document.getElementById('nowMode');
+  var nowNoteEl = document.getElementById('nowNote');
+  var modeSeg = document.getElementById('modeSeg');
+  var modeBtns = [].slice.call(modeSeg.querySelectorAll('button'));
+  var speedBtns = [].slice.call(document.querySelectorAll('#speedSeg button'));
+  var camBtns = [].slice.call(document.querySelectorAll('#camSeg button'));
+  var motionBtns = [].slice.call(document.querySelectorAll('#motions button'));
+  var duoBtn = document.getElementById('duoBtn');
+
+  var renderer, scene, camera, controls, clock;
+  var dogA = null, dogB = null;
+
+  /* ---------------- 클립 규칙 ----------------
+     기존 v5: Walk/Trot/Gallop/Sniff/Sit/Sleep … (Lie 클립이 없어 Lie 요청 시 Sleep 재생)
+     Labrador RT: RT_Walk/RT_Trot/RT_Gallop/RT_Sniff/RT_Sit/RT_Lie
+       RT_Sit = 서 있음 → 앉기(3.0s, 한 번)
+       RT_Lie = 앉은 자세 → 눕기(3.33s, 한 번, Sit 에서 이어짐)
+  -------------------------------------------- */
+  function resolveClip(family, motion) {
+    if (family === 'rt') {
+      if (motion === 'Sit') return { clip: 'RT_Sit', once: true };
+      if (motion === 'Lie') return { clip: 'RT_Lie', once: true, chainFrom: 'RT_Sit' };
+      return { clip: 'RT_' + motion, once: false };
+    }
+    if (motion === 'Lie') return { clip: 'Sleep', once: false, note: 'Lie 없음 → Sleep' };
+    return { clip: motion, once: false };
+  }
+
+  function familyLabel(f) { return f === 'rt' ? 'Labrador RT' : '기존 v5'; }
+
+  /* ---------------- 무대 ----------------
+     잔디 + 격자 바닥 텍스처 (512px 타일 · 4×4칸) */
+  function makeGrassTexture() {
+    var S = 512;
+    var cv = document.createElement('canvas');
+    cv.width = S; cv.height = S;
+    var ctx = cv.getContext('2d');
+    ctx.fillStyle = '#c3dfa2';
+    ctx.fillRect(0, 0, S, S);
+    var cells = 4, cs = S / cells;
+    for (var y = 0; y < cells; y++) {
+      for (var x = 0; x < cells; x++) {
+        ctx.fillStyle = ((x + y) % 2 === 0) ? '#c8e3a8' : '#bedb9c';
+        ctx.fillRect(x * cs, y * cs, cs, cs);
+      }
+    }
+    /* 잔디 결 (작은 풀결기) */
+    var seed = 20261228;
+    function rnd() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
+    for (var i = 0; i < 560; i++) {
+      var px = rnd() * S, py = rnd() * S, len = 3 + rnd() * 5;
+      ctx.strokeStyle = (rnd() < 0.55) ? 'rgba(92,142,68,0.26)' : 'rgba(240,255,222,0.35)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(px + (rnd() - 0.5) * 3, py - len);
+      ctx.stroke();
+    }
+    /* 격자선 (타일 이음매까지 자연스럽게) */
+    ctx.strokeStyle = 'rgba(255,255,255,0.46)';
+    ctx.lineWidth = 2;
+    for (var g = 0; g < cells; g++) {
+      var p = Math.round(g * cs) - 1;
+      for (var w = -1; w <= 1; w += 2) {
+        var pp = p + w * S;
+        ctx.beginPath(); ctx.moveTo(pp + 1, 0); ctx.lineTo(pp + 1, S); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, pp + 1); ctx.lineTo(S, pp + 1); ctx.stroke();
+      }
+    }
+    var tex = new THREE.CanvasTexture(cv);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.encoding = THREE.sRGBEncoding;
+    var maxA = renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 1;
+    tex.anisotropy = Math.min(8, maxA);
+    return tex;
+  }
+
+  /* 하늘: 위는 연한 하늘빛, 지평선은 바닥 안개색(#dcebd5)에 딱 맞춰 이음매 없이 */
+  function makeSkyTexture() {
+    var cv = document.createElement('canvas');
+    cv.width = 8; cv.height = 256;
+    var ctx = cv.getContext('2d');
+    var g = ctx.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0.00, '#eef6ff');
+    g.addColorStop(0.30, '#e9f3fb');
+    g.addColorStop(0.45, '#e3efdf');
+    g.addColorStop(0.52, '#dcebd5');
+    g.addColorStop(1.00, '#d6e7cd');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 8, 256);
+    var tex = new THREE.CanvasTexture(cv);
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+
+  function initScene() {
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.setClearColor(0x000000, 0);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.domElement.setAttribute('aria-label', '백구 모션 3D 미리보기');
+    stage.appendChild(renderer.domElement);
+
+    scene = new THREE.Scene();
+    scene.fog = new THREE.Fog(0xdcebd5, 6, 14);
+
+    /* 하늘 돔 */
+    var sky = new THREE.Mesh(
+      new THREE.SphereGeometry(40, 24, 16),
+      new THREE.MeshBasicMaterial({ map: makeSkyTexture(), side: THREE.BackSide, fog: false, depthWrite: false })
+    );
+    sky.renderOrder = -10;
+    scene.add(sky);
+
+    /* 부드러운 조명: 하늘빛 + 키 + 보조 + 림 */
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xa9c79a, 0.46));
+
+    var key = new THREE.DirectionalLight(0xfffaf0, 0.66);
+    key.position.set(2.4, 4.4, 2.8);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.camera.near = 0.5;
+    key.shadow.camera.far = 12;
+    key.shadow.camera.left = -1.8;
+    key.shadow.camera.right = 1.8;
+    key.shadow.camera.top = 1.8;
+    key.shadow.camera.bottom = -1.8;
+    key.shadow.bias = -0.0006;
+    key.shadow.normalBias = 0.02;
+    key.target.position.set(0, 0.25, 0);
+    scene.add(key.target);
+    scene.add(key);
+
+    var fill = new THREE.DirectionalLight(0xe8f1ff, 0.16);
+    fill.position.set(-3.2, 2.2, 1.6);
+    scene.add(fill);
+
+    var rim = new THREE.DirectionalLight(0xffffff, 0.18);
+    rim.position.set(-0.8, 2.6, -3.4);
+    scene.add(rim);
+
+    /* 바닥: 밝은 잔디 + 격자 (타일 2m, 칸 0.5m) */
+    var floorTex = makeGrassTexture();
+    floorTex.repeat.set(20, 20);
+    var floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 1, metalness: 0 });
+    var floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 60);
+    camera.position.set(0, 0.7, 2.6);
+
+    controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, DOG_H * 0.42, 0);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.09;
+    controls.enablePan = false;
+    controls.rotateSpeed = 0.75;
+    controls.zoomSpeed = 0.9;
+    controls.minDistance = 0.45;
+    controls.maxDistance = 7.0;
+    controls.minPolarAngle = 0.10;
+    controls.maxPolarAngle = Math.PI * 0.495;
+    controls.addEventListener('start', function () {
+      camAnim = null;
+      if (!userMoved) { userMoved = true; syncButtons(); }
+    });
+
+    clock = new THREE.Clock();
+    window.addEventListener('orientationchange', function () { setTimeout(onResize, 160); });
+    window.addEventListener('resize', onResize);
+    if (window.ResizeObserver) new ResizeObserver(onResize).observe(stage);
+  }
+
+  function onResize() {
+    if (!renderer) return;
+    var w = Math.max(1, stage.clientWidth), h = Math.max(1, stage.clientHeight);
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    if (ready && !camAnim) {
+      if (!userMoved) applyView(state.view, 0);
+      else { var o = currentOrbit(); reframe(o.azim, o.elev, 0); }
+    }
+  }
+
+  /* ---------------- 카메라 ---------------- */
+  function camPosFor(target, azimDeg, elevDeg, dist) {
+    var a = azimDeg * Math.PI / 180, e = elevDeg * Math.PI / 180;
+    return new THREE.Vector3(
+      target.x + dist * Math.cos(e) * Math.sin(a),
+      target.y + dist * Math.sin(e),
+      target.z + dist * Math.cos(e) * Math.cos(a)
+    );
+  }
+
+  function framingFor(azimRad) {
+    var asp = Math.max(0.2, camera.aspect || 1);
+    var tv = Math.tan(FOV * Math.PI / 360);
+    var hz = tv * asp;
+    var halfW = Math.abs(Math.cos(azimRad)) * (DOG_W * 0.5) + Math.abs(Math.sin(azimRad)) * (DOG_L * 0.5);
+    if (state.duo) halfW += SEP * 0.5;
+    var m = state.duo ? 1.10 : 1.28;
+    var distW = (halfW * m) / hz;
+    var distH = (DOG_H * 0.58 * 1.45) / tv;
+    return { dist: Math.max(distW, distH, 1.2), targetY: DOG_H * 0.42 };
+  }
+
+  function animateCamera(toPos, toTarget, dur) {
+    if (!dur) {
+      camAnim = null;
+      camera.position.copy(toPos);
+      controls.target.copy(toTarget);
+      controls.update();
+      return;
+    }
+    camAnim = {
+      p0: camera.position.clone(), t0: controls.target.clone(),
+      p1: toPos.clone(), t1: toTarget.clone(),
+      start: performance.now(), dur: dur
+    };
+  }
+
+  function applyView(name, dur) {
+    var v = VIEWS[name] || VIEWS.side;
+    state.view = name;
+    userMoved = false;
+    var f = framingFor(v.azim * Math.PI / 180);
+    var tgt = new THREE.Vector3(0, f.targetY, 0);
+    var pos = camPosFor(tgt, v.azim, v.elev, f.dist);
+    animateCamera(pos, tgt, dur === undefined ? 420 : dur);
+    syncButtons();
+  }
+
+  function currentOrbit() {
+    var v = new THREE.Vector3().subVectors(camera.position, controls.target);
+    var r = v.length() || 1;
+    return {
+      azim: Math.atan2(v.x, v.z) * 180 / Math.PI,
+      elev: Math.asin(Math.max(-1, Math.min(1, v.y / r))) * 180 / Math.PI
+    };
+  }
+
+  function reframe(azimDeg, elevDeg, dur) {
+    var f = framingFor(azimDeg * Math.PI / 180);
+    var tgt = new THREE.Vector3(0, f.targetY, 0);
+    var pos = camPosFor(tgt, azimDeg, elevDeg, f.dist);
+    animateCamera(pos, tgt, dur);
+  }
+
+  /* ---------------- 백구 모델 ---------------- */
+  /* 스키닝된 실제 보이는 꼴(쉬는 자세)의 경계 상자 — root 로컬 좌표 */
+  function visibleBounds(rootObj) {
+    rootObj.updateMatrixWorld(true);
+    var bb = new THREE.Box3();
+    var v = new THREE.Vector3();
+    var any = false;
+    var inv = new THREE.Matrix4().copy(rootObj.matrixWorld).invert();
+    rootObj.traverse(function (o) {
+      if (!o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
+      var pos = o.geometry.attributes.position;
+      var fn = null;
+      if (o.isSkinnedMesh) {
+        if (typeof o.applyBoneTransform === 'function') fn = 'applyBoneTransform';
+        else if (typeof o.boneTransform === 'function') fn = 'boneTransform';
+      }
+      if (fn) {
+        if (o.skeleton && o.skeleton.update) { try { o.skeleton.update(); } catch (e) {} }
+        for (var i = 0; i < pos.count; i++) {
+          v.fromBufferAttribute(pos, i);
+          o[fn](i, v);
+          if (!isFinite(v.x) || !isFinite(v.y) || !isFinite(v.z)) continue;
+          v.applyMatrix4(o.matrixWorld);
+          v.applyMatrix4(inv);
+          bb.expandByPoint(v);
+          any = true;
+        }
+      } else {
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        var gb = o.geometry.boundingBox;
+        for (var a = 0; a < 2; a++) for (var b = 0; b < 2; b++) for (var c = 0; c < 2; c++) {
+          v.set(a ? gb.max.x : gb.min.x, b ? gb.max.y : gb.min.y, c ? gb.max.z : gb.min.z);
+          v.applyMatrix4(o.matrixWorld);
+          v.applyMatrix4(inv);
+          bb.expandByPoint(v);
+          any = true;
+        }
+      }
+    });
+    if (!any) bb.set(new THREE.Vector3(-0.5, 0, -0.5), new THREE.Vector3(0.5, 1, 0.5));
+    return bb;
+  }
+
+  function setupDog(gltf, label) {
+    var model = gltf.scene;
+    var root = new THREE.Group();
+    root.name = 'DOG_' + label;
+    root.add(model);
+    scene.add(root);
+
+    var maxAniso = renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 1;
+    var skinned = [];
+    model.traverse(function (o) {
+      if (o.isSkinnedMesh) { o.frustumCulled = false; skinned.push(o); }
+      if (o.isMesh) {
+        o.castShadow = true;
+        var mats = Array.isArray(o.material) ? o.material : [o.material];
+        mats.forEach(function (m) {
+          if (!m) return;
+          ['map', 'normalMap', 'roughnessMap', 'metalnessMap'].forEach(function (k) {
+            if (m[k]) { m[k].anisotropy = Math.min(8, maxAniso); m[k].needsUpdate = true; }
+          });
+          m.needsUpdate = true;
+        });
+      }
+    });
+
+    /* 1) 높이 정규화 (TARGET_H)  2) 가운데 정렬 + 발바닥 y=0 */
+    root.updateMatrixWorld(true);
+    var bb = visibleBounds(root);
+    var h0 = bb.max.y - bb.min.y;
+    if (!(h0 > 0)) h0 = 1;
+    var s = TARGET_H / h0;
+    root.scale.setScalar(s);
+    model.position.x -= (bb.min.x + bb.max.x) / 2;
+    model.position.z -= (bb.min.z + bb.max.z) / 2;
+    model.position.y -= bb.min.y;
+    root.updateMatrixWorld(true);
+
+    var dims = {
+      h: TARGET_H,
+      w: (bb.max.x - bb.min.x) * s,
+      l: (bb.max.z - bb.min.z) * s
+    };
+
+    /* 3) 쉬는 자세(rest) 기억 — 클립이 안 건드리는 뼈를 되돌릴 때 쓴다 */
+    var seen = {};
+    var bones = [];
+    skinned.forEach(function (o) {
+      var sk = o.skeleton;
+      if (!sk) return;
+      sk.bones.forEach(function (b) {
+        if (seen[b.uuid]) return;
+        seen[b.uuid] = 1;
+        bones.push({ bone: b, pos: b.position.clone(), quat: b.quaternion.clone() });
+      });
+    });
+
+    /* 4) 애니메이션: 클립별로 어떤 뼈를 움직이는지 기록 */
+    var mixer = new THREE.AnimationMixer(model);
+    var actions = {};
+    var drive = {};
+    (gltf.animations || []).forEach(function (c) {
+      actions[c.name] = mixer.clipAction(c);
+      var d = { q: {}, p: {} };
+      c.tracks.forEach(function (t) {
+        var dot = t.name.lastIndexOf('.');
+        if (dot < 0) return;
+        var nm = t.name.slice(0, dot);
+        var prop = t.name.slice(dot + 1);
+        var node = THREE.PropertyBinding.findNode(model, nm) || THREE.PropertyBinding.findNode(root, nm);
+        var key = node ? node.uuid : nm;
+        if (prop === 'quaternion') d.q[key] = 1;
+        else if (prop === 'position') d.p[key] = 1;
+      });
+      drive[c.name] = d;
+    });
+
+    var dog = {
+      root: root, model: model, mixer: mixer, actions: actions, drive: drive, bones: bones,
+      dims: dims, active: null, activeClip: null, finished: false, pending: null, label: label
+    };
+
+    mixer.addEventListener('finished', function (e) {
+      if (e.action !== dog.active) return;
+      dog.finished = true;
+      if (dog.pending) {
+        var p = dog.pending;
+        dog.pending = null;
+        playDogClip(dog, p, { once: true });
+        if (dog === dogA) updateNow();
+      }
+    });
+
+    return dog;
+  }
+
+  function resetUnanimated(dog, clipName) {
+    var d = dog.drive[clipName];
+    if (!d) return;
+    for (var i = 0; i < dog.bones.length; i++) {
+      var b = dog.bones[i];
+      if (!d.q[b.bone.uuid]) b.bone.quaternion.copy(b.quat);
+      if (!d.p[b.bone.uuid]) b.bone.position.copy(b.pos);
+    }
+  }
+
+  function playDogClip(dog, clipName, opts) {
+    opts = opts || {};
+    var next = dog.actions[clipName];
+    if (!next) return false;
+    var prev = dog.active;
+    var once = !!opts.once;
+
+    if (next === prev) {
+      if (dog.finished || next.paused) {
+        resetUnanimated(dog, clipName);
+        next.reset();
+        next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
+        next.clampWhenFinished = once;
+        next.setEffectiveTimeScale(state.speed);
+        next.setEffectiveWeight(1);
+        next.play();
+        dog.finished = false;
+      }
+      return true;
+    }
+
+    resetUnanimated(dog, clipName);
+    next.reset();
+    next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
+    next.clampWhenFinished = once;
+    next.setEffectiveTimeScale(state.speed);
+    next.setEffectiveWeight(1);
+    next.play();
+    if (prev) next.crossFadeFrom(prev, FADE, false);
+    dog.active = next;
+    dog.activeClip = clipName;
+    dog.finished = false;
+    return true;
+  }
+
+  function playForDog(dog, family, motion) {
+    var r = resolveClip(family, motion);
+    dog.pending = null;
+    if (r.chainFrom && dog.activeClip !== r.clip) {
+      if (dog.activeClip === r.chainFrom) {
+        if (!dog.finished && dog.active && !dog.active.paused) {
+          dog.pending = r.clip;          /* 앉는 중 → 끝나면 이어서 눕기 */
+          return;
+        }
+      } else {
+        dog.pending = r.clip;            /* 선 자세 → 먼저 앉고, 끝나면 이어서 눕기 */
+        playDogClip(dog, r.chainFrom, { once: true });
+        return;
+      }
+    }
+    playDogClip(dog, r.clip, { once: r.once });
+  }
+
+  function applyAll() {
+    if (ready) {
+      var famA = state.duo ? 'v5' : state.mode;
+      playForDog(dogA, famA, state.motion);
+      if (state.duo) {
+        dogB.root.visible = true;
+        playForDog(dogB, 'rt', state.motion);
+      } else {
+        if (dogB) { dogB.root.visible = false; dogB.pending = null; }
+      }
+    }
+    updateNow();
+    syncButtons();
+  }
+
+  function updateNow() {
+    if (state.duo) {
+      var a = resolveClip('v5', state.motion);
+      var b = resolveClip('rt', state.motion);
+      nowClipEl.textContent = a.clip + ' ↔ ' + b.clip;
+      nowModeEl.textContent = '나란히 2마리';
+      nowNoteEl.textContent = '';
+    } else {
+      var r = resolveClip(state.mode, state.motion);
+      nowClipEl.textContent = r.clip;
+      nowModeEl.textContent = familyLabel(state.mode);
+      nowNoteEl.textContent = r.note || '';
+    }
+  }
+
+  /* 나란히 2마리: 화면 기준 좌우로 나눠 세워 어느 각도에서도 나란히 보이게 */
+  var _right = new THREE.Vector3();
+  function layoutDuo() {
+    if (!dogA) return;
+    if (!state.duo) {
+      dogA.root.position.set(0, 0, 0);
+      return;
+    }
+    _right.setFromMatrixColumn(camera.matrixWorld, 0);
+    _right.y = 0;
+    if (_right.lengthSq() < 1e-8) _right.set(1, 0, 0);
+    _right.normalize();
+    dogA.root.position.set(-_right.x * SEP * 0.5, 0, -_right.z * SEP * 0.5);
+    if (dogB) dogB.root.position.set(_right.x * SEP * 0.5, 0, _right.z * SEP * 0.5);
+  }
+
+  /* 머리 위 이름표 (2마리 모드) */
+  var _tv = new THREE.Vector3();
+  function placeTag(el, dog) {
+    _tv.copy(dog.root.position);
+    _tv.y = DOG_H * 1.04;
+    _tv.project(camera);
+    var w = stage.clientWidth || 1, h = stage.clientHeight || 1;
+    el.style.left = ((_tv.x * 0.5 + 0.5) * w).toFixed(1) + 'px';
+    el.style.top = ((-_tv.y * 0.5 + 0.5) * h - 4).toFixed(1) + 'px';
+    el.classList.toggle('show', _tv.z < 1 && Math.abs(_tv.x) < 1.1 && Math.abs(_tv.y) < 1.1);
+  }
+  function updateTags() {
+    if (!state.duo || !ready || !dogB) {
+      tagA.classList.remove('show');
+      tagB.classList.remove('show');
+      return;
+    }
+    placeTag(tagA, dogA);
+    placeTag(tagB, dogB);
+  }
+
+  /* ---------------- UI ---------------- */
+  function syncButtons() {
+    motionBtns.forEach(function (b) {
+      var on = b.getAttribute('data-motion') === state.motion;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    modeBtns.forEach(function (b) {
+      var on = b.getAttribute('data-mode') === state.mode && !state.duo;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    modeSeg.classList.toggle('dim', state.duo);
+    speedBtns.forEach(function (b) {
+      var on = parseFloat(b.getAttribute('data-speed')) === state.speed;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    camBtns.forEach(function (b) {
+      var on = !userMoved && b.getAttribute('data-view') === state.view;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    duoBtn.classList.toggle('on', state.duo);
+    duoBtn.setAttribute('aria-pressed', state.duo ? 'true' : 'false');
+  }
+
+  function toggleDuo() {
+    state.duo = !state.duo;
+    applyAll();
+    if (ready) {
+      if (userMoved) {
+        var o = currentOrbit();
+        reframe(o.azim, o.elev, 380);
+      } else {
+        applyView(state.view, 380);
+      }
+    }
+  }
+
+  function bindUI() {
+    motionBtns.forEach(function (b) {
+      b.addEventListener('click', function () {
+        state.motion = b.getAttribute('data-motion');
+        applyAll();
+      });
+    });
+    modeBtns.forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (state.duo) return;
+        var m = b.getAttribute('data-mode');
+        if (m === state.mode) return;
+        state.mode = m;
+        applyAll();
+      });
+    });
+    speedBtns.forEach(function (b) {
+      b.addEventListener('click', function () {
+        var s = parseFloat(b.getAttribute('data-speed')) || 1;
+        if (s === state.speed) return;
+        state.speed = s;
+        [dogA, dogB].forEach(function (d) {
+          if (!d) return;
+          Object.keys(d.actions).forEach(function (k) { d.actions[k].setEffectiveTimeScale(s); });
+        });
+        syncButtons();
+      });
+    });
+    camBtns.forEach(function (b) {
+      b.addEventListener('click', function () {
+        applyView(b.getAttribute('data-view'), 420);
+      });
+    });
+    duoBtn.addEventListener('click', toggleDuo);
+  }
+
+  function bindDoubleTap() {
+    var el = renderer.domElement;
+    var last = null, active = {}, multi = false;
+    el.addEventListener('pointerdown', function (e) {
+      active[e.pointerId] = true;
+      if (Object.keys(active).length > 1) multi = true;
+    }, { passive: true });
+    function end(e) {
+      delete active[e.pointerId];
+      if (e.pointerType === 'mouse') { multi = false; return; }
+      if (multi) { if (Object.keys(active).length === 0) multi = false; return; }
+      var now = performance.now();
+      if (last && now - last.t < 320 && Math.abs(e.clientX - last.x) < 28 && Math.abs(e.clientY - last.y) < 28) {
+        last = null;
+        if (ready) applyView(state.view, 400);
+      } else {
+        last = { t: now, x: e.clientX, y: e.clientY };
+      }
+    }
+    el.addEventListener('pointerup', end, { passive: true });
+    el.addEventListener('pointercancel', function (e) { delete active[e.pointerId]; }, { passive: true });
+    el.addEventListener('dblclick', function () { if (ready) applyView(state.view, 400); });
+    el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  }
+
+  /* ---------------- 루프 ---------------- */
+  function tick() {
+    requestAnimationFrame(tick);
+    var dt = Math.min(clock.getDelta(), 0.1);
+    var now = performance.now();
+
+    if (camAnim) {
+      var k = (now - camAnim.start) / camAnim.dur;
+      if (k >= 1) k = 1;
+      var e = (k < 0.5) ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+      camera.position.lerpVectors(camAnim.p0, camAnim.p1, e);
+      controls.target.lerpVectors(camAnim.t0, camAnim.t1, e);
+      if (k >= 1) camAnim = null;
+    }
+    controls.update();
+    layoutDuo();
+    if (dogA) dogA.mixer.update(dt);
+    if (state.duo && dogB) dogB.mixer.update(dt);
+    updateTags();
+    renderer.render(scene, camera);
+  }
+
+  /* ---------------- 로드 ---------------- */
+  function fail(err) {
+    loadingEl.classList.remove('show');
+    errEl.textContent = '백구 모델을 불러오지 못했습니다. 잠시 후 다시 열어 주세요.';
+    errEl.classList.add('show');
+    if (window.console && console.error) console.error('[baekgu-motion-test]', err);
+  }
+
+  function onAllLoaded() {
+    DOG_H = dogA.dims.h; DOG_L = dogA.dims.l; DOG_W = dogA.dims.w;
+    ready = true;
+    loadingEl.classList.remove('show');
+    controls.target.set(0, DOG_H * 0.42, 0);
+    applyView(state.view, 0);
+    applyAll();
+
+    window.__BAEKGU_TEST__ = {
+      getState: function () {
+        function act(d) {
+          if (!d || !d.active) return null;
+          return {
+            clip: d.activeClip, time: +d.active.time.toFixed(3),
+            weight: +d.active.getEffectiveWeight().toFixed(3),
+            paused: !!d.active.paused, timeScale: +d.active.timeScale.toFixed(2),
+            looping: d.active.loop === THREE.LoopRepeat ? 'repeat' : (d.active.loop === THREE.LoopOnce ? 'once' : 'other')
+          };
+        }
+        return {
+          ready: ready,
+          motion: state.motion, mode: state.mode, speed: state.speed, view: state.view, duo: state.duo,
+          clipA: dogA ? dogA.activeClip : null, clipB: dogB ? dogB.activeClip : null,
+          actA: act(dogA), actB: act(dogB),
+          pendingA: dogA ? dogA.pending : null, pendingB: dogB ? dogB.pending : null,
+          dims: { h: +DOG_H.toFixed(3), l: +DOG_L.toFixed(3), w: +DOG_W.toFixed(3) },
+          bonesA: dogA ? dogA.bones.length : 0,
+          clips: dogA ? Object.keys(dogA.actions) : [],
+          posA: dogA ? dogA.root.position.toArray().map(function (n) { return +n.toFixed(3); }) : null,
+          posB: dogB ? dogB.root.position.toArray().map(function (n) { return +n.toFixed(3); }) : null,
+          camDist: +camera.position.distanceTo(controls.target).toFixed(3),
+          unanimatedDelta: (function () {
+            if (!dogA || !dogA.activeClip || !dogA.drive[dogA.activeClip]) return null;
+            var d = dogA.drive[dogA.activeClip];
+            var mx = 0;
+            dogA.bones.forEach(function (b) {
+              if (!d.q[b.bone.uuid]) {
+                mx = Math.max(mx,
+                  Math.abs(b.bone.quaternion.x - b.quat.x), Math.abs(b.bone.quaternion.y - b.quat.y),
+                  Math.abs(b.bone.quaternion.z - b.quat.z), Math.abs(b.bone.quaternion.w - b.quat.w));
+              }
+            });
+            return +mx.toFixed(4);
+          })(),
+          visibleB: !!(dogB && dogB.root.visible),
+          tagShownA: tagA.classList.contains('show'), tagShownB: tagB.classList.contains('show'),
+          nowText: document.getElementById('now').textContent
+        };
+      }
+    };
+  }
+
+  function boot() {
+    initScene();
+    onResize();
+    bindUI();
+    bindDoubleTap();
+    tick();
+    updateNow();
+    syncButtons();
+
+    fetch(DOG_URL).then(function (resp) {
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      return resp.arrayBuffer();
+    }).then(function (buf) {
+      var loader = new THREE.GLTFLoader();
+      var remaining = 2, failed = false;
+      function done() {
+        remaining--;
+        if (remaining === 0 && !failed) onAllLoaded();
+      }
+      function parseFail(e) {
+        if (failed) return;
+        failed = true;
+        fail(e);
+      }
+      loader.parse(buf, '', function (gltf) {
+        if (failed) return;
+        try { dogA = setupDog(gltf, 'A'); done(); } catch (e) { parseFail(e); }
+      }, parseFail);
+      loader.parse(buf.slice(0), '', function (gltf) {
+        if (failed) return;
+        try { dogB = setupDog(gltf, 'B'); dogB.root.visible = false; done(); } catch (e) { parseFail(e); }
+      }, parseFail);
+    }).catch(fail);
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>
