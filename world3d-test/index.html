@@ -4286,6 +4286,7 @@
   var FREE = { on: false };   // v4.11: test-v36 자유 카메라(고무줄 0) 기본 OFF — v3.4 마그네틱 회전 기본
   var FREE_PITCH_MIN = 4, FREE_PITCH_MAX = 88, FREE_MIN_DIST = 0.35;
   function applyFreeCam(on, silent){
+    var wasFree = FREE.on;
     FREE.on = !!on;
     try {
       if (S.controls){
@@ -4294,12 +4295,15 @@
       }
       updateCameraLimits(S.fitRef || fitDist(S.viewKey));
       if (!FREE.on && (CAMROT.delta || CAMROT.dphi)){ CAMROT.delta = 0; CAMROT.dphi = 0; applyCamRot(0, 0); }
+      /* world3d-test (2026-12-28): 자유 시점 OFF → 기본 쿼터뷰(홈 시점)로 되돌림 · ON 이었을 때만 */
+      if (!FREE.on && wasFree && !silent && S.ready && S.human){ try { setCamera('home', false); } catch (eHome) {} }
     } catch (e) {}
     var b = document.getElementById('btn-freecam');
     if (b){ b.classList.toggle('on', FREE.on); b.setAttribute('aria-pressed', FREE.on ? 'true' : 'false'); }
     var b2 = document.getElementById('freeCamBarBtn');
     if (b2){ b2.style.background = FREE.on ? 'rgba(120,220,170,.95)' : 'rgba(255,255,255,.16)'; b2.style.color = FREE.on ? '#0f2d20' : '#fff'; b2.textContent = FREE.on ? '자유캠 ON' : '자유캠 OFF'; b2.classList.toggle('on', !!FREE.on); }
-    if (!silent) toast(FREE.on ? '자유 카메라 ON — 360° 자유 회전 · 초근접 확대 · 손 떼도 그대로' : '자유 카메라 OFF — 동숲 카메라');
+    try { if (typeof w3tSyncHud === 'function') w3tSyncHud(); } catch (eW3) {}
+    if (!silent) toast(FREE.on ? '자유 시점 ON — 360° 회전 · 초근접 확대' : '자유 시점 OFF — 기본 쿼터뷰로 복귀');
     return FREE.on;
   }
   function toggleFreeCam(){ return applyFreeCam(!FREE.on); }
@@ -10706,6 +10710,7 @@ cat:[
     var ge = document.querySelectorAll('[data-v37gen]');
     for (var j = 0; j < ge.length; j++){ var onG = ge[j].getAttribute('data-v37gen') === V37.gender; ge[j].classList.toggle('on', onG); ge[j].setAttribute('aria-pressed', onG ? 'true' : 'false'); }
     try { v37SyncMiniUI(); } catch (eM) {}
+    try { if (typeof w3tSyncHud === 'function') w3tSyncHud(); } catch (eW3) {}
     try { if (typeof vTryMark === 'function') vTryMark(); } catch (eTry) {}
   }
   function v37FillHeroUI(){
@@ -15554,7 +15559,8 @@ cat:[
         requestAnimationFrame(animate);
         S.renderer.render(S.scene, S.camera);
         loadingEl.classList.add('done');
-        try { if (Q.get('try') !== '0') setTimeout(function(){ try { tryOpen(true); } catch (eTO) {} }, 650); } catch (eTryA) {}
+        /* world3d-test (2026-12-28): 무료 시착 시트 자동 열림 OFF — 상단 HUD ◀ ▶ 로 바로 넘김 (시트는 '무료 시착' 알약 또는 ?try=1) */
+        try { if (Q.get('try') === '1') setTimeout(function(){ try { tryOpen(true); } catch (eTO) {} }, 650); } catch (eTryA) {}
 
         window.__world = {
           ready: true,
@@ -16055,6 +16061,620 @@ cat:[
     var hb = document.getElementById('loading-home');
     if (hb) hb.addEventListener('click', function(){ try { location.href = '../v4/'; } catch (e1) {} });
   })();
+  // ============================================================
+  // world3d-test (2026-12-28) — 인게임 테스트 HUD (항상 보이는 엄지 조작 바)
+  //   ① ◀ ▶ 넘기기 : 사람 옷 24벌(여13+남11) · 동물 24종(9종 수정본 포함)  + 키보드 ← →
+  //   ② [여 | 남] 성별 토글 (같은 옷 id 가 있으면 유지, 없으면 그 성별 첫 옷)
+  //   ③ [자유 시점 ON/OFF] : ON = 360° 회전 + 초근접 줌 / OFF = 기본 쿼터뷰(홈 시점)로 복귀
+  //   ④ [Gallop 1.0x | Trot 1.25x] : 테스트 동물 클립·속도
+  //   ⑤ [수정 후 | 기존 원본] : 테스트 동물을 seamfix GLB(assets/pets_fix) ↔ 원본 GLB 로 비교
+  //   ⑥ 날씨 ◀ ▶ (맑음·흐림·안개·비·눈·천둥번개) · [낮|밤]
+  //   ⑦ 0KB Web Audio: 뽁!(똥·잡초) · 선물 오르골 · 천둥 ① 먼 저음 콰르릉 ↔ ③ 멀리서 굴러오는 천둥 (천둥번개 선택/8초마다 번갈아)
+  //   · 0원 · 로컬 GLB 만 · DB 쓰기 0 (기존 읽기 전용 가드 그대로)
+  // ============================================================
+  var W3T_FIX_DIR = 'assets/pets_fix/';
+  var W3T_FIX_VER = 'sf2';
+  var W3T_PETS = [
+    { id: 'baekgu', name: '백구', grp: '강아지', orig: 'assets/baekgu_rigged_v5.glb', fix: W3T_FIX_DIR + 'baekgu_rigged_v5_seamfix.glb', scaleKey: 'baekgu', kind: 'dog' },
+    { id: 'hwanggu', name: '황구', grp: '강아지', orig: 'assets/hwanggu_rigged_v5.glb', fix: W3T_FIX_DIR + 'hwanggu_rigged_v5_seamfix.glb', scaleKey: 'baekgu', kind: 'dog' },
+    { id: 'heukgu', name: '흑구', grp: '강아지', orig: 'assets/heukgu_rigged_v5_allblack.glb', fix: W3T_FIX_DIR + 'heukgu_rigged_v5_allblack_seamfix.glb', scaleKey: 'baekgu', kind: 'dog' },
+    { id: 'bichon', name: '비숑', grp: '강아지', orig: 'assets/pets/bichon_rigged_v4.glb', fix: W3T_FIX_DIR + 'bichon_rigged_v4_stretchfix.glb', scaleKey: 'bichon', kind: 'dog' },
+    { id: 'dachshund', name: '닥스훈트', grp: '강아지', orig: 'assets/pets16_rigged_v1/dachshund.glb', fix: null, scaleKey: 'dachshund', kind: 'dog' },
+    { id: 'golden_retriever', name: '골든 리트리버', grp: '강아지', orig: 'assets/pets16_rigged_v1/golden_retriever.glb', fix: null, scaleKey: 'golden_retriever', kind: 'dog', bright: 'semo' },
+    { id: 'husky_malamute', name: '허스키·말라뮤트', grp: '강아지', orig: 'assets/pets16_rigged_v1/husky_malamute.glb', fix: null, scaleKey: 'husky_malamute', kind: 'dog' },
+    { id: 'maltese', name: '말티즈', grp: '강아지', orig: 'assets/pets16_rigged_v1/maltese.glb', fix: W3T_FIX_DIR + 'maltese_normalfix.glb', scaleKey: 'maltese', kind: 'dog' },
+    { id: 'mix_large_floppy', name: '믹스 대형 (접힌귀)', grp: '강아지', orig: 'assets/pets16_rigged_v1/mix_large_floppy.glb', fix: null, scaleKey: 'mix_large_floppy', kind: 'dog' },
+    { id: 'mix_med_floppy', name: '믹스 중형 (접힌귀)', grp: '강아지', orig: 'assets/pets16_rigged_v1/mix_med_floppy.glb', fix: null, scaleKey: 'mix_med_floppy', kind: 'dog' },
+    { id: 'mix_med_prick', name: '믹스 중형 (쫑긋귀)', grp: '강아지', orig: 'assets/pets16_rigged_v1/mix_med_prick.glb', fix: null, scaleKey: 'mix_med_prick', kind: 'dog' },
+    { id: 'mix_med_semiprick', name: '믹스 중형 (반쫑긋귀)', grp: '강아지', orig: 'assets/pets16_rigged_v1/mix_med_semiprick.glb', fix: null, scaleKey: 'mix_med_semiprick', kind: 'dog' },
+    { id: 'mix_small', name: '믹스 소형', grp: '강아지', orig: 'assets/pets16_rigged_v1/mix_small.glb', fix: null, scaleKey: 'mix_small', kind: 'dog' },
+    { id: 'mix_small_prick', name: '믹스 소형 (쫑긋귀)', grp: '강아지', orig: 'assets/pets16_rigged_v1/mix_small_prick.glb', fix: null, scaleKey: 'mix_small_prick', kind: 'dog' },
+    { id: 'papillon', name: '파피용', grp: '강아지', orig: 'assets/pets16_rigged_v1/papillon.glb', fix: null, scaleKey: 'papillon', kind: 'dog' },
+    { id: 'pome_spitz', name: '포메·스피츠', grp: '강아지', orig: 'assets/pets16_rigged_v1/pome_spitz.glb', fix: null, scaleKey: 'pome_spitz', kind: 'dog' },
+    { id: 'poodle', name: '푸들', grp: '강아지', orig: 'assets/pets16_rigged_v1/poodle.glb', fix: null, scaleKey: 'poodle', kind: 'dog' },
+    { id: 'pyrenees_chow', name: '피레니즈·차우', grp: '강아지', orig: 'assets/pets16_rigged_v1/pyrenees_chow.glb', fix: null, scaleKey: 'pyrenees_chow', kind: 'dog' },
+    { id: 'welsh_corgi', name: '웰시코기', grp: '강아지', orig: 'assets/pets16_rigged_v1/welsh_corgi.glb', fix: null, scaleKey: 'welsh_corgi', kind: 'dog' },
+    { id: 'cat_chubby', name: '고양이 (뚱냥이)', grp: '고양이', orig: 'assets/pets16_rigged_v1/cat_chubby.glb', fix: null, scaleKey: 'cat_chubby', kind: 'cat' },
+    { id: 'cat_cheese', name: '고양이 (치즈)', grp: '고양이', orig: 'assets/pets/cat_cheese_rigged_v4.glb', fix: W3T_FIX_DIR + 'cat_cheese_rigged_v4_stretchfix.glb', scaleKey: 'cat_cheese', kind: 'cat' },
+    { id: 'baekgu_puffer', name: '백구 패딩', grp: '펫의상', orig: 'assets/pets/baekgu_puffer.glb', fix: W3T_FIX_DIR + 'baekgu_puffer_stretchfix.glb', scaleKey: 'baekgu', kind: 'dog' },
+    { id: 'baekgu_raincoat', name: '백구 레인코트', grp: '펫의상', orig: 'assets/pets/baekgu_raincoat.glb', fix: W3T_FIX_DIR + 'baekgu_raincoat_stretchfix.glb', scaleKey: 'baekgu', kind: 'dog' },
+    { id: 'baekgu_vest', name: '백구 조끼', grp: '펫의상', orig: 'assets/pets/baekgu_vest.glb', fix: W3T_FIX_DIR + 'baekgu_vest_stretchfix.glb', scaleKey: 'baekgu', kind: 'dog' }
+  ];
+  var W3T = {
+    mode: 'outfit',        /* 'outfit' | 'pet' */
+    oIdx: 0, pIdx: 0,
+    gallop: true,          /* true = Gallop 1.0x · false = Trot 1.25x */
+    fix: true,             /* true = 수정 후(seamfix) · false = 기존 원본 */
+    spawned: false, pet: null, petRoot: null, petHome: null,
+    cache: {}, cacheOrder: [], loading: {}, petToken: 0, petLoading: false, petErr: null,
+    waitN: 0,
+    thunderAlt: 0, thunderLog: [], sfxLog: [], lastThunderAt: 0, lastWxKey: '', noiseBuf: null
+  };
+  var W3T_HOUT = (function(){
+    var out = [];
+    ['f', 'm'].forEach(function(g){
+      (V37.list[g] || []).forEach(function(p){ out.push({ g: g, id: p[0], title: p[1], grade: p[2] || '' }); });
+    });
+    return out;
+  })();
+
+  function w3tHoutIdx(g, id){
+    for (var i = 0; i < W3T_HOUT.length; i++) if (W3T_HOUT[i].g === g && W3T_HOUT[i].id === id) return i;
+    return -1;
+  }
+  function w3tOutfitTarget(){
+    var g, id;
+    if (V37.pend){ g = V37.pend.gender; id = V37.pend.outfit; }
+    else if (V37.busy && V37.busyTo){ g = V37.busyTo.g; id = V37.busyTo.id; }
+    else { g = V37.gender; id = V37.outfit; }
+    if (g !== 'm' && g !== 'f') g = (V37.gender === 'm') ? 'm' : 'f';
+    if (!id) id = V37.outfit || 'hoodie_skyblue';
+    return { g: g, id: id };
+  }
+
+  function w3tBuildHud(){
+    if (document.getElementById('w3tHud')) return;
+    if (!document.getElementById('w3tCss')){
+      var css = document.createElement('style'); css.id = 'w3tCss';
+      css.textContent = ''
+        + '#w3tHud{position:fixed;left:50%;top:calc(50px + env(safe-area-inset-top));transform:translateX(-50%);z-index:40;width:calc(100vw - 16px);max-width:440px;box-sizing:border-box;display:flex;flex-direction:column;gap:5px;padding:6px;border-radius:16px;background:rgba(24,22,20,.62);border:1px solid rgba(255,255,255,.28);box-shadow:0 4px 16px rgba(10,14,12,.28);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:#fff;font-family:"Pretendard Variable",Pretendard,system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif;pointer-events:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}'
+        + '#w3tHud button{pointer-events:auto;font-family:inherit;touch-action:manipulation;-webkit-tap-highlight-color:transparent}'
+        + '#w3tHud .w3t-nav{display:flex;align-items:stretch;gap:5px}'
+        + '#w3tHud .w3t-arrow{flex:0 0 56px;height:52px;border-radius:13px;border:1px solid rgba(255,255,255,.42);background:rgba(255,255,255,.16);color:#fff;font-size:19px;font-weight:800;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer}'
+        + '#w3tHud .w3t-arrow:active{transform:scale(.95);background:rgba(255,255,255,.3)}'
+        + '#w3tHud .w3t-mid{flex:1 1 0;min-width:0;text-align:center;padding:2px 4px;line-height:1.12;display:flex;flex-direction:column;align-items:center;justify-content:center}'
+        + '#w3tName{max-width:100%;font-size:15px;font-weight:800;letter-spacing:-.02em;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 2px rgba(0,0,0,.45)}'
+        + '#w3tIdx{max-width:100%;font-size:11.5px;font-weight:800;color:#9fe6cf;font-variant-numeric:tabular-nums;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+        + '#w3tHud .w3t-row{display:flex;align-items:stretch;gap:5px}'
+        + '#w3tHud .w3t-seg{display:flex;gap:2px;background:rgba(255,255,255,.10);border-radius:12px;padding:2px;min-width:0}'
+        + '#w3tHud .w3t-seg button{flex:1 1 0;min-width:0;min-height:44px;border:0;border-radius:10px;background:transparent;color:rgba(255,255,255,.80);font-size:12px;font-weight:800;letter-spacing:-.02em;padding:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;justify-content:center;gap:3px;cursor:pointer}'
+        + '#w3tHud .w3t-seg button.on{background:#2bb38e;color:#062a1f;box-shadow:0 1px 4px rgba(0,0,0,.25)}'
+        + '#w3tHud .w3t-seg button.dim{opacity:.42}'
+        + '#w3tHud .w3t-seg button small{font-size:9.5px;font-weight:800;opacity:.8}'
+        + '#w3tFree{flex:0 0 auto;min-height:44px;padding:0 10px;border-radius:12px;border:1px solid rgba(255,255,255,.4);background:rgba(255,255,255,.14);color:#fff;font-size:12px;font-weight:800;letter-spacing:-.02em;display:flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap;cursor:pointer}'
+        + '#w3tFree b{font-size:11px;font-weight:900}'
+        + '#w3tFree.on{background:#e0a14f;color:#231708;border-color:rgba(255,255,255,.55)}'
+        + '#w3tFree:active{transform:scale(.96)}'
+        + '#w3tHud .w3t-seg button.w3t-wxarr{flex:0 0 44px;padding:0;font-size:15px}'
+        + '#w3tWxName{flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:800;letter-spacing:-.02em;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+        + 'body.v4-sheet-open #w3tHud, body.v4-v3sheet #w3tHud{display:none !important}'
+        + '#v52room:not([hidden]) ~ #w3tHud{top:calc(94px + env(safe-area-inset-top))}'
+        + '@media (orientation:landscape) and (max-height:520px){#w3tHud{width:min(560px,calc(100vw - 16px))}}';
+      document.head.appendChild(css);
+    }
+    var el = document.createElement('div');
+    el.id = 'w3tHud'; el.setAttribute('role', 'group'); el.setAttribute('aria-label', '월드 테스트 도구');
+    el.innerHTML = ''
+      + '<div class="w3t-nav">'
+      +   '<button type="button" id="w3tPrev" class="w3t-arrow" aria-label="이전 옷·동물">◀</button>'
+      +   '<div class="w3t-mid" aria-live="polite"><div id="w3tName">—</div><div id="w3tIdx">—</div></div>'
+      +   '<button type="button" id="w3tNext" class="w3t-arrow" aria-label="다음 옷·동물">▶</button>'
+      + '</div>'
+      + '<div class="w3t-row">'
+      +   '<div class="w3t-seg" id="w3tModeSeg" style="flex:1.2 1 0" role="group" aria-label="넘기기 대상">'
+      +     '<button type="button" data-w3t-mode="outfit">옷 24</button>'
+      +     '<button type="button" data-w3t-mode="pet">동물 24</button>'
+      +   '</div>'
+      +   '<div class="w3t-seg" id="w3tGenderSeg" style="flex:0.95 1 0" role="group" aria-label="캐릭터 성별">'
+      +     '<button type="button" data-w3t-gender="f">여</button>'
+      +     '<button type="button" data-w3t-gender="m">남</button>'
+      +   '</div>'
+      +   '<button type="button" id="w3tFree" style="flex:1 1 0" aria-pressed="false">자유 시점 <b>OFF</b></button>'
+      + '</div>'
+      + '<div class="w3t-row">'
+      +   '<div class="w3t-seg" id="w3tClipSeg" style="flex:1.45 1 0" role="group" aria-label="동물 동작">'
+      +     '<button type="button" data-w3t-clip="gallop">Gallop <small>1.0x</small></button>'
+      +     '<button type="button" data-w3t-clip="trot">Trot <small>1.25x</small></button>'
+      +   '</div>'
+      +   '<div class="w3t-seg" id="w3tFixSeg" style="flex:1.15 1 0" role="group" aria-label="모델 비교">'
+      +     '<button type="button" data-w3t-fix="1">수정 후</button>'
+      +     '<button type="button" data-w3t-fix="0">기존 원본</button>'
+      +   '</div>'
+      + '</div>'
+      + '<div class="w3t-row">'
+      +   '<div class="w3t-seg w3t-wxseg" id="w3tWxSeg" style="flex:1.55 1 0" role="group" aria-label="날씨 체험">'
+      +     '<button type="button" id="w3tWxPrev" class="w3t-wxarr" aria-label="이전 날씨">◀</button>'
+      +     '<span id="w3tWxName" aria-live="polite">맑음 1/6</span>'
+      +     '<button type="button" id="w3tWxNext" class="w3t-wxarr" aria-label="다음 날씨">▶</button>'
+      +   '</div>'
+      +   '<div class="w3t-seg" id="w3tTimeSeg" style="flex:1 1 0" role="group" aria-label="낮 밤">'
+      +     '<button type="button" data-w3t-time="day">낮</button>'
+      +     '<button type="button" data-w3t-time="night">밤</button>'
+      +   '</div>'
+      + '</div>'
+      + '<div class="w3t-row">'
+      +   '<div class="w3t-seg w3t-sfxseg" id="w3tSfxSeg" style="flex:1 1 0" role="group" aria-label="로우파이 효과음 테스트">'
+      +     '<button type="button" data-w3t-sfx="pop">뽁! (똥·잡초)</button>'
+      +     '<button type="button" data-w3t-sfx="gift">선물 오르골</button>'
+      +   '</div>'
+      + '</div>';
+    el.addEventListener('click', function(e){
+      e.stopPropagation();
+      var t = e.target; if (!t || !t.closest) return;
+      var b = t.closest('button'); if (!b) return;
+      if (b.id === 'w3tPrev'){ w3tStep(-1); return; }
+      if (b.id === 'w3tNext'){ w3tStep(1); return; }
+      if (b.id === 'w3tFree'){ toggleFreeCam(); return; }
+      if (b.id === 'w3tWxPrev'){ w3tWxStep(-1); return; }
+      if (b.id === 'w3tWxNext'){ w3tWxStep(1); return; }
+      var v = b.getAttribute('data-w3t-mode'); if (v){ w3tSetMode(v); return; }
+      v = b.getAttribute('data-w3t-gender'); if (v){ w3tSetGender(v); return; }
+      v = b.getAttribute('data-w3t-clip'); if (v){ w3tSetClip(v); return; }
+      v = b.getAttribute('data-w3t-fix'); if (v !== null && v !== undefined && v !== ''){ w3tSetFix(v === '1'); return; }
+      v = b.getAttribute('data-w3t-time'); if (v){ w3tSetTime(v); return; }
+      v = b.getAttribute('data-w3t-sfx'); if (v){ w3tPlaySfx(v); return; }
+    });
+    el.addEventListener('pointerdown', function(e){ e.stopPropagation(); });
+    document.body.appendChild(el);
+  }
+
+  function w3tSyncHud(){
+    var el = document.getElementById('w3tHud'); if (!el) return;
+    var i, b;
+    var modeBtns = el.querySelectorAll('[data-w3t-mode]');
+    for (i = 0; i < modeBtns.length; i++){ b = modeBtns[i]; var onM = b.getAttribute('data-w3t-mode') === W3T.mode; b.classList.toggle('on', onM); b.setAttribute('aria-pressed', onM ? 'true' : 'false'); }
+    var tgt = w3tOutfitTarget();
+    var gi = w3tHoutIdx(tgt.g, tgt.id);
+    if (gi >= 0) W3T.oIdx = gi;
+    var gBtns = el.querySelectorAll('[data-w3t-gender]');
+    for (i = 0; i < gBtns.length; i++){ b = gBtns[i]; var onG = b.getAttribute('data-w3t-gender') === tgt.g; b.classList.toggle('on', onG); b.setAttribute('aria-pressed', onG ? 'true' : 'false'); }
+    var nameEl = document.getElementById('w3tName'), idxEl = document.getElementById('w3tIdx');
+    if (W3T.mode === 'outfit'){
+      var e = W3T_HOUT[W3T.oIdx] || W3T_HOUT[0];
+      if (nameEl) nameEl.textContent = e.title;
+      if (idxEl) idxEl.textContent = (W3T.oIdx + 1) + ' / ' + W3T_HOUT.length + ' · ' + (e.g === 'm' ? '남' : '여') + (e.grade && e.grade !== '기본' ? ' · ' + e.grade : '');
+    } else {
+      var p = W3T_PETS[W3T.pIdx];
+      var fixTxt = p.fix ? (W3T.fix ? '수정 후' : '기존 원본') : '원본만';
+      if (nameEl) nameEl.textContent = p.name;
+      if (idxEl) idxEl.textContent = (W3T.pIdx + 1) + ' / ' + W3T_PETS.length + ' · ' + p.grp + ' · ' + fixTxt + (W3T.petLoading ? ' · 불러오는 중…' : '');
+    }
+    var cBtns = el.querySelectorAll('[data-w3t-clip]');
+    for (i = 0; i < cBtns.length; i++){ b = cBtns[i]; var onC = (b.getAttribute('data-w3t-clip') === 'gallop') === !!W3T.gallop; b.classList.toggle('on', onC); b.setAttribute('aria-pressed', onC ? 'true' : 'false'); }
+    var fBtns = el.querySelectorAll('[data-w3t-fix]');
+    var curP = W3T_PETS[W3T.pIdx];
+    var noFix = (W3T.mode === 'pet' && curP && !curP.fix);
+    for (i = 0; i < fBtns.length; i++){ b = fBtns[i]; var is1 = b.getAttribute('data-w3t-fix') === '1'; var onF = is1 === !!W3T.fix; b.classList.toggle('on', onF); b.setAttribute('aria-pressed', onF ? 'true' : 'false'); b.classList.toggle('dim', is1 && noFix); }
+    var fb = document.getElementById('w3tFree');
+    if (fb){ fb.classList.toggle('on', !!FREE.on); fb.setAttribute('aria-pressed', FREE.on ? 'true' : 'false'); fb.innerHTML = '자유 시점 <b>' + (FREE.on ? 'ON' : 'OFF') + '</b>'; }
+    var wxN = document.getElementById('w3tWxName');
+    if (wxN){ var wk = (typeof WX !== 'undefined' && WX.kind) ? WX.kind : 'clear'; var wi = W3T_WX.indexOf(wk); wxN.textContent = ((typeof WX_LABEL !== 'undefined' && WX_LABEL[wk]) || '맑음') + ' ' + ((wi < 0 ? 0 : wi) + 1) + '/' + W3T_WX.length; }
+    var tBtns = el.querySelectorAll('[data-w3t-time]');
+    var tNow = (S.time === 'night') ? 'night' : 'day';
+    for (i = 0; i < tBtns.length; i++){ b = tBtns[i]; var onT = b.getAttribute('data-w3t-time') === tNow; b.classList.toggle('on', onT); b.setAttribute('aria-pressed', onT ? 'true' : 'false'); }
+  }
+
+  /* ---------- 사람 옷 24벌 넘기기 · 성별 토글 ---------- */
+  function w3tApplyOutfit(g, id){
+    try { v37ApplyHero(g, id, true); } catch (e) {}
+  }
+  function w3tStepOutfit(dir){
+    var n = W3T_HOUT.length; if (!n) return;
+    W3T.oIdx = ((W3T.oIdx + dir) % n + n) % n;
+    var e = W3T_HOUT[W3T.oIdx];
+    w3tApplyOutfit(e.g, e.id);
+    w3tSyncHud();
+    toast('의상 — ' + e.title + ' (' + (W3T.oIdx + 1) + '/' + n + ')');
+  }
+  function w3tSetGender(g){
+    g = (g === 'm') ? 'm' : 'f';
+    var tgt = w3tOutfitTarget();
+    if (tgt.g === g && !V37.busy && !V37.pend){ w3tSyncHud(); return; }
+    var idx = w3tHoutIdx(g, tgt.id);
+    if (idx < 0){ for (var i = 0; i < W3T_HOUT.length; i++) if (W3T_HOUT[i].g === g){ idx = i; break; } }
+    if (idx < 0) idx = 0;
+    W3T.oIdx = idx;
+    var e = W3T_HOUT[idx];
+    w3tApplyOutfit(e.g, e.id);
+    w3tSyncHud();
+    toast('캐릭터 — ' + (g === 'm' ? '남' : '여') + ' · ' + e.title);
+  }
+
+  /* ---------- 동물 24종 넘기기 · Gallop/Trot · 수정 후/기존 원본 ---------- */
+  function w3tPetHeight(p){
+    var k = p.scaleKey || 'baekgu';
+    var h = (typeof v37DogH === 'function') ? v37DogH(k) : 0.45;
+    if (!(h > 0.05)) h = 0.45;
+    return h;
+  }
+  function w3tPetCachePut(url, gltf){
+    W3T.cache[url] = gltf;
+    var i = W3T.cacheOrder.indexOf(url); if (i >= 0) W3T.cacheOrder.splice(i, 1);
+    W3T.cacheOrder.push(url);
+    while (W3T.cacheOrder.length > 4){ var old = W3T.cacheOrder.shift(); delete W3T.cache[old]; }
+  }
+  function w3tLoadPetGltf(url, isFix){
+    if (W3T.cache[url]) return Promise.resolve(W3T.cache[url]);
+    if (W3T.loading[url]) return W3T.loading[url];
+    var pr = loadGLB(url, isFix ? W3T_FIX_VER : undefined).then(function(g){
+      delete W3T.loading[url]; w3tPetCachePut(url, g); return g;
+    }, function(err){ delete W3T.loading[url]; throw err; });
+    W3T.loading[url] = pr;
+    return pr;
+  }
+  function w3tEnsurePetRoot(){
+    if (W3T.petRoot && W3T.petRoot.parent === S.scene) return W3T.petRoot;
+    var g = new THREE.Group(); g.name = 'w3tTestPet';
+    var hx = 2.9, hz = 1.9;
+    if (S.human && S.human.root){ hx = S.human.root.position.x; hz = S.human.root.position.z; }
+    var bx = hx + 0.68, bz = hz + 0.06;
+    try {
+      var cands = [[0.68, 0.06], [0.68, -0.20], [0.55, 0.35], [0.75, -0.35], [0.0, 0.72], [0.0, -0.72], [-0.68, 0.06], [0.9, 0.1], [0.68, 0.5]];
+      for (var i = 0; i < cands.length; i++){
+        var cx = hx + cands[i][0], cz = hz + cands[i][1];
+        if (!NAV.ready || navFree(cx, cz)){ bx = cx; bz = cz; break; }
+      }
+    } catch (e) {}
+    g.position.set(bx, 0.03, bz);
+    g.rotation.y = 0.18;
+    S.scene.add(g);
+    W3T.petRoot = g; W3T.petHome = { x: bx, z: bz };
+    return g;
+  }
+  function w3tBuildPet(gltf, p, useFix, url){
+    var root = w3tEnsurePetRoot();
+    if (W3T.pet && W3T.pet.holder){ try { root.remove(W3T.pet.holder); } catch (e0) {} try { W3T.pet.mixer.stopAllAction(); } catch (e1) {} }
+    try {
+      var src = v35CloneSkinned(gltf.scene);
+      src.traverse(function(o){ if (o.isMesh){ o.castShadow = true; o.frustumCulled = false; } });
+      var probe = new THREE.Group(); probe.add(src); src.position.set(0, 0, 0);
+      var box = v37BoundsOf(probe); var sz = box.getSize(new THREE.Vector3());
+      var faceFix = sz.x > sz.z * 1.12;
+      var holder = new THREE.Group(); holder.add(src);
+      if (faceFix) src.rotation.y = V35_FACE;
+      var box2 = v37BoundsOf(holder); var sz2 = box2.getSize(new THREE.Vector3());
+      src.position.set(-(box2.min.x + box2.max.x) / 2, -box2.min.y, -(box2.min.z + box2.max.z) / 2);
+      var h = w3tPetHeight(p);
+      var scl = h / Math.max(0.001, sz2.y);
+      holder.scale.setScalar(scl);
+      root.add(holder);
+      var mixer = new THREE.AnimationMixer(src); var actions = {};
+      (gltf.animations || []).forEach(function(c){ actions[c.name] = mixer.clipAction(c); });
+      W3T.pet = { holder: holder, src: src, mixer: mixer, actions: actions, cur: null, clip: null, speed: null, p: p, url: url, fixed: !!useFix, h: h, w: +(sz2.x * scl).toFixed(3), l: +(sz2.z * scl).toFixed(3) };
+      try { v36BrightenAnimal(holder, p.bright || (p.kind === 'cat' ? 'cat' : 'dog')); } catch (eBr) {}
+      w3tPlayPetClip();
+      W3T.petErr = null;
+    } catch (e) {
+      W3T.petErr = String((e && e.message) || e);
+      toast('동물 모델 준비 실패');
+    }
+  }
+  function w3tPlayPetClip(){
+    var rec = W3T.pet; if (!rec) return;
+    var clip = W3T.gallop ? 'Gallop' : 'Trot';
+    var spd = W3T.gallop ? 1.0 : 1.25;
+    var act = rec.actions[clip] || rec.actions['Walk'] || rec.actions['Idle'] || null;
+    if (!act){ var ks = Object.keys(rec.actions); if (!ks.length) return; clip = ks[0]; act = rec.actions[clip]; }
+    if (rec.cur && rec.cur !== act){ try { rec.cur.fadeOut(0.15); } catch (e0) {} }
+    act.reset(); act.enabled = true; act.setLoop(THREE.LoopRepeat, Infinity); act.clampWhenFinished = false;
+    act.setEffectiveWeight(1); act.setEffectiveTimeScale(spd); act.fadeIn(0.12); act.play();
+    rec.cur = act; rec.clip = clip; rec.speed = spd;
+  }
+  function w3tApplyPet(){
+    if (!S || !S.scene) return;
+    var p = W3T_PETS[W3T.pIdx]; if (!p) return;
+    var useFix = !!(p.fix && W3T.fix);
+    var url = useFix ? p.fix : p.orig;
+    var tok = ++W3T.petToken;
+    W3T.petLoading = true; W3T.petErr = null;
+    w3tSyncHud();
+    w3tLoadPetGltf(url, useFix).then(function(gltf){
+      if (tok !== W3T.petToken) return;
+      w3tBuildPet(gltf, p, useFix, url);
+      W3T.petLoading = false;
+      w3tSyncHud();
+    }, function(err){
+      if (tok !== W3T.petToken) return;
+      W3T.petLoading = false; W3T.petErr = String((err && err.message) || err);
+      w3tSyncHud();
+      toast('동물을 불러오지 못했어요');
+    });
+  }
+  function w3tStepPet(dir){
+    var n = W3T_PETS.length; if (!n) return;
+    W3T.pIdx = ((W3T.pIdx + dir) % n + n) % n;
+    var p = W3T_PETS[W3T.pIdx];
+    w3tApplyPet();
+    w3tSyncHud();
+    toast('동물 — ' + p.name + ' (' + (W3T.pIdx + 1) + '/' + n + ')');
+  }
+  function w3tSetMode(m){
+    m = (m === 'pet') ? 'pet' : 'outfit';
+    if (W3T.mode === m){ w3tSyncHud(); return; }
+    W3T.mode = m;
+    if (m === 'pet' && !W3T.pet && !W3T.petLoading && W3T.spawned) w3tApplyPet();
+    w3tSyncHud();
+    toast(m === 'pet' ? '동물 24종 — ◀ ▶ 로 넘기고 Gallop / 수정 후 비교' : '사람 옷 24벌 — ◀ ▶ 로 넘기기');
+  }
+  function w3tSetClip(kind){
+    W3T.gallop = (kind !== 'trot');
+    w3tPlayPetClip();
+    w3tSyncHud();
+    toast(W3T.gallop ? '동물 동작 — Gallop 1.0x' : '동물 동작 — Trot 1.25x');
+  }
+  function w3tSetFix(on){
+    on = !!on;
+    var p = W3T_PETS[W3T.pIdx];
+    if (W3T.fix === on){ w3tSyncHud(); return; }
+    W3T.fix = on;
+    if (W3T.mode === 'pet' && p && !p.fix){
+      toast('이 동물은 수정본이 없어요 — 원본 그대로');
+      w3tSyncHud(); return;
+    }
+    if (W3T.spawned) w3tApplyPet();
+    w3tSyncHud();
+    toast(on ? '모델 — 수정 후 (seamfix)' : '모델 — 기존 원본');
+  }
+  /* ---------- 날씨 ◀ ▶ · 낮/밤 · 0KB Web Audio (로우파이 뽁! · 선물 오르골 · 천둥 ①/③) ---------- */
+  var W3T_WX = ['clear', 'cloudy', 'fog', 'rain', 'snow', 'thunder'];
+  function w3tACtx(){
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+      if (!WX.audio) WX.audio = new AC();
+      if (WX.audio.state === 'suspended'){ try { WX.audio.resume(); } catch (eR) {} }
+      return WX.audio;
+    } catch (e) { return null; }
+  }
+  function w3tNoiseBuf(ctx){
+    if (W3T.noiseBuf && W3T.noiseBuf._w3tSr === ctx.sampleRate) return W3T.noiseBuf;
+    var len = Math.floor(ctx.sampleRate * 2.0);
+    var buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    buf._w3tSr = ctx.sampleRate;
+    W3T.noiseBuf = buf;
+    return buf;
+  }
+  function w3tTanhCurve(drive){
+    var n = 1024, c = new Float32Array(n), k = Math.tanh(drive) || 1;
+    for (var i = 0; i < n; i++){ var x = (i / (n - 1)) * 2 - 1; c[i] = Math.tanh(x * drive) / k; }
+    return c;
+  }
+  function w3tSfxBus(ctx, cutoff, drive){
+    var sh = ctx.createWaveShaper(); sh.curve = w3tTanhCurve(drive); try { sh.oversample = '2x'; } catch (e0) {}
+    var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = cutoff; lp.Q.value = 0.7;
+    var out = ctx.createGain(); out.gain.value = 0.9;
+    sh.connect(lp); lp.connect(out); out.connect(ctx.destination);
+    return sh;
+  }
+  /* 뽁!(똥·잡초) — triangle 260→560Hz exp · 0.09s · atk 0.005 · rel 0.04 · lp 1800 · tanh drive 1.15 */
+  function w3tSfxPop(ctx){
+    try {
+      var t0 = ctx.currentTime + 0.01, dur = 0.09, atk = 0.005, rel = 0.04;
+      var bus = w3tSfxBus(ctx, 1800, 1.15);
+      var osc = ctx.createOscillator(); osc.type = 'triangle';
+      osc.frequency.setValueAtTime(260, t0);
+      osc.frequency.exponentialRampToValueAtTime(560, t0 + dur);
+      var g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(0.85, t0 + atk);
+      g.gain.exponentialRampToValueAtTime(0.30, t0 + dur - rel);
+      g.gain.linearRampToValueAtTime(0.0001, t0 + dur);
+      osc.connect(g); g.connect(bus);
+      osc.start(t0); osc.stop(t0 + dur + 0.02);
+      return true;
+    } catch (e) { return false; }
+  }
+  /* 선물 오르골 — sine 523·659·784·1046Hz · 0.10s 간격 · 0.24~0.46s 감쇠 · lp 1250 · tanh drive 1.22 */
+  function w3tSfxGift(ctx){
+    try {
+      var t0 = ctx.currentTime + 0.02;
+      var bus = w3tSfxBus(ctx, 1250, 1.22);
+      var notes = [[0.00, 0.24, 523, 0.50, 0.16], [0.10, 0.26, 659, 0.48, 0.18], [0.20, 0.28, 784, 0.48, 0.20], [0.30, 0.46, 1046, 0.52, 0.34]];
+      for (var i = 0; i < notes.length; i++){
+        var n = notes[i], st = t0 + n[0], d = n[1], f = n[2], amp = n[3], rel = n[4];
+        var osc = ctx.createOscillator(); osc.type = 'sine'; osc.frequency.setValueAtTime(f, st);
+        var g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, st);
+        g.gain.linearRampToValueAtTime(amp, st + 0.008);
+        g.gain.exponentialRampToValueAtTime(amp * 0.45, st + Math.max(0.02, d - rel));
+        g.gain.linearRampToValueAtTime(0.0001, st + d);
+        osc.connect(g); g.connect(bus);
+        osc.start(st); osc.stop(st + d + 0.03);
+      }
+      return true;
+    } catch (e) { return false; }
+  }
+  /* 천둥 ① 먼 저음 콰르릉 — dur 3.2s · lp 160Hz · crack 900Hz 0.25s · final lp 220Hz */
+  function w3tThunderFar(ctx){
+    try {
+      var t0 = ctx.currentTime + 0.03, dur = 3.2;
+      var out = ctx.createGain(); out.gain.value = 0.9; out.connect(ctx.destination);
+      var src = ctx.createBufferSource(); src.buffer = w3tNoiseBuf(ctx); src.loop = true;
+      var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.7;
+      lp.frequency.setValueAtTime(160, t0);
+      lp.frequency.setValueAtTime(160, t0 + dur * 0.55);
+      lp.frequency.linearRampToValueAtTime(220, t0 + dur);
+      var g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(0.85, t0 + 0.06);
+      g.gain.exponentialRampToValueAtTime(0.45, t0 + 0.65);
+      g.gain.exponentialRampToValueAtTime(0.16, t0 + 1.9);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      src.connect(lp); lp.connect(g); g.connect(out);
+      src.start(t0); src.stop(t0 + dur + 0.05);
+      // crack — 900Hz · 0.25s (0.38s 부터)
+      var cs = ctx.createBufferSource(); cs.buffer = w3tNoiseBuf(ctx); cs.loop = true;
+      var cb = ctx.createBiquadFilter(); cb.type = 'bandpass'; cb.frequency.value = 900; cb.Q.value = 0.9;
+      var cg = ctx.createGain(); var ct = t0 + 0.38;
+      cg.gain.setValueAtTime(0.0001, ct);
+      cg.gain.exponentialRampToValueAtTime(0.22, ct + 0.025);
+      cg.gain.exponentialRampToValueAtTime(0.0001, ct + 0.25);
+      cs.connect(cb); cb.connect(cg); cg.connect(out);
+      cs.start(ct); cs.stop(ct + 0.27);
+      return true;
+    } catch (e) { return false; }
+  }
+  /* 천둥 ③ 멀리서 굴러오는 천둥 — dur 4.5s · 4 staggered bursts lp 130+g*80Hz · final lp 180Hz */
+  function w3tThunderRoll(ctx){
+    try {
+      var t0 = ctx.currentTime + 0.03, dur = 4.5;
+      var out = ctx.createGain();
+      out.gain.setValueAtTime(0.9, t0);
+      out.gain.setValueAtTime(0.9, t0 + dur - 1.3);
+      out.gain.linearRampToValueAtTime(0.0001, t0 + dur);
+      out.connect(ctx.destination);
+      var bursts = [[0.0, 0.26, 1.9], [0.55, 0.40, 1.8], [1.15, 0.50, 1.9], [1.85, 0.45, 2.3]];
+      for (var gi = 0; gi < bursts.length; gi++){
+        var s0 = t0 + bursts[gi][0], pk = bursts[gi][1], bd = bursts[gi][2];
+        var src = ctx.createBufferSource(); src.buffer = w3tNoiseBuf(ctx); src.loop = true;
+        try { src.playbackRate.value = 0.8 + gi * 0.07; } catch (ePr) {}
+        var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.8;
+        lp.frequency.setValueAtTime(130 + gi * 80, s0);
+        lp.frequency.linearRampToValueAtTime(180, s0 + bd);
+        var g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, s0);
+        g.gain.linearRampToValueAtTime(pk, s0 + 0.12);
+        g.gain.exponentialRampToValueAtTime(0.0001, s0 + bd);
+        src.connect(lp); lp.connect(g); g.connect(out);
+        src.start(s0); src.stop(Math.min(t0 + dur, s0 + bd + 0.05));
+      }
+      return true;
+    } catch (e) { return false; }
+  }
+  function w3tLogSfx(name, ok){
+    W3T.sfxLog.push({ name: name, ok: !!ok, t: Date.now() });
+    if (W3T.sfxLog.length > 30) W3T.sfxLog.shift();
+  }
+  function w3tPlaySfx(kind){
+    var ctx = w3tACtx(); if (!ctx) return false;
+    var ok = false;
+    if (kind === 'gift'){ ok = w3tSfxGift(ctx); w3tLogSfx('gift', ok); }
+    else { ok = w3tSfxPop(ctx); w3tLogSfx('pop', ok); }
+    return ok;
+  }
+  function w3tPlayThunder(force){
+    if (!force && !(typeof WX !== 'undefined' && WX.sound)) return false;   // 소리 켜짐일 때만
+    var ctx = w3tACtx(); if (!ctx) return false;
+    var variant = (W3T.thunderAlt % 2 === 0) ? 1 : 3;   // ① 먼 저음 콰르릉 ↔ ③ 멀리서 굴러오는 천둥
+    W3T.thunderAlt++;
+    var ok = (variant === 1) ? w3tThunderFar(ctx) : w3tThunderRoll(ctx);
+    W3T.lastThunderAt = performance.now();
+    w3tLogSfx(variant === 1 ? 'thunder1_far' : 'thunder3_roll', ok);
+    W3T.thunderLog.push({ variant: variant, label: variant === 1 ? '① 먼 저음 콰르릉' : '③ 멀리서 굴러오는 천둥', ok: !!ok, t: Date.now() });
+    if (W3T.thunderLog.length > 12) W3T.thunderLog.shift();
+    return ok;
+  }
+  function w3tWxStep(dir){
+    var cur = W3T_WX.indexOf(WX.kind); if (cur < 0) cur = 0;
+    var n = W3T_WX.length;
+    var nxt = ((cur + (dir < 0 ? -1 : 1)) % n + n) % n;
+    w3tSetWeather(W3T_WX[nxt]);
+  }
+  function w3tSetWeather(kind, silent){
+    if (W3T_WX.indexOf(kind) < 0) kind = 'clear';
+    try { applyWeather(kind, !!silent); } catch (e) {}
+    w3tSyncHud();
+    if (kind === 'thunder' && !silent){ W3T.lastThunderAt = performance.now(); w3tPlayThunder(false); }
+    return kind;
+  }
+  function w3tSetTime(mode){
+    var m = (mode === 'night') ? 'night' : 'day';
+    try { v37SetTimeMode(m); } catch (e) {}
+    w3tSyncHud();
+    return m;
+  }
+  function w3tStep(dir){ dir = dir < 0 ? -1 : 1; if (W3T.mode === 'pet') w3tStepPet(dir); else w3tStepOutfit(dir); }
+  function w3tTick(dt, now){
+    if (W3T.pet && W3T.pet.mixer){ try { W3T.pet.mixer.update(dt || 0); } catch (e) {} }
+    try {
+      var wk = (typeof WX !== 'undefined') ? WX.kind : 'clear';
+      var key = wk + '|' + S.time;
+      if (key !== W3T.lastWxKey){ W3T.lastWxKey = key; w3tSyncHud(); }
+      // 천둥번개 날씨 + 소리 켜짐 → 8초마다 ①↔③ 번갈아 천둥
+      if (wk === 'thunder' && WX.sound){
+        var pn = (now && now > 0) ? now : performance.now();
+        if (!W3T.lastThunderAt) W3T.lastThunderAt = pn;
+        else if (pn - W3T.lastThunderAt >= 8000){ w3tPlayThunder(false); }
+      } else W3T.lastThunderAt = 0;
+    } catch (eWx) {}
+  }
+  function w3tKeydown(e){
+    if (!e || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+    var t = e.target, tag = t && t.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
+    e.preventDefault();
+    w3tStep(e.key === 'ArrowRight' ? 1 : -1);
+  }
+  function w3tWaitReady(){
+    if (window.__world && window.__world.ready && S.human && S.scene){
+      if (!W3T.spawned){ W3T.spawned = true; w3tApplyPet(); }
+      return;
+    }
+    if (++W3T.waitN > 600) return;
+    setTimeout(w3tWaitReady, 150);
+  }
+  function w3tInit(){
+    w3tBuildHud();
+    window.addEventListener('keydown', w3tKeydown);
+    var prevU = v37Update;
+    v37Update = function(dt, now){ prevU(dt, now); try { w3tTick(dt, now); } catch (e) {} };
+    var gi = w3tHoutIdx(V37.gender, V37.outfit); if (gi >= 0) W3T.oIdx = gi;
+    w3tSyncHud();
+    w3tWaitReady();
+  }
+
+  /* ---------- 테스트 훅 (Playwright 검수용) ---------- */
+  window.__W3T = {
+    pets: W3T_PETS.map(function(p){ return { id: p.id, name: p.name, grp: p.grp, hasFix: !!p.fix, orig: p.orig, fix: p.fix }; }),
+    outfits: W3T_HOUT.map(function(e){ return { g: e.g, id: e.id, title: e.title, grade: e.grade }; }),
+    step: w3tStep, setMode: w3tSetMode, setGender: w3tSetGender, setClip: w3tSetClip, setFix: w3tSetFix,
+    wxStep: w3tWxStep, setWeather: function(k){ return w3tSetWeather(k, false); }, setTime: w3tSetTime,
+    sfx: w3tPlaySfx, thunder: function(){ return w3tPlayThunder(false); },
+    wxKinds: W3T_WX.slice(),
+    audioState: function(){
+      var a = (typeof WX !== 'undefined') ? WX.audio : null;
+      return { ctx: a ? a.state : 'none', thunderAlt: W3T.thunderAlt, thunderLog: W3T.thunderLog.slice(-6), sfxLog: W3T.sfxLog.slice(-12) };
+    },
+    state: function(){
+      var p = W3T_PETS[W3T.pIdx], e = W3T_HOUT[W3T.oIdx];
+      var rec = W3T.pet; var curClip = null, curTs = null, curTime = null;
+      try { if (rec && rec.cur){ curClip = (rec.cur._clip && rec.cur._clip.name) || rec.clip || null; curTs = +rec.cur.timeScale.toFixed(2); curTime = +rec.cur.time.toFixed(2); } } catch (e1) {}
+      var pr = W3T.petRoot ? [+W3T.petRoot.position.x.toFixed(2), +W3T.petRoot.position.z.toFixed(2)] : null;
+      var bones = 0, meshes = 0;
+      try { if (rec && rec.src) rec.src.traverse(function(o){ if (o.isBone) bones++; if (o.isMesh) meshes++; }); } catch (e2) {}
+      var nameEl = document.getElementById('w3tName'), idxEl = document.getElementById('w3tIdx');
+      return {
+        spawned: W3T.spawned, mode: W3T.mode, oIdx: W3T.oIdx, pIdx: W3T.pIdx, outfitTarget: w3tOutfitTarget(),
+        heroGender: V37.gender, heroOutfit: V37.outfit, heroBusy: !!V37.busy, heroPend: V37.pend ? { g: V37.pend.gender, id: V37.pend.outfit } : null,
+        outfitTitle: e ? e.title : '', outfitG: e ? e.g : '', outfitGrade: e ? e.grade : '',
+        petId: p.id, petName: p.name, petGrp: p.grp, petHasFix: !!p.fix,
+        petUrl: rec ? rec.url : null, petFixed: rec ? !!rec.fixed : false, petLoaded: !!rec,
+        petLoading: W3T.petLoading, petErr: W3T.petErr,
+        petClip: curClip, petClipTarget: W3T.gallop ? 'Gallop' : 'Trot', petTimeScale: curTs, petTime: curTime,
+        petBones: bones, petMeshes: meshes, petH: rec ? +rec.h.toFixed(3) : null, petPos: pr, petRootParent: !!(W3T.petRoot && W3T.petRoot.parent),
+        gallop: !!W3T.gallop, fix: !!W3T.fix, free: !!FREE.on,
+        nameText: nameEl ? nameEl.textContent : '', idxText: idxEl ? idxEl.textContent : '',
+        weather: (typeof WX !== 'undefined') ? WX.kind : null, weatherLabel: (typeof WX_LABEL !== 'undefined' && WX_LABEL[WX.kind]) || '',
+        wxText: (document.getElementById('w3tWxName') || {}).textContent || '',
+        time: S.time, wxRealtime: (typeof WX !== 'undefined') ? !!WX.realtime : null, wxOverride: (typeof WX !== 'undefined') ? WX.override : null,
+        rainVisible: !!(_rainPts && _rainPts.visible), snowVisible: !!(_snowFlakes && _snowFlakes.visible),
+        thunderAlt: W3T.thunderAlt, thunderLog: W3T.thunderLog.slice(-6), sfxLog: W3T.sfxLog.slice(-12),
+        audioCtx: (typeof WX !== 'undefined' && WX.audio) ? WX.audio.state : 'none'
+      };
+    }
+  };
+  w3tInit();
+
   try { vTryInitUI(); } catch (eTry0) {}
   boot();
 })();
