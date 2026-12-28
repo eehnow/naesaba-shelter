@@ -1,4 +1,4 @@
-/* world3d-v4 · js/movement.js — 사람·동행견 이동/회전 단일 기록자 (1단계 코어, 2026-12-29)
+/* world3d-v4 · js/movement.js — 사람·동행견 이동/회전 단일 기록자 (1단계 코어 2026-12-29 · 2·3단계 산책/개성 동작/보상 장부)
    ── 원칙 ──────────────────────────────────────────────────────────────
    · 살아있는 사람·동행견의 root.position.xz / root.rotation.y 는 Movement.tick(dt) 한 곳에서만 기록한다.
    · 산책·에스코트·detour·탭 이동 컨트롤러는 스택에 상태만 올리고(push / pop / replaceTop) transform 은 만지지 않는다.
@@ -9,14 +9,16 @@
    · 같은 프레임에 두 번 쓰면(writeCount > 1) 두 번째 쓰기는 버리고 probe 에 남긴다.
    · 밖에서 root 를 몰래 바꾸면 다음 tick 첫머리에 stats.external 로 잡는다.
    · 빌드 없는 ES5 IIFE · window.Movement · 롤백은 index.html 의 ?move=0 (window.MOVEMENT_ON = false).
-   ── 범위(1단계 코어) ──────────────────────────────────────────────────
-   · 기존 V49_LOOP 산책 동선과 ESCORT(go/out/stroll/back/in) 흐름 위에서 동작한다.
-   · 작업 액션 전체 리팩터링 · 강아지 개성 액션 · 50/20/20/10 새 동선 그래프는 다음 2·3단계.
+   ── 2·3단계 ────────────────────────────────────────────────────────────
+   · Routes : 산책 구역 추첨(정문 밖 논길 50 · 운동장 20 · 보호소 나머지 20 · 논/밭/화단 10). 좌표·길찾기는 index.html 이 맡는다.
+   · stroll : 컨트롤러가 준 앞쪽 지점(pt)을 따라간다 — 벽·하천 충돌을 그대로 통과시켜 정문·논길에서도 뚫고 지나가지 않는다.
+   · hold / act : 산책 위에 잠깐 올리는 멈춤(사람)·개성 동작(강아지: 냄새 맡기·휴식·인사). 감속해서 멈추고 천천히 돌아본다.
+   · Work   : 작업 보상 장부 — begin → (동작 끝) → 1회 지급. 중간에 cancel 하면 지급 0 · 같은 키 중복 시작 거절.
 */
 (function (root) {
   'use strict';
 
-  var VERSION = 'mv1.0';
+  var VERSION = 'mv3.0';
 
   /* ── 설정 (1 wu = 2 m · 기존 V49_LOOP.speed 0.55 wu/s · TAPMOVE.speed 0.64 wu/s 와 같은 단위) ── */
   var CFG = {
@@ -35,6 +37,8 @@
       minWalk: 0.16, catchupErr: 0.85, catchupMul: 1.35, catchupMax: 1.15, catchupFloor: 0.55
     },
     heel: { behind: 0.36, left: 0.28 },     // 사람 basisYaw 기준 뒤 0.36 · 왼쪽 0.28 (빗변 ~0.46)
+    hold: { decel: 1.9, yaw: 1.5 },         // 산책 중 멈춤: 감속도(wu/s²) · 돌아보는 각속도(rad/s)
+    strollYaw: 2.6,                          // 산책 중 사람 최대 각속도(rad/s) — 모퉁이에서 휙 돌지 않게
     bigJump: 0.15,                           // 한 프레임 이동이 이보다 크면 순간이동으로 기록
     yawSlack: 0.03                           // Δyaw 허용 여유(rad)
   };
@@ -51,7 +55,7 @@
     frames: 0, ticks: 0,
     yawJumps: 0, flutter: 0, moonwalk: 0, doubleWrite: 0, writeMax: 0,
     external: 0, riverHits: 0, riverBlocks: 0, bigJumps: 0, collisionPush: 0,
-    transitions: 0, guestAnimCalls: 0,
+    transitions: 0, guestAnimCalls: 0, holds: 0, acts: 0, actKinds: {},
     yawSamples: [], flutterSamples: [], moonSamples: [], externalSamples: [],
     riverSamples: [], bigJumpSamples: [], pushSamples: [], doubleSamples: [], transitionLog: []
   };
@@ -238,7 +242,9 @@
 
     /* 동행견 애니메이션은 여기 한 번만 (v35GuestAnim 1회 · mixer.update 중복 0) */
     if (a.kind === 'dog' && a.extra && hooks.guestAnim){
-      try { hooks.guestAnim(a.extra, a.gait !== 'idle', dt, a.gait === 'gallop'); stats.guestAnimCalls++; } catch (eA) {}
+      /* 갤럽 모션은 사람도 빠를 때(또는 견사에서 달려 나올 때)만 — 느린 산책에서 잠깐 따라잡을 때는 Walk 배속으로 */
+      var tp = topOf(a), fastG = a.gait === 'gallop' && !(tp && tp.id !== 'escortPath' && human && human.frameSpd < 0.8);
+      try { hooks.guestAnim(a.extra, a.gait !== 'idle', dt, fastG); stats.guestAnimCalls++; } catch (eA) {}
     }
     return true;
   }
@@ -251,6 +257,15 @@
       pushSample(stats.externalSamples, { t: +time.toFixed(2), kind: a.kind, dx: +(p.x - a.cx).toFixed(4), dz: +(p.z - a.cz).toFixed(4), dyaw: +wrapPi(y - a.cy).toFixed(4) });
       a.cx = p.x; a.cz = p.z; a.cy = y;
     }
+  }
+
+  /* 벽·울타리 충돌(있을 때만) — 산책·멈춤이 함께 쓴다 */
+  function collideAt(a, px, pz, nx, nz, R){
+    if (!(hooks.hasColl && hooks.hasColl() && hooks.collide)) return [nx, nz];
+    if (hooks.collR){ try { R = hooks.collR(px, pz, R); } catch (eR) {} }
+    var rr = hooks.collide(px, pz, nx, nz, R);
+    if (Math.hypot(rr[0] - nx, rr[1] - nz) > 0.1) a.pushFrame = true;
+    return rr;
   }
 
   /* ── 태스크별 1프레임 계산 ── */
@@ -270,13 +285,34 @@
     return { x: p.x, z: p.z, yaw: yaw, y: null };
   }
 
+  /* 2단계: 산책 중 잠깐 멈춤(사람 hold) · 개성 동작(강아지 act)
+     — 걷던 방향으로 부드럽게 감속해 멈춘 뒤 필요하면 face 쪽을 천천히 돌아본다 (순간 정지·급회전 0) */
+  function holdStep(a, t, dt){
+    t.t = (t.t || 0) + dt;
+    var p = a.root.position, px = p.x, pz = p.z, yaw = a.root.rotation.y, nx = px, nz = pz;
+    a.speed = Math.max(0, Math.min(a.speed, a.frameSpd + 0.05) - CFG.hold.decel * dt);
+    a.maxYawApplied = CFG.hold.yaw;
+    if (a.speed > 0.01){
+      nx = px + Math.sin(yaw) * a.speed * dt; nz = pz + Math.cos(yaw) * a.speed * dt;
+      var rr = collideAt(a, px, pz, nx, nz, CFG[a.kind].R); nx = rr[0]; nz = rr[1];
+      if (riverHit(nx, nz)){ nx = px; nz = pz; a.speed = 0; }
+    } else {
+      a.speed = 0;
+      var f = (t.face === 'human') ? (human && human.root.position) : (t.face === 'dog') ? (dog && dog.root.position) : t.face;
+      if (f && Math.hypot(f.x - px, f.z - pz) > 0.02) yaw = approachYaw(yaw, Math.atan2(f.x - px, f.z - pz), CFG.hold.yaw, dt);
+    }
+    if (t.t >= t.dur){ t.done = true; if (t.onDone){ try { t.onDone(); } catch (eO) {} } }
+    return { x: nx, z: nz, yaw: yaw, y: null };
+  }
+
   /* 기존 V49_LOOP 경로 추종 (사람 산책) — 컨트롤러가 이번 프레임 s 를 넣어 준다
      · 진행 방향(목표 쪽)을 향해 approachYaw · 등지고 있으면 제자리 선회 우선(문워크 0) */
   function strollStep(a, t, dt){
     var sp = CFG[a.kind];
     var p = a.root.position, px = p.x, pz = p.z;
     var smp = null;
-    try { smp = hooks.loopSample ? hooks.loopSample(t.s) : null; } catch (e) { smp = null; }
+    if (t.pt) smp = t.pt;   // 2단계: 컨트롤러가 준 앞쪽 지점(합류 길 · 구역 동선 공통)
+    else { try { smp = hooks.loopSample ? hooks.loopSample(t.s) : null; } catch (e) { smp = null; } }
     if (!smp){ a.speed = 0; a.maxYawApplied = 0; return { x: px, z: pz, yaw: a.root.rotation.y, y: null }; }
     /* 왼쪽 법선 = (tz, -tx) */
     var lane = t.lane || 0, ahead = t.ahead || 0;
@@ -289,7 +325,7 @@
     var yaw = a.root.rotation.y;
     var wantYaw = dist > 1e-6 ? Math.atan2(dx, dz) : yaw;
     var yawErr = Math.abs(wrapPi(wantYaw - yaw));
-    var maxY = (a.speed > 0.9) ? sp.maxYawRun : sp.maxYawWalk;
+    var maxY = (a.speed > 0.9) ? sp.maxYawRun : (t.pt ? CFG.strollYaw : sp.maxYawWalk);
     if (dist > 1e-4 && yawErr > 0.005) yaw = approachYaw(yaw, wantYaw, maxY, dt);
     yawErr = Math.abs(wrapPi(wantYaw - yaw));
     var face = Math.cos(yawErr);
@@ -298,6 +334,7 @@
     var step = Math.min(dist, a.speed * dt) * face;
     var nx = px, nz = pz;
     if (dist > 1e-6 && step > 0){ nx = px + dx / dist * step; nz = pz + dz / dist * step; }
+    if (t.pt){ var rs = collideAt(a, px, pz, nx, nz, sp.R); nx = rs[0]; nz = rs[1]; }
     if (riverHit(nx, nz)){ nx = px; nz = pz; a.speed = 0; }
     a.maxYawApplied = maxY;
     return { x: nx, z: nz, yaw: yaw, y: hooks.groundY ? hooks.groundY('human') : null };
@@ -374,7 +411,7 @@
     if (riverHit(nx, nz)){ nx = px; nz = pz; }
     var moved = Math.hypot(nx - px, nz - pz);
     var yaw = a.root.rotation.y;
-    var maxY = t.fast ? sp.maxYawGallop : sp.maxYawWalk;
+    var maxY = t.maxYaw || (t.fast ? sp.maxYawGallop : sp.maxYawWalk);
     var wantYaw = dist > 1e-5 ? Math.atan2(dx, dz) : (t.dirYaw != null ? t.dirYaw : yaw);
     if (moved > 1e-6) yaw = approachYaw(yaw, wantYaw, maxY, dt);
     else if (t.dirYaw != null && t.moving !== false) yaw = approachYaw(yaw, t.dirYaw, maxY, dt);
@@ -435,7 +472,10 @@
     var lead = human.frameSpd || 0;
     var vmax;
     if (err > sp.catchupErr) vmax = Math.min(sp.catchupMax, Math.max(sp.catchupFloor, lead * sp.catchupMul));
-    else vmax = Math.max(sp.minWalk, lead + err * 2.4);
+    else {
+      vmax = Math.max(sp.minWalk, lead + err * 2.4);
+      if (lead < 0.8) vmax = Math.min(vmax, sp.gallopEnter - 0.04);   // 사람이 천천히 걸으면 강아지도 Walk 유지 (걷기↔갤럽 들락날락 0)
+    }
     var yaw = a.root.rotation.y;
     var maxY = (a.speed > 0.9) ? sp.maxYawGallop : sp.maxYawWalk;
     var wantYaw = err > 1e-6 ? Math.atan2(dx, dz) : yaw;
@@ -443,7 +483,7 @@
     if (err > 1e-4 && yawErr > 0.005) yaw = approachYaw(yaw, wantYaw, maxY, dt);
     yawErr = Math.abs(wrapPi(wantYaw - yaw));
     var face = Math.cos(yawErr); if (face < 0) face = 0; if (yawErr > 2.1) face = 0;   // 등지고 있으면 제자리 선회 우선(문워크 0)
-    var targetSpd = (err <= sp.stop) ? 0 : vmax;
+    var targetSpd = (err <= sp.stop && lead < 0.1) ? 0 : vmax;   // 사람이 걷는 동안에는 슬롯에 닿아도 멈칫하지 않고 같은 속도로 (떨림 0)
     a.speed = clamp(a.speed + clamp(targetSpd - a.speed, -sp.decel * dt, sp.accel * dt), 0, 10);
     var step = Math.min(err, a.speed * dt) * face;
     var nx = px, nz = pz;
@@ -476,6 +516,7 @@
     else if (t.id === 'slide') out = slideStep(a, t, dt);
     else if (t.id === 'escortPath') out = escortStep(a, t, dt);
     else if (t.id === 'heel') out = heelStep(a, t, dt);
+    else if (t.id === 'hold' || t.id === 'act') out = holdStep(a, t, dt);
     else if (t.id === 'work') out = idleStep(a, dt, true);
     else out = idleStep(a, dt, false);
     commit(a, out.x, out.z, out.yaw, out.y, dt);
@@ -497,7 +538,7 @@
   }
 
   /* ── 외부 API ── */
-  function beginStroll(s, lane, ahead, speed){
+  function beginStroll(s, lane, ahead, speed, pt){
     if (!human) return;
     var t = findTask(human, 'stroll');
     if (!t){ human.stack.length = 0; t = { id: 'stroll' }; human.stack.push(t); }
@@ -507,14 +548,15 @@
       if (i >= 0 && i < human.stack.length - 1){ human.stack.splice(i, 1); human.stack.push(t); }
       else if (i < human.stack.length - 1){ human.stack.length = i + 1; }
     }
-    t.s = s; t.lane = lane; t.ahead = ahead; t.speed = speed; t.done = false;
+    t.s = s; t.lane = lane; t.ahead = ahead; t.speed = speed; t.pt = pt || null; t.done = false;
     human.face = null;
   }
-  function setStroll(s, lane, ahead, speed){
+  function setStroll(s, lane, ahead, speed, pt){
     if (!human) return;
     var t = topOf(human);
-    if (t && t.id === 'stroll'){ t.s = s; t.lane = lane; t.ahead = ahead; t.speed = speed; return; }
-    beginStroll(s, lane, ahead, speed);
+    if (t && t.id === 'stroll'){ t.s = s; t.lane = lane; t.ahead = ahead; t.speed = speed; t.pt = pt || null; return; }
+    if (t && t.id === 'hold' && !t.done) return;   // 잠깐 멈춘 동안에는 그대로 둔다(끝나면 pop 되어 산책으로 복귀)
+    beginStroll(s, lane, ahead, speed, pt);
   }
   function setTap(opts){
     if (!human || !opts) return;
@@ -526,7 +568,7 @@
     }
     var want = { id: 'tap', tx: opts.tx, tz: opts.tz, want: opts.want, free: !!opts.free, R: opts.R };
     if (opts.underStroll && t && t.id === 'stroll'){ human.stack.push(want); human.face = null; return; }
-    if (opts.underStroll && t && t.id === 'work'){ replaceTopOf(human, want); human.face = null; return; }   // 작업 취소 → 탭 이동
+    if (opts.underStroll && t && (t.id === 'work' || t.id === 'hold')){ replaceTopOf(human, want); human.face = null; return; }   // 작업 취소 → 탭 이동
     human.stack.length = 0; human.stack.push(want); human.face = null;
   }
   function endTap(){
@@ -565,7 +607,7 @@
     var d = bindDog(guest);
     if (!d) return;
     var t = topOf(d);
-    if (t && t.id === 'heel') return;
+    if (t && (t.id === 'heel' || (t.id === 'act' && !t.done))) return;   // 개성 동작은 시간이 다 되면 스스로 내려와 heel 로 돌아간다
     d.stack.length = 0; d.stack.push({ id: 'heel' });
   }
   function escortTarget(guest, opts){
@@ -574,8 +616,80 @@
     if (!d) return;
     var t = topOf(d);
     if (!t || t.id !== 'escortPath'){ d.stack.length = 0; t = { id: 'escortPath' }; d.stack.push(t); }
-    t.tx = opts.tx; t.tz = opts.tz; t.dirYaw = opts.dirYaw; t.speed = opts.speed; t.fast = !!opts.fast; t.moving = opts.moving !== false;
+    t.tx = opts.tx; t.tz = opts.tz; t.dirYaw = opts.dirYaw; t.speed = opts.speed; t.fast = !!opts.fast; t.moving = opts.moving !== false; t.maxYaw = opts.maxYaw || 0;
   }
+  /* 산책 위에 멈춤 / heel 위에 개성 동작을 올린다 — 아래 상태가 맞을 때만(true/false) */
+  function hold(opts){
+    var t = topOf(human);
+    if (!t || t.id !== 'stroll') return false;
+    human.stack.push({ id: 'hold', dur: opts.dur || 2, t: 0, face: opts.face || null, onDone: opts.onDone, done: false });
+    human.face = null; stats.holds++;
+    return true;
+  }
+  function act(name, opts){
+    var t = topOf(dog);
+    if (!t || t.id !== 'heel') return false;
+    opts = opts || {};
+    dog.stack.push({ id: 'act', name: name, dur: opts.dur || 2, t: 0, face: opts.face || null, onDone: opts.onDone, done: false });
+    dog.face = null; noteAct(name);
+    return true;
+  }
+  function noteAct(name){ stats.acts++; stats.actKinds[name] = (stats.actKinds[name] || 0) + 1; }
+  /* 끼어들기(탭 이동·귀가): 멈춤·개성 동작만 내리고 아래 산책/heel 은 그대로 둔다 */
+  function endActs(){
+    var h = topOf(human), d = topOf(dog), n = 0;
+    if (h && h.id === 'hold'){ human.stack.pop(); n++; }
+    if (d && d.id === 'act'){ dog.stack.pop(); n++; }
+    return n;
+  }
+  function actName(){ var d = topOf(dog); return (d && d.id === 'act' && !d.done) ? d.name : null; }
+
+  /* ── 산책 구역 추첨 ── */
+  var ROUTE_W = { gate: 0.50, yard: 0.20, shelter: 0.20, field: 0.10 };
+  function pickZone(r){
+    if (r == null) r = Math.random();
+    var acc = 0, last = 'yard';
+    for (var k in ROUTE_W){ acc += ROUTE_W[k]; last = k; if (r < acc - 1e-9) return k; }
+    return last;
+  }
+
+  /* ── 보상 장부 ──
+     begin(key, {dur, grant}) : 이미 다른 작업이 진행 중이거나 같은 키면 false
+     tick(dt)                 : 동작 시간이 다 되면 grant() 를 정확히 1번 부른다(먼저 비우고 부름 → 재진입 중복 0)
+     cancel()                 : 보상 없이 취소 */
+  var work = { cur: null, begun: 0, granted: 0, cancelled: 0, blocked: 0, once: {}, onceN: 0, log: [] };
+  function workLog(ev, key){ work.log.push({ t: +time.toFixed(2), ev: ev, key: key }); if (work.log.length > 30) work.log.shift(); }
+  function workBegin(key, opts){
+    if (work.cur){ work.blocked++; workLog('blocked', key); return false; }
+    work.cur = { key: key, t: 0, dur: opts.dur || 1, grant: opts.grant };
+    work.begun++; workLog('begin', key);
+    return true;
+  }
+  function workTick(dt){
+    var w = work.cur; if (!w) return;
+    w.t += Math.max(0, dt || 0);
+    if (w.t < w.dur) return;
+    work.cur = null; work.granted++; workLog('grant', w.key);
+    try { w.grant(); } catch (eG) { if (root.console) root.console.warn('[movement] 작업 보상 처리 실패:', eG && eG.message || eG); }
+  }
+  function workCancel(){
+    if (!work.cur) return false;
+    work.cancelled++; workLog('cancel', work.cur.key); work.cur = null;
+    return true;
+  }
+  /* 산책 완료처럼 id 가 있는 보상 — 같은 id 는 두 번째부터 false */
+  function grantOnce(id){
+    if (!id) return true;
+    if (work.once[id]){ work.blocked++; workLog('blocked', id); return false; }
+    if (++work.onceN > 200){ work.once = {}; work.onceN = 1; }
+    work.once[id] = 1; work.granted++; workLog('grant', id);
+    return true;
+  }
+  function workState(){
+    return { active: work.cur ? work.cur.key : null, t: work.cur ? +work.cur.t.toFixed(2) : 0, dur: work.cur ? work.cur.dur : 0,
+      begun: work.begun, granted: work.granted, cancelled: work.cancelled, blocked: work.blocked, log: work.log.slice(-12) };
+  }
+
   function teleport(kind, x, z, yaw){
     var a = kind === 'dog' ? dog : human;
     if (!a) return false;
@@ -611,8 +725,10 @@
         yawJumps: stats.yawJumps, flutter: stats.flutter, moonwalk: stats.moonwalk,
         doubleWrite: stats.doubleWrite, writeMax: stats.writeMax, external: stats.external,
         riverHits: stats.riverHits, riverBlocks: stats.riverBlocks, bigJumps: stats.bigJumps, collisionPush: stats.collisionPush,
-        transitions: stats.transitions, guestAnimCalls: stats.guestAnimCalls
+        transitions: stats.transitions, guestAnimCalls: stats.guestAnimCalls,
+        holds: stats.holds, acts: stats.acts, actKinds: JSON.parse(JSON.stringify(stats.actKinds))
       },
+      work: workState(), act: actName(),
       samples: {
         yaw: stats.yawSamples.slice(0, 5), flutter: stats.flutterSamples.slice(0, 5), moon: stats.moonSamples.slice(0, 5),
         external: stats.externalSamples.slice(0, 5), river: stats.riverSamples.slice(0, 5),
@@ -626,6 +742,7 @@
     stats.frames = 0; stats.ticks = 0; stats.yawJumps = 0; stats.flutter = 0; stats.moonwalk = 0;
     stats.doubleWrite = 0; stats.writeMax = 0; stats.external = 0; stats.riverHits = 0; stats.riverBlocks = 0;
     stats.bigJumps = 0; stats.collisionPush = 0; stats.transitions = 0; stats.guestAnimCalls = 0;
+    stats.holds = 0; stats.acts = 0; stats.actKinds = {};
     stats.yawSamples.length = 0; stats.flutterSamples.length = 0; stats.moonSamples.length = 0;
     stats.externalSamples.length = 0; stats.riverSamples.length = 0; stats.bigJumpSamples.length = 0;
     stats.pushSamples.length = 0; stats.doubleSamples.length = 0; stats.transitionLog.length = 0;
@@ -640,7 +757,7 @@
   }
   function setEnabled(on){
     enabled = !!on;
-    if (!enabled){ if (human) clearHuman(); dog = null; }
+    if (!enabled){ if (human) clearHuman(); dog = null; workCancel(); }
     return enabled;
   }
 
@@ -652,6 +769,9 @@
     beginStroll: beginStroll, setStroll: setStroll, setTap: setTap, endTap: endTap,
     slide: slide, pushWork: pushWork, popToStroll: popToStroll, clearHuman: clearHuman,
     faceTo: faceTo, heel: heel, escortTarget: escortTarget, teleport: teleport, setLeash: setLeash,
+    hold: hold, act: act, noteAct: noteAct, endActs: endActs, actName: actName,
+    routeWeights: ROUTE_W, pickZone: pickZone,
+    work: { begin: workBegin, tick: workTick, cancel: workCancel, once: grantOnce, state: workState, busy: function () { return !!work.cur; } },
     tick: tick, reset: reset, snapshot: snapshot, probe: snapshot,
     get: function (kind) { return kind === 'dog' ? dog : human; },
     heelSlot: function () {
