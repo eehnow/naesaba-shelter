@@ -258,7 +258,7 @@ test('① store.fix — 기존 stFixData 와 기존 필드 결과 동일 (새 �
     if (!d || typeof d !== 'object') return d;
     const c = clone(d);
     ['_rev', '_at', '_ts'].forEach(k => { delete c[k]; });
-    if (c.care && typeof c.care === 'object') { delete c.care.walked; delete c.care.walkLog; delete c.care.rewarded; }
+    if (c.care && typeof c.care === 'object') { delete c.care.walked; delete c.care.walkLog; delete c.care.rewarded; delete c.care.auto; delete c.care.bundle; }
     return c;
   }
   const samples = [

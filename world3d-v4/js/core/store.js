@@ -24,7 +24,7 @@
       ward: { human: { hair: false, hat: null, vest: false, scarf: false }, pet: { neck: null, head: null, back: null } },
       att: { days: [] },
       care: { walkUsed: 0, walkLast: 0, napUsed: 0, napLast: 0, walks: 0, shared: [], queue: [], walkedAt: {}, lastEval: 0,
-        walked: {}, walkLog: {}, rewarded: {} },
+        walked: {}, walkLog: {}, rewarded: {}, auto: { last: 0 } },   /* auto: AFK 자동 정산 다음 시간칸 (1단계 대개편) */
       legend: 0, legends: [], rares: {}, rareCards: [], gifts: {}, legendSeeds: 0, gardenBag: {}, gardenPlaced: [] };
   }
 
@@ -44,6 +44,8 @@
     if (!isObj(d.care.walked)) d.care.walked = {};
     if (!isObj(d.care.walkLog)) d.care.walkLog = {};
     if (!isObj(d.care.rewarded)) d.care.rewarded = {};
+    if (!isObj(d.care.auto)) d.care.auto = { last: 0 };
+    if (d.care.bundle != null && !isObj(d.care.bundle)) d.care.bundle = null;
     /* ② 구형 walkedAt(아이ID/이름 → 완료 시각 숫자) → walked 로 1회 낮잠 권한 이전.
        새 walked 가 이미 있으면 건너뛴다(재실행 안전). 값은 객체 { at, walkId:'', napLeft:1, legacy:true }. */
     try {

@@ -64,7 +64,7 @@
     try {
       var kn = call('kennels');
       var rows = (call('rows') || []).filter(function (d) {
-        return d && d.name && d.room && !d.absent && String(d.room) !== 'adopted' && String(d.room) !== 'star' && kn && kn[d.room];
+        return d && d.name && d.room && !d.absent && M.autoEligible({ id: d.id || d.name, room: d.room }) && kn && kn[d.room];   /* away-*(병원·외출) 제외 */
       });
       if (!rows.length) return null;
       var m = walkedMap(), q = queue();
@@ -212,8 +212,32 @@
     } catch (e) { return false; }
   }
 
+  /* ---------- 1단계 대개편 · AFK 방치 3축 자동 정산 ---------- */
+  function autoSettle(opts) {
+    var s = state(); if (!s) return null;
+    opts = opts || {};
+    var now = (typeof opts.now === 'number') ? opts.now : Date.now();
+    var rows = opts.dogs || call('rows') || [];
+    var res = null;
+    try { res = M.autoSettle(s, { dogs: rows, now: now }, now); } catch (e) { return null; }
+    save();
+    try { if (call('onAutoSettle')) call('onAutoSettle')(res); } catch (e1) {}
+    return res;
+  }
+  function claimBundle() {
+    var s = state(); if (!s) return null;
+    var b = null;
+    try { b = M.claimBundle(s); } catch (e) { return null; }
+    if (!b) return null;
+    save();
+    if (b.coin || b.exp) call('netAward', b.coin || 0, b.exp || 0);
+    return b;
+  }
+  function pendingBundle() { var s = state(); if (!s) return null; try { return M.bundleHas(s.care && s.care.bundle) ? s.care.bundle : null; } catch (e) { return null; } }
+
   var api = {
     init: init, ready: ready,
+    autoSettle: autoSettle, claimBundle: claimBundle, pendingBundle: pendingBundle,
     queue: queue, byId: byId, findDog: findDog,
     walkedMap: walkedMap, markWalked: markWalked, wasWalked: wasWalked, canNap: canNap,
     saveAndEval: saveAndEval,
