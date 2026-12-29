@@ -1953,7 +1953,7 @@
 <script src="js/activity/care-adapter.js?v=p1c"></script>
 <!-- 1단계 코어(2026-12-29): 이동·회전 단일 기록자 movement.js · 기본 ON · ?move=0 이면 구코드로 즉시 롤백(?move=1 도 ON) -->
 <script>window.MOVEMENT_ON = (new URLSearchParams(location.search).get('move') !== '0');</script>
-<script src="js/movement.js?v=mv6"></script>
+<script src="js/movement.js?v=mv7"></script>
 <!-- 4차(2026-12-29): 2D 배치도 라이브 플레이 map2d-live.js · 기본 ON · ?map2d=0 이면 기존 정적 배치도 그대로 -->
 <script>window.MAP2D_ON = (new URLSearchParams(location.search).get('map2d') !== '0');</script>
 <script src="js/map2d-live.js?v=m2l3"></script>
@@ -5896,7 +5896,7 @@
   // v3.1 (2026-12-24 2단계 · 3D 오프라인 체험판): 충돌 · 상호작용 · 소품 · 옷장/악세서리 · BGM · 말풍선
   //   · layout.json 실측 좌표로 펜스·건물 벽·창고·화단 충돌 세그먼트 생성 → 원형 슬라이딩 충돌
   //   · 문·열린 통로(대문·판넬 방 문·창고 문·견사 문)는 틈으로 자유 통과, 대문 밖 화단(F-01~F-08)은
-  //     펜스 모서리 우회 경유점으로 길 찾기
+  //     12-29부터 벽이 아니다 — 안으로 걸어 들어갈 수 있고, 지나갈 때만 가장자리로 돌아간다(NAV.soft)
   //   · 밭 탭(심기→물주기→수확) · 똥 치우기 · 강아지 쓰다듬기(동작 클립 5종) · 옷장/악세서리 · BGM · 말풍선
   // ============================================================
   // v3.2: 사람 발밑 원 반지름 0.085 → 0.075 (지름 0.15 wu) — 좁은 견사 문틈(0.22~0.25 wu)도 넉넉히 통과 · 맵 골격·문 폭은 그대로
@@ -6099,12 +6099,7 @@
       var sR = L.shed.rect;
       addColRectW(wx(sR.cx), wz(sR.cy), sR.angle_deg + 90, wl(sR.h), wl(sR.w), {}, 'blueshed');
     }
-    // 화단 F-01~F-08 바깥 경계
-    (L.gardens || []).forEach(function(pl){
-      if (pl.garden !== 'F') return;
-      var rr = polyRect(pl.poly, pl.rot || 0);
-      addColRectW(wx(rr.center[0]), wz(rr.center[1]), rr.rot, wl(rr.w), wl(rr.d), {}, 'plot ' + pl.id);
-    });
+    // 화단·텃밭 F-01~F-08: 벽이 아니다 (12-29) — 탭하면 안으로 걸어 들어간다. 길찾기는 v4PlotRects 로 '돌아가면 좋은 곳'만 표시 (navBuild 의 NAV.soft)
     // v4.10: 봉선포천(강) — 물 위로 건너가지 못하게 강 둘레 전체를 충돌 벽으로 막는다
     if (L.river && L.river.polygon && L.river.polygon.length > 2){
       var rpv = L.river.polygon;
@@ -6215,7 +6210,7 @@
   // ============================================================
   // v3.2: 셀 0.06 wu(487×374 ≈ 18만 셀 · 182KB) — 벽 두께 방향 차단 띠(2×clear=0.104)가 셀 간격보다 넓어 대각선 벽에도 누수 없음 · 문틈 0.22+ 는 열림
   // v3.4 (#19): 셀 여유 0.052 → 0.10 (사람 발밑 반지름 0.09 + 0.01) — 좁은 견사 문도 '정중앙'으로만 지나가게 경로를 잡는다
-  var NAV = { cell: 0.06, clear: 0.26, nx: 0, nz: 0, x0: 0, z0: 0, blk: null, reach: null, ready: false, hw: 0, hd: 0 };   // v4: 반지름 0.24 + 여유 — 벽에서 넉넉히 떨어진 길만 계획
+  var NAV = { cell: 0.06, clear: 0.26, nx: 0, nz: 0, x0: 0, z0: 0, blk: null, soft: null, reach: null, ready: false, hw: 0, hd: 0, softCost: 1.6 };   // v4: 반지름 0.24 + 여유 — 벽에서 넉넉히 떨어진 길만 계획
   function navBuild(){
     if (!CO || !COLL.segs.length) return;
     var cell = NAV.cell;
@@ -6269,7 +6264,17 @@
       }
     }
     if (typeof v52NavCarve === 'function'){ try { v52NavCarve(blk); } catch (e52n) {} }   // v52: 사무실동 실내 · 문 통로를 좁은 반지름(0.115)으로 열어 준다
-    NAV.blk = blk; NAV.ready = true;
+    /* 12-29: 화단·텃밭 칸 = 지나갈 수는 있지만 비용이 큰 칸(soft). 탭한 곳이 화단 안이면 그대로 들어가고, 다른 곳으로 갈 때는 가장자리로 돌아간다 */
+    var soft = new Uint8Array(nx * nz);
+    v4PlotRects().forEach(function(r){
+      var ext = Math.hypot(r.hw, r.hd);
+      var si0 = Math.max(0, Math.floor((r.x - ext - NAV.x0) / cell)), si1 = Math.min(nx - 1, Math.floor((r.x + ext - NAV.x0) / cell));
+      var sj0 = Math.max(0, Math.floor((r.z - ext - NAV.z0) / cell)), sj1 = Math.min(nz - 1, Math.floor((r.z + ext - NAV.z0) / cell));
+      for (var sj = sj0; sj <= sj1; sj++) for (var si = si0; si <= si1; si++){
+        if (v4InRect(r, NAV.x0 + (si + 0.5) * cell, NAV.z0 + (sj + 0.5) * cell)) soft[sj * nx + si] = 1;
+      }
+    });
+    NAV.blk = blk; NAV.soft = soft; NAV.ready = true;
     navFlood();
   }
   // 시작 위치(운동장)에서 8방향으로 닿는 셀 = 도달 가능(reach) — 닫힌 방(뭉크 집 등) 안쪽은 제외
@@ -6302,6 +6307,30 @@
   function navCellXZ(idx){ var i = idx % NAV.nx, j = (idx - i) / NAV.nx; return { x: NAV.x0 + (i + 0.5) * NAV.cell, z: NAV.z0 + (j + 0.5) * NAV.cell }; }
   function navFree(x, z){ var k = navIdx(x, z); return k >= 0 && !NAV.blk[k]; }
   function navReachable(x, z){ var k = navIdx(x, z); return k >= 0 && !NAV.blk[k] && (!NAV.reach || NAV.reach[k] === 1); }
+  /* 12-29: 화단·텃밭(F-01~F-08) 월드 사각형 — 충돌 벽 대신 길찾기 비용(NAV.soft)에만 쓴다 */
+  var _plotRects = null;
+  function v4PlotRects(){
+    if (_plotRects || !L) return _plotRects || [];
+    _plotRects = [];
+    (L.gardens || []).forEach(function(pl){
+      if (pl.garden !== 'F') return;
+      var rr = polyRect(pl.poly, pl.rot || 0), a = deg(rr.rot);
+      _plotRects.push({ id: pl.id, x: wx(rr.center[0]), z: wz(rr.center[1]), ca: Math.cos(a), sa: Math.sin(a), hw: wl(rr.w) / 2, hd: wl(rr.d) / 2 });
+    });
+    return _plotRects;
+  }
+  function v4InRect(r, x, z){
+    var dx = x - r.x, dz = z - r.z;
+    return Math.abs(dx * r.ca + dz * r.sa) <= r.hw && Math.abs(-dx * r.sa + dz * r.ca) <= r.hd;
+  }
+  function navSoftAt(x, z){ var k = NAV.soft ? navIdx(x, z) : -1; return k >= 0 && NAV.soft[k] === 1; }
+  /* 직선이 화단 칸을 가로지르는지 — 두 끝 중 하나가 화단 안이면(들어가거나 나오는 길) 가로질러도 된다 */
+  function navLineSoft(a, b){
+    if (!NAV.soft || navSoftAt(a.x, a.z) || navSoftAt(b.x, b.z)) return false;
+    var d = Math.hypot(b.x - a.x, b.z - a.z), n = Math.ceil(d / (NAV.cell * 0.5));
+    for (var i = 1; i < n; i++){ var t = i / n; if (navSoftAt(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t)) return true; }
+    return false;
+  }
   // 반경 maxR 셀 안에서 가장 가까운 자유(또는 도달 가능) 셀
   function navNearestFree(x, z, maxR, needReach){
     var ci = Math.floor((x - NAV.x0) / NAV.cell), cj = Math.floor((z - NAV.z0) / NAV.cell);
@@ -6330,6 +6359,7 @@
   }
   function navLine(a, b){   // v3.4: 직선 가시성 — 사람 반지름(0.09)+여유 → 0.10 wu 보다 가까이 스치면 막힘 · 소품 원도 포함
     if (!NAV.ready) return true;
+    if (navLineSoft(a, b)) return false;   // 12-29: 화단을 가로질러 다듬지 않는다 (돌아가는 길을 그대로 둔다)
     var R = 0.26;   // v4: 캐릭터 반지름 0.24 + 여유
     try { var _so = (typeof v4SoftEnsure === 'function') ? v4SoftEnsure() : null; if (_so && _so.length){ for (var _si = 0; _si < _so.length; _si++){ var _s0 = _so[_si]; if (segPtDist(_s0.x, _s0.z, a.x, a.z, b.x, b.z) < _s0.r) return false; } } } catch (eSoft) {}   // v4.20 (87번): 큰 후원품 소프트 우회
     for (var q = 0; q < COLL.circs.length; q++){
@@ -6401,6 +6431,7 @@
         if (blk[ni] || _navClosed[ni] === stamp) continue;
         if (dx && dy && (blk[cy * nx + xx] || blk[yy * nx + cx])) continue;   // 모서리 대각선 금지
         var step = (dx && dy) ? 1.4142 : 1;
+        if (NAV.soft && NAV.soft[ni]) step += NAV.softCost;   // 12-29: 화단·텃밭은 지나갈 수 있지만 되도록 돌아간다
         if (_softL && _softL.length){ var _px = NAV.x0 + (xx + 0.5) * NAV.cell, _pz = NAV.z0 + (yy + 0.5) * NAV.cell; for (var _q = 0; _q < _softL.length; _q++){ var _s = _softL[_q]; if (Math.hypot(_px - _s.x, _pz - _s.z) < _s.r) step += 3.2; } }   // v4.20 (87번): 후원품 반경 가까이는 비용만 높여 옆으로 우회 (막힘 0)
         var ng = _navG[cur] + step;
         if (_navSeen[ni] !== stamp || ng < _navG[ni]){
@@ -6462,6 +6493,7 @@
     var gt = { x: tx, z: tz };
     if (!navReachable(tx, tz)){
       var gi = navNearestFree(tx, tz, 40, true);
+      if (gi < 0) gi = navNearestFree(tx, tz, 220, true);   // 12-29: 개울 건너편처럼 멀리 막힌 곳을 탭해도 갈 수 있는 가장 가까운 자리까지는 간다 (제자리 멈춤 0)
       if (gi >= 0){ var g = navCellXZ(gi); gt = { x: g.x, z: g.z }; }
     }
     if (navLine({ x: fx, z: fz }, gt)) return [{ x: gt.x, z: gt.z }];
@@ -8569,6 +8601,27 @@ cat:[
      실제 이동·회전은 Movement.setTap / slide / endTap 으로 요청한다 (transform 직접 쓰기 0).
      · 속도·가속·충돌·문워크 방지·Δyaw 제한은 movement.js 의 tapStep 이 담당
      · 실제 이동량(MVH.lastMove · MVH.frameSpd · MVH.speed)으로 막힘 판정·애니메이션을 맞춘다 */
+  /* 탭 이동 걸음 (12-29 · 한 곳에서 정한다) — 최종 목적지까지 남은 거리로:
+       · 0.9 이하 = 감속 걷기 · 1.6 이상 = 달리기 · 그 사이 = 빠른 걷기 0.84 (runExit 0.85 보다 살짝 낮아 달리다가도 걷기로 내려온다)
+       · 6초 넘게 달리면 2.2초 빠른 걷기로 숨 고른 뒤 다시 달린다 (새 목적지마다 체력 새로 · 길 다시 찾기는 같은 목적지라 이어진다)
+       · 산책 중(아이와 함께)에도 달린다 — 아이가 따라올 수 있는 1.18 까지 (예전 0.62 상한 → 멀리 탭하면 한참 걸어가던 문제)
+       · 데려다주기 0.72 · 견사에서 나올 때 0.98 상한은 그대로 · 달리기 클립이 없는 옷은 빠른 걷기까지만 */
+  var TAPPACE = { slowIn: 0.9, runFrom: 1.6, brisk: 0.84, withDog: 1.18, runMax: 6.0, breather: 2.2 };
+  function v4TapPace(remain, dt, underStroll, goal){
+    var P = TAPPACE, st = S.tapStam;
+    if (!st || !goal || Math.hypot(goal.x - st.gx, goal.z - st.gz) > 0.3) st = S.tapStam = { run: 0, rest: 0, gx: goal ? goal.x : 0, gz: goal ? goal.z : 0 };
+    var canRun = v4AnimCheck('Run').ok, want, phase;
+    if (st.rest > 0) st.rest = Math.max(0, st.rest - dt);
+    if (remain <= P.slowIn){ phase = 'slow'; want = Math.min(TAPMOVE.speed, Math.max(0.16, remain * 3.0)); }
+    else if (remain >= P.runFrom && canRun && st.rest <= 0){ phase = 'run'; want = underStroll ? P.withDog : TAPMOVE.jog; }
+    else { phase = st.rest > 0 ? 'breather' : 'brisk'; want = P.brisk; }
+    if (phase === 'run'){ st.run += dt; if (st.run >= P.runMax){ st.run = 0; st.rest = P.breather; } }
+    if (!underStroll){
+      if (ESCORT.phase === 'back') want = Math.min(want, 0.72);
+      else if (ESCORT.phase === 'out') want = Math.min(want, 0.98);
+    }
+    return { want: want, canRun: canRun, phase: (phase === 'run' && want <= 0.95) ? 'brisk' : phase };
+  }
   function updateTapWalkMv(dt){
     if (S.strolling && !S.strollPaused) return;
     if (!S.human || (!S.tapActive && !S.tapTarget)) return;
@@ -8603,18 +8656,10 @@ cat:[
         if (!S.tapTarget) Movement.endTap();   // 도착: tap 작업 내림 (아래 stroll 이 있으면 그대로 유지)
         if (S.strolling && !S.strollPaused) return;   // 5차 패치: 도착 즉시 산책 재개 — 아래 대기(Idle) 전환으로 멈칫하지 않게
       } else {
-        /* 10차 ③: 다음 경유지가 아니라 최종 목적지까지 남은 거리로 — 2.2 이상 달리기 · 0.9 이하 감속 걷기 · 그 사이 빠른 걷기.
-           빠른 걷기 0.84: Movement 의 runExit(0.85) 보다 살짝 낮아야 달리다가도 gait 가 'walk' 로 내려온다. 달리기 클립을 못 쓰는 옷은 멀어도 빠른 걷기까지만 */
         var goal = S.tapGoal || S.tapTarget;
-        var remain = Math.hypot(goal.x - H.root.position.x, goal.z - H.root.position.z), canRun = v4AnimCheck('Run').ok, want, phase;
-        if (remain <= 0.9){ phase = 'slow'; want = Math.min(T.speed, Math.max(0.16, remain * 3.0)); }
-        else if (remain >= 2.2 && canRun){ phase = 'run'; want = T.jog; }
-        else { phase = 'brisk'; want = 0.84; }
-        /* 3차 모션: 아이와 함께일 때는 아이 걸음에 맞춘다 — 산책 중 탭 0.62(천천히 함께) · 데려다주기 0.72 · 견사에서 나올 때 0.98(같이 달리기) */
-        if (underStroll) want = Math.min(want, 0.62);
-        else if (ESCORT.phase === 'back') want = Math.min(want, 0.72);
-        else if (ESCORT.phase === 'out') want = Math.min(want, 0.98);
-        S.tapRun = { remain: +remain.toFixed(3), want: +want.toFixed(3), canRun: canRun, phase: phase === 'run' && want <= 0.95 ? 'brisk' : phase };
+        var remain = Math.hypot(goal.x - H.root.position.x, goal.z - H.root.position.z);
+        var pace = v4TapPace(remain, dt, underStroll, goal), want = pace.want;
+        S.tapRun = { remain: +remain.toFixed(3), want: +want.toFixed(3), canRun: pace.canRun, phase: pace.phase };
         if (S.unstuck){
           var us = S.unstuck;
           if (us.phase === 'pause'){
@@ -19693,7 +19738,7 @@ cat:[
     try { r = startTapWalk(tx, tz, true); } catch (e) {} finally { S._v4NoDetour = false; }
     /* 1단계 코어: 작업/이전 탭 위를 바로 tap 작업으로 바꿔 끼운다 (다음 프레임 기다리지 않음) */
     var go = S.escape || (S.tapTarget ? { tx: S.tapTarget.x, tz: S.tapTarget.z } : null);   // 막힌 칸에서 출발하면 빠져나올 자리부터
-    if (MOVE_ON && go && window.Movement){ try { Movement.setTap({ tx: go.tx, tz: go.tz, want: 0.62, free: !!S.escape, R: COLL.R, underStroll: !!S.strolling }); } catch (eMvDg) {} }
+    if (MOVE_ON && go && window.Movement){ try { Movement.setTap({ tx: go.tx, tz: go.tz, want: TAPPACE.brisk, free: !!S.escape, R: COLL.R, underStroll: !!S.strolling }); } catch (eMvDg) {} }   // 첫 프레임만 — 다음 프레임부터 v4TapPace 가 걸음을 정한다
     return r || { x: tx, z: tz };
   }
   function v4DetourArrive(){
