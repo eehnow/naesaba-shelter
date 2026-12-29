@@ -1264,6 +1264,10 @@
   body.v4-sheet-open #v4toast.tap, body.v4-v3sheet #v4toast.tap, body.v4-drawer-open #v4toast.tap {
     display: none !important; opacity: 0 !important; visibility: hidden !important; pointer-events: none !important;
   }
+  /* 13차 ⑥: '{이름} 정보를 열었어요' 만 피드(62)·도감 위에 */
+  body.v4-toast-over #v4toast.on { display: inline-flex !important; visibility: visible !important; opacity: 1 !important; z-index: 70 !important; }
+  body.v4-toast-over #v4toast.on { background: rgba(24,40,32,.88); color: #fff; text-shadow: none; padding: 8px 14px; border-radius: 999px; }
+  #codex .v4-card.v4-cdx-hit { border-color: #1e9e78 !important; box-shadow: 0 0 0 3px rgba(30,158,120,.45) !important; }
   /* 내 정보 버튼 아이콘 = 2D 스티커 */
   /* 상점 3탭 — 의상 · 펫 · 후원품 */
   .v4-card.v4-donate { justify-content: flex-start; min-height: 112px; padding: 12px 8px 10px; }
@@ -15225,7 +15229,7 @@ cat:[
   var V4TQ = { list: [], MAX: 10, ms: 0, shownAt: 0 };
   function v4ToastOff(){   // 지금 표시 중인 토스트만 내린다
     if (V4TOAST_TIMER){ clearTimeout(V4TOAST_TIMER); V4TOAST_TIMER = null; }
-    V4.toastKey = ''; V4TQ.ms = 0; V4TQ.shownAt = 0;
+    V4.toastKey = ''; V4TQ.ms = 0; V4TQ.shownAt = 0; document.body.classList.remove('v4-toast-over');
     var t = v4Dom('v4toast'); if (!t) return;
     t.classList.remove('on', 'tap');
     t.onclick = null; t.__fn = null; t.__ng = false; t.__t0 = 0;
@@ -15237,7 +15241,7 @@ cat:[
   function v4HideToast(){   // 현재 토스트를 내리고 다음 대기 토스트를 이어서
     v4ToastOff();
     if (!V4TQ.list.length) return;
-    if (V4SC.open || v4ToastBlocked()){ v4ToastClear(); return; }
+    if (!V4TQ.list[0].over && (V4SC.open || v4ToastBlocked())){ v4ToastClear(); return; }
     v4ToastShow(V4TQ.list.shift());
   }
   /* 드래그가 취소 경로로 끝나면 후원 안내(600000ms)가 남아 대기열을 막으므로 — 끌고 있지 않으면 바로 정리 */
@@ -15252,15 +15256,20 @@ cat:[
     if (window.Map2dLive && Map2dLive.toast(text, onTap, ms, noGuard)) return;   // 4차: 2D 로 노는 중에는 지도 위에 같은 토스트
     var t = v4Dom('v4toast'); if (!t) return;
     if (V4SC.open){ v4scMsg(text); return; }
-    if (v4ToastBlocked()){ v4ToastClear(); return; }
+    if (v4ToastBlocked()){ if (!document.body.classList.contains('v4-toast-over')) v4ToastClear(); return; }
     var it = { text: String(text === undefined || text === null ? '' : text), fn: onTap || null, ms: (ms === undefined || ms === null) ? 2500 : ms, key: key || ('msg:' + text), ng: !!noGuard };
     if (!V4.toastKey || V4.toastKey === it.key){ v4ToastShow(it); return; }
     for (var i = 0; i < V4TQ.list.length; i++) if (V4TQ.list[i].key === it.key){ V4TQ.list[i] = it; return; }
     V4TQ.list.push(it);
     if (V4TQ.list.length > V4TQ.MAX) V4TQ.list.shift();
   }
+  function v4ToastOver(text, ms, key){   // 13차 ⑥: 피드·도감처럼 화면을 덮는 창을 연 명령의 안내 — 그 창 위에 보여 준다
+    var it = { text: String(text), fn: null, ms: ms || 1800, key: key, ng: false, over: true };
+    if (V4.toastKey && document.body.classList.contains('v4-toast-over')) V4TQ.list.push(it); else { v4ToastClear(); v4ToastShow(it); }
+  }
   function v4ToastShow(it){
     var t = v4Dom('v4toast'); if (!t) return;
+    document.body.classList.toggle('v4-toast-over', !!it.over);
     var changed = (t.textContent !== it.text) || !t.classList.contains('on');
     if (changed) t.__t0 = performance.now();
     t.__ng = it.ng;
@@ -16113,6 +16122,7 @@ cat:[
       ['pet', /쓰다듬|만져\s*줘|토닥/, null],
       ['treat', /간식/, /^간식/]
     ],
+    INFO: /(?:정보|소개)\s*(?:를|좀)?\s*(?:보기|보여|봐|열어|알려|확인)\S*(?:\s*(?:줘|주세요|줄래))?|정보$/,   // 13차 ⑥
     DOGCMD: /^(?:runhappy|run|sit|pet|treat)$/,
     DOGREST: /(?:신나게|달려|뛰어|앉아|쓰다듬|만져|토닥|간식)\S*|(?:^|\s)(?:주기|주자|주라|줄까|줄래|주세요|먹자|먹어|먹여|맛있는|머리|봐|해|해줘|줘|라)(?=\s|$)/g,   // 이름을 뽑기 전에 지울 말
     /* 12차 ⑤: 아이 찾아가기 · 집에 데려다주기 · 장소로 가기 (위 명령이 아닐 때만 본다) */
@@ -16202,6 +16212,13 @@ cat:[
     var t = String(text == null ? '' : text).replace(/[.,!?~…·"'“”‘’()\[\]:;^*]+/g, ' ').replace(/\s+/g, ' ').trim();
     var no = { ok: false, kind: '', dogId: '', name: '', sim: 0 }; if (!t || V4VC.NEG.test(t)) return no;
     function hit(kind, n){ return { ok: true, kind: kind, dogId: n ? n.dog.id : '', name: n ? n.dog.name : '', sim: n ? n.sim : 0, room: n ? n.dog.room : '', gone: !!(n && n.gone), place: kind === 'farm' && /텃밭/.test(t) && !/농사/.test(t) ? 'garden' : '' }; }
+    if (V4VC.INFO.test(t)){   // 13차 ⑥: {이름} 정보 보기 — 이름이 없거나 '내 정보' 면 명령이 아니다
+      var q = t.replace(V4VC.INFO, ' ').replace(/\s+/g, ' ').trim(); if (!q || /^(?:내|나|나의|제)$/.test(q)) return no;
+      var f = v4VcInfoFind(q), hi = hit('info', f && f.n);
+      if (f && !f.n){ hi.name = f.label; hi.sim = f.sim; }
+      hi.gone = false; hi.info = f; hi.say = q;
+      return hi;
+    }
     if (V4VC.WALK.test(t)) return hit('walk', v4VoiceName(t.replace(V4VC.WALK, ' ')));
     if (/산책$/.test(t) && t.length <= 8){   // '산책' · '벅스 산책'
       var n0 = v4VoiceName(t.replace(/산책$/, ' '));
@@ -16317,6 +16334,49 @@ cat:[
     else if (kind === 'roster') v4OpenRoster(); else v4LotteryOpen(kind === 'attend' ? 'cal' : 'pocket');
     return true;
   }
+  /* ---------- 13차 ⑥: {아이 · 식물 · 아이템} 정보 보기 ---------- */
+  function v4VcKey(s){ return String(s || '').replace(/\s+/g, ''); }
+  function v4VcCatalog(){   // 도감에 있는 것들 [종류, 번호, 이름, 도감 탭]
+    var out = Object.keys(PLANT_LABEL).map(function(k){ return { t: 'plant', id: k, label: PLANT_LABEL[k], tab: 'plant' }; });
+    (NET.catalog || []).forEach(function(c){ if (c && c.name && !v4ItemHidden(c)) out.push({ t: 'item', id: String(c.id), label: String(c.name), tab: (c.kind === 'dog' || c.kind === 'cat') ? 'pet' : c.kind === 'petitem' ? 'acc' : 'cloth' }); });
+    v4CdxOutfits().forEach(function(g){ out.push({ t: 'item', id: g.rep.id, label: g.rep.name, tab: 'cloth' }); });   // 의상 24벌은 상점 목록이 아니라 기본 옷장에 있다
+    return out;
+  }
+  function v4VcInfoFind(q){   // 말 전체가 같은 이름 → 아이 이름이 정확 → 발음이 가장 비슷한 것
+    var base = v4VcKey(q.split(' ').filter(function(w){ return V4VC.STOP.indexOf(w) < 0; }).join('')) || v4VcKey(q), cut = base.replace(V4VC.TAIL, '') || base;
+    var n = v4VoiceName(q), list = v4VcCatalog(), i, c, best = null;
+    if (n && n.sim >= 1 && (v4VcKey(n.dog.say) === base || v4VcKey(n.dog.say) === cut)) return { t: 'dog', n: n };
+    for (i = 0; i < list.length; i++){ c = v4VcKey(list[i].label); if (c === base || c === cut){ best = list[i]; best.sim = 1; return best; } }
+    if (n && n.sim >= 1) return { t: 'dog', n: n };
+    var a = v4Jamo(cut);
+    list.forEach(function(x){ var b = v4Jamo(v4VcKey(x.label)), s = 1 - v4JamoDist(a, b) / Math.max(a.length, b.length); if (s >= 0.7 && (!best || s > best.sim)){ best = x; best.sim = +s.toFixed(2); } });
+    if (n && n.sim >= 0.6 && (!best || n.sim >= best.sim)) return { t: 'dog', n: n };
+    return best;
+  }
+  function v4VcInfo(r){
+    var f = r.info, nm;
+    if (!f){ v4Toast(r.say + ' 정보를 못 찾았어요', null, 2200, 'vcnone'); return false; }
+    if (V4.chatOpen) v4BarClose(false);
+    if (f.t === 'dog'){
+      nm = v4NameSay(r.name);
+      var go = function(){ v4FeedOpenByName(r.name); v4ToastOver(nm + ' 정보를 열었어요', 1800, 'vcinfo'); };
+      if (V4DOGS.rows && V4DOGS.rows.length) go(); else v4DogsLoad(true).then(go, go);
+      return true;
+    }
+    if (v4FeedIsOpen()) v4FeedClose();
+    V4CODEX.tab = f.tab; V4CODEX.hit = ''; v4OpenCodex(0);
+    var card = null;
+    [].forEach.call(document.querySelectorAll('#codex-body [data-plant], #codex-body [data-codex]'), function(el){ if (!card && (el.getAttribute('data-plant') === f.id || el.getAttribute('data-codex') === f.id)) card = el.closest('.v4-card') || el; });
+    if (!card){
+      v4ToastOver(f.t === 'plant' ? f.label + (v4HasBatchim(f.label) ? '은' : '는') + ' 아직 못 만난 식물이에요' : f.label + ' 정보를 못 찾았어요', 2200, 'vcinfo');
+      return f.t === 'plant';
+    }
+    V4CODEX.hit = f.id; card.classList.add('v4-cdx-hit');
+    setTimeout(function(){ try { card.scrollIntoView({ block: 'center' }); } catch (e) {} }, 260);   // 시트가 다 올라온 뒤
+    setTimeout(function(){ card.classList.remove('v4-cdx-hit'); }, 2800);
+    v4ToastOver(f.label + ' 정보를 열었어요', 1800, 'vcinfo');
+    return true;
+  }
   /* ---------- 13차 ⑤: 달려 · 신나게 달려 · 앉아 · 쓰다듬기 · 간식 주기 ---------- */
   function v4VcDogFor(name){   // 이름 → 운동장 아이·지금 산책 손님·보이는 견사 아이 · 없으면 가장 가까운 아이 (방 안이면 그 방 아이들)
     var g = ESCORT.guest, list = (V52.active ? (V52.dogs[V52.active] || []) : (ROSTER.npcs || [])).concat(g ? [g] : []);
@@ -16386,6 +16446,7 @@ cat:[
     var busyWalk = v4WalkActive() || v4HardBusy(), ok = false;
     if (r.gone){ v4Toast(v4NameSay(r.name) + (v4HasBatchim(v4NameSay(r.name)) ? '은' : '는') + ' 지금 보호소에 없어요', null, 2400, 'vcgone'); return false; }
     if (V4VC.DOGCMD.test(r.kind)) return v4VcDogDo(r);
+    if (r.kind === 'info') return v4VcInfo(r);
     if (r.kind === 'visit') return v4VcVisit(r, v4NameSay(r.name) + ' 보러 가는 중...');
     if (r.kind === 'gohome') return v4VcHome(r);
     if (r.kind === 'place') return v4VcPlaceGo(r.place, r.label);
@@ -20863,7 +20924,7 @@ cat:[
           v4PropsAt: function(){ try { return { bench: OP.props['prop_wood_bench'] ? { x: OP.props['prop_wood_bench'].x, z: OP.props['prop_wood_bench'].z } : null, keys: Object.keys(OP.props).slice(0, 6) }; } catch (e) { return null; } },
           v4CodexState: function(){
             var el = document.getElementById('codex'); var body = document.getElementById('codex-body');
-            return { open: !!(el && el.classList.contains('open')), items: body ? body.querySelectorAll('[data-codex]').length : 0, text: body ? body.textContent.slice(0, 200) : '' };
+            return { open: !!(el && el.classList.contains('open')), items: body ? body.querySelectorAll('[data-codex]').length : 0, text: body ? body.textContent.slice(0, 200) : '', tab: V4CODEX.tab, hit: V4CODEX.hit || '' };
           },
           /* v4.16 (48/49번) 검수용 — 동행견 상태 · 목줄 유효성 · 상태 가드 */
           /* v4.16 검수용: 게임 루프를 렌더 없이 고정 dt 로 진행 (소프트웨어 GL 환경에서 걷기·동행 검증용) */
