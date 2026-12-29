@@ -48,7 +48,10 @@
     stall: { t: 0.6, moved: 0.02, err: 0.35,   // 14차 ②: 이만큼(초) 동안 이만큼(wu)도 못 움직였는데 목표가 이보다 멀면 '끼임'
       check: 0.12, push: 0.03, stepLen: 0.09,  // 직선이 막혔는지 살피는 간격(초) · 충돌 보정이 이보다 크면 막힘 · 훑는 간격(wu)
       trail: 80, see: 48, near: 0.10,          // 기억할 발자취 수(약 9.6 wu) · 한 번에 훑는 발자취 수 · 경유점 도착 거리
-      floor: 0.50, retry: 1.0 },               // 우회할 때 최저 걸음 속도 · 우회 중 다시 막히면 방법을 바꾸는 시간(초)
+      floor: 0.50,                             // 우회할 때 최저 걸음 속도
+      far: 0.70, back: 0.55,                   // 사람과 이보다 멀 때만 우회 시작 · 이 안으로 들어오면 바로 끝 (붙어 있으면 막힌 것이 아니다)
+      slowT: 1.5, slowMoved: 0.10,             // 제자리에서 떨기만 하는 경우: 이만큼(초) 동안 이만큼(wu) 안에서만 맴돌면 끼임
+      retry: 1.0, gain: 0.05, cool: 1.5 },     // 우회 중 이 시간(초)마다 남은 길이 이만큼(wu) 줄어야 계속 · 아니면 버리고 이만큼(초) 평소 heel 로만
     strollYaw: 2.6,                          // 산책 중 사람 최대 각속도(rad/s) — 모퉁이에서 휙 돌지 않게
     bigJump: 0.15,                           // 한 프레임 이동이 이보다 크면 순간이동으로 기록
     yawSlack: 0.03                           // Δyaw 허용 여유(rad)
@@ -69,7 +72,7 @@
     external: 0, riverHits: 0, riverBlocks: 0, bigJumps: 0, collisionPush: 0,
     transitions: 0, guestAnimCalls: 0, holds: 0, acts: 0, actKinds: {},
     leashPulls: 0, leashHard: 0, leashMaxOver: 0, leashD: null,
-    stalls: 0, stallFixes: 0, stallTrail: 0, stallWay: 0, stallSamples: [],   // 14차 ②: 끼임 감지 · 풀린 횟수(발자취로 / 경유점으로)
+    stalls: 0, stallFixes: 0, stallTrail: 0, stallWay: 0, stallDrops: 0, stallSamples: [],   // 14차 ②: 끼임 감지 · 풀린 횟수(발자취로 / 경유점으로) · 우회를 버린 횟수
     yawSamples: [], flutterSamples: [], moonSamples: [], externalSamples: [],
     riverSamples: [], bigJumpSamples: [], pushSamples: [], doubleSamples: [], transitionLog: []
   };
@@ -466,9 +469,11 @@
   }
 
   /* ── 14차 ②: 울타리·정문 기둥에 막힌 강아지 우회 ──
-     곧은 길이 막혔을 때만 끼어들어 '지금 갈 점'만 바꿔 준다 — 이동·회전·충돌·기록은 heelStep → commit 그대로(단일 기록자).
+     한 자리에서 실제로 못 움직일 때만 끼어들어 '지금 갈 점'만 바꿔 준다 — 이동·회전·충돌·기록은 heelStep → commit 그대로(단일 기록자).
      1차 = 사람이 실제로 지나간 발자취 가운데 지금 곧장 보이는 가장 최근 점 (사람이 지나간 길이므로 정문 틈을 반드시 지난다)
      2차 = index.html 길찾기(hooks.dogRoute) 경유점 — 발자취가 안 보이거나 발자취로도 못 풀 때 */
+  function dogR(x, z){ var R = CFG.dog.R; if (hooks.collR){ try { R = hooks.collR(x, z, R); } catch (e) {} } return R; }
+  function narrowAt(x, z){ return dogR(x, z) < CFG.dog.R - 1e-6; }   // 견사 복도 · 문 안쪽처럼 좁은 반지름을 쓰는 자리
   function lineBlocked(x0, z0, x1, z1){
     var S = CFG.stall, d = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(d / S.stepLen));
     var col = hooks.hasColl && hooks.hasColl() && hooks.collide, px = x0, pz = z0;
@@ -476,7 +481,7 @@
       var nx = x0 + (x1 - x0) * i / n, nz = z0 + (z1 - z0) * i / n;
       if (riverHit(nx, nz)) return true;
       if (col){
-        var R = CFG.dog.R; if (hooks.collR){ try { R = hooks.collR(px, pz, R); } catch (eR) {} }
+        var R = Math.min(dogR(px, pz), dogR(nx, nz));   // 실제 이동과 같은 반지름(복도·문은 좁은 값) — 표본이 문턱을 건너뛰어도 좁은 쪽으로
         var rr = hooks.collide(px, pz, nx, nz, R);
         if (Math.hypot(rr[0] - nx, rr[1] - nz) > S.push) return true;
       }
@@ -492,50 +497,74 @@
     }
     return null;
   }
-  function pickVia(a, px, pz, tx, tz, skipTrail){
+  /* 우회 길은 늘 '사람'을 향한다(슬롯은 복도 안쪽·벽 너머에 놓일 수 있다).
+     복도·문 안쪽을 지나는 점은 고르지 않는다 */
+  function pickVia(a, px, pz, skipTrail){
+    var h = human.root.position;
     var c = skipTrail ? null : trailPoint(a, px, pz);
-    if (c) return { kind: 'trail', pts: [{ x: c.x, z: c.z }], i: 0 };
-    var r = null; try { r = hooks.dogRoute ? hooks.dogRoute(px, pz, tx, tz) : null; } catch (eD) { r = null; }
-    if (r && r.length) return { kind: 'way', pts: r, i: 0 };
-    return null;
+    if (c && !narrowAt(c.x, c.z)) return { kind: 'trail', pts: [{ x: c.x, z: c.z }], i: 0 };
+    var r = null; try { r = hooks.dogRoute ? hooks.dogRoute(px, pz, h.x, h.z) : null; } catch (eD) { r = null; }
+    if (!r || !r.length) return null;
+    for (var i = 0; i < r.length; i++) if (narrowAt(r[i].x, r[i].z)) return null;
+    return { kind: 'way', pts: r, i: 0 };
   }
+  function viaLeft(v, px, pz){   // 지금 우회 길의 남은 거리
+    var d = 0, x = px, z = pz;
+    for (var i = v.i; i < v.pts.length; i++){ d += Math.hypot(v.pts[i].x - x, v.pts[i].z - z); x = v.pts[i].x; z = v.pts[i].z; }
+    return d;
+  }
+  function setVia(st, v, px, pz){ st.via = v; st.left = v ? viaLeft(v, px, pz) : 0; st.left0 = st.left; st.leftT = 0; }
+  function dropVia(st){ st.via = null; st.cool = CFG.stall.cool; st.t = 0; st.slow = 0; stats.stallDrops++; }
   function stallWatch(a, tx, tz, err, dt){   // → 이번 프레임에 갈 우회점 또는 null
-    var S = CFG.stall, p = a.root.position, px = p.x, pz = p.z, st = a.stall;
-    if (!st) st = a.stall = { x: px, z: pz, t: 0, line: 0, chk: 0, via: null, clear: 0, why: '' };
-    var frozen = false;
+    var S = CFG.stall, p = a.root.position, px = p.x, pz = p.z, hp = human.root.position, st = a.stall;
+    var D = Math.hypot(hp.x - px, hp.z - pz);
+    if (!st) st = a.stall = { x: px, z: pz, t: 0, sx: px, sz: pz, slow: 0, chk: 0, via: null, left: 0, left0: 0, leftT: 0, cool: 0 };
+    if (D <= S.back){   // 사람 곁이면 우회할 일이 없다
+      if (st.via) fixed(st);
+      st.t = 0; st.slow = 0; st.x = st.sx = px; st.z = st.sz = pz;
+      return null;
+    }
+    if (st.cool > 0) st.cool -= dt;
+    var trying = err > S.err && !a.rest;
     if (Math.hypot(px - st.x, pz - st.z) > S.moved){ st.x = px; st.z = pz; st.t = 0; }
-    else if (err > S.err && !a.rest && (a.yawOff || 0) < 0.6) st.t += dt;   // 제자리에서 도는 중은 끼임이 아니다
-    else if (!st.via) st.t = 0;
-    frozen = st.t >= (st.via ? S.retry : S.t);
+    else if (!trying) st.t = 0;
+    else if ((a.yawOff || 0) < 0.6) st.t += dt;   // 제자리에서 도는 중은 끼임이 아니다
+    if (!trying || Math.hypot(px - st.sx, pz - st.sz) > S.slowMoved){ st.sx = px; st.sz = pz; st.slow = 0; } else st.slow += dt;
     st.chk -= dt;
-    if (st.chk <= 0 || frozen){
-      var gap = S.check - Math.min(0, st.chk); st.chk = S.check;
-      var blocked = err > S.err && lineBlocked(px, pz, tx, tz);
-      if (!st.via){
-        st.line = blocked ? st.line + gap : 0;
-        if (frozen || st.line >= S.t){
-          st.via = pickVia(a, px, pz, tx, tz, frozen && !blocked);
-          st.why = frozen ? 'stall' : 'line'; st.clear = 0; st.t = 0; st.line = 0;
-          stats.stalls++;
-          pushSample(stats.stallSamples, { t: +time.toFixed(2), why: st.why, by: st.via ? st.via.kind : '', x: +px.toFixed(2), z: +pz.toFixed(2), err: +err.toFixed(2) }, 10);
-        }
-      } else {
-        if (!blocked) st.clear += gap; else st.clear = 0;
-        if (st.clear >= S.check * 1.5 && !frozen){   // 슬롯까지 곧은 길이 다시 열렸다 → 평소 heel 로
-          stats.stallFixes++; if (st.via.kind === 'trail') stats.stallTrail++; else stats.stallWay++;
-          st.via = null; st.t = 0;
-        } else if (frozen){ st.via = pickVia(a, px, pz, tx, tz, st.via.kind === 'trail'); st.t = 0; }   // 이 방법으로도 못 움직인다 → 다른 방법
-        else if (st.via.kind === 'trail'){ var c = trailPoint(a, px, pz); if (c) st.via.pts[0] = { x: c.x, z: c.z }; }   // 나아갈수록 더 최근 발자취가 보인다
+    var due = st.chk <= 0; if (due) st.chk = S.check;
+    if (!st.via){
+      /* 실제로 못 움직일 때만 시작한다 — 벽을 타고 미끄러져 들어가는 중(직선은 막혀 보여도 나아가는 중)에는 평소 heel 이 더 잘 지나간다.
+         견사 복도·문 안쪽이 끼어 있으면(사람 또는 강아지) 우회하지 않는다: 우회 길이 복도 안으로 끌고 들어가지 않게 */
+      var frozen = st.t >= S.t;
+      if (D <= S.far || st.cool > 0 || !(frozen || st.slow >= S.slowT)) return null;
+      if (narrowAt(px, pz) || narrowAt(hp.x, hp.z)) return null;
+      setVia(st, pickVia(a, px, pz, false), px, pz);
+      stats.stalls++;
+      pushSample(stats.stallSamples, { t: +time.toFixed(2), why: frozen ? 'stall' : 'slow', by: st.via ? st.via.kind : '', x: +px.toFixed(2), z: +pz.toFixed(2), err: +err.toFixed(2) }, 10);
+      st.t = 0; st.slow = 0;
+      if (!st.via){ dropVia(st); return null; }
+    } else if (due){
+      if (!lineBlocked(px, pz, tx, tz) || (st.via.kind === 'way' && !lineBlocked(px, pz, hp.x, hp.z))){ fixed(st); return null; }   // 곧은 길이 다시 열렸다 → 평소 heel 로
+      if (st.via.kind === 'trail'){   // 나아갈수록 더 최근 발자취가 보인다
+        var c = trailPoint(a, px, pz), q = st.via.pts[0];
+        if (c && (c.x !== q.x || c.z !== q.z)) setVia(st, { kind: 'trail', pts: [{ x: c.x, z: c.z }], i: 0 }, px, pz);
       }
     }
-    var v = st.via; if (!v) return null;
+    var v = st.via;
     while (v.i < v.pts.length && Math.hypot(v.pts[v.i].x - px, v.pts[v.i].z - pz) < S.near) v.i++;
-    if (v.i >= v.pts.length){   // 다 왔는데 아직 막혀 있으면 새로 고른다
-      v = st.via = pickVia(a, px, pz, tx, tz, false);
-      if (v && Math.hypot(v.pts[0].x - px, v.pts[0].z - pz) < S.near && v.pts.length < 2) return null;
+    st.leftT += dt;
+    if (v.i >= v.pts.length){   // 다 왔는데 아직 막혀 있으면 다음 길을 고른다 (제자리에서 되풀이하지 않게 나아간 만큼만)
+      if (st.left0 < S.near * 2){ dropVia(st); return null; }
+      setVia(st, pickVia(a, px, pz, v.kind === 'trail'), px, pz);
+    } else if (st.leftT >= S.retry){   // 남은 길이 줄지 않는다 → 발자취였으면 길찾기로 한 번, 그것도 아니면 버리고 평소 heel 로
+      var left = viaLeft(v, px, pz);
+      if (left > st.left - S.gain){ if (v.kind === 'trail') setVia(st, pickVia(a, px, pz, true), px, pz); else st.via = null; }
+      else { st.left = left; st.leftT = 0; }
     }
-    return v ? v.pts[Math.min(v.i, v.pts.length - 1)] : null;
+    if (!st.via){ dropVia(st); return null; }
+    return st.via.pts[Math.min(st.via.i, st.via.pts.length - 1)];
   }
+  function fixed(st){ stats.stallFixes++; if (st.via.kind === 'trail') stats.stallTrail++; else stats.stallWay++; st.via = null; st.t = 0; st.slow = 0; }
 
   /* 동행견 heel — 사람의 basisYaw 기준 뒤 0.36 · 왼쪽 0.28 슬롯을 따라간다 (사람 먼저 갱신된 이번 프레임 기준) */
   function heelStep(a, t, dt){
@@ -862,7 +891,7 @@
         transitions: stats.transitions, guestAnimCalls: stats.guestAnimCalls,
         holds: stats.holds, acts: stats.acts, actKinds: JSON.parse(JSON.stringify(stats.actKinds)),
         leashPulls: stats.leashPulls, leashHard: stats.leashHard, leashMaxOver: +stats.leashMaxOver.toFixed(4), leashD: stats.leashD == null ? null : +stats.leashD.toFixed(4),
-        stalls: stats.stalls, stallFixes: stats.stallFixes, stallTrail: stats.stallTrail, stallWay: stats.stallWay
+        stalls: stats.stalls, stallFixes: stats.stallFixes, stallTrail: stats.stallTrail, stallWay: stats.stallWay, stallDrops: stats.stallDrops
       },
       stallSamples: stats.stallSamples.slice(0, 10),
       work: workState(), act: actName(),
@@ -881,7 +910,7 @@
     stats.bigJumps = 0; stats.collisionPush = 0; stats.transitions = 0; stats.guestAnimCalls = 0;
     stats.holds = 0; stats.acts = 0; stats.actKinds = {};
     stats.leashPulls = 0; stats.leashHard = 0; stats.leashMaxOver = 0; stats.leashD = null;
-    stats.stalls = 0; stats.stallFixes = 0; stats.stallTrail = 0; stats.stallWay = 0; stats.stallSamples.length = 0;
+    stats.stalls = 0; stats.stallFixes = 0; stats.stallTrail = 0; stats.stallWay = 0; stats.stallDrops = 0; stats.stallSamples.length = 0;
     stats.yawSamples.length = 0; stats.flutterSamples.length = 0; stats.moonSamples.length = 0;
     stats.externalSamples.length = 0; stats.riverSamples.length = 0; stats.bigJumpSamples.length = 0;
     stats.pushSamples.length = 0; stats.doubleSamples.length = 0; stats.transitionLog.length = 0;
