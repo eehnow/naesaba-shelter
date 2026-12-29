@@ -10,7 +10,7 @@
    · 밖에서 root 를 몰래 바꾸면 다음 tick 첫머리에 stats.external 로 잡는다.
    · 빌드 없는 ES5 IIFE · window.Movement · 롤백은 index.html 의 ?move=0 (window.MOVEMENT_ON = false).
    ── 2·3단계 ────────────────────────────────────────────────────────────
-   · Routes : 산책 구역 추첨(정문 밖 논길 50 · 운동장 20 · 보호소 나머지 20 · 논/밭/화단 10). 좌표·길찾기는 index.html 이 맡는다.
+   · Routes : 산책 구역 추첨(정문 밖 흙길·논길 80 · 운동장 10 · 보호소 나머지 5 · 논/밭/화단 5 · 봉성포천 0). 좌표·길찾기는 index.html 이 맡는다.
    · stroll : 컨트롤러가 준 앞쪽 지점(pt)을 따라간다 — 벽·하천 충돌을 그대로 통과시켜 정문·논길에서도 뚫고 지나가지 않는다.
    · hold / act : 산책 위에 잠깐 올리는 멈춤(사람)·개성 동작(강아지: 냄새 맡기·휴식·인사). 감속해서 멈추고 천천히 돌아본다.
    · Work   : 작업 보상 장부 — begin → (동작 끝) → 1회 지급. 중간에 cancel 하면 지급 0 · 같은 키 중복 시작 거절.
@@ -694,7 +694,7 @@
   function actName(){ var d = topOf(dog); return (d && d.id === 'act' && !d.done) ? d.name : null; }
 
   /* ── 산책 구역 추첨 ── */
-  var ROUTE_W = { gate: 0.50, yard: 0.20, shelter: 0.20, field: 0.10 };
+  var ROUTE_W = { gate: 0.80, yard: 0.10, shelter: 0.05, field: 0.05 };
   function pickZone(r){
     if (r == null) r = Math.random();
     var acc = 0, last = 'yard';
