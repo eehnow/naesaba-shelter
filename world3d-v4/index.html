@@ -6970,9 +6970,12 @@ cat:[
   function v36PlantTick(){
     if (!P2.ready || !P2.slots) return;
     for (var i = 0; i < P2.slots.length; i++){
-      var sl = P2.slots[i]; if (!sl.rec) continue;
-      var d = v36DayOf(sl.rec);
+      var sl = P2.slots[i], rec = v36RecOf(sl); if (!rec) continue;   // 9차 ④: 저장 데이터(ST.data.slots)도 여기서 채택
+      var d = v36DayOf(rec);
       if (d !== sl.day) v36SyncSlot(sl);
+      else if (sl.stage > 0 && !sl.mesh && sl.reSeq !== sl.seq){   // 9차 ④ 안전장치: 단계는 있는데 모델이 없으면(로드 실패·버려진 place) 다음 tick 에 딱 한 번 더
+        if (sl.noMeshSeq !== sl.seq) sl.noMeshSeq = sl.seq; else { sl.reSeq = sl.seq; v35SetSlotPlant(sl, sl.stage); }
+      }
     }
   }
   function setSlotStage(slot, stage){
@@ -8922,6 +8925,7 @@ cat:[
   function dayKey(){ return new Date(Date.now() + 9 * 3600000 - 4 * 3600000).toISOString().slice(0, 10); }
   function stApplyAll(){
     if (!ST.data || !P2.ready) return;
+    var picked = false;
     ST.applying = true;
     try {
       P2.slots.forEach(function(sl){
@@ -8930,7 +8934,7 @@ cat:[
         else if (v && v.p) sl.rec = v;
         else sl.rec = null;
         sl.day = v36DayOf(sl.rec);
-        if (sl.rec && sl.day >= 3 && !sl.rec.sp) sl.rec.sp = v35PickSpecies(sl);
+        if (sl.rec && sl.day >= 3 && !sl.rec.sp){ sl.rec.sp = v35PickSpecies(sl); picked = true; }
         var vs = v36VisualOf(sl.day);
         if (vs !== sl.stage) setSlotStage(sl, vs);
       });
@@ -8942,6 +8946,7 @@ cat:[
       }
       // v3.4 (#25·#26): 똥 상태는 이제 POOP3 원장(naesaba_v3_poop_v1)이 정본 — 예전 인덱스 기반 ST.data.poops 는 쓰지 않는다
     } finally { ST.applying = false; }
+    if (picked){ try { var S0 = w3dStoreExt(); if (S0) S0.save(ST.data); } catch (ePk) {} }   // 9차 ④: 방금 정해진 종을 이 기기에만 저장 (새로고침마다 종이 바뀌지 않게 · 서버 쓰기 0)
     updateHud();
   }
   function stSetWard(){
@@ -8953,7 +8958,8 @@ cat:[
     stSave();
   }
   function netAfterSetup(){
-    if (NET.pendingApply){ NET.pendingApply = false; stApplyAll(); }
+    NET.pendingApply = false;
+    try { stApplyAll(); } catch (eAp) {}   // 9차 ④: P2.ready 직후 한 번 — 게스트·stPull 이 먼저 끝난 경우에도 저장된 밭을 바로 복원
     updateHud(); renderMe(); renderAcct(); shopRender();
   }
 
@@ -11215,7 +11221,7 @@ cat:[
     else { if (!slot.species){ slot.species = (slot.rec && (slot.rec.sp || slot.rec.lsp)) || v35PickSpecies(slot); if (slot.rec) slot.rec.sp = slot.species; } key = slot.species; }
     var seq = slot.seq, day = slot.day || (stage === 1 ? 1 : stage === 2 ? 2 : stage === 3 ? 3 : 7);
     var place = function(gltf){
-      if (slot.stage !== stage || slot.seq !== seq) return;
+      if (slot.stage !== stage || slot.seq !== seq || slot.mesh) return;   // 9차 ④: 이미 그려졌으면 재시도분은 버림 (중복 0)
       try {
         var tp = v36PlantTpl(key, gltf); if (!tp) return;
         var isTree = /^(ult_)?tree_/.test(key), isUlt = key.indexOf('ult_') === 0;
