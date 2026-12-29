@@ -4059,23 +4059,8 @@
     }
     S.scene.add(g);
   }
-  function buildBush(b){
-    var g = new THREE.Group();
-    g.position.set(wx(b.x), 0, wz(b.y));
-    var sz = Math.max(0.14, wl(b.w) / 0.84);
-    g.scale.setScalar(sz * 0.62);
-    g.rotation.y = b.x * 1.3 + b.y;
-    var pal = ['#c2dd9f', '#d2eab0', '#cae3a8'];
-    [[0, 0.3, 0, 0.42], [0.36, 0.22, 0.1, 0.3], [-0.34, 0.22, -0.06, 0.31], [0.05, 0.48, -0.08, 0.28]].forEach(function(bl, i){
-      var m = put(g, new THREE.SphereGeometry(bl[3], 14, 10), M(pal[i % pal.length]), bl[0], bl[1], bl[2]);
-      m.scale.set(1.1, 0.85, 1.1);
-    });
-    if (WINTER) snowCap(g, 0.05, 0.64, -0.08, 0.30, 0.40);
-    S.scene.add(g);
-  }
   function buildGreens(layout){
     (layout.trees && layout.trees.list || []).forEach(buildTree);
-    (layout.bushes && layout.bushes.list || []).forEach(buildBush);
   }
 
   // ============================================================
@@ -11494,6 +11479,54 @@ cat:[
   // 자연물 19종 — 그림자/충돌 OFF · 지연 로딩 (나비 4 · 참새 2 · 개구리 2 · 들쥐 1 · 밤 반딧불이 7 · 구름 2)
   // ------------------------------------------------------------
   var NATURE = { ready: false, clouds: [], sclouds: [], butterflies: [], fireflies: [], critters: [], t: 0 };
+  /* 9차 ⑥: 흙길(DIRT_ROADS) 가장자리 풀·들꽃 — 트레일리스 GLB(assets/nature3) 6종, 종마다 InstancedMesh 1개
+     · t 종 · x/z 월드 자리 · s 가장 긴 변(wu) · r 회전(도) → 한 줄을 고치면 이동, 지우면 삭제, 더하면 추가
+     · 가장자리에서 0.2~0.3 wu 자리(고정 시드로 뽑아 적어 둔 값) · 밭·견사·강·울타리 안에 걸리는 줄은 실행 때 자동 제외 */
+  var V4NATBELT = [
+    { t: 'nat_clover_patch', x: -10.35, z: -1.28, s: 0.34, r: 238 }, { t: 'nat_clover_patch', x: -9.97, z: -0.57, s: 0.36, r: 179 },
+    { t: 'nat_green_shrub', x: -12.98, z: -2.93, s: 0.34, r: 191 }, { t: 'nat_green_shrub', x: -11.85, z: -1.99, s: 0.35, r: 127 },
+    { t: 'nat_green_shrub', x: -10.82, z: -1.57, s: 0.38, r: 269 }, { t: 'nat_green_shrub', x: 2.29, z: 9.44, s: 0.4, r: 116 },
+    { t: 'nat_lavender_wild', x: -13.72, z: -2.97, s: 0.35, r: 237 },
+    { t: 'nat_lavender_wild', x: -6.55, z: 1.28, s: 0.43, r: 54 }, { t: 'nat_lavender_wild', x: 5.72, z: 2.7, s: 0.35, r: 263 },
+    { t: 'nat_lavender_wild', x: 6.25, z: 1.68, s: 0.4, r: 18 }, { t: 'nat_short_grass_tuft', x: -12.3, z: -2.03, s: 0.3, r: 197 },
+    { t: 'nat_short_grass_tuft', x: -9.44, z: -0.49, s: 0.29, r: 54 }, { t: 'nat_short_grass_tuft', x: -8.42, z: -0.2, s: 0.26, r: 12 },
+    { t: 'nat_short_grass_tuft', x: -7.68, z: 0.71, s: 0.23, r: 186 }, { t: 'nat_short_grass_tuft', x: 3.78, z: 5.68, s: 0.27, r: 103 },
+    { t: 'nat_short_grass_tuft', x: 7.17, z: 3.29, s: 0.23, r: 121 }, { t: 'nat_short_grass_tuft', x: 7.31, z: -0.09, s: 0.21, r: 106 },
+    { t: 'nat_short_grass_tuft', x: 7.4, z: 0.58, s: 0.26, r: 219 }, { t: 'nat_short_grass_tuft', x: 9.93, z: -4.32, s: 0.29, r: 320 },
+    { t: 'nat_short_grass_tuft', x: 10.44, z: -4.94, s: 0.2, r: 298 }, { t: 'nat_short_grass_tuft', x: 10.95, z: -5.89, s: 0.2, r: 12 },
+    { t: 'nat_short_grass_tuft', x: 13.4, z: -6.2, s: 0.24, r: 50 }, { t: 'nat_small_weed', x: -13.96, z: -3.6, s: 0.2, r: 163 },
+    { t: 'nat_small_weed', x: -12.54, z: -2.77, s: 0.24, r: 166 }, { t: 'nat_small_weed', x: -11.28, z: -1.86, s: 0.29, r: 232 },
+    { t: 'nat_small_weed', x: -5.61, z: 1.86, s: 0.23, r: 5 }, { t: 'nat_small_weed', x: 1.65, z: 9.66, s: 0.25, r: 24 },
+    { t: 'nat_small_weed', x: 4.59, z: 4.83, s: 0.26, r: 273 }, { t: 'nat_small_weed', x: 5.18, z: 4.32, s: 0.3, r: 180 },
+    { t: 'nat_small_weed', x: 8.48, z: -1.95, s: 0.26, r: 278 }, { t: 'nat_small_weed', x: 11.42, z: -3.64, s: 0.21, r: 133 },
+    { t: 'nat_small_weed', x: 11.45, z: -5.64, s: 0.23, r: 107 }, { t: 'nat_tall_weed', x: -9, z: -0.6, s: 0.35, r: 188 },
+    { t: 'nat_tall_weed', x: 1.39, z: 10.16, s: 0.3, r: 266 }, { t: 'nat_tall_weed', x: 4.63, z: 4.28, s: 0.38, r: 27 },
+    { t: 'nat_tall_weed', x: 5.79, z: 3.52, s: 0.3, r: 197 }, { t: 'nat_tall_weed', x: 8.97, z: -2.56, s: 0.31, r: 162 },
+    { t: 'nat_tall_weed', x: 9.27, z: -3.25, s: 0.39, r: 62 }, { t: 'nat_tall_weed', x: 11.01, z: -2.95, s: 0.42, r: 305 },
+    { t: 'nat_tall_weed', x: 12.1, z: -6.21, s: 0.4, r: 87 }, { t: 'nat_tall_weed', x: 12.95, z: -6.2, s: 0.36, r: 202 }
+  ];
+  var V4NATB = [];
+  function v4NatBeltSetup(){
+    var by = {};
+    V4NATBELT.forEach(function(e){
+      if (!v37GroundOK(e.x, e.z, false, true) || (FENCE_POLY && pipW(e.x, e.z, FENCE_POLY))) return;
+      (by[e.t] = by[e.t] || []).push(e);
+    });
+    Object.keys(by).forEach(function(key){
+      v35LoadFile('assets/nature3/' + key + '.glb', function(g){
+        var tp = v36PlantTpl('belt_' + key, g); if (!tp) return;
+        var L0 = by[key], inst = new THREE.InstancedMesh(tp.geo, tp.mat, L0.length), o = new THREE.Object3D();
+        L0.forEach(function(e, i){
+          o.position.set(e.x, 0.03, e.z); o.rotation.y = deg(e.r); o.scale.setScalar(e.s / Math.max(tp.sx, tp.sy, tp.sz)); o.updateMatrix();
+          inst.setMatrixAt(i, o.matrix);
+        });
+        inst.instanceMatrix.needsUpdate = true;
+        inst.castShadow = false; inst.receiveShadow = false; inst.frustumCulled = false;
+        inst.name = 'natbelt_' + key; inst.userData.wind = 1;   // v36WindScan 이 InstancedMesh 도 지원 → 바람에 살랑
+        S.scene.add(inst); V4NATB.push({ key: key, mesh: inst });
+      });
+    });
+  }
   function v35SetupNature(){
     if (NATURE.ready || !S.ready) return;
     NATURE.ready = true;
@@ -11587,6 +11620,7 @@ cat:[
         });
       } catch (eSc) {}
     })();
+    try { v4NatBeltSetup(); } catch (eNb) {}   // 9차 ⑥
     setTimeout(v36WindScan, 1500);
   }
   function v36UpdateCritters(t){
@@ -19730,6 +19764,7 @@ cat:[
               offSvgShown: (function(){ var o = document.querySelector('#v4-bgm-toggle .v4-bgm-off'); return o ? getComputedStyle(o).display !== 'none' : null; })(),
               onSvgShown: (function(){ var o = document.querySelector('#v4-bgm-toggle .v4-bgm-on'); return o ? getComputedStyle(o).display !== 'none' : null; })() }; },
           v4ToastState: function(){ var t = document.getElementById('v4toast'); if (!t) return null; var cs = window.getComputedStyle ? getComputedStyle(t) : null; return { cls: t.className, text: t.textContent, display: cs ? cs.display : null, visibility: cs ? cs.visibility : null, t0: t.__t0 || 0, ng: !!t.__ng, ms: V4TQ.ms, shownAt: V4TQ.shownAt, queue: V4TQ.list.map(function(q){ return { text: q.text, key: q.key, ms: q.ms }; }), guardMs: V4TOAST_GUARD_MS }; },
+          v4natBelt: function(){ var n = 0, sh = false; var ks = V4NATB.map(function(b){ n += b.mesh.count; if (b.mesh.castShadow || b.mesh.receiveShadow) sh = true; return { key: b.key, count: b.mesh.count, instanced: b.mesh.isInstancedMesh === true, wind: !!b.mesh.userData.__windDone }; }); return { kinds: ks, total: n, shadow: sh, listed: V4NATBELT.length }; },   // 9차 ⑥
           get v4TapFx(){ return { count: V4TFX.count, active: V4TFX.active, x: V4TFX.x, z: V4TFX.z, t: V4TFX.t, ring: !!V4TFX.ring, puffs: V4TFX.puffs ? V4TFX.N : 0 }; },
           v4ToastInvoke: function(txt){ v4Toast(txt || '테스트', null, 4000, 'qa'); return true; },
           v4ToastDo: function(txt, fn, ms, key, noGuard){ v4Toast(txt || '테스트', fn || null, ms || 4000, key || 'qa', !!noGuard); return window.__world.v4ToastState(); },
