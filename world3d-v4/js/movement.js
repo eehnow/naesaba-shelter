@@ -34,7 +34,7 @@
       maxYawWalk: 4.5, maxYawGallop: 6.5, maxYawWork: 2.0,
       idleEnter: 0.08, walkEnter: 0.16, gallopEnter: 0.90, gallopExit: 0.70,
       hold: 0.18, stop: 0.03, R: 0.20, basisYawRate: 6.0,
-      minWalk: 0.16, catchupErr: 0.85, catchupMul: 1.35, catchupMax: 1.15, catchupFloor: 0.55
+      minWalk: 0.16, catchupErr: 0.85, catchupMul: 1.35, catchupMax: 1.6, catchupFloor: 0.55   // 12-29: 1.15 → 1.6 — 산책 중 탭하면 사람이 1.18 로 달리므로 아이가 뒤처져 목줄에 끌려가지 않게
     },
     heel: { behind: 0.36, left: 0.28,       // 사람 basisYaw 기준 뒤 0.36 · 왼쪽 0.28 (빗변 ~0.46)
       gain: 2.4,                             // 슬롯 오차 1 wu 당 더하는 속도(wu/s)
