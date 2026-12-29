@@ -15552,7 +15552,7 @@ cat:[
     (P2.slots || []).forEach(function(sl){
       var planted = v4PlotPlanted(sl);
       if (act === 'harvest' ? !(planted && v36DayOf(v36RecOf(sl)) >= 7) : planted) return;
-      var d = Math.hypot(sl.x - H.x, sl.z - H.z) + (act === 'plant' && sl.bed && sl.bed.garden !== 'F' ? 1000 : 0);   // 심기는 화단 96칸 먼저 · 가득 차면 밭
+      var d = Math.hypot(sl.x - H.x, sl.z - H.z);   // 12차 ⑥: 화단·밭 구분 없이 지금 자리에서 가장 가까운 칸
       if (d < bd){ bd = d; best = sl; }
     });
     return best;
@@ -20672,6 +20672,10 @@ cat:[
             state: function(){ return { listening: V4BAR.mode === 'listening', mode: V4BAR.mode, interim: V4MIC.interim, final: V4MIC.final, supported: v4MicEnv().supported, fallback: v4MicFallback(), denied: V4MIC.denied, sim: V4MIC.sim }; }
           },
           v4roomEscort: function(){ return v52EscInfo(); },   // 12차 ① 검수용 — 실내 방 아이 산책
+          v4gardenNearest: function(act){   // 12차 ⑥ 검수용
+            var sl = v4GardenNearest(act || 'plant'), H = S.human && S.human.root.position; if (!sl || !H) return null;
+            return { id: sl.id, bed: sl.bed ? sl.bed.id : '', garden: sl.bed ? sl.bed.garden : '', x: +sl.x.toFixed(3), z: +sl.z.toFixed(3), d: +Math.hypot(sl.x - H.x, sl.z - H.z).toFixed(3) };
+          },
           v4cam: function(){   // 12차 ④ 검수용 — phiDeg·thetaDeg 는 실제 카메라 위치·타깃에서 잰 값
             var o = S.camera.position.clone().sub(S.controls.target), r = o.length() || 1, tw = V52.camT || S.cameraTween;
             return { phiDeg: +(Math.acos(o.y / r) * 180 / Math.PI).toFixed(2), thetaDeg: +(Math.atan2(o.x, o.z) * 180 / Math.PI).toFixed(2), dist: +r.toFixed(3),
