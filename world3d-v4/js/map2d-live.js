@@ -11,7 +11,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = 'm2l1.1';
+  var VERSION = 'm2l1.2';
   var MW = 584, MH = 442.5;
   var CFG = {
     tapPx: 6, hit: 22,                       // 탭 판정 이동 거리 · 터치 반지름(44px)
@@ -299,8 +299,13 @@
     function tryAt(x, y, bias, t) { var dx = Math.abs(px - x), dy = Math.abs(py - y); if (dx > H || dy > H) return; var s = Math.sqrt(dx * dx + dy * dy) - bias; if (s < bs) { bs = s; best = t; } }
     for (id in markers) { var m = markers[id]; if (m.kind === 'kennel') continue; var p = toPx(m.x, m.z); tryAt(p.x, p.y, m.kind === 'poop' || m.kind === 'gift' ? 4 : 0, m); }
     for (id in actors) { var a = actors[id]; if (id !== 'human') tryAt(a.sx, a.sy - 12 * world.k, 2, a); }
-    if (best) return best;
     var ux = world.w / MW, uy = world.h / MH;
+    if (best && best.kind === 'poop') {   // 견사 칸(약 14px)은 똥 터치 칸(44px)보다 좁다 — 옆 견사를 정확히 톡 했으면 똥이 아니라 그 견사
+      var pp = toPx(best.x, best.z);
+      for (id in markers) { var n = markers[id]; if (n.kind === 'kennel' && inBox(n.box, px, py) && !inBox(n.box, pp.x, pp.y)) { best = null; bs = 1e9; break; } }
+    }
+    if (best) return best;
+    function inBox(q, x, y) { return x >= q.l * ux && x <= q.r * ux && y >= q.t * uy && y <= q.b * uy; }
     for (id in markers) {
       var k = markers[id]; if (k.kind !== 'kennel') continue;
       var l = k.box.l * ux, r = k.box.r * ux, t = k.box.t * uy, b = k.box.b * uy, cx = (l + r) / 2;
