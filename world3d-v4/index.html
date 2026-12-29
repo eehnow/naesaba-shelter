@@ -1399,8 +1399,8 @@
   /* =====================================================================
      world3d-v4 1단계 대개편 (v4.24 · Phase 1) — ① 동숲 · ② 초투명 글래스 HUD · ③ 싸이월드 화이트 모노 3번 시트 · B4-2/C5-2
        · HUD ② 초투명 글래스(12%): rgba(255,255,255,0.12) + blur(5px) + border rgba(255,255,255,0.68)
-       · 상단 [닉네임·Lv][동전][2D][회전][♪][≡] … [<] (11차 ①) · 하단 통합 1줄 바 [안내/입력][새싹][발자국][마이크] (11차 ②)
-       · [≡] 1×4 초투명 유리 세로 리스트 (상점 · 옷장 · 도감 · 내 정보)
+       · 상단 [닉네임·Lv][동전][2D][회전][♪][≡] … [<] (11차 ①) · [<] 바로 아래 [옷장] · 하단 통합 1줄 바 [안내/입력][새싹][발자국][마이크] (11차 ②)
+       · [≡] 1×4 초투명 유리 세로 리스트 (도감 · 내 정보 · 자유 시점)
        · 말풍선 C5-2 초슬림 꼬리 없는 텍스트 리퀴드 1줄
        · 아래 슬라이드 시트 ③ 싸이월드 화이트 모노 3번 (웜화이트 #fafbf9 · 점선 카드 · 에메랄드 탭 #2b8f74 · 3열 · 보유 회색 분리)
      ===================================================================== */
@@ -1413,7 +1413,7 @@
   #v4hud { justify-content: flex-start !important; align-items: center !important; gap: 6px !important;
     padding: calc(8px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 0 calc(10px + env(safe-area-inset-left)) !important; }
   #v4hud .v4hud-left { flex: 1 1 auto !important; min-width: 0 !important; max-width: none !important; gap: 6px !important; overflow: visible !important; display: flex; align-items: center; }
-  #v4-who, #v4-coin-btn, #v4hud-mid #v4-2d-btn, #v4hud-mid #v4-rot, #v4hud-mid #v4-bgm-toggle, #v4hud-mid #v4-menu-btn, #v4-exit {
+  #v4-who, #v4-coin-btn, #v4hud-mid #v4-2d-btn, #v4hud-mid #v4-rot, #v4hud-mid #v4-bgm-toggle, #v4hud-mid #v4-menu-btn, #v4-exit, #v4-closet-btn {
     pointer-events: auto; appearance: none; -webkit-appearance: none;
     background: var(--p1-glass-bg) !important; border: 1px solid var(--p1-glass-br) !important;
     -webkit-backdrop-filter: var(--p1-glass-blur) !important; backdrop-filter: var(--p1-glass-blur) !important;
@@ -1450,8 +1450,12 @@
   .v4hud-right { flex: none !important; margin-left: auto !important; gap: 0 !important; display: flex; align-items: center; }
   #v4hud #v4-exit { width: 36px !important; height: 36px !important; padding: 0 !important; flex: none; }
   #v4hud #v4-exit svg { width: 20px !important; height: 20px !important; }
-  #v4-who:active, #v4-coin-btn:active, #v4hud #v4hud-mid button:active, #v4hud #v4-exit:active { background: rgba(255,255,255,0.24) !important; }
-  body.night #v4-who, body.night #v4-coin-btn, body.night #v4hud-mid button, body.night #v4-exit { color: #fff !important; }
+  /* 옷장(쇼핑백) — 상점·옷장 통합 버튼 · [<] 바로 아래 (윗줄에 넣으면 좁은 폰에서 닉네임이 잘려서) */
+  #v4hud .v4hud-right { position: relative; }
+  #v4hud #v4-closet-btn { position: absolute; top: calc(100% + 8px); right: 0; width: 36px; padding: 0; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  #v4-closet-btn span { position: absolute; top: calc(100% + 3px); left: 50%; transform: translateX(-50%); font-size: 11px; font-weight: 800; line-height: 1; }
+  #v4-who:active, #v4-coin-btn:active, #v4hud #v4hud-mid button:active, #v4hud #v4-exit:active, #v4-closet-btn:active { background: rgba(255,255,255,0.24) !important; }
+  body.night #v4-who, body.night #v4-coin-btn, body.night #v4hud-mid button, body.night #v4-exit, body.night #v4-closet-btn { color: #fff !important; }
 
   /* ---------- 11차 ②: 하단 통합 1줄 바 — 전체 폭 알약 1개 [안내/입력] [새싹] [발자국] [마이크] · 바깥 버튼 0 ----------
      .idle = 안내 문구 + 버튼 3개 · .typing = [✕] 입력 [↑] · .listening = [✕] 파형·글씨 [■] [↑]
@@ -1706,6 +1710,7 @@
   </div>
   <div class="v4hud-right">
     <button type="button" id="v4-exit" aria-label="나가기 · 홈으로"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button type="button" id="v4-closet-btn" aria-label="옷장 열기"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.3 8h11.4a2 2 0 0 1 2 2.3l-1.3 8.2a3 3 0 0 1-3 2.5H8.6a3 3 0 0 1-3-2.5L4.3 10.3a2 2 0 0 1 2-2.3z"/><path d="M9 11V6a3 3 0 0 1 6 0v5"/></svg><span>옷장</span></button>
   </div>
 </div>
 <button type="button" id="v4toast" aria-live="polite"></button>
@@ -1738,9 +1743,7 @@
 <button type="button" id="v4hint" aria-live="polite" hidden></button>
 <div id="v4scrim" hidden></div>
 <nav id="v4drawer" aria-label="메뉴" aria-hidden="true" hidden>
-  <div class="v4d-list" role="menu" aria-label="메뉴 5칸">
-    <button type="button" class="v4d-item" data-v4d="shop" role="menuitem">상점</button>
-    <button type="button" class="v4d-item" data-v4d="wardrobe" role="menuitem">옷장</button>
+  <div class="v4d-list" role="menu" aria-label="메뉴 3칸">
     <button type="button" class="v4d-item" data-v4d="codex" role="menuitem">도감</button>
     <button type="button" class="v4d-item" data-v4d="me" role="menuitem">내 정보</button>
     <button type="button" class="v4d-item" data-v4d="freecam" id="v4dFreeCam" role="menuitemcheckbox" aria-checked="false" aria-pressed="false" aria-label="완전 자유 시점 켜고 끄기">완전 자유 시점 끔</button>
@@ -1878,9 +1881,9 @@
 </div>
 
 <!-- 5차 패치: 옷장·상점 통합 시트 — 위 헤더 · 가운데 미리보기 · 아래 패널(1줄 ↔ 3열) -->
-<div id="v4sc" role="dialog" aria-label="상점" aria-hidden="true" hidden>
+<div id="v4sc" role="dialog" aria-label="옷장" aria-hidden="true" hidden>
   <div class="sc-head">
-    <button type="button" id="v4sc-back" aria-label="옷장·상점 닫기"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>옷장·상점</button>
+    <button type="button" id="v4sc-back" aria-label="옷장 닫기"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>옷장</button>
     <div class="sc-gen" role="group" aria-label="성별"><button type="button" data-scg="f">여</button><button type="button" data-scg="m">남</button></div>
     <span class="sc-coin"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#f2cb49" stroke="#6b4e00" stroke-width="1.4"/><circle cx="10" cy="10" r="5.4" fill="none" stroke="#b78a12" stroke-width="1.2"/><path d="M10 6.6v6.8M8.4 8.4h3.2M8.4 11.6h3.2" stroke="#6b4e00" stroke-width="1.2" stroke-linecap="round" fill="none"/></svg>동전 <b id="v4sc-coin">0</b></span>
   </div>
@@ -17485,6 +17488,7 @@ cat:[
     try { v4WrapRot(); } catch (e0) {}
     var who = v4Dom('v4-who'); if (who) who.addEventListener('click', v4OpenMe);           // v4.9: v3 내 정보 · 아바타 · 도감
     var coinBtn = v4Dom('v4-coin-btn'); if (coinBtn) coinBtn.addEventListener('click', v4OpenShop);   // v4.9: v3 상점
+    var cb = v4Dom('v4-closet-btn'); if (cb) cb.addEventListener('click', function(){ v4OpenShop('cloth'); });   // 옷장·상점 통합 버튼 (쇼핑백) → 통합 시트 의상 탭
     var ex = v4Dom('v4-exit'); if (ex) ex.addEventListener('click', v4BackOrHome);
     var mb = v4Dom('v4-menu-btn'); if (mb) mb.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); v4OpenDrawer(); });   // v4.16 (18번): ≡ 재탭 = 닫기 토글
     var dc = v4Dom('v4drawer-close'); if (dc) dc.addEventListener('click', function(){ v4OpenDrawer(false); });
@@ -17514,8 +17518,6 @@ cat:[
       var act = b.getAttribute('data-v4d');
       if (act === 'roster'){ v4CloseDrawer(); v4OpenRoster(); }
       else if (act === 'map'){ v4CloseDrawer(); v4Open2D(); }
-      else if (act === 'shop'){ v4CloseDrawer(); v4OpenShop(); }
-      else if (act === 'wardrobe'){ v4CloseDrawer(); v4OpenWardrobe(); }
       else if (act === 'codex' || act === 'pedia'){ v4CloseDrawer(); v4OpenCodex(0); }
       else if (act === 'me'){ v4CloseDrawer(); v4OpenMe(); }
       else if (act === 'walk'){ v4CloseDrawer(); v4WalkToggle(); }
