@@ -9811,6 +9811,18 @@ cat:[
   /* 14차 ③: 원격 아바타·펫 걸음 — 서버 state 가 아니라 이번 프레임에 실제로 움직인 속도로만 클립을 고른다 (서 있는데 걷기 · 미끄러지는데 대기 0)
      0.10 wu/s 이상 Walk · 0.04 미만 Idle · 그 사이는 유지 / Walk 재생속도 = 실제 속도 ÷ 그 클립의 제 속도 */
   var PEER_GAIT = { on: 0.10, off: 0.04, ref: 0.55, refDog: 0.44, tsMin: 0.6, tsMax: 1.6 };
+  /* 14차 ④: 원격 아바타 따라가기 — 새 좌표가 와도 휙 날아가지 않고 사람 걸음(최대 0.85 wu/s)으로 걸어간다 · 아주 멀면(9 wu 이상) 바로 옮긴다 */
+  var PEER_FOLLOW = { maxSpd: 0.85, gain: 2.4, accel: 6.0, decel: 8.0, arrive: 0.02, snap: 9.0 };
+  function peerFollow(p, dt){   // → 이번 프레임에 바로 옮겼으면 true
+    var F = PEER_FOLLOW, dx = p.tx - p.x, dz = p.tz - p.z, d = Math.hypot(dx, dz);
+    if (d >= F.snap){ p.x = p.tx; p.z = p.tz; p.v = 0; p.snapped = (p.snapped || 0) + 1; return true; }
+    if (d < F.arrive){ p.x = p.tx; p.z = p.tz; p.v = 0; return false; }
+    var v = p.v || 0, want = Math.min(F.maxSpd, d * F.gain);
+    v = want > v ? Math.min(want, v + F.accel * dt) : Math.max(want, v - F.decel * dt);
+    var step = Math.min(d, v * dt);
+    p.v = v; p.x += dx / d * step; p.z += dz / d * step;
+    return false;
+  }
   function peerGait(o, ch, spd, ref){
     if (spd >= PEER_GAIT.on) o.walk = true; else if (spd < PEER_GAIT.off) o.walk = false;
     crossFadeTo(ch, o.walk ? 'Walk' : 'Idle', 0.22, false);
@@ -9828,11 +9840,7 @@ cat:[
     var ids = Object.keys(NET.peers); if (!ids.length || !(dt > 1e-4)) return;
     for (var i = 0; i < ids.length; i++){
       var p = NET.peers[ids[i]]; if (!p.ch) continue;
-      var dx = p.tx - p.x, dz = p.tz - p.z, d = Math.hypot(dx, dz), px0 = p.x, pz0 = p.z;
-      if (d > 0.03){
-        var step = Math.min(d, Math.max(0.35, d * 2.2) * dt * 1.25);
-        p.x += dx / d * step; p.z += dz / d * step;
-      }
+      var px0 = p.x, pz0 = p.z, snap = peerFollow(p, dt); if (snap){ px0 = p.x; pz0 = p.z; }   // 바로 옮긴 프레임은 걸음이 아니다(Idle)
       var mdx = p.x - px0, mdz = p.z - pz0;
       p.moved = Math.hypot(mdx, mdz); p.spd = p.moved / dt;
       if (p.moved > 1e-5) p.yaw = Math.atan2(mdx, mdz);   // 14차 ③: 실제로 움직인 쪽을 본다 · 멈추면 마지막 방향 유지
@@ -9846,8 +9854,10 @@ cat:[
           var ch = p.pet.ch;
           var tx = p.x - Math.sin(p.yaw) * 0.34 + Math.cos(p.yaw) * 0.16, tz = p.z - Math.cos(p.yaw) * 0.34 - Math.sin(p.yaw) * 0.16;
           var qx0 = ch.root.position.x, qz0 = ch.root.position.z;
-          ch.root.position.x += (tx - ch.root.position.x) * Math.min(1, 4 * dt);
-          ch.root.position.z += (tz - ch.root.position.z) * Math.min(1, 4 * dt);
+          if (snap){ ch.root.position.x = qx0 = tx; ch.root.position.z = qz0 = tz; }   // 14차 ④: 주인과 함께 옮긴다
+          var qdx = tx - qx0, qdz = tz - qz0, qk = Math.min(1, 4 * dt, PEER_FOLLOW.maxSpd * 1.4 * dt / (Math.hypot(qdx, qdz) || 1));   // 주인이 돌아설 때 펫 자리가 바뀌어도 휙 날지 않게 속도 상한
+          ch.root.position.x += qdx * qk;
+          ch.root.position.z += qdz * qk;
           ch.root.position.y = 0.03;
           ch.root.rotation.y = p.ch.root.rotation.y;
           p.pet.spd = Math.hypot(ch.root.position.x - qx0, ch.root.position.z - qz0) / dt;
