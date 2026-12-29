@@ -405,7 +405,7 @@
   .v4-bgm-pop.on { transform: translate(-50%, 0); opacity: 1; pointer-events: none; }
   .v4-bgm-pop[hidden] { display: none !important; }
   .v4-bgm-pct { font-size: 10px; font-weight: 800; line-height: 1; color: #fff; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(18, 28, 20, 0.55); white-space: nowrap; }
-  .v4-bgm-track { position: relative; width: 6px; height: 140px; border-radius: 3px; background: rgba(255, 255, 255, 0.32); flex: none; }
+  .v4-bgm-track { position: relative; width: 6px; height: 120px; border-radius: 3px; background: rgba(255, 255, 255, 0.32); flex: none; }
   .v4-bgm-fill { position: absolute; left: 0; right: 0; bottom: 0; height: 40%; border-radius: 3px; background: #fff; }
   .v4-bgm-thumb { position: absolute; left: 50%; bottom: 40%; width: 14px; height: 14px; margin-left: -7px; margin-bottom: -7px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
   .v4-bgm.is-off .v4-bgm-fill { background: rgba(255, 255, 255, 0.55); }
@@ -6630,7 +6630,7 @@
     try { if (!P2.bgm.routed && P2.bgm.audio && !P2.bgm.audio.paused) _bgmFadeTo(v4BgmDuck(), false, 240); } catch (e) {}   // 옛 경로만 (새 경로는 아래 마스터가 처리)
     try { v4VolSave(Math.round(v * 100)); } catch (e) {}   // 테스트 페이지 전용 키 (진짜 게임 저장값은 안 건드림)
     try { if (typeof v37SyncVolUI === 'function') v37SyncVolUI(); } catch (e2) {}
-    try { v4ApplyMaster(0.12); } catch (e3) {}   // [♪] = BGM + 빗소리 + 효과음 + 짖는 소리 마스터 볼륨
+    try { v4ApplyMaster(0.05); } catch (e3) {}   /* 2026-12-30: 0.12 → 0.05초 (끄는 대로 바로 따라오게, 부드러운 곡선이라 튀지 않음) */   // [♪] = BGM + 빗소리 + 효과음 + 짖는 소리 마스터 볼륨
     return P2.bgm.vol;
   }
   function setBgm(on){
@@ -15735,7 +15735,7 @@ cat:[
   /* ---------- v4.19 (60번): ♪ 피클 플레이어 방식 ----------
      · [♪] 짧게 탭 = 즉시 음소거 ON/OFF (음소거 시 사선 아이콘)
      · [♪] 누른 채 위아래로 드래그 = 손 떼지 않고 볼륨 조절 · 드래그하는 동안만 ♪ 바로 위에 슬림 세로 슬라이더 + % 표시 · 떼면 즉시 숨김 */
-  var V4BGM = { id: null, y0: 0, pct0: 0, moved: false, H_PX: 252 };   // 13차 ⑩: 84 → 252 (같은 거리를 끌어도 1/3만 바뀐다)
+  var V4BGM = { id: null, y0: 0, pct0: 0, moved: false, H_PX: 120 };   /* 2026-12-30: 막대 높이와 같게 (120px) → 손가락과 동그라미가 1:1 로 같이 움직인다. 소리 곡선(위치²)이 낮은 쪽을 부드럽게 해 줘서 짧아도 괜찮다 */
   function v4BgmPct(){
     var pct = Math.round(((P2 && P2.bgm && P2.bgm.vol) || 0.40) * 100);
     try { if (typeof v37ReadVolPct === 'function') pct = v37ReadVolPct(); } catch (e0) {}
@@ -15787,7 +15787,7 @@ cat:[
     tg.addEventListener('pointermove', function(e){
       if (V4BGM.id !== e.pointerId) return;
       var dy = V4BGM.y0 - e.clientY;
-      if (!V4BGM.moved && Math.abs(dy) < 7) return;
+      if (!V4BGM.moved && Math.abs(dy) < 4) return;   // 2026-12-30: 7 → 4px (더 빨리 반응)
       if (!V4BGM.moved){ V4BGM.moved = true; v4BgmPopOpen(true); }
       v4BgmSetPct(V4BGM.pct0 + dy * 100 / V4BGM.H_PX);
     });
