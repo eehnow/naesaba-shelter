@@ -16019,7 +16019,7 @@ cat:[
   }
   /* 11차 ③: 글씨 토스트 — 3.5~4초마다 섞어 가며 한 줄씩. 직전 3개와 같은 말(이름 문장은 같은 이름)은 피한다 */
   var V4HINT = { timer: 0, fade: 0, text: '', deck: [], recent: [], names: [], log: [],
-    POOL: ['', '', '', '똥 치워줘', '잡초 뽑아', '농사하자', '씨앗 심어', '사무실 가자', '묘사로 가자', '노래 꺼줘', '지도 열어줘'] };   // '' = {이름}아/야 산책하자 (고를 때마다 다른 아이)
+    POOL: ['', '', '', '똥 치워줘', '잡초 뽑아', '농사하자', '씨앗 심어', '사무실 가자', '묘사로 가자', '노래 꺼줘', '지도 열어줘', '선물 상자 열어줘'] };   // '' = {이름}아/야 산책하자 (고를 때마다 다른 아이)
   function v4HasBatchim(w){ var c = String(w || '').charCodeAt(String(w || '').length - 1) - 0xAC00; return c >= 0 && c < 11172 && c % 28 > 0; }
   function v4HintName(){
     var nm = '';
@@ -16067,7 +16067,7 @@ cat:[
   function v4HintTap(){ var tx = V4HINT.text; if (tx && V4.chatOpen) v4VoiceRun(tx); }   // 실행해도 글씨는 계속 돈다
   /* ============ 11차 ④: 말·글로 시키기 — 명령 파서 + Web Speech ============ */
   var V4VC = {
-    NEG: /하지\s*마|가지\s*마|열지\s*마|끄지\s*마|켜지\s*마|뽑지\s*마|심지\s*마|치우지\s*마|말자|말고|싫어|안\s*(?:가|해|할|갈)/,
+    NEG: /하지\s*마|가지\s*마|열지\s*마|끄지\s*마|켜지\s*마|뽑지\s*마|심지\s*마|치우지\s*마|줄이지\s*마|키우지\s*마|보지\s*마|주지\s*마|말자|말고|싫어|안\s*(?:가|해|할|갈)/,
     WALK: /(?:같이\s*)?산책\s*(?:을|를|이나|좀)?\s*(?:하러|나|시작)?\s*(?:하자|가자|나가자|해\s*줘|해\s*줄래|하러|시켜\s*줘|시키자|시작|할까|할래|갈까|갈래|가고\s*싶어|하고\s*싶어)|같이\s*산책|놀자|놀러\s*가자/,
     CMD: [   // [종류, 문장 어디에 있어도 되는 말, 문장 맨 앞에서 짧게 말했을 때만 되는 낱말]
       ['bgmoff', /(?:노래|음악|브금)\s*(?:를|을|좀)?\s*(?:꺼|끄자|꺼라|정지|멈춰|그만)/, null],
@@ -16078,11 +16078,32 @@ cat:[
       ['farm', /농사\s*(?:를|좀)?\s*(?:하자|짓|하러|시작|할까|해)|(?:텃밭|밭)\s*(?:으로|에|로)?\s*(?:가자|갈까|가\s*줘)/, /^(?:농사|텃밭)/],
       ['office', /사무실\s*(?:으로|로|에)?\s*(?:가자|갈까|가\s*줘|이동)/, /^사무실/],
       ['cat', /(?:묘사|고양이\s*방)\s*(?:으로|로|에)?\s*(?:가자|갈까|가\s*줘|이동)/, /^(?:고양이방|묘사$)/],
-      ['map', /(?:지도|배치도)\s*(?:를|좀)?\s*(?:열|보여|켜|보자)/, /^(?:지도|배치도|2d)/i]
+      ['map', /(?:지도|배치도)\s*(?:를|좀)?\s*(?:열|보여|켜|보자)/, /^(?:지도|배치도|2d)/i],
+      /* 12차 ⑤ */
+      ['voldown', /(?:노래|음악|브금|소리|볼륨)\s*(?:를|을)?\s*(?:좀|더|조금)?\s*(?:줄여|줄이자|작게|낮춰|내려)/, null],
+      ['volup', /(?:노래|음악|브금|소리|볼륨)\s*(?:를|을)?\s*(?:좀|더|조금)?\s*(?:키워|키우자|크게|높여|올려)/, null],
+      ['gift', /(?:선물\s*(?:상자|보따리)?|보따리|상자)\s*(?:를|을|좀)?\s*(?:열|받자|받을|받아|까\s*줘|까자|뜯|풀어)/, /^(?:선물|보따리)(?:\s*상자)?$/],
+      ['wardrobe', /옷장\s*(?:을|좀)?\s*(?:열|보여|보자|볼래)/, /^옷장$/],
+      ['shop', /상점\s*(?:을|좀|으로|에)?\s*(?:열|보여|보자|볼래|가자|갈래|갈까)/, /^상점$/],
+      ['codex', /도감\s*(?:을|좀)?\s*(?:열|보여|보자|볼래)/, /^도감$/],
+      ['attend', /출석\s*(?:부|체크|도장)?\s*(?:를|을|좀)?\s*(?:열|보여|보자|하자|할래|해\s*줘|찍)/, /^출석\s*(?:부|체크|도장)?$/],
+      ['lottery', /복권\s*(?:을|좀)?\s*(?:열|보여|보자|긁|하자|할래|뽑)/, /^복권$/],
+      ['roster', /명단\s*(?:을|좀)?\s*(?:열|보여|보자|볼래)/, /^명단$/]
     ],
+    /* 12차 ⑤: 아이 찾아가기 · 집에 데려다주기 · 장소로 가기 (위 명령이 아닐 때만 본다) */
+    HOME: /(?:(?:견사|집)|(?:^|\s)방)\s*(?:으로|로|에)(?:\s*(?:가자|가\s*줘|가|들어가|돌아가|데려다|보내)(?:자|줘|\s+줘|\s+주자)?)?(?=\s|$)|(?:^|\s)(?:들어가|돌아가)(?:자|\s*줘)?(?=\s|$)|데려다\s*(?:줘|주자|줄래|주세요|주라)/,
+    VISIT: /(?:(?:보러|만나러|찾으러|찾아|(?:한테|에게|애게)(?:로)?)\s*(?:가자|가\s*줘|가요|가\s*보자|가|갈까|갈래|나가자|이동)|보여\s*(?:줘|줄래|주세요|주라)|찾아\s*(?:줘|줄래|주세요|보자)|만나(?:자|고\s*싶어|게\s*해\s*줘|볼까|볼래)|보고\s*싶어)(?=\s|$)|(?:보러|만나러|찾으러|보여|찾아|만나|한테|에게|애게)$/,
+    PLACE: [   // [번호, 부를 이름, 말] — 좁은 말부터
+      ['left', '견사(좌)', '(?:왼쪽|좌측|좌)\\s*(?:큰\\s*)?견사|(?:큰\\s*)?견사\\s*(?:왼쪽|좌측|좌)'], ['right', '견사(우)', '(?:오른쪽|우측|우)\\s*(?:큰\\s*)?견사|(?:큰\\s*)?견사\\s*(?:오른쪽|우측|우(?!리))'],
+      ['ext', '외부 견사', '(?:외부|바깥|야외)\\s*견사'], ['small', '작은 견사', '(?:작은|간이)\\s*견사'], ['big', '큰 견사', '큰\\s*견사'], ['ken', '견사 안', '견사'],
+      ['yard', '운동장', '운동장'], ['road', '흙길', '흙\\s*길'], ['shed', '창고', '창고'], ['garden', '텃밭', '텃밭'], ['flower', '화단', '화단'],
+      ['office', '사무실', '사무실'], ['kkomul', '꼬물이방', '꼬물이\\s*방'], ['jjokomi', '쪼꼬미방', '쪼꼬미\\s*방'], ['cat', '고양이방', '고양이\\s*방'], ['cat', '묘사', '묘사']
+    ],
+    PGO: '\\s*(?:안쪽|안|앞|쪽)?\\s*(?:으로|로|에|을|를)?\\s*(?:(?:구경|보러)?\\s*(?:가자|가\\s*줘|가요|가\\s*보자|가|갈까|갈래|이동|이동해\\s*줘|들어가|들어가자)|구경|보러|보여\\s*줘|데려다\\s*줘|(?:으로|로))(?=\\s|$)',
     /* 이름으로 보지 않을 말 */
-    STOP: ['우리', '오늘', '지금', '이제', '빨리', '나랑', '나하고', '너랑', '같이', '함께', '강아지', '강쥐', '댕댕이', '아이', '애들', '얼른', '어서', '그냥', '좀', '한번', '한', '번', '다시', '또', '자', '야', '음', '어', '그럼', '그러면', '내일', '바로', '잠깐', '아무나', '아무', '하자', '가자', '해줘', '시작', '밖에', '운동장', '운동장에서', '이따', '다같이', '모두', '저기', '여기', '안녕'],
-    TAIL: /(?:이하고|하고|이랑|랑|이와|이야|한테|에게|아|야|이|와|과|을|를|은|는|도|님)$/
+    STOP: ['우리', '오늘', '지금', '이제', '빨리', '나랑', '나하고', '너랑', '같이', '함께', '강아지', '강쥐', '댕댕이', '아이', '애들', '얼른', '어서', '그냥', '좀', '한번', '한', '번', '다시', '또', '자', '야', '음', '어', '그럼', '그러면', '내일', '바로', '잠깐', '아무나', '아무', '하자', '가자', '해줘', '시작', '밖에', '운동장', '운동장에서', '이따', '다같이', '모두', '저기', '여기', '안녕',
+      '보러', '보여', '보여줘', '찾아', '찾아줘', '만나', '만나러', '한테', '에게', '애게', '가', '가줘', '가요', '줘', '구경', '이동', '들어가', '데려다', '데려다줘', '집', '집에', '집으로', '방', '방으로', '견사', '견사로', '선물', '상자', '창고', '텃밭', '화단', '흙길', '친구', '누구', '뭐'],
+    TAIL: /(?:이하고|하고|이랑|랑|이와|이야|한테|에게|애게|이네|아|야|이|와|과|을|를|은|는|도|님)$/
   };
   var V4JAMO = { V: 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ', C: 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ',
     T: ['', 'ㄱ', 'ㄲ', 'ㄳ', 'ㄴ', 'ㄵ', 'ㄶ', 'ㄷ', 'ㄹ', 'ㄺ', 'ㄻ', 'ㄼ', 'ㄽ', 'ㄾ', 'ㄿ', 'ㅀ', 'ㅁ', 'ㅂ', 'ㅄ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ'],
@@ -16121,6 +16142,8 @@ cat:[
     try {
       if (!on.length) Object.keys(ROSTER.kennels || {}).forEach(function(id){ (ROSTER.kennels[id].names || []).forEach(function(nm){ on.push({ id: '', name: nm, room: id, say: v4NameSay(nm) }); }); });
       (ROSTER.npcs || []).forEach(function(n){ if (n && n.name && !on.some(function(o){ return o.name === n.name; })) on.push({ id: '', name: n.name, room: '', say: v4NameSay(n.name), exact: true }); });
+      var wn = ESCORT.phase !== 'idle' && (ESCORT.guestName || (ESCORT.guest && ESCORT.guest.name));   // 12차 ⑤: 지금 같이 걷는 아이는 명단에 없어도 부를 수 있다
+      if (wn && !on.some(function(o){ return o.name === wn; })) on.push({ id: '', name: wn, room: ESCORT.k ? ESCORT.k.id : '', say: v4NameSay(wn), exact: true });
     } catch (e) {}
     return { on: on, off: off };
   }
@@ -16153,7 +16176,7 @@ cat:[
   function v4VoiceParse(text){
     var t = String(text == null ? '' : text).replace(/[.,!?~…·"'“”‘’()\[\]:;^*]+/g, ' ').replace(/\s+/g, ' ').trim();
     var no = { ok: false, kind: '', dogId: '', name: '', sim: 0 }; if (!t || V4VC.NEG.test(t)) return no;
-    function hit(kind, n){ return { ok: true, kind: kind, dogId: n ? n.dog.id : '', name: n ? n.dog.name : '', sim: n ? n.sim : 0, room: n ? n.dog.room : '', gone: !!(n && n.gone) }; }
+    function hit(kind, n){ return { ok: true, kind: kind, dogId: n ? n.dog.id : '', name: n ? n.dog.name : '', sim: n ? n.sim : 0, room: n ? n.dog.room : '', gone: !!(n && n.gone), place: kind === 'farm' && /텃밭/.test(t) && !/농사/.test(t) ? 'garden' : '' }; }
     if (V4VC.WALK.test(t)) return hit('walk', v4VoiceName(t.replace(V4VC.WALK, ' ')));
     if (/산책$/.test(t) && t.length <= 8){   // '산책' · '벅스 산책'
       var n0 = v4VoiceName(t.replace(/산책$/, ' '));
@@ -16161,7 +16184,20 @@ cat:[
     }
     for (var i = 0; i < V4VC.CMD.length; i++) if (V4VC.CMD[i][1].test(t)) return hit(V4VC.CMD[i][0]);
     if (!/닫|꺼|끄/.test(t)) for (i = 0; i < V4VC.CMD.length; i++) if (V4VC.CMD[i][2] && t.length <= 6 && V4VC.CMD[i][2].test(t)) return hit(V4VC.CMD[i][0]);
+    /* 12차 ⑤: {이름} 집으로 · {이름} 보러 · {장소}로 — 장소 이름이 섞여 있으면 아이 이름은 정확히 같을 때만 */
+    var pl = v4VoicePlace(t), nm = null;
+    function who(re){ var n = re.test(t) ? v4VoiceName(t.replace(re, ' ')) : null; return n && (n.sim >= 1 || (!pl && n.sim >= 0.6)) ? n : null; }
+    if (!/산책/.test(t) && (nm = who(V4VC.HOME))) return hit('gohome', nm);
+    if ((nm = who(V4VC.VISIT))) return hit('visit', nm);
+    if (pl){ var h = hit('place'); h.place = pl.id; h.label = pl.label; return h; }
     return no;
+  }
+  function v4VoicePlace(t){   // 12차 ⑤: 장소 이름만 짧게 말했거나, 장소 + 가자 · 이동 · 구경 …
+    for (var i = 0; i < V4VC.PLACE.length; i++){
+      var p = V4VC.PLACE[i];
+      if (new RegExp('^(?:' + p[2] + ')(?:\\s*안)?$').test(t) || new RegExp('(?:' + p[2] + ')' + V4VC.PGO).test(t)) return { id: p[0], label: p[1] };
+    }
+    return null;
   }
   function v4NearestOf(list){
     var H = S.human && S.human.root.position, best = null, bd = 1e9; if (!H) return null;
@@ -16169,7 +16205,9 @@ cat:[
     return best;
   }
   function v4ToastDropTips(){   // 지나가다 뜬 '○○ · 피드 보기 ›' 같은 안내는 비켜 준다 (보상·진행 안내는 그대로)
-    V4TQ.list = V4TQ.list.filter(function(q){ return !q.fn || q.key.indexOf('dragdonor:') === 0; });
+    var mine = /^(?:v52in:|v52go:|vcgo:|vcvol$|vcnone$|vcgone$|vcnogo$)/;   // 12차 ⑤: 바로 앞 명령·방 안내는 새 명령 안내가 덮는다
+    V4TQ.list = V4TQ.list.filter(function(q){ return (!q.fn || q.key.indexOf('dragdonor:') === 0) && !mine.test(q.key); });
+    if (mine.test(V4.toastKey)) v4ToastOff();
     var t = v4Dom('v4toast'); if (t && t.__fn && V4.toastKey.indexOf('dragdonor:') !== 0) v4HideToast();
   }
   function v4ToastFirst(text, ms, key){   // 방금 시킨 일의 안내를 대기열 맨 앞에 (같은 산책의 대기열·통로 안내는 덮는다)
@@ -16177,10 +16215,89 @@ cat:[
     if (V4.toastKey.indexOf('careadd:') === 0) v4ToastOff();
     if (V4.toastKey) V4TQ.list.unshift({ text: text, fn: null, ms: ms, key: key, ng: false }); else v4Toast(text, null, ms, key);
   }
+  /* ---------- 12차 ⑤: 음성·채팅 명령 확장 ---------- */
+  function v4VcGo(fn, text){   // 기존 이동 함수를 부르고, 그 함수가 띄운 안내 자리에 이 문구를 보여 준다
+    var k0 = V4.toastKey, q0 = V4TQ.list.slice(), ok = !!fn(), fresh = V4.toastKey && V4.toastKey !== k0;
+    if (!ok){ if (!fresh && V4TQ.list.length <= q0.length) v4Toast('지금은 갈 수 없는 자리예요', null, 2000, 'vcnogo'); return false; }
+    V4TQ.list = V4TQ.list.filter(function(q){ return q0.indexOf(q) >= 0; });
+    if (fresh) v4ToastOff();
+    v4ToastFirst(text, 2400, 'vcgo:' + text);
+    return true;
+  }
+  function v4VcWalkTo(x, z){   // A* 로 닿는 가장 가까운 자리까지
+    if (!S.human) return false;
+    if (NAV.ready && !navReachable(x, z)){ var g = v4InFence(x, z) ? v4FenceNearest(x, z, 140) : null, i = g ? -1 : navNearestFree(x, z, 140, true); if (g || i >= 0){ g = g || navCellXZ(i); x = g.x; z = g.z; } }
+    return !!startTapWalk(x, z);
+  }
+  function v4VcRoom(id){   // 방 4곳: 문으로 들어가기 · 산책 중이면 산책을 끊지 않고 같이 들렀다 온다
+    var rm = V52.rooms[id]; if (!rm) return false;
+    if (S.strolling) return !!gotoKennelDog({ cell: id });
+    if (!V52.active || V52.active === id) return v52GoEnter(id);
+    if (v4HardBusy() || !startTapWalk(rm.inSpot.x, rm.inSpot.z)) return false;   // 다른 방 안에서 출발
+    V52.wantRoom = id; return true;
+  }
+  function v4VcCorridor(cellId){   // 견사 안 통로 가운데
+    var c = L.cells.filter(function(q){ return q.id === cellId; })[0]; if (!c) return false;
+    var x = wx(c.center[0]), z = v49CorrZ(x);
+    return (S.strolling || v4EscortActive()) ? v4VcWalkTo(x, z) : !!startTapWalk(x, z);
+  }
+  function v4VcNearCell(ids){
+    var c = v4NearestOf(L.cells.filter(function(q){ return ids.indexOf(q.id) >= 0; }).map(function(q){ return { id: q.id, x: wx(q.center[0]), z: wz(q.center[1]) }; }));
+    return c ? c.id : '';
+  }
+  function v4VcPlace(id){
+    if (V52.rooms[id]) return v4VcRoom(id);
+    if (id === 'left' || id === 'right') return v4VcCorridor(id === 'left' ? 'L-C' : 'R-C');
+    if (id === 'big' || id === 'ken') return v4VcCorridor(v4VcNearCell(['L-C', 'R-C']));
+    if (id === 'ext' || id === 'small') return !!gotoKennelDog({ cell: v4VcNearCell(id === 'ext' ? ['2-1', '2-2', '3-1', '3-2', '3-3'] : ['gani', 'gani2']) });
+    if (id === 'yard') return !!gotoKennelDog({ cell: 'yard' });
+    if (id === 'road'){ var ps = []; V4ROUTE.ways.gate.forEach(function(w){ w.p.forEach(function(q){ if (navReachable(q[0], q[1])) ps.push({ x: q[0], z: q[1] }); }); }); var r = v4NearestOf(ps); return !!r && v4VcWalkTo(r.x, r.z); }
+    if (id === 'shed'){   // 파란 창고 회색 문 앞
+      var sh = v4ShedInfo(); return !!sh && v4VcWalkTo(sh.x + sh.ox * 0.35, sh.z + sh.oz * 0.35);
+    }
+    var sl = v4NearestOf((P2.slots || []).filter(function(q){ return q.bed && (id === 'garden' || q.bed.garden === 'F'); })); if (!sl) return false;   // 텃밭 · 화단
+    var sp = v4NearestPlotStand(sl); return v4VcWalkTo(sp.x, sp.z);
+  }
+  function v4VcPlaceGo(id, label){ v4GardenRunStop(); return v4VcGo(function(){ return v4VcPlace(id); }, v4Ro(label) + ' 가요'); }
+  function v4VcVisit(r, text){   // 아이가 사는 곳으로
+    if (v4WalkActive() || v4HardBusy()){ v4WalkToggle(); return false; }   // 기존 '산책 중이에요' · '다른 동작 중' 안내
+    v4GardenRunStop();
+    var k = ROSTER.kennels && ROSTER.kennels[r.room], rm = V52.rooms[r.room];
+    return v4VcGo(function(){
+      if (k){ v49WalkToKennel(k); v35PickKennel(k); return true; }
+      if (rm && V52.active === r.room){ var it = (V52.dogs[r.room] || []).filter(function(q){ return q.name === r.name; })[0]; return it ? v4VcWalkTo(it.root.position.x, it.root.position.z + 0.3) : true; }
+      return rm ? v4VcRoom(r.room) : v4WalkToDog({ name: r.name, room: r.room });
+    }, text);
+  }
+  function v4VcRoomName(room){ return (ROSTER.kennels && ROSTER.kennels[room]) ? '견사' : (V4_ROOM_LABEL[room] || V4_ROOM_SUB[room] || '운동장'); }
+  function v4VcHome(r){   // 지금 같이 걷는 아이면 데려다주기 · 아니면 그 아이 집으로 보러 가기
+    var on = [ESCORT.guestName, ESCORT.guest && ESCORT.guest.name, S.strollGuest && S.strollGuest.name, S.edgeDog && S.edgeDog.name].indexOf(r.name) >= 0;
+    if (on && v4WalkActive()){
+      if (ESCORT.phase === 'back' || ESCORT.phase === 'in'){ v4Toast(v4NameSay(r.name) + ' 집에 데려다주는 중이에요', null, 2200, 'vchome'); return true; }
+      if (ESCORT.phase === 'idle'){ stopStroll(); return true; }
+      return v35EscortReturn();
+    }
+    return v4VcVisit(r, '이미 ' + v4VcRoomName(r.room) + '에 있어요 — 보러 갈게요!');
+  }
+  function v4VcSheet(kind){
+    if ((kind === 'attend' || kind === 'lottery') && !v4Dom('v4lottery')){   // 복권 · 출석 시트는 v4.20 (79번)에서 화면에서 뺐다 — 되살리지 않고 알려만 준다
+      v4Toast((kind === 'attend' ? '출석 달력은' : '복권은') + ' 지금 쉬고 있어요', null, 2200, 'vcnone'); return false;
+    }
+    if (V4.chatOpen) v4BarClose(false);
+    if (kind === 'wardrobe') v4OpenWardrobe(); else if (kind === 'shop') v4OpenShop(); else if (kind === 'codex') v4OpenCodex();
+    else if (kind === 'roster') v4OpenRoster(); else v4LotteryOpen(kind === 'attend' ? 'cal' : 'pocket');
+    return true;
+  }
   function v4VoiceAct(r){   // 알아들은 명령 실행 — 이미 있는 기능만 부른다
     var busyWalk = v4WalkActive() || v4HardBusy(), ok = false;
+    if (r.gone){ v4Toast(v4NameSay(r.name) + (v4HasBatchim(v4NameSay(r.name)) ? '은' : '는') + ' 지금 보호소에 없어요', null, 2400, 'vcgone'); return false; }
+    if (r.kind === 'visit') return v4VcVisit(r, v4NameSay(r.name) + ' 보러 가는 중...');
+    if (r.kind === 'gohome') return v4VcHome(r);
+    if (r.kind === 'place') return v4VcPlaceGo(r.place, r.label);
+    if (r.kind === 'gift'){ if (v4GiftTap()) return true; v4Toast('지금은 받을 선물이 없어요', null, 2000, 'vcnone'); return false; }
+    if (r.kind === 'volup' || r.kind === 'voldown'){ v4Toast('볼륨 ' + Math.round(setBgmVol((P2.bgm.vol || 0) + (r.kind === 'volup' ? 0.15 : -0.15)) * 100) + '%', null, 1800, 'vcvol'); return true; }
+    if (/^(?:wardrobe|shop|codex|attend|lottery|roster)$/.test(r.kind)) return v4VcSheet(r.kind);
     if (r.kind === 'walk'){
-      if (r.gone){ v4Toast(v4NameSay(r.name) + (v4HasBatchim(v4NameSay(r.name)) ? '은' : '는') + ' 지금 보호소에 없어요', null, 2400, 'vcgone'); return false; }
       if (busyWalk) return v4WalkToggle();   // 산책 중·바쁨 안내는 기존 문구 그대로
       v4GardenRunStop();
       if (r.name){
@@ -16202,8 +16319,10 @@ cat:[
     if (r.kind === 'weed'){
       var w = v4NearestOf((V37CRIT.weeds || []).filter(function(x){ return !x.pulled; }));
       if (!w){ v4Toast('뽑을 잡초가 없어요', null, 2000, 'vcnone'); return false; }
-      v37TapWeed(w); return true;
+      if (S.strolling) v4StrollDetourGo('weed', w, w.x, w.z); else v37TapWeed(w);   // 12차 ⑤: 산책 중이면 같이 가서 뽑고 다시 산책
+      return true;
     }
+    if (r.kind === 'farm' && r.place && !v4GardenCounts().ripe && v4Seeds() <= 0) return v4VcPlaceGo(r.place, '텃밭');   // 12차 ⑤: '텃밭 가자' 인데 할 농사가 없으면 가기만
     if (r.kind === 'plant') return v4GardenGo('plant');
     if (r.kind === 'farm') return v4GardenGo(v4GardenCounts().ripe > 0 ? 'harvest' : 'plant');   // 씨앗도 없으면 '씨앗이 없어요'(기존 안내)
     if (r.kind === 'office' || r.kind === 'cat'){
@@ -20545,7 +20664,7 @@ cat:[
               rects: { bar: rc('v4bar'), close: rc('v4-bar-close'), send: rc('v4-bar-send'), mic: rc('v4-mic-btn'), sprout: rc('v4-garden-btn'), paw: rc('v4-walk-btn'), stop: rc('v4-bar-stop'), input: rc('v4-chat-input') } };
           },
           v4voice: {   // 11차 ④ 검수용 — 파서 · 실행 · 듣기 화면 시뮬레이션
-            parse: function(t){ var r = v4VoiceParse(t); return { ok: r.ok, kind: r.kind, dogId: r.dogId, name: r.name, sim: r.sim }; }, run: v4VoiceRun,
+            parse: function(t){ var r = v4VoiceParse(t); return { ok: r.ok, kind: r.kind, dogId: r.dogId, name: r.name, sim: r.sim, place: r.place || '' }; }, run: v4VoiceRun,
             simulateListening: function(t){ v4MicDrop(true); v4MicOpen(); V4MIC.sim = true; V4MIC.interim = String(t || ''); v4MicLive(); return window.__world.v4voice.state(); },
             simulateInterim: function(t){ V4MIC.interim = String(t || ''); v4MicLive(); return window.__world.v4voice.state(); },
             simulateFinal: function(t){ v4MicFinal(t); return window.__world.v4voice.state(); },
