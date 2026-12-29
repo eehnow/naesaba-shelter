@@ -14177,6 +14177,7 @@ cat:[
         else if (!tr.again && performance.now() < tr.until) v4TreatGo(td, true);
       }
     }
+    if (S.pendingGift){ S.pendingGift = null; if (v4GiftDist() < 1.35) v4GiftTapNow(); }   // 13차 ⑧
     if (S.pendingPlot){ var p = S.pendingPlot; S.pendingPlot = null; if (p && p.slot) v37DoPlotAct(p.slot, p.act); }
     if (S.pendingPropAct){ try { v4PropActOnArrive(); } catch (ePa) {} }
   }
@@ -14632,6 +14633,7 @@ cat:[
       if (S.pendingMouse && !S.pendingMouse.alive) S.pendingMouse = null;
       if (S.pendingDog && (!S.pendingDog.dog || !S.pendingDog.dog.root)) S.pendingDog = null;
       if (S.pendingTreat && now > S.pendingTreat.until && !S.tapActive) S.pendingTreat = null;
+      if (S.pendingGift && now > S.pendingGift.until && !S.tapActive) S.pendingGift = null;
     } catch (e4) {}
   }
 
@@ -16045,7 +16047,7 @@ cat:[
   }
   /* 11차 ③: 글씨 토스트 — 3.5~4초마다 섞어 가며 한 줄씩. 직전 3개와 같은 말(이름 문장은 같은 이름)은 피한다 */
   var V4HINT = { timer: 0, fade: 0, text: '', deck: [], recent: [], names: [], log: [],
-    POOL: ['', '', '', '똥 치워줘', '잡초 뽑아', '농사하자', '씨앗 심어', '사무실 가자', '묘사로 가자', '노래 꺼줘', '지도 열어줘', '선물 상자 열어줘'] };   // '' = {이름}아/야 산책하자 (고를 때마다 다른 아이)
+    POOL: ['', '', '', '똥 치워줘', '잡초 뽑아', '농사하자', '씨앗 심어', '사무실 가자', '묘사로 가자', '노래 꺼줘', '지도 열어줘', '선물 열어줘'] };   // '' = {이름}아/야 산책하자 (고를 때마다 다른 아이)
   function v4HasBatchim(w){ var c = String(w || '').charCodeAt(String(w || '').length - 1) - 0xAC00; return c >= 0 && c < 11172 && c % 28 > 0; }
   function v4HintName(){
     var nm = '';
@@ -16093,7 +16095,7 @@ cat:[
   function v4HintTap(){ var tx = V4HINT.text; if (tx && V4.chatOpen) v4VoiceRun(tx); }   // 실행해도 글씨는 계속 돈다
   /* ============ 11차 ④: 말·글로 시키기 — 명령 파서 + Web Speech ============ */
   var V4VC = {
-    NEG: /하지\s*마|가지\s*마|열지\s*마|끄지\s*마|켜지\s*마|뽑지\s*마|심지\s*마|치우지\s*마|줄이지\s*마|키우지\s*마|보지\s*마|주지\s*마|쓰다듬지\s*마|만지지\s*마|뛰지\s*마|앉지\s*마|달리지\s*마|말자|말고|싫어|안\s*(?:가|해|할|갈)/,
+    NEG: /하지\s*마|가지\s*마|열지\s*마|끄지\s*마|켜지\s*마|뽑지\s*마|심지\s*마|치우지\s*마|줄이지\s*마|키우지\s*마|보지\s*마|받지\s*마|주지\s*마|쓰다듬지\s*마|만지지\s*마|뛰지\s*마|앉지\s*마|달리지\s*마|말자|말고|싫어|안\s*(?:가|해|할|갈|열)/,
     WALK: /(?:같이\s*)?산책\s*(?:을|를|이나|좀)?\s*(?:하러|나|시작)?\s*(?:하자|가자|나가자|해\s*줘|해\s*줄래|하러|시켜\s*줘|시키자|시작|할까|할래|갈까|갈래|가고\s*싶어|하고\s*싶어)|같이\s*산책|놀자|놀러\s*가자/,
     CMD: [   // [종류, 문장 어디에 있어도 되는 말, 문장 맨 앞에서 짧게 말했을 때만 되는 낱말]
       ['bgmoff', /(?:노래|음악|브금)\s*(?:를|을|좀)?\s*(?:꺼|끄자|꺼라|정지|멈춰|그만)/, null],
@@ -16108,7 +16110,7 @@ cat:[
       /* 12차 ⑤ */
       ['voldown', /(?:노래|음악|브금|소리|볼륨)\s*(?:를|을)?\s*(?:좀|더|조금)?\s*(?:줄여|줄이자|작게|낮춰|내려)/, null],
       ['volup', /(?:노래|음악|브금|소리|볼륨)\s*(?:를|을)?\s*(?:좀|더|조금)?\s*(?:키워|키우자|크게|높여|올려)/, null],
-      ['gift', /(?:선물\s*(?:상자|보따리)?|보따리|상자)\s*(?:를|을|좀)?\s*(?:열|받자|받을|받아|까\s*줘|까자|뜯|풀어)/, /^(?:선물|보따리)(?:\s*상자)?$/],
+      ['gift', /선물|(?:보따리|상자)\s*(?:를|을|좀)?\s*(?:열|받자|받을|받아|까\s*줘|까자|뜯|풀어)/, /^보따리$/],   // 13차 ⑧: '선물' 한마디면 된다
       ['wardrobe', /옷장\s*(?:을|좀)?\s*(?:열|보여|보자|볼래)/, /^옷장$/],
       ['shop', /상점\s*(?:을|좀|으로|에)?\s*(?:열|보여|보자|볼래|가자|갈래|갈까)/, /^상점$/],
       ['codex', /도감\s*(?:을|좀)?\s*(?:열|보여|보자|볼래)/, /^도감$/],
@@ -18423,7 +18425,24 @@ cat:[
       else { lb.style.visibility = ''; lb.style.transform = 'translate(' + sx.toFixed(1) + 'px,' + sy.toFixed(1) + 'px) translate(-50%,-100%)'; }
     }
   }
+  /* 13차 ⑧: 가까우면 바로 열고, 멀면 사람이 상자 앞까지 걸어가서 연다 */
+  function v4GiftDist(){ return S.human ? Math.hypot(S.human.root.position.x - V4GIFT.x, S.human.root.position.z - V4GIFT.z) : null; }
   function v4GiftTap(){
+    if (V4GIFT.anim) return true;
+    if (!V4GIFT.shown && !v4GiftPending()) return false;
+    if (!V4GIFT.shown || !S.human || V52.active) return v4GiftTapNow();   // 상자가 아직 안 보이거나 방 안이면 12차 그대로 바로 받는다
+    var dist = v4GiftDist();
+    if (dist <= 1.05){ S.pendingGift = null; return v4GiftTapNow(); }
+    if (S.strolling || v4HardBusy()){ v4Toast('산책 끝나면 선물 상자를 열어요', null, 2200, 'giftwait'); return true; }
+    var H = S.human.root.position, sx = V4GIFT.x + (H.x - V4GIFT.x) / dist * 0.45, sz = V4GIFT.z + (H.z - V4GIFT.z) / dist * 0.45;
+    if (NAV.ready && !navReachable(sx, sz)){ var ni = navNearestFree(sx, sz, 40, true); if (ni >= 0){ var np = navCellXZ(ni); sx = np.x; sz = np.z; } }
+    v4GardenRunStop();
+    S.pendingGift = { until: performance.now() + 9000 };
+    if (!startTapWalk(sx, sz, true)){ S.pendingGift = null; return v4GiftTapNow(); }   // 길이 없으면 바로 연다 (선물을 못 받는 일이 없게)
+    v4Toast('선물 상자한테 걸어가는 중...', null, 2200, 'giftgo');
+    return true;
+  }
+  function v4GiftTapNow(){
     if (V4GIFT.anim) return true;
     if (!V4GIFT.shown && !v4GiftPending()) return false;
     var C = w3dCareExt(), b = null;
@@ -20785,7 +20804,8 @@ cat:[
           },
           v4react: { play: function(key, name, dur){ var d = (typeof key === 'object') ? key : v4FindAnimal(key) || (ROSTER.npcs || [])[0]; var k = v4ReactPlay(d, name || 'wag', dur || 1.5); return { play: !!k, name: d && d.name, bones: k ? k.bones.length : 0 }; }, active: function(){ return V4_REACT.act.map(function(k){ return { name: k.name, dog: k.d && k.d.name }; }); }, list: function(){ return Object.keys(V4REACTS); } },
           v4propact: { keys: Object.keys(V4_PROP_ACT), interact: function(k){ return v4PropInteract(k); }, tapTest: function(k){ return v4PropTap(k); }, sitting: function(){ return V4_SIT.active; }, nearest: function(x, z){ var d = v4NearestAnimal(x, z, false, 3.4); return d ? d.name : null; } },
-          v4gift: { list: function(){ return v4GiftList().map(function(g){ return { id: g.id, name: g.name }; }); }, give: v4GiftAssign, of: v4GiftOf, active3d: function(){ return Object.keys(V4GIFT3D); } },
+          /* 13차 ⑧: v4gift() = 복귀 선물상자 상태 · 기존 v4gift.list/give/of/active3d 도 그대로 */
+          v4gift: Object.assign(function(){ var gd = v4GiftDist(); return { shown: !!V4GIFT.shown, pending: !!v4GiftPending(), walking: !!S.pendingGift, dist: (gd === null ? null : +gd.toFixed(2)), anim: !!V4GIFT.anim }; }, { list: function(){ return v4GiftList().map(function(g){ return { id: g.id, name: g.name }; }); }, give: v4GiftAssign, of: v4GiftOf, active3d: function(){ return Object.keys(V4GIFT3D); } }),
           v4sound: { master: v4Master, rain: function(){ try { return WX && WX.rainGain ? WX.rainGain.gain.value : null; } catch (e) { return null; } }, duck: function(){ return V4SOUND.duck; }, sfx: v4Sfx, rainState: function(){ try { return WX && WX.audio ? WX.audio.state : null; } catch (e) { return null; } }, bgmVol: function(){ try { return P2.bgm.audio ? P2.bgm.audio.volume : null; } catch (e) { return null; } }, applyMaster: v4ApplyMaster },
           v4doorfilter: { doors: function(){ return DOORS.map(function(d){ return { tag: d.tag || '', x: +(d.hx || 0).toFixed(2), z: +(d.hz || 0).toFixed(2), target: d.target, cur: +(d.cur || 0).toFixed(2), gate: !!d.gate }; }); }, allowed: function(i){ return v4DoorAllowed(DOORS[i]); } },
           v4soft: { list: function(){ return v4SoftEnsure().map(function(s){ return { key: s.key, x: +s.x.toFixed(2), z: +s.z.toFixed(2), r: s.r }; }); }, route: function(fx, fz, tx, tz){ return planRoute(fx, fz, tx, tz); }, navLine: function(ax, az, bx, bz){ return navLine({ x: ax, z: az }, { x: bx, z: bz }); } },
