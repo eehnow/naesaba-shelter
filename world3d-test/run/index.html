@@ -46,7 +46,7 @@
   #btext small{font-weight:700; color:var(--muted); font-size:11px; letter-spacing:.02em;}
   #btext span{overflow:hidden; text-overflow:ellipsis;}
   #views{position:fixed; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom,0px) + 88px); display:flex; background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:4px; gap:2px; box-shadow:var(--shadow); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); z-index:2;}
-  #views button{appearance:none; border:0; background:transparent; color:var(--muted); font-family:inherit; font-weight:700; font-size:14px; line-height:1; width:64px; height:40px; border-radius:999px; cursor:pointer;}
+  #views button{appearance:none; border:0; background:transparent; color:var(--muted); font-family:inherit; font-weight:700; font-size:14px; line-height:1; width:58px; height:40px; border-radius:999px; cursor:pointer;}
   #views button.on{background:var(--accent); color:var(--accent-ink);}
   #nav{position:fixed; left:14px; right:14px; bottom:calc(env(safe-area-inset-bottom,0px) + 20px); display:flex; align-items:center; justify-content:space-between; gap:10px; z-index:2;}
   #nav button{appearance:none; width:58px; height:58px; flex:0 0 58px; border-radius:999px; border:1px solid var(--line); background:var(--panel); color:var(--ink); font-size:20px; line-height:1; box-shadow:var(--shadow); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); display:flex; align-items:center; justify-content:center; cursor:pointer;}
@@ -73,6 +73,8 @@
   #qaDel.on{background:#c0392f; border-color:#c0392f; color:#ffffff;}
   #qaCopy{color:var(--ink); font-variant-numeric:tabular-nums;}
   #qaCopy:disabled{opacity:.45; cursor:default;}
+  #qaClear{color:var(--muted); padding:0 9px !important;}
+  #qaClear:disabled{opacity:.45; cursor:default;}
   @media (max-width:350px){ #qa{gap:4px;} #qa button{padding:0 7px; font-size:12px;} }
   #toast{position:fixed; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom,0px) + 324px); max-width:calc(100vw - 28px); padding:9px 15px; border-radius:999px; background:rgba(29,40,34,.9); color:#fff; font-size:12.5px; font-weight:700; line-height:1.25; text-align:center; letter-spacing:.01em; opacity:0; pointer-events:none; transition:opacity .18s; z-index:9; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
   #toast.show{opacity:1;}
@@ -139,6 +141,7 @@
   <button type="button" data-v="back">뒤</button>
   <button type="button" data-v="side">옆</button>
   <button type="button" data-v="q34">3/4</button>
+  <button type="button" data-v="free">자유</button>
 </div>
 
 <div id="nav">
@@ -152,6 +155,7 @@
   <button type="button" id="qaFix" aria-pressed="false">△ 수정</button>
   <button type="button" id="qaDel" aria-pressed="false">X 삭제</button>
   <button type="button" id="qaCopy" disabled>체크 0개 복사</button>
+  <button type="button" id="qaClear" disabled>전체 해제</button>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="qaSheet" role="dialog" aria-modal="true" aria-label="검수 결과 복사">
@@ -164,7 +168,7 @@
       <button type="button" id="qaSheetClose">닫기</button>
     </div>
     <div class="qa-sheet-foot">
-      <button type="button" id="qaReset">전체 초기화</button>
+      <button type="button" id="qaReset">전체 해제</button>
     </div>
   </div>
 </div>
@@ -174,6 +178,7 @@
 
 <script src="../vendor/three.min.js"></script>
 <script src="../vendor/GLTFLoader.js"></script>
+<script src="../vendor/OrbitControls.js"></script>
 <script src="../vendor/meshopt_decoder.js"></script>
 <script src="../assets/anim/anim_pack_retarget.js?v=1229a"></script>
 <script>
@@ -571,7 +576,7 @@ var DEFS = [
 
   /* ---------- 강아지: FeralMotion Labrador 19동작 → 견종별 리타게팅(RT_*) + 견종 원본 9클립 = 28클립 · ◀ 견종 ▶ 7종 ---------- */
   var DOG_DIR = 'dogs/';
-  var DOG_V = 'sf9';
+  var DOG_V = 'sf10';
   var DOG_BREEDS = [
     { key: 'baekgu', name: '백구', file: 'baekgu_rt19.glb', rebased: false },
     { key: 'hwanggu', name: '황구', file: 'hwanggu_rt19.glb', rebased: false },
@@ -689,6 +694,7 @@ var DEFS = [
 
   var list = [], idx = 0, filter = 'all', curDef = null, current = null;
   var view = 'front';
+  var freeView = false, orbit = null;   /* 자유 시점: 끌어서 돌리기 · 두 손가락으로 확대/축소 (앞·뒤·옆·3/4 누르면 해제) */
   var frozen = false;
   var clock = null, lastT = 0;
   var hasSample = false;
@@ -856,6 +862,7 @@ var DEFS = [
     var d = new THREE.Vector3(v.dir[0], v.dir[1], v.dir[2]).normalize();
     var ty = fit.cy - (fit.shiftPx || 0) * (fit.upp || 0);
     var target = new THREE.Vector3(fit.cx, ty, fit.cz);
+    if (freeView && orbit){ orbit.target.copy(target); orbit.update(); return; }
     var pos = target.clone().addScaledVector(d, camDist);
     pos.y = target.y + v.elev * camDist;
     camera.position.copy(pos);
@@ -863,10 +870,35 @@ var DEFS = [
   }
 
   function setView(v){
+    if (v === 'free'){ setFreeView(true); return; }
     if (!VIEWS[v]) return;
+    setFreeView(false);
     view = v;
     viewBtns.forEach(function(b){ b.className = (b.getAttribute('data-v') === v) ? 'on' : ''; });
     applyView();
+    renderOnce();
+  }
+  function setFreeView(on){
+    if (on === freeView) return;
+    if (on && !THREE.OrbitControls) return;
+    freeView = on;
+    if (on){
+      if (!orbit){
+        orbit = new THREE.OrbitControls(camera, renderer.domElement);
+        orbit.enablePan = false;
+        orbit.enableDamping = false;
+        orbit.rotateSpeed = 0.8;
+        orbit.minDistance = 0.3;
+        orbit.maxDistance = 12;
+        orbit.addEventListener('change', renderOnce);
+      }
+      orbit.enabled = true;
+      applyView();
+      viewBtns.forEach(function(b){ b.className = (b.getAttribute('data-v') === 'free') ? 'on' : ''; });
+      showToast('끌어서 돌리고, 두 손가락으로 확대·축소해요');
+    } else if (orbit){
+      orbit.enabled = false;
+    }
     renderOnce();
   }
 
@@ -1500,7 +1532,7 @@ var DEFS = [
   var qa = { items: {}, seq: 0 };
   var qaEl = $('qa'), qaPassBtn = $('qaPass'), qaFixBtn = $('qaFix'), qaDelBtn = $('qaDel'), qaCopyBtn = $('qaCopy');
   var qaSheet = $('qaSheet'), qaSheetText = $('qaSheetText'), qaSheetHint = $('qaSheetHint');
-  var qaResetBtn = $('qaReset'), qaResetArmed = false, qaResetTimer = null;
+  var qaResetBtn = $('qaReset'), qaResetArmed = false, qaResetTimer = null, qaClearBtn = $('qaClear');
   var toastEl = $('toast'), toastTimer = null, qaOpen = false;
 
   function showToast(msg){
@@ -1601,6 +1633,7 @@ var DEFS = [
     var n = qaCount();
     qaCopyBtn.textContent = '체크 ' + n + '개 복사';
     qaCopyBtn.disabled = (n === 0);
+    if (qaClearBtn) qaClearBtn.disabled = (n === 0);
   }
 
   function qaToggle(kind){
@@ -1631,29 +1664,24 @@ var DEFS = [
     qaSheet.className = '';
     qaOpen = false;
   }
-  /* 복사 시트 안의 전체 초기화 — 첫 탭은 확인, 3초 안에 한 번 더 누르면 모두 삭제 */
+  /* 전체 해제 — 메인 화면 버튼·복사 시트 버튼 모두 확인 창 한 번 */
   function disarmQaReset(){
     qaResetArmed = false;
     if (qaResetTimer){ clearTimeout(qaResetTimer); qaResetTimer = null; }
-    if (qaResetBtn){ qaResetBtn.className = ''; qaResetBtn.textContent = '전체 초기화'; }
+    if (qaResetBtn){ qaResetBtn.className = ''; qaResetBtn.textContent = '전체 해제'; }
   }
-  function qaResetClick(){
-    if (!qaCount()){ disarmQaReset(); showToast('초기화할 체크가 없어요'); return; }
-    if (!qaResetArmed){
-      qaResetArmed = true;
-      qaResetBtn.className = 'armed';
-      qaResetBtn.textContent = '한 번 더 누르면 모두 지워요';
-      qaResetTimer = setTimeout(disarmQaReset, 3000);
-      return;
-    }
-    disarmQaReset();
+  function qaClearAll(){
+    var n = qaCount();
+    if (!n){ showToast('지울 체크가 없어요'); return; }
+    if (!window.confirm(n + '개 체크를 모두 지울까요?')) return;
     qa.items = {};
     qa.seq = 0;
     qaSave();
     updateQaUI();
-    closeQaSheet();
+    if (qaOpen) closeQaSheet();
     showToast('검수 체크를 모두 지웠어요');
   }
+  function qaResetClick(){ qaClearAll(); }
   function qaCopy(){
     var n = qaCount();
     if (!n) return;
@@ -1687,6 +1715,7 @@ var DEFS = [
     $('qaSheetCopy').addEventListener('click', qaSheetCopyClick);
     $('qaSheetClose').addEventListener('click', closeQaSheet);
     if (qaResetBtn) qaResetBtn.addEventListener('click', qaResetClick);
+    if (qaClearBtn) qaClearBtn.addEventListener('click', qaClearAll);
     qaSheet.addEventListener('click', function(e){ if (e.target === qaSheet) closeQaSheet(); });
     window.addEventListener('keydown', function(e){ if (e.key === 'Escape' && qaOpen) closeQaSheet(); });
     updateQaUI();
@@ -1765,6 +1794,7 @@ var DEFS = [
   stage.addEventListener('touchstart', function(e){ if (e.touches.length === 1){ tx0 = e.touches[0].clientX; ty0 = e.touches[0].clientY; } }, { passive: true });
   stage.addEventListener('touchend', function(e){
     if (tx0 == null) return;
+    if (freeView){ tx0 = null; return; }                /* 자유 시점에서는 끌기가 회전이라 스와이프 넘기기 끔 */
     var t = e.changedTouches[0]; var dx = t.clientX - tx0, dy = t.clientY - ty0;
     tx0 = null;
     if (Math.abs(dx) >= 42 && Math.abs(dx) > Math.abs(dy) * 1.4){ if (dx < 0) next(); else prev(); }
