@@ -12655,7 +12655,7 @@ cat:[
     if (!chk.ok) return null;
     var H = S.human, act = H.actions[name];
     var meta = v4AnimMeta(name) || {}, full = meta.duration || 1.5;
-    var dur = Math.max(0.5, Math.min((durMs || 1800) / 1000, full));
+    var dur = opts.hold ? (durMs || 1800) / 1000 : Math.max(0.5, Math.min((durMs || 1800) / 1000, full));   // 9차 ⑨: hold = 클립 끝 자세를 durMs 동안 유지
     if (V4ANIM.oneshot) v4AnimEndOneShot(false);
     var prev = H.current;
     if (prev && prev !== act && prev.isRunning()) prev.fadeOut(0.16);
@@ -17159,7 +17159,7 @@ cat:[
   /* ---------- 5b) v3 생활 모션 — 아바타가 멍 때릴 때 가끔 호미질·삽질·빗자루질 ---------- */
   function v4IdleMotion(now){
     if (!S.ready || !S.human || !S.human.model) return;
-    if (S.strolling || S.tapActive || S.mode !== 'Idle') return;
+    if (S.strolling || S.tapActive || S.mode !== 'Idle' || V4_SIT.active) return;   // 9차 ⑨: 앉아 있는 동안 삽질 같은 생활 모션 금지
     if (typeof ESCORT !== 'undefined' && ESCORT.phase && ESCORT.phase !== 'idle') return;
     if (typeof V4 !== 'undefined' && (V4.chatOpen || V4.drawerOpen || V4.sheetOpen)) return;
     try { if (v4FeedIsOpen()) return; } catch (eFd0) {}
@@ -17265,7 +17265,7 @@ cat:[
   var V4SOFT = { list: [], dirty: true, lastBuild: 0 };
   function v4SideOf(k){ return (/^([LR])-/.exec(String((k && k.id) || '')) || [])[1] || ''; }   // 9차 ⑧: 견사 id → 통로 쪽
   var V4DOORF = { on: true, force: null, out: null };   // force = { tag, until } : 지금 들어가 본 견사 문 1개만 강제로 열림 (5차 패치)
-  var V4_SIT = { active: false, until: 0, y0: 0 };
+  var V4_SIT = { active: false, until: 0, y0: 0, y: 0, seatTopY: null, out: null };
 
   /* ---------- 73: 실물 GLB 없는 더미 항목 숨김 ---------- */
   function v4ItemHidden(it){
@@ -17967,6 +17967,78 @@ cat:[
     try { if (!best && catsOnly === false && ESCORT && ESCORT.guest && ESCORT.guest.root){ var g = ESCORT.guest; var dg = Math.hypot(g.root.position.x - x, g.root.position.z - z); if (dg < bd){ bd = dg; best = g; } } } catch (e) {}
     return best;
   }
+  /* 9차 ⑨: 벤치 실측 — 회전 전 로컬 정점에서 등받이(가장 높은 25%)의 반대쪽을 앞으로 잡고, 팔걸이를 뺀 가운데 앞쪽 절반의 최고점 = 좌판 윗면 */
+  function v4SeatOf(mesh){
+    if (mesh.userData.v4seat) return mesh.userData.v4seat;
+    mesh.updateMatrixWorld(true);
+    var inv = new THREE.Matrix4().copy(mesh.matrixWorld).invert(), P = [], bb = new THREE.Box3(), v = new THREE.Vector3(), i;
+    mesh.traverse(function(o){
+      if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
+      var p = o.geometry.attributes.position, m = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+      for (var k = 0; k < p.count; k += 2){ v.fromBufferAttribute(p, k).applyMatrix4(m); bb.expandByPoint(v); P.push(v.x, v.y, v.z); }
+    });
+    if (!P.length) return null;
+    var dx = bb.max.x - bb.min.x, dz = bb.max.z - bb.min.z, ax = dx < dz ? 0 : 2, wx0 = 2 - ax;   // 짧은 축 = 앞뒤
+    var c = [(bb.min.x + bb.max.x) / 2, 0, (bb.min.z + bb.max.z) / 2], hw = Math.max(dx, dz) / 2, hd = Math.min(dx, dz) / 2, yHi = bb.min.y + (bb.max.y - bb.min.y) * 0.75, sum = 0, top = -1e9;
+    for (i = 0; i < P.length; i += 3) if (P[i + 1] > yHi) sum += P[i + ax] - c[ax];
+    var dir = sum > 0 ? -1 : 1;
+    for (i = 0; i < P.length; i += 3){ var f = (P[i + ax] - c[ax]) * dir; if (f > 0 && Math.abs(P[i + wx0] - c[wx0]) < hw * 0.6 && P[i + 1] > top) top = P[i + 1]; }
+    var s = mesh.scale.x || 1;
+    return (mesh.userData.v4seat = { top: top * s, edge: hd * s, cx: c[0] * s, cz: c[2] * s, yaw: ax === 0 ? dir * Math.PI / 2 : (dir > 0 ? 0 : Math.PI) });
+  }
+  /* 앉은 자세 실측(옷마다 1회) — bottom: 엉덩이·허벅지 밑면 높이 · legBack: 정강이·발의 가장 뒤쪽 (둘 다 root 기준 · 월드 길이) */
+  function v4SitPose(ch){
+    if (ch.v4sit) return ch.v4sit;
+    var a = ch.actions && ch.actions.Sitting; if (!a) return null;
+    ch.mixer.stopAllAction(); a.reset(); a.enabled = true; a.setEffectiveWeight(1); a.play(); ch.mixer.update(0);
+    ch.root.updateMatrixWorld(true);
+    var inv = new THREE.Matrix4().copy(ch.root.matrixWorld).invert(), sc = ch.root.scale.x, v = new THREE.Vector3(), bottom = 1e9, legBack = 1e9;
+    ch.model.traverse(function(o){
+      if (!o.isSkinnedMesh) return;
+      o.skeleton.update();
+      var g = o.geometry.attributes, fn = o.applyBoneTransform ? 'applyBoneTransform' : 'boneTransform', w = new THREE.Vector4(), n = new THREE.Vector4();
+      for (var i = 0; i < g.position.count; i++){
+        w.fromBufferAttribute(g.skinWeight, i); n.fromBufferAttribute(g.skinIndex, i);
+        var m = Math.max(w.x, w.y, w.z, w.w), b = o.skeleton.bones[m === w.x ? n.x : m === w.y ? n.y : m === w.z ? n.z : n.w], nm = (b && b.name) || '';
+        var seat = /Hips|UpLeg/i.test(nm), leg = !seat && /Leg|Foot|Toe/i.test(nm);
+        if (!seat && !leg) continue;
+        v.fromBufferAttribute(g.position, i); o[fn](i, v); v.applyMatrix4(o.matrixWorld).applyMatrix4(inv);
+        if (seat) bottom = Math.min(bottom, v.y * sc); else legBack = Math.min(legBack, v.z * sc);
+      }
+    });
+    return (ch.v4sit = (bottom < 1e8 && legBack < 1e8) ? { bottom: bottom, legBack: legBack } : null);
+  }
+  function v4SitOn(pr){   // 앉기 성공 = true · 앉은 클립이 없는 옷(원피스·치마·리그 다른 2벌)은 벤치 앞에 서서 쉰다 = false
+    var H = S.human, seat = v4SeatOf(pr.mesh); if (!seat) return false;
+    var yaw = pr.mesh.rotation.y + seat.yaw, fx = Math.sin(yaw), fz = Math.cos(yaw), r = pr.mesh.rotation.y;
+    var bx = pr.x + seat.cx * Math.cos(r) + seat.cz * Math.sin(r), bz = pr.z - seat.cx * Math.sin(r) + seat.cz * Math.cos(r);
+    var put = function(d){ H.root.position.x = bx + fx * d; H.root.position.z = bz + fz * d; };
+    if (V4_SIT.active) v4SitEnd();
+    V4_SIT.y0 = H.root.position.y || 0;
+    if (V36_TOOL.anim){ V36_TOOL.anim = null; try { v36HideTools(); } catch (eTh) {} }
+    H.root.rotation.y = yaw;
+    try { S.mode = 'Idle'; applyMode(); updateUI(); } catch (e1) {}
+    V4_SIT.out = { x: bx + fx * (seat.edge + 0.17), z: bz + fz * (seat.edge + 0.17), yaw: yaw };
+    var pose = (v4AnimCheck('Sitting').ok && !v4ActionBusy()) ? v4SitPose(H) : null;
+    if (!pose || !v4AnimPlayOnce('Sitting', 9200, { hold: true })){ put(seat.edge + 0.17); return false; }
+    var act = H.actions.Sitting; act.stopFading(); act.setEffectiveWeight(1);   // 자리와 자세를 같은 프레임에 (서 있는 다리가 좌판을 지나가지 않게)
+    V4_SIT.seatTopY = pr.mesh.position.y + seat.top;
+    V4_SIT.y = V4_SIT.seatTopY - pose.bottom;
+    put(seat.edge - pose.legBack + 0.006);   // 정강이·발이 좌판 앞 모서리 바로 앞에 걸리는 자리
+    H.root.position.y = V4_SIT.y;
+    V4_SIT.active = true; V4_SIT.until = performance.now() + 9000;
+    return true;
+  }
+  function v4SitEnd(){
+    V4_SIT.active = false; V4_SIT.seatTopY = null;
+    if (V4ANIM.oneshot && V4ANIM.oneshot.name === 'Sitting') v4AnimEndOneShot(true);
+    var H = S.human, o = V4_SIT.out; if (!H) return;
+    H.root.position.y = V4_SIT.y0 || 0;
+    if (o){   // 좌판 안에서 일어서지 않게 벤치 바로 앞으로
+      H.root.position.x = o.x; H.root.position.z = o.z; V4_SIT.out = null;
+      if (MOVE_ON){ try { Movement.teleport('human', o.x, o.z, H.root.rotation.y); } catch (eMvSe) {} }
+    }
+  }
   function v4PropInteract(key, silent){
     var pr = OP.props[key]; if (!pr || pr.stored || pr.deleted) return false;
     var act = V4_PROP_ACT[key]; if (!act) return false;
@@ -17975,16 +18047,11 @@ cat:[
     if (act.kind === 'sit'){
       if (S.human){
         try { S.tapActive = false; S.tapTarget = null; } catch (e0) {}
-        if (!V4_SIT.active){ V4_SIT.y0 = S.human.root.position.y || 0; }
-        V4_SIT.active = true; V4_SIT.until = performance.now() + 9000;
-        S.human.root.position.x = x; S.human.root.position.z = z + 0.18; S.human.root.position.y = V4_SIT.y0 - 0.16;
-        S.human.root.rotation.y = Math.PI;   // 벤치 앞쪽(남쪽)을 바라보고 앉기
+        var _sat = v4SitOn(pr);   // 9차 ⑨: 좌판 높이·정면·자세 전부 실측
         if (MOVE_ON){ try { Movement.teleport('human', S.human.root.position.x, S.human.root.position.z, S.human.root.rotation.y); } catch (eMvSit) {} }   // 1단계 코어: 앉기 장면전환 기준선 동기화
-        try { S.mode = 'Idle'; applyMode(); updateUI(); } catch (e1) {}
-        try { v4AnimPlayOnce('Sitting', 2600); } catch (eStA) {}   /* 최종: anim_pack Sitting(바지 의상만 · 치마/원피스는 스킵) */
         try { showBubble('human', '아~ 편하다', 1800, 'happy'); } catch (e2) {}
       }
-      v4Toast(nm + '에 앉아 잠시 쉬어요', null, 2400, 'propact');
+      v4Toast(nm + (_sat ? '에 앉아 잠시 쉬어요' : ' 앞에서 잠시 쉬어요'), null, 2400, 'propact');
       try { v4Sfx('click'); } catch (eS) {}
       return true;
     }
@@ -18018,9 +18085,10 @@ cat:[
   function v4SitTick(){
     if (!V4_SIT.active || !S.human) return;
     var now = performance.now();
-    if (now > V4_SIT.until || S.tapActive || S.strolling || (typeof ESCORT !== 'undefined' && ESCORT.phase && ESCORT.phase !== 'idle')){
-      V4_SIT.active = false; S.human.root.position.y = V4_SIT.y0 || 0;
+    if (now > V4_SIT.until || !(V4ANIM.oneshot && V4ANIM.oneshot.name === 'Sitting') || S.tapActive || S.strolling || (typeof ESCORT !== 'undefined' && ESCORT.phase && ESCORT.phase !== 'idle')){
+      v4SitEnd(); return;
     }
+    S.human.root.position.y = V4_SIT.y;
   }
 
   /* ---------- 75: 절차형 리액션 (뼈대 회전 · 근거리만) ---------- */
@@ -19820,6 +19888,7 @@ cat:[
           v4ToastState: function(){ var t = document.getElementById('v4toast'); if (!t) return null; var cs = window.getComputedStyle ? getComputedStyle(t) : null; return { cls: t.className, text: t.textContent, display: cs ? cs.display : null, visibility: cs ? cs.visibility : null, t0: t.__t0 || 0, ng: !!t.__ng, ms: V4TQ.ms, shownAt: V4TQ.shownAt, queue: V4TQ.list.map(function(q){ return { text: q.text, key: q.key, ms: q.ms }; }), guardMs: V4TOAST_GUARD_MS }; },
           ao: v4AOInfo,   // 9차 ⑦
           v4natBelt: function(){ var n = 0, sh = false; var ks = V4NATB.map(function(b){ n += b.mesh.count; if (b.mesh.castShadow || b.mesh.receiveShadow) sh = true; return { key: b.key, count: b.mesh.count, instanced: b.mesh.isInstancedMesh === true, wind: !!b.mesh.userData.__windDone }; }); return { kinds: ks, total: n, shadow: sh, listed: V4NATBELT.length }; },   // 9차 ⑥
+          v4SitState: function(){ return { active: V4_SIT.active, humanY: S.human ? S.human.root.position.y : null, seatTopY: V4_SIT.seatTopY, rotY: S.human ? S.human.root.rotation.y : null, y0: V4_SIT.y0 }; },   // 9차 ⑨
           get v4TapFx(){ return { count: V4TFX.count, active: V4TFX.active, x: V4TFX.x, z: V4TFX.z, t: V4TFX.t, ring: !!V4TFX.ring, puffs: V4TFX.puffs ? V4TFX.N : 0 }; },
           v4ToastInvoke: function(txt){ v4Toast(txt || '테스트', null, 4000, 'qa'); return true; },
           v4ToastDo: function(txt, fn, ms, key, noGuard){ v4Toast(txt || '테스트', fn || null, ms || 4000, key || 'qa', !!noGuard); return window.__world.v4ToastState(); },
