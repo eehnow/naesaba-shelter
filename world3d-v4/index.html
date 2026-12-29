@@ -1268,7 +1268,6 @@
   /* 상점 3탭 — 의상 · 펫 · 후원품 */
   .v4-card.v4-donate { justify-content: flex-start; min-height: 112px; padding: 12px 8px 10px; }
   .v4-card.v4-donate .v4-dn { font-size: 12.5px; font-weight: 900; color: #1a5c4b; line-height: 1.25; word-break: keep-all; }
-  .v4-card.v4-donate .v4-ds { font-size: 10.5px; font-weight: 700; color: #8a7f6a; }
   /* 도감 — 전체 · 동물 · 의상 · 악세 · 식물 5탭 */
   .v4-cdx-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 2px 8px; flex-wrap: wrap; }
   .v4-cdx-sum { font-size: 12.5px; font-weight: 800; color: #2e2a27; }
@@ -1627,7 +1626,6 @@
   .v4-card.v4-donate { min-height: 0 !important; padding: 6px 5px 8px !important; display: flex !important; flex-direction: column; align-items: center; gap: 3px; }
   .v4-card.v4-donate img { width: 100% !important; aspect-ratio: 1 / 1 !important; object-fit: contain !important; display: block; border-radius: 12px; background: #f3f5f2 !important; }
   .v4-card.v4-donate .v4-dn { font-size: 11.5px; font-weight: 800; color: #2e3a34; line-height: 1.22; word-break: keep-all; }
-  .v4-card.v4-donate .v4-ds { font-size: 10px; font-weight: 700; color: #84928c; }
   .v4-card.v4-donate .v4-cb { margin-top: 2px; }
 
   /* ---------- 복귀 선물 B4-2 : 플로팅 클리어 라벨 + 3D 상자 아래 한 줄 알약 ---------- */
@@ -7909,7 +7907,7 @@ cat:[
         pr.mesh.position.y = 0.035; v36SyncHit(pr);
         try { v36RotBtnShow(pr, 2200); } catch (eRb) {}   // v3.8 (#71/#82/#104): 옆에 ↻ 90°·＋ 복제·× 삭제 (2.2초)
         try { v4PropBarShow(pr, 0); } catch (ePb) {}     // v4: 끄는 동안 [90° 회전] [창고에 넣기] 미니 액션 바 유지
-        // v4.10: 오브제를 길게 눌러 이동하는 동안 하단 연한 토스트 한 줄 — "OOO 님이 후원한 [오브제]"
+        // v4.10: 오브제를 길게 눌러 이동하는 동안 하단 연한 토스트 한 줄 — 12차 ③: 물품명만
         try { v4Toast(v4PropDonorOf(k), null, 600000, 'dragdonor:' + k); } catch (eDn) {}
       }, 500);   // v3.5: 0.5초 롱프레스
     }, true);
@@ -9391,7 +9389,6 @@ cat:[
         h += '<button type="button" class="v4-card v4-donate' + (p.own ? '' : ' p1-gray') + '" data-donate="' + escAttr(p.key) + '"' + (p.own ? '' : ' disabled') + '>' +
              '<img src="assets/art/donate_' + escAttr(p.key) + '.webp?v=p1" alt="" loading="lazy" decoding="async">' +
              '<span class="v4-dn">' + escAttr(p.name) + '</span>' +
-             '<span class="v4-ds">' + escAttr(p.donor) + ' 님 후원</span>' +
              '<span class="v4-cb ' + (p.own ? '' : 'gray') + '">' + (p.own ? '보호소에 있어요' : '아직 없어요') + '</span></button>';
       });
       h += '</div>';
@@ -9506,7 +9503,7 @@ cat:[
       });
     } else if (V4SHOP.tab === 'donate'){
       v4DonateList().forEach(function(p){
-        (p.own ? own : not).push(v4scCard(p.own ? ' own' : ' not', 'data-donate="' + escAttr(p.key) + '"' + (p.own ? '' : ' disabled'), '<img src="assets/art/donate_' + escAttr(p.key) + '.webp?v=p1" data-fb="" alt="" loading="lazy" decoding="async">', p.name, p.donor + ' 님 후원', p.own ? '보러 가기' : '아직 없어요', p.own ? '' : 'gray'));
+        (p.own ? own : not).push(v4scCard(p.own ? ' own' : ' not', 'data-donate="' + escAttr(p.key) + '"' + (p.own ? '' : ' disabled'), '<img src="assets/art/donate_' + escAttr(p.key) + '.webp?v=p1" data-fb="" alt="" loading="lazy" decoding="async">', p.name, '', p.own ? '보러 가기' : '아직 없어요', p.own ? '' : 'gray'));
       });
     } else {
       var have = ownedBaseSet(), kinds = V4_SHOP_TABS[1].kinds;
@@ -13527,8 +13524,7 @@ cat:[
     }
   }
 
-  // ---------- #92/#106 소품 1탭 후원 정보 — 하단 1줄 바(물품명 · OO님 후원) ----------
-  var V37DONOR = ['루비네집', '몽실이맘', '세모보호자', '행복한하루', '보리언니', '해피아빠', '구름맘', '콩이네', '별빛소녀', '봄날의햇살', '초코맘', '달콤한하루'];
+  // ---------- #92/#106 소품 1탭 정보 — 하단 1줄 바(물품명만 · 12차 ③) ----------
   var V37GRADE = { prop_wood_bench: '희귀', prop_cat_tower: '희귀', prop_blue_tank: '일반', prop_hose_reel: '일반', prop_bowl_stand: '일반', prop_donut_bed: '일반', prop_feed_bag: '일반', prop_toy_basket: '일반', snowman: '일반', food_bowl: '일반', water_bowl: '일반', rope_toy: '일반' };
   function v37GradeOf(k){
     if (V37GRADE[k]) return V37GRADE[k];
@@ -13544,11 +13540,9 @@ cat:[
   }
   function v37ShowPropInfo(key){
     if (!v37BarEl() || !key) return;
-    var h = 0; for (var i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
-    var donor = V37DONOR[h % V37DONOR.length];
     var gr = v37GradeOf(key);
     var html = (gr && gr !== '일반' ? '<span class="rb-lv">' + escAttr(gr) + '</span>' : '')
-      + '<span class="rb-tx"><b>' + escAttr(v37PropName(key)) + '</b> · ' + escAttr(donor) + '님 후원</span>'
+      + '<span class="rb-tx"><b>' + escAttr(v37PropName(key)) + '</b></span>'
       + '<button type="button" class="rb-x" data-rb="close" aria-label="닫기">✕</button>';
     V37BAR.k = null; V37BAR.dog = null; V37BAR.slot = null;
     v37BarShowHtml(html, 'prop', { ms: 20000 });   // #106: 가만히 읽을 땐 충분히(20초) 머무름 — 다른 탭·이동·✕ 로 바로 닫힘
@@ -15017,7 +15011,7 @@ cat:[
     if (!pr || !pr.mesh || pr.deleted) return false;
     if (typeof adminAllowed !== 'function' || !adminAllowed()) return false;
     var k = pr.key;
-    var donor = ''; try { donor = v4PropDonorOf(k); } catch (e0) {}
+    var donor = ''; try { donor = v4PropDonorOf(k); } catch (e0) {}   // 12차 ③: 기록 칸(donor) 은 그대로 두고 값은 물품명
     var nm = v37PropName(k);
     var nowD = Date.now();
     var e = v4PropEntry(pr); e.stored = 1; e.d = 1; e.t = nowD;
@@ -17579,22 +17573,12 @@ cat:[
     v4FeedOpenByName(n);
   }
 
-  /* ---------- 5) 오브제 후원 한 줄 토스트 (길게 눌러 끄는 동안) ---------- */
+  /* ---------- 5) 오브제 이름 한 줄 토스트 (길게 눌러 끄는 동안) — 12차 ③: 물품명만 ---------- */
   function v4PropDonorOf(key){
     var k = String(key || '');
     var nm = ''; try { nm = v37PropName(k); } catch (e) { nm = k; }
-    var donor = '';
-    try { donor = v4PropDonorMap[k] || ''; } catch (e0) {}
-    if (!donor){
-      var h = 0; for (var i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) >>> 0;
-      try { donor = V37DONOR[h % V37DONOR.length]; } catch (e1) { donor = ''; }
-    }
-    if (!donor) donor = '내사바';
-    var when = '';
-    try { var hh = 0; for (var j = 0; j < k.length; j++) hh = (hh * 31 + k.charCodeAt(j)) >>> 0; var mm = 11 + (hh % 2), dd = 1 + ((hh >> 3) % 28); when = ' · ' + mm + '월 ' + (dd < 10 ? '0' : '') + dd + '일 후원'; } catch (e2) {}
-    return donor + ' 님이 후원한 ' + nm + when;
+    return nm;
   }
-  var v4PropDonorMap = {};
 
   /* ---------- 5b) v3 생활 모션 — 아바타가 멍 때릴 때 가끔 호미질·삽질·빗자루질 ---------- */
   function v4IdleMotion(now){
@@ -17723,23 +17707,18 @@ cat:[
     ['prop_hose_reel', '정원 호스 릴'], ['prop_toy_basket', '장난감 바구니'], ['snowman', '눈사람'],
     ['food_bowl', '밥그릇'], ['water_bowl', '물그릇'], ['rope_toy', '로프토이']
   ];
-  function v4DonorOfKey(key){
-    try { if (v4PropDonorMap && v4PropDonorMap[key]) return v4PropDonorMap[key]; } catch (e) {}
-    var h = 0; for (var i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
-    try { return V37DONOR[h % V37DONOR.length]; } catch (e1) { return '내사바'; }
-  }
   function v4DonateList(){
     return V4_DONATE_DEF.map(function(d){
       var pr = (typeof OP !== 'undefined' && OP.props) ? OP.props[d[0]] : null;
       var own = !!(pr && !pr.stored && !pr.deleted && pr.mesh && pr.mesh.visible);
-      return { key: d[0], name: d[1], donor: v4DonorOfKey(d[0]), own: own, x: pr ? pr.x : 0, z: pr ? pr.z : 0 };
+      return { key: d[0], name: d[1], own: own, x: pr ? pr.x : 0, z: pr ? pr.z : 0 };
     });
   }
   function v4DonateTap(key){
     var p = null; v4DonateList().forEach(function(x){ if (x.key === key) p = x; });
     if (!p || !p.own){ v4Toast('아직 운동장에 없는 후원품이에요', null, 1800, 'dnno'); return; }
     try { v4CloseV3Sheets(''); v4CloseDrawer(); } catch (e) {}
-    v4Toast((p.name || key) + ' · ' + p.donor + ' 님 후원 ›', null, 2600, 'dn:' + key);
+    v4Toast((p.name || key) + ' ›', null, 2600, 'dn:' + key);
     if (S.human){
       var tx = p.x, tz = p.z, ni = NAV.ready ? navNearestFree(p.x, p.z + 0.6, 30, true) : -1;
       if (ni >= 0){ var c = navCellXZ(ni); tx = c.x; tz = c.z; }
