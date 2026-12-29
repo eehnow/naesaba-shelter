@@ -409,16 +409,73 @@ body {
 .v2-icon-btn { color: #2e2a27; }
 .v2-status.is-ok { background: #e4f6ec; color: #1b6e58; }
 
-/* v4.12: 게시글 상세 오른쪽 '삭제' 버튼 (운영자·작성자 본인에게만 보임) — 없을 땐 44px 자리 지킴 */
-.v2-detail-right { display: inline-flex; align-items: center; justify-content: flex-end; flex: none; min-width: 44px; height: 44px; }
-.v4-post-del {
-  appearance: none; flex: none; min-width: 44px; height: 44px; margin: 0; padding: 0 12px;
-  border: 0; border-radius: 999px; background: transparent; color: #c0392b;
-  font: inherit; font-size: 0.92rem; font-weight: 800; letter-spacing: -0.02em;
+/* v4.12: 게시글 상세 오른쪽 '삭제' 버튼 (운영자·작성자 본인에게만 보임) — 없을 땐 44px 자리 지킴
+   v4.23g: 운영자에게만 '삭제' 옆에 같은 모양의 '수정' 알약 버튼 */
+.v2-detail-right { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; flex: none; min-width: 44px; height: 44px; }
+.v4-post-del, .v4-post-edit {
+  appearance: none; flex: none; display: inline-flex; align-items: center; justify-content: center;
+  min-width: 46px; height: 38px; margin: 0; padding: 0 13px;
+  border-radius: 999px; background: #fffdf9;
+  font: inherit; font-size: 0.9rem; font-weight: 800; letter-spacing: -0.02em;
   cursor: pointer; touch-action: manipulation;
 }
+.v4-post-edit { border: 1.5px solid #0e8577; color: #0e8577; }
+.v4-post-edit:active { background: #e4f6ec; }
+.v4-post-del { border: 1.5px solid #e0655a; color: #c0392b; }
 .v4-post-del:active { background: #fdecea; }
-.v4-post-del:disabled { opacity: 0.5; cursor: default; }
+.v4-post-del:disabled, .v4-post-edit:disabled { opacity: 0.5; cursor: default; }
+.v4-post-del[hidden], .v4-post-edit[hidden] { display: none; }
+
+/* v4.23g: 운영자 게시글 수정 시트 (카테고리 · 제목 · 본문 / 첨부 사진은 그대로) */
+.v4-pe {
+  position: fixed; inset: 0; z-index: 1300; display: flex; align-items: flex-end; justify-content: center;
+  background: rgba(28, 24, 18, 0.46); overscroll-behavior: contain;
+}
+.v4-pe[hidden] { display: none; }
+.v4-pe-sheet {
+  width: 100%; max-width: 560px; max-height: 92dvh; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  padding: 10px calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+  border-radius: 22px 22px 0 0; background: #fffdf9; border: 1.5px solid #efe7d8; border-bottom: 0;
+  box-shadow: 0 -12px 34px rgba(30, 22, 12, 0.22); display: flex; flex-direction: column;
+}
+.v4-pe-grab { width: 40px; height: 4px; border-radius: 999px; background: #d9cfbd; margin: 0 auto 8px; flex: none; }
+.v4-pe-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
+.v4-pe-title { margin: 0; font-family: var(--v3-font); font-size: 1.12rem; font-weight: 800; letter-spacing: -0.02em; color: var(--v3-ink); }
+.v4-pe-close {
+  appearance: none; flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%;
+  background: #f1ede4; color: #6b6259; font-size: 1.25rem; line-height: 1; display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer; touch-action: manipulation;
+}
+.v4-pe-form { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.v4-pe-label, .v4-pe-field span { font-size: 0.82rem; font-weight: 800; color: #6b8179; }
+.v4-pe-label { margin: 0; }
+.v4-pe-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.v4-pe-tag {
+  appearance: none; height: 36px; padding: 0 13px; border-radius: 999px; border: 1.5px solid #d5dedb;
+  background: #f1f5f4; color: #46524d; font: inherit; font-size: 0.86rem; font-weight: 800; letter-spacing: -0.02em;
+  cursor: pointer; touch-action: manipulation;
+}
+.v4-pe-tag.is-active { background: #0e8577; border-color: #0b6c60; color: #fff; box-shadow: 0 2px 0 #085850; }
+.v4-pe-tag.is-notice { border-color: #f0cf8e; background: #fff9ec; color: #8a5a00; }
+.v4-pe-tag.is-notice.is-active { background: #b7791f; border-color: #9a6415; color: #fff; box-shadow: 0 2px 0 #7d5210; }
+.v4-pe-field { display: flex; flex-direction: column; gap: 5px; }
+.v4-pe-field input, .v4-pe-field textarea {
+  width: 100%; box-sizing: border-box; padding: 11px 12px; border-radius: 12px; border: 1.5px solid #e3dccf;
+  background: #fff; color: var(--v3-ink); font: inherit; font-size: 0.95rem; font-weight: 500; letter-spacing: -0.01em;
+}
+.v4-pe-field input { height: 46px; }
+.v4-pe-field textarea { min-height: 132px; resize: vertical; line-height: 1.55; }
+.v4-pe-field input:focus, .v4-pe-field textarea:focus { outline: none; border-color: #0e8577; box-shadow: 0 0 0 3px rgba(14, 133, 119, 0.14); }
+.v4-pe-field input::placeholder, .v4-pe-field textarea::placeholder { color: #a59a8d; font-weight: 600; }
+.v4-pe-note {
+  margin: 0; padding: 10px 12px; border-radius: 12px; background: #e4f6ec; color: #1b6e58;
+  font-size: 0.84rem; font-weight: 700; line-height: 1.4; word-break: keep-all;
+}
+.v4-pe-err { margin: 0; padding: 9px 11px; border-radius: 10px; background: #fdecea; color: #b83a30; font-size: 0.86rem; font-weight: 700; line-height: 1.4; }
+.v4-pe-err[hidden] { display: none; }
+.v4-pe-actions { display: flex; gap: 10px; margin-top: 2px; }
+.v4-pe-btn { flex: 1 1 0; min-height: 50px; }
+.v4-pe-btn:disabled { opacity: 0.55; }
 .v4-del-err {
   margin: 8px 0 0; padding: 8px 10px; width: 100%; border-radius: 10px;
   background: #fdecea; color: #c0392b; font-size: 0.86rem; font-weight: 800; line-height: 1.4; word-break: keep-all;
