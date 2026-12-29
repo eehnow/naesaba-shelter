@@ -5563,10 +5563,11 @@
     initStrollPath();
     S.strollDist = d; S.strollBlend = b; S.strollEver = e;
   }
-  var V4STR = { join: null, js: 0, still: 0, fails: 0, actIn: 0, act: null, greets: 0, joins: 0 };
+  var V4STR = { join: null, js: 0, still: 0, fails: 0, actIn: 0, act: null, greets: 0, joins: 0, pace: null, paceLast: '', still0: true, actLast: '', paceLog: [], actLog: [], oneshotLog: [] };
   var V4STR_AHEAD = 0.34, _strP = new THREE.Vector3(), _strQ = new THREE.Vector3();
   function v4StrollReset(){
     V4STR.join = null; V4STR.js = 0; V4STR.still = 0; V4STR.fails = 0; V4STR.act = null; V4STR.actIn = 9 + Math.random() * 7;
+    V4STR.pace = null; V4STR.paceLast = ''; V4STR.still0 = true;
     var H = S.human.root.position; S.strollDist = v49LoopNearestS(H.x, H.z);
   }
   function v4LoopPt(s){
@@ -5613,32 +5614,91 @@
     }
     return p;
   }
+  /* 10차 ②: 산책 리듬 — 멈춤·느리게·걷기·빠르게·달리기를 무작위로 잇는다 (같은 리듬 연속 0).
+     · 속도 값만 Movement.setStroll 로 넘기고 가감속·좌표는 Movement 가 맡는다. 멈춤은 Movement.hold
+     · brisk 0.84: Movement 의 runExit 가 0.85 라 정확히 0.85 면 달리기 뒤에 gait 가 'run' 에 붙어 있을 수 있다 */
+  var V4PACE = {
+    pause: { spd: 0, min: 2.2, max: 4.5, w: 0.16 },
+    slow: { spd: 0.37, min: 4, max: 7, w: 0.20 },
+    walk: { spd: 0.55, min: 5, max: 10, w: 0.34 },
+    brisk: { spd: 0.84, min: 3, max: 6, w: 0.18 },
+    jog: { spd: 1.20, min: 2.5, max: 4.5, w: 0.12 }
+  };
+  var V4PACE_REACT = ['wag', 'tilt', 'sniff', 'stretch', 'hop', 'paw', 'bow', 'loaf', 'groom', 'tailcurl'];   // V4REACTS 키 — squat(응가)·spin(몸 회전을 직접 씀)은 제외
+  function v4StrLog(list, cap, o){
+    var t = 0; try { t = Movement.snapshot().time; } catch (e) {}
+    o.t = t; list.push(o); if (list.length > cap) list.shift();
+  }
+  function v4PickW(tbl, ok){   // 가중치 추첨 (ok 가 거른 나머지 안에서)
+    var ks = Object.keys(tbl).filter(function(k){ return tbl[k].w > 0 && ok(k); }), sum = 0, i;
+    for (i = 0; i < ks.length; i++) sum += tbl[ks[i]].w;
+    var r = Math.random() * sum;
+    for (i = 0; i < ks.length - 1; i++){ r -= tbl[ks[i]].w; if (r < 0) break; }
+    return ks[i];
+  }
+  function v4PaceOk(k){   // 합류 중에는 멈춤·달리기 금지 · 달리기 클립을 못 쓰는 옷(원피스 등)은 달리기 금지
+    if (V4STR.join && (k === 'pause' || k === 'jog')) return false;
+    return k !== 'jog' || v4AnimCheck('Run').ok;
+  }
+  function v4PaceNext(){
+    var k = v4PickW(V4PACE, function(n){ return n !== V4STR.paceLast && v4PaceOk(n); }), d = V4PACE[k], left = d.min + Math.random() * (d.max - d.min);
+    /* 멈춤 시간은 리듬 타이머가 끝낸다 — hold 는 넉넉히 잡고 끝날 때 endActs 로 내린다 */
+    if (k === 'pause' && !Movement.hold({ dur: left + 5 })){ k = 'walk'; d = V4PACE.walk; left = d.min; }
+    /* warm: 서 있다가 바로 뛰면 걸음 판정(0.22초) 동안 선 자세로 미끄러지므로 처음 0.5초는 걷기 속도 */
+    V4STR.pace = { name: k, left: left, warm: V4STR.still0 ? 0.5 : 0, react: k === 'pause' && Math.random() < 0.6 ? V4PACE_REACT[(Math.random() * V4PACE_REACT.length) | 0] : '' };
+    V4STR.paceLast = k; V4STR.still0 = k === 'pause';
+    v4StrLog(V4STR.paceLog, 40, { name: k, speed: d.spd });
+  }
+  function v4PaceTick(dt, gd){   // true = 멈춤 중 (경로 추종·막힘 워치독을 쉬게 한다)
+    var P = V4STR.pace;
+    if (P) P.left -= dt;
+    if (!P || P.left <= 0 || !v4PaceOk(P.name)){
+      if (P && P.name === 'pause') Movement.endActs();
+      v4PaceNext(); P = V4STR.pace;
+    }
+    if (P.name !== 'pause'){ if (P.warm > 0) P.warm -= dt; return false; }
+    var d = Movement.get('dog'), h = Movement.get('human');
+    if (P.react && gd && gd.ready && d && d.frameSpd < 0.05 && h.frameSpd < 0.05){   // 둘 다 멈춘 뒤에 강아지 동작 1번
+      var nm = P.react, dur = Math.min(P.left, 1.4 + Math.random() * 0.8); P.react = '';
+      if (dur >= 0.9){ try { if (v4ReactPlay(gd, nm, dur)) v4StrLog(V4STR.actLog, 30, { name: nm, by: 'pause' }); } catch (eR) {} }
+    }
+    return true;
+  }
   /* 사람 산책 걸음 — 실제 이동 속도에 Walk 배속을 맞추고, 멈추면 Idle (발 미끄럼 0) */
   function v4StrollGait(){
     var H = S.human, a = Movement.get('human');
     if (!H || !a || V4ANIM.oneshot || V36_TOOL.anim) return;
     var walk = a.gait !== 'idle';
+    if (a.gait === 'run' && v4AnimCheck('Run').ok && v4WrGait(H, 'run', a.frameSpd, 0.2)) return;   // 10차 ②: 달리기 리듬 = WR_Running_4
     if (walk && v4WrGait(H, 'walk', a.frameSpd, 0.2)) return;   // 7차: 랜덤 풀 (없으면 아래 기존 걸음)
     crossFadeTo(H, walk ? 'Walk' : 'Idle', 0.25, false);
     if (walk && H.actions['Walk']) H.actions['Walk'].setEffectiveTimeScale(Math.max(0.6, Math.min(2.2, a.frameSpd * 2.04)));
   }
   /* 개성 동작 — 냄새 맡기 · 휴식 · 눈맞춤. 사람도 함께 천천히 멈췄다가 같이 다시 걷는다 */
   var V4STR_ACTS = {
-    sniff: { w: 0.50, dur: 2.8, react: 'sniff', clip: 'Sniff' },
-    rest: { w: 0.25, dur: 4.2, react: 'loaf', clip: 'Sit' },
-    greet: { w: 0.25, dur: 3.0, react: 'wag', clip: '' },
+    sniff: { w: 0.24, dur: 2.8, react: 'sniff', clip: 'Sniff' },
+    rest: { w: 0.14, dur: 4.2, react: 'loaf', clip: 'Sit' },
+    greet: { w: 0.14, dur: 3.0, react: 'wag', clip: '' },
+    /* 10차 ②: dur = 동작 길이 + 0.7초(멈춰 서는 시간 — v4StrollActTick 이 뺀다) */
+    stretch: { w: 0.08, dur: 2.7, react: 'stretch', clip: '' },
+    tilt: { w: 0.08, dur: 2.3, react: 'tilt', clip: '' },
+    bow: { w: 0.08, dur: 2.5, react: 'bow', clip: '' },
+    hop: { w: 0.08, dur: 1.9, react: 'hop', clip: '' },
+    groom: { w: 0.08, dur: 2.7, react: 'groom', clip: '' },
+    curl: { w: 0.08, dur: 2.6, react: 'tailcurl', clip: '' },
     squat: { w: 0, dur: 2.2, react: 'squat', clip: '' }
   };
   function v4StrollAct(name){
     var gd = ESCORT.guest, def = V4STR_ACTS[name];
     if (!def || !MOVE_ON || !S.strolling || S.strollPaused || !gd || !gd.ready || V4STR.act) return false;
+    if (V4STR.pace && V4STR.pace.name === 'pause'){ Movement.endActs(); V4STR.pace = null; }   // 10차 ②: 멈춤 중에 응가 등 → 멈춤을 접고 동작으로
     if (!Movement.hold({ dur: def.dur + 0.4, face: name === 'greet' || name === 'rest' ? 'dog' : null })) return false;
     if (!Movement.act(name, { dur: def.dur, face: name === 'greet' ? 'human' : null })){ Movement.endActs(); return false; }
     V4STR.act = { name: name, on: false };
     return true;
   }
   function v4StrollActEnd(){
-    var had = V4STR.act; V4STR.act = null;
+    var had = V4STR.act; V4STR.act = null; V4STR.pace = null; V4STR.still0 = true;   // 10차 ②: 동작·들르기 뒤에는 새 리듬을 뽑는다
     if (!MOVE_ON) return;
     try { Movement.endActs(); } catch (e0) {}
     if (had && had.on){
@@ -5652,6 +5712,7 @@
       if (!Movement.actName()){ v4StrollActEnd(); V4STR.actIn = 14 + Math.random() * 12; return; }
       if (!A.on && d && d.frameSpd < 0.05 && h.frameSpd < 0.05){   // 둘 다 멈춘 뒤에 동작 시작
         A.on = true; var def = V4STR_ACTS[A.name];
+        v4StrLog(V4STR.actLog, 30, { name: A.name, by: 'act' });
         if (!(def.clip && gd.actions && gd.actions[def.clip])){ try { v4ReactPlay(gd, def.react, def.dur - 0.7); } catch (eR) {} }
       }
       return;
@@ -5659,8 +5720,8 @@
     if (V4STR.join || !d || !h || d.gait === 'idle' || h.gait === 'idle') return;   // 합류·정지 중에는 시간을 세지 않는다
     V4STR.actIn -= dt;
     if (V4STR.actIn > 0) return;
-    var r = Math.random(), nm = r < 0.5 ? 'sniff' : (r < 0.75 ? 'rest' : 'greet');
-    if (!v4StrollAct(nm)) V4STR.actIn = 3;
+    var nm = v4PickW(V4STR_ACTS, function(k){ return k !== V4STR.actLast; });
+    if (v4StrollAct(nm)) V4STR.actLast = nm; else V4STR.actIn = 3;
   }
   /* 1단계 코어(2026-12-29) + 2·3단계: 산책 컨트롤러 — transform 은 만지지 않고 Movement 스택에 앞쪽 지점·heel 상태만 넘긴다.
      · 일시정지(detour) 중에는 동행견 heel 한 곳만 굴린다 */
@@ -5672,8 +5733,8 @@
       return;
     }
     S.strollBlend = 1;   // 표시·호환용 상태값 (위치 블렌드는 Movement 가 부드럽게 합류)
-    var held = !!V4STR.act;
-    if (!held) Movement.setStroll(S.strollDist, 0, 0.0, V49_LOOP.speed || 0.55, v4StrollTarget(dt));
+    var held = !!V4STR.act || v4PaceTick(dt, gd0);   // 개성 동작 중에는 리듬 타이머 정지
+    if (!held) Movement.setStroll(S.strollDist, 0, 0.0, V4STR.pace.warm > 0 ? Math.min(V4PACE.walk.spd, V4PACE[V4STR.pace.name].spd) : V4PACE[V4STR.pace.name].spd, v4StrollTarget(dt));
     else V4STR.still = 0;
     if (gd0 && gd0.root){ Movement.heel(gd0); v4StrollActTick(dt, gd0); }
     v4StrollGait();
@@ -12662,6 +12723,7 @@ cat:[
     act.fadeIn(0.14); act.play();
     H.current = act;
     var _osId = ++V4ANIM.seq;
+    v4StrLog(V4STR.oneshotLog, 30, { name: name });
     V4ANIM.oneshot = { id: _osId, name: name, t0: performance.now(), until: performance.now() + dur * 1000, dur: dur, opts: opts };
     setTimeout(function(){ if (V4ANIM.oneshot && V4ANIM.oneshot.id === _osId){ try { v4AnimEndOneShot(true); } catch (eOs) {} } }, Math.round(dur * 1000) + 40);   /* 프레임이 느린 기기에서도 확실히 복귀 */
     V4ANIM.toolSides = null;
@@ -12816,7 +12878,7 @@ cat:[
     var duo = (S.strolling && ESCORT.guest) ? ESCORT.guest.type : '', s = V4WR.sel, pool, c;
     if (!s || s.duo !== duo || H.current === H.actions['Idle']) s = V4WR.sel = { duo: duo };
     if (s[kind] == null){
-      pool = V4WR_CLIPS[V4WR.fix[kind]] ? [V4WR.fix[kind]] : v4WrPool(kind, V37.gender, duo);
+      pool = V4WR_CLIPS[V4WR.fix[kind]] ? [V4WR.fix[kind]] : v4WrPool(kind, V37.gender, kind === 'run' ? '' : duo);   // 10차 ②: 동행 짝 조건은 걷기에만 (달리기는 짝이 없어 풀이 비었다)
       s[kind] = pool.length ? pool[(Math.random() * pool.length) | 0] : '';
     }
     if (!s[kind]) return false;
@@ -20028,6 +20090,7 @@ cat:[
             histogram: function(n){ var h = {}; for (var i = 0; i < n; i++){ var z = Movement.pickZone(); h[z] = (h[z] || 0) + 1; } return h; },
             act: v4StrollAct
           },
+          v4stroll: { info: function(){ var P = S.strolling && V4STR.pace; return { active: !!S.strolling, pace: P ? P.name : null, paceLeft: P ? +P.left.toFixed(2) : 0, paceLog: V4STR.paceLog.slice(), actLog: V4STR.actLog.slice(), oneshotLog: V4STR.oneshotLog.slice() }; } },   // 10차 ② (t = Movement 경과 초)
           v4work: {
             state: function(){ return Movement.work.state(); }, cancel: v4WorkCancel,
             coin: function(){ return { coin: P2.coin, exp: P2.exp }; },
