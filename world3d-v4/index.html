@@ -9198,7 +9198,7 @@ cat:[
     if (tab.k === 'cloth'){
       /* 67번: 확정 24벌(여 13 · 남 11) — 옛 cloth·outfit SVG 카드 숨김 · 2D 모델 포즈 WebP 1:1 */
       var outs = v4Outfits24();
-      h += '<p class="v4-sheetnote" style="margin:0 2px 8px">확정 의상 24벌 — 카드를 누르면 바로 갈아입어요. (여 13벌 · 남 11벌)</p><div class="v4-cards">';
+      h += '<p class="v4-sheetnote" style="margin:0 2px 8px">확정 의상 22벌 — 카드를 누르면 바로 갈아입어요. (여 12벌 · 남 10벌)</p><div class="v4-cards">';
       outs.forEach(function(o){
         var on = v4OutfitWearing(o);
         h += '<button type="button" class="v4-card' + (on ? ' own equipped' : '') + '" data-outfit="' + escAttr(o.id) + '">' +
@@ -9207,7 +9207,7 @@ cat:[
              '<span class="v4-cs">' + escAttr(o.gLabel + ' · ' + o.grade) + '</span>' +
              '<span class="v4-cb ' + (on ? '' : 'gold') + '">' + (on ? '착용 중' : '입어보기') + '</span></button>';
       });
-      h += '</div><p class="v4-sheetnote">의상 24벌은 동전 없이 상점·옷장·도감 어디서든 갈아입을 수 있어요. 지금 입은 옷은 에메랄드 테두리로 표시돼요.</p>';
+      h += '</div><p class="v4-sheetnote">의상 22벌은 동전 없이 상점·옷장·도감 어디서든 갈아입을 수 있어요. 지금 입은 옷은 에메랄드 테두리로 표시돼요.</p>';
       box.innerHTML = h;
       return;
     }
@@ -12364,7 +12364,7 @@ cat:[
   // ---------- V37 히어로(여주 13 · 남주 B 11 · 2.70등신 22뼈 Walk/Idle) ----------
   var V37 = {
     gender: 'f', outfit: 'hoodie_skyblue', busy: false, pend: null, busyTo: null, heroH: 1.80,
-    /* 67번 (2026-12-28): 전 24벌 확정 의상 — 여 13 + 남 11 (기존 7 + 보정 10 + 신규 7 · 재생성 5벌 합류) · assets/chars/ */
+    /* 67번 (2026-12-28): 확정 의상 · assets/chars/ — 9차 ①: 케이프 여·남 제외 → 여 12 + 남 10 = 22벌 (GLB·썸네일 파일은 보관) */
     list: {
       f: [
         ['hoodie_skyblue', '하늘색 후드티', '기본', 'f11_hoodie_skyblue'],
@@ -12378,8 +12378,7 @@ cat:[
         ['puffer', '크림 숏패딩', '희귀', 'f_puffer_mixamo_pbr_lite'],
         ['cardigan', '니트 가디건', '일반', 'f_cardigan_mixamo_pbr_lite'],
         ['dress', '퍼프 원피스', '희귀', 'f_dress_mixamo_pbr_lite'],
-        ['raincoat', '노란 우비', '희귀', 'f_raincoat_mixamo_pbr_lite'],
-        ['cape', '전설 케이프', '전설', 'f_cape_mixamo_pbr_lite']
+        ['raincoat', '노란 우비', '희귀', 'f_raincoat_mixamo_pbr_lite']
       ],
       m: [
         ['hoodie_skyblue', '하늘색 후드티', '기본', 'm01_hoodie_skyblue'],
@@ -12391,8 +12390,7 @@ cat:[
         ['shirt_slacks', '셔츠+슬랙스', '일반', 'm_shirt_slacks_mixamo_pbr_lite'],
         ['trackpants', '흰티·트랙팬츠', '일반', 'm_trackpants_mixamo_pbr_lite'],
         ['puffer', '크림 숏패딩', '희귀', 'm_puffer_mixamo_pbr_lite'],
-        ['raincoat', '노란 우비', '희귀', 'm_raincoat_mixamo_pbr_lite'],
-        ['cape', '전설 케이프', '전설', 'm_cape_mixamo_pbr_lite']
+        ['raincoat', '노란 우비', '희귀', 'm_raincoat_mixamo_pbr_lite']
       ]
     }
   };
@@ -12888,7 +12886,8 @@ cat:[
   function v4OutfitWearing(o){ return !!(o && V37.outfit === o.oid && V37.gender === o.g); }
 
   // ---------- 67번: 전설 케이프 (f_cape 180° 반전 교정 · 목/어깨 넥라인 밀착 · 황금 emissive + 금가루 반짝이) ----------
-  var VCAPE = { on: true, group: null, spark: null, dotTex: null };
+  var VCAPE = { on: false,   /* 9차 ①: 케이프 게임 제외 — 연출 전부 꺼 둠 */
+     group: null, spark: null, dotTex: null };
   function vCapeMat(vc){
     /* 67번: 매트 골드 유지 + 은은한 황금빛 emissive 광택(전설 느낌) */
     return new THREE.MeshStandardMaterial({ color: 0xC6911F, metalness: 0.14, roughness: 0.68, emissive: new THREE.Color(0x6a4206), emissiveIntensity: 0.26, side: THREE.DoubleSide, vertexColors: !!vc });
@@ -12902,6 +12901,7 @@ cat:[
     VCAPE.spark = null;
   }
   function vCapeAdd(){
+    if (!VCAPE.on) return false;   // 9차 ①
     vCapeRemove();
     if (!S.human || !S.human.model) return false;
     var model = S.human.model;
@@ -13042,7 +13042,8 @@ cat:[
     return true;
   }
   function vCapeSync(){   // 현재 입은 의상이 케이프면 Spine2 에 망토 attach, 아니면 제거
-    if (V37.outfit === 'cape' && VCAPE.on) vCapeAdd(); else vCapeRemove();
+    if (!VCAPE.on){ vCapeRemove(); return; }   // 9차 ①
+    if (V37.outfit === 'cape') vCapeAdd(); else vCapeRemove();
   }
   function vCapeSet(on){
     VCAPE.on = !!on;
@@ -13058,6 +13059,7 @@ cat:[
     var tx = new THREE.CanvasTexture(c); tx.encoding = THREE.sRGBEncoding; VCAPE.dotTex = tx; return tx;
   }
   function vCapeTick(dt, now){
+    if (!VCAPE.on) return;   // 9차 ①
     if (!VCAPE.group || !VCAPE.spark) return;
     var sp = VCAPE.spark, pos = sp.pts.geometry.attributes.position, col = sp.pts.geometry.attributes.color;
     if (!pos || !col) return;
