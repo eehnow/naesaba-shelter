@@ -2482,6 +2482,7 @@
   var MOOD = {
     day: {
       skyTop: '#8fd0ee', skyMid: '#cfe9f1', skyBottom: '#fbf1dc',
+      fogColor: '#cfe9f1', hillTint: '#ffffff',   /* 11차 ⑤: 안개 = 하늘 가운데 색 · 먼 산 색조 */
       hemiSky: '#fffbf2', hemiGround: '#b99c70', hemi: 0.30,   /* 1단계 대개편 ① 동숲: ambient 0.50→0.30 */
       sunColor: '#fff5e0', sun: 0.98, sunPos: [-10, 17, 8],   /* directional 대비 UP (0.52→0.98) */
       fillColor: '#ffe9cc', fill: 0.12, fillPos: [2.5, 6, 15],
@@ -2494,6 +2495,7 @@
     night: {
       // v3.6 (16:52): 탁한 어두움 대신 깨끗한 파스텔 네이비 블루 — 가독성 확보 (가로등·견사 등불은 17:05부터)
       skyTop: '#33477a', skyMid: '#465c93', skyBottom: '#7e91bd',
+      fogColor: '#465c93', hillTint: '#7488c0',
       hemiSky: '#c2d0f2', hemiGround: '#5c6889', hemi: 0.30,
       sunColor: '#d3e0ff', sun: 0.44, sunPos: [-9, 16, 7],
       fillColor: '#ffe2bc', fill: 0.08, fillPos: [2.5, 6, 15],
@@ -2507,6 +2509,7 @@
     dusk: {
       // v3.6 (16:52): 탁한 누런빛 대신 맑고 은은한 살구/피치빛 20~30%만 살짝 + 17:05부터 가로등·등불 점등
       skyTop: '#a9cbe6', skyMid: '#e8d7c8', skyBottom: '#fbf0e0',
+      fogColor: '#dbe0dd', hillTint: '#f6e2d2',
       hemiSky: '#fff5ea', hemiGround: '#b99e7c', hemi: 0.28,
       sunColor: '#ffe6c8', sun: 0.86, sunPos: [-9, 12, 12],
       fillColor: '#ffdcc2', fill: 0.12, fillPos: [2.5, 6, 15],
@@ -2787,6 +2790,101 @@
     m.receiveShadow = true;
     S.scene.add(m);
     S.riverMat = mat;
+  }
+
+  // ============================================================
+  // 11차 ⑤: 지평선 — 바깥 풀밭 스커트 1장 + 먼 산 띠 1장 + 안개
+  //   카메라가 fov 9° 로 판에서 137~489wu 떨어져 있어(망원), 고정 near 20 / far 110 이면 화면 전체가 안개에 잠긴다.
+  //   → 같은 폭의 안개를 '판에서 가장 먼 모서리' 기준으로 옮겨 쓴다: 판 안쪽은 거의 0, 그 뒤로 far-near 만큼에 걸쳐 하늘색으로.
+  // ============================================================
+  var V4HZ = { near: 24, far: 70, LEAD: 5, skirt: null, hills: null, hillsN: 0, hw: 0, hd: 0 };
+  function v4HzFog(renderer, scene, camera){
+    var f = scene.fog; if (!f || !V4HZ.hw || camera !== S.camera) return;
+    var e = camera.matrixWorld.elements, d = 0;   // 시선 방향 = -Z 축
+    for (var i = 0; i < 4; i++){
+      var x = (i & 1 ? 1 : -1) * V4HZ.hw - e[12], y = -e[13], z = (i & 2 ? 1 : -1) * V4HZ.hd - e[14];
+      d = Math.max(d, -(x * e[8] + y * e[9] + z * e[10]));
+    }
+    f.near = Math.max(1, d - V4HZ.LEAD); f.far = f.near + (V4HZ.far - V4HZ.near);
+  }
+  function v4HzGeo(P, C, I){
+    var g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+    g.setIndex(I); g.computeVertexNormals(); return g;
+  }
+  function buildHorizon(layout){
+    var hw = CO.W / 2, hd = CO.D / 2, P = [], C = [], I = [], i, j, k, c = new THREE.Color();
+    V4HZ.hw = hw; V4HZ.hd = hd;
+    /* (1) 스커트 260×260 — 안쪽은 판 테두리와 같은 초록, 바깥으로 갈수록 옅은 안개빛 (꼭짓점 색 · 그림자 0) */
+    var near = new THREE.Color('#67ab52'), mid = new THREE.Color('#8fc487'), out = new THREE.Color('#bfe0d8'), haze = new THREE.Color('#cbe6ec');
+    function tone(d, base){   // d = 판 끝에서 떨어진 거리
+      var a = Math.min(1, Math.max(0, d) / 9), b = Math.min(1, Math.max(0, d - 6) / 34);
+      c.copy(base || near).lerp(mid, a * a * (3 - 2 * a)).lerp(out, b * b * (3 - 2 * b)); return c;
+    }
+    function north(d, z){   // 북쪽(화면 위)은 앞산 바로 뒤부터 하늘빛으로 — 기본 시점에서도 지평선처럼 보이게
+      var w = Math.min(1, Math.max(0, -z - hd - 2.2) / 5); return tone(d).lerp(haze, w * w * (3 - 2 * w));
+    }
+    function v(x, y, z, col){ P.push(x, y, z); C.push(col.r, col.g, col.b); return P.length / 3 - 1; }
+    var ring = [-4, -0.6, 0, 1, 2.2, 3.6, 5.4, 7.5, 10, 14, 20, 28, 40, 60, 90], N = 160;
+    for (i = 0; i <= ring.length; i++) for (j = 0; j < N; j++){
+      var a = j / N * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), q, x, z, last = i === ring.length;
+      if (last){ q = 130 / Math.max(Math.abs(ca), Math.abs(sa)); x = ca * q; z = sa * q; }                 // 마지막 줄 = 260×260 네모
+      else { q = 1 / Math.pow(Math.pow(Math.abs(ca) / (hw + ring[i]), 8) + Math.pow(Math.abs(sa) / (hd + ring[i]), 8), 1 / 8); x = ca * q; z = sa * q; }
+      v(x, -0.05, z, north(last ? 130 : ring[i], z));
+      if (i){ var i0 = (i - 1) * N + j, i1 = (i - 1) * N + (j + 1) % N, i2 = i * N + j, i3 = i * N + (j + 1) % N; I.push(i0, i1, i2, i1, i3, i2); }
+    }
+    var ce = v(0, -0.05, 0, tone(-4)); for (j = 0; j < N; j++) I.push(ce, (j + 1) % N, j);
+    /* 봉성포천이 판 끝에서 뚝 끊기지 않게 같은 장 안에서 이어 준다 (서쪽·동쪽) */
+    var rv = new THREE.Color('#a9dcee');
+    if (layout.river && layout.river.polygon){
+      var rp = layout.river.polygon, wY = [], eY = [];
+      rp.forEach(function(p){ if (p[0] <= 0.5) wY.push(wz(p[1])); if (p[0] >= CO.vbw - 0.5) eY.push(wz(p[1])); });
+      [[wY, -1, 0.10], [eY, 1, -0.05]].forEach(function(s){
+        if (s[0].length < 2) return;
+        var z0 = Math.min.apply(null, s[0]), z1 = Math.max.apply(null, s[0]), pa = -1, pb = -1;
+        [-0.4, 0, 2, 4, 6.5, 10, 15, 22, 32, 46].forEach(function(d){
+          var bend = Math.sin(d * 0.13) * 1.5 * s[1] + d * s[2], w = d * 0.02, sh = tone(d, rv);
+          var va = v(s[1] * (hw + d), -0.03, z0 + bend - w, sh), vb = v(s[1] * (hw + d), -0.03, z1 + bend + w, sh);
+          if (pa >= 0){ if (s[1] > 0) I.push(pa, pb, va, pb, vb, va); else I.push(pa, va, pb, pb, va, vb); }
+          pa = va; pb = vb;
+        });
+      });
+    }
+    var sk = new THREE.Mesh(v4HzGeo(P, C, I), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0 }));
+    sk.castShadow = false; sk.receiveShadow = false; sk.matrixAutoUpdate = false; sk.name = 'v4skirt'; S.scene.add(sk); V4HZ.skirt = sk;
+
+    /* (2) 먼 산 — 360° 봉우리 띠(반지름 58~76wu · 13봉) + 북쪽 앞산 한 줄. 기본 시점은 40° 로 내려다봐서 화면 위쪽 끝이
+           판 뒤 5wu 남짓이라, 먼 띠만으로는 안 보인다 → 같은 메시 안에 가까운 앞산을 함께 둔다 (드로우콜 1) */
+    P = []; C = []; I = [];
+    function hex(h){ return new THREE.Color(h); }
+    var rnd = rng(1129), foot = hex('#9ccf9a'), topA = hex('#a9cfc2'), topB = hex('#c0cde4'), lite = hex('#d6ece4');
+    function ridge(n, at, hAt, tint, footC, liteC){   // at(t, r) → [x, z] · r = 0(앞 기슭)~1(뒤 기슭)
+      var prof = [[0, 0], [0.16, 0.42], [0.34, 0.82], [0.5, 1], [0.7, 0.8], [1, 0]], M2 = prof.length, base = P.length / 3;
+      for (var a = 0; a <= n; a++){
+        var t = a / n, h = hAt(t), top = tint(t);
+        for (var b = 0; b < M2; b++){
+          var q = at(t, prof[b][0]), y = h * prof[b][1];
+          c.copy(footC).lerp(top, Math.min(1, prof[b][1] * 1.1)).lerp(liteC, b === 3 ? 0.4 : 0);
+          v(q[0], y - 0.06, q[1], c);
+          if (a && b){ var s0 = base + (a - 1) * M2 + b - 1, s1 = s0 + 1, s2 = base + a * M2 + b - 1, s3 = s2 + 1; I.push(s0, s2, s1, s1, s2, s3); }
+        }
+      }
+    }
+    function peaks(n, lo, hi, w0, w1){   // 둥근 봉우리들의 합 (원형으로 이어짐)
+      var a = []; for (var m = 0; m < n; m++) a.push({ t: (m + 0.25 + rnd() * 0.5) / n, h: lo + rnd() * (hi - lo), w: (w0 + rnd() * (w1 - w0)) / n });
+      return a;
+    }
+    function height(a, t, floor, wrap){
+      var h = floor; a.forEach(function(p){ var d = Math.abs(t - p.t); if (wrap) d = Math.min(d, 1 - d); var u = d / p.w; if (u < 1) h = Math.max(h, floor + (p.h - floor) * Math.pow(Math.cos(u * Math.PI / 2), 1.4)); }); return h;
+    }
+    var far = peaks(13, 3.4, 6, 0.75, 1.15), fh = peaks(11, 0.8, 1.75, 0.8, 1.25);
+    ridge(156, function(t, r){ var a = t * Math.PI * 2, R = 58 + 6 * Math.sin(a * 3 + 1) + r * 13; return [Math.sin(a) * R, -Math.cos(a) * R]; },
+      function(t){ return height(far, t % 1, 1.6, true) * (0.68 + 0.32 * Math.cos(t * Math.PI * 2)); }, function(t){ return topA.clone().lerp(topB, 0.5 + 0.5 * Math.sin(t * Math.PI * 6)); }, foot, lite);
+    ridge(90, function(t, r){ var x = (t - 0.5) * 92; return [x, -(hd + 0.9 + 0.4 * Math.sin(x * 0.21)) - r * 3.2 + x * x * 0.004]; },
+      function(t){ return height(fh, t, 0.4, false) * Math.min(1, Math.min(t, 1 - t) * 9); }, function(t){ return hex('#98cc8e').lerp(hex('#a6d3a6'), 0.5 + 0.5 * Math.sin(t * 17)); }, hex('#74b661'), hex('#c4e4b8'));   // 앞산 = 풀빛 (멀리서 강처럼 보이지 않게)
+    var hl = new THREE.Mesh(v4HzGeo(P, C, I), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, toneMapped: false }));
+    hl.castShadow = false; hl.receiveShadow = false; hl.matrixAutoUpdate = false; hl.name = 'v4hills'; S.scene.add(hl);
+    V4HZ.hills = hl; V4HZ.hillsN = far.length + fh.length;
   }
 
   // ============================================================
@@ -4656,6 +4754,8 @@
 
     S.scene = new THREE.Scene();
     S.scene.background = new THREE.Color(0xd2e8ec);
+    S.scene.fog = new THREE.Fog(new THREE.Color(0xcfe9f1), V4HZ.near, V4HZ.far);   // 11차 ⑤: 판 끝부터 옅어지는 안개 (거리는 v4HzFog 가 화면마다 맞춘다)
+    S.scene.onBeforeRender = v4HzFog;
 
     // narrow FOV + long distance → 원본 도면(map_3d_v23)과 같은 직교에 가까운 시점
     S.camera = new THREE.PerspectiveCamera(9, window.innerWidth / window.innerHeight, 1, 600);
@@ -4694,6 +4794,8 @@
     var T = MOOD[mode];
     var night = mode === 'night';
     S.scene.background = night ? S.tex.skyNight : S.tex.skyDay;
+    if (S.scene.fog) S.scene.fog.color.set(T.fogColor);
+    if (V4HZ.hills) V4HZ.hills.material.color.set(T.hillTint);
     S.lights.hemi.color.set(T.hemiSky);
     S.lights.hemi.groundColor.set(T.hemiGround);
     S.lights.hemi.intensity = T.hemi;
@@ -10752,6 +10854,7 @@ cat:[
     var base = R || COLL.R;
     if (typeof v52Narrow === 'function' && v52Narrow(x, z)) return Math.min(base, V52_NARROW_R);   // v52: 사무실동 실내·문 통로는 좁은 반지름
     if (V4PK.k && v4InKennelNarrow(V4PK.k, x, z)) return Math.min(base, V49CORR.rIn);   // 6차 패치: 똥 치우러 들어간 그 견사 안
+    if ((V4KW.k && v4InKennelNarrow(V4KW.k, x, z)) || (V4KW.from && v4InKennelNarrow(V4KW.from, x, z))) return Math.min(base, V49CORR.rIn);   // 11차 ⑥: 바닥을 톡 해서 들어간(나오는) 그 견사 안
     return v49InCorridor(x, z) ? Math.min(base, V49CORR.rIn) : base;
   }
   function v49KennelStand(k){ return { x: k.cx, z: v49CorrZ(k.cx) }; }
@@ -16480,6 +16583,7 @@ cat:[
           return true;
         }
         if (hpk.type === 'kennel'){
+          if (gp && v4KwTap(gp)) return true;   // 11차 ⑥: 톡 한 바닥이 견사 칸·복도 안이면 거기로 걸어 들어간다
           v4TapKennel(hpk.ref);
           return true;
         }
@@ -19524,18 +19628,94 @@ cat:[
     V4PK.wait += dt;
     if (!V4ANIM.oneshot || V4PK.wait > 1.5) v4PkOut();
   }
+  /* ---------- 11차 ⑥: 견사 칸·복도 바닥 톡 → 실제로 걸어 들어가기 ----------
+     6차 견사 똥 길(v4PkRoute)과 같은 방식: 복도 → 문 → 칸 안 → 톡 한 자리. 걷는 동안 그 문 1개만 열고 도착하면 원래대로.
+     상태는 V4PK 와 따로 둔다(똥 치우기 흐름 무변경) · 카메라는 기존 따라가기 그대로 */
+  var V4KW = { on: false, k: null, from: null, goal: null, tag: '', last: null };
+  function v4KwClamp(k, x, z){   // 칸 벽에서 0.1 안쪽
+    var c = k.cell, a = deg(c.axisU_deg || 0), ca = Math.cos(a), sa = Math.sin(a), dx = x - k.cx, dz = z - k.cz;
+    var u = dx * ca + dz * sa, v = -dx * sa + dz * ca, mu = Math.max(0, wl(c.w) / 2 - 0.1), mv = Math.max(0, wl(c.d) / 2 - 0.1);
+    u = Math.max(-mu, Math.min(mu, u)); v = Math.max(-mv, Math.min(mv, v));
+    return { x: k.cx + u * ca - v * sa, z: k.cz + u * sa + v * ca };
+  }
+  function v4KwRoute(){   // 지금 자리 → (있던 칸 문) → 복도 → 문 → 칸 안 → 목표 · 밖으로 새는 길뿐이면 null
+    var k = V4KW.k, g = V4KW.goal, H = v4PkEscape() || S.human.root.position, end = [{ x: g.x, z: g.z }];
+    if (k && v4InKennelNarrow(k, H.x, H.z)) return end;
+    if (k && v4KenHasDoor(k)) end = [{ x: k.doorX, z: k.doorZ }, { x: k.inX, z: k.inZ }, { x: k.cx, z: k.cz }].concat(end);
+    var to = k || { cx: g.x }, pts = v49RouteToKennelFrom(to, H.x, H.z).concat(end);
+    if (v4RouteScan(H.x, H.z, pts).out) pts = v49RouteToKennelFrom(to, H.x, H.z, 'm').concat(end);
+    return v4RouteScan(H.x, H.z, pts).out ? null : pts;
+  }
+  function v4KwGo(x, z){   // 목표가 견사 칸·복도 안이면 걷기 시작 → 목표 자리 · 아니면 null · 갈 수 없으면 false
+    if (!S.human || !NAV.ready || S._arriving || S._v4NoDetour || S.strolling || v4EscortActive() || v4HardBusy()) return null;
+    var k = v4KenAt(x, z, 0), cor = !k && v49InCorridor(x, z);
+    if (!k && !cor) return null;
+    if (V4PK.phase) v4PkEnd();
+    if (MOVE_ON && v4WorkCancel()) toast('하던 일을 멈췄어요');
+    var H = S.human.root.position, k0 = v4KenAt(H.x, H.z);
+    V4KW.k = k; V4KW.from = (k0 && k0 !== k) ? k0 : null;
+    V4KW.goal = k ? v4KwClamp(k, x, z) : { x: x, z: v49CorrZ(x) + Math.max(-0.2, Math.min(0.2, z - v49CorrZ(x))) };
+    var pts = v4KwRoute();
+    V4KW.last = { tx: +V4KW.goal.x.toFixed(3), tz: +V4KW.goal.z.toFixed(3), kennelId: k ? k.id : '', corridor: !!cor, doorTag: (k && v4KenHasDoor(k)) ? v52KenDoorTag(k.id) : '', routePoints: pts ? pts.length : 0, arrived: false, dist: null };
+    if (!pts){ V4KW.on = false; V4KW.k = null; v4Toast('지금은 갈 수 없는 자리예요', null, 1800, 'kwno'); return false; }
+    v4PkWalk(pts); V4KW.goal = S.tapGoal; V4KW.on = true;
+    var side = v4SideOf(k); if (side) V4DOORF.out = { side: side, route: S.tapRoute };   // 9차 ⑧ 규칙 그대로: 반대쪽 통로 문은 닫힌 채
+    v4KwDoor();
+    return V4KW.goal;
+  }
+  function v4KwDoor(){   // 지금 지나야 하는 견사 문 1개만 — 나오는 칸 문 → 들어갈 칸 문
+    var H = S.human.root.position, inFrom = V4KW.from && v4InKennelNarrow(V4KW.from, H.x, H.z), k = inFrom ? V4KW.from : V4KW.k;
+    if (!inFrom && k && v4InKennelNarrow(k, H.x, H.z) && !V4KW.tag) k = null;   // 처음부터 그 칸 안이면 문을 열 일이 없다
+    var tag = (k && v4KenHasDoor(k)) ? v52KenDoorTag(k.id) : '', f = V4DOORF.force;
+    if (tag){ if (!(f && f.tag === tag)) V4DOORF.force = { tag: tag, until: Infinity }; V4KW.tag = tag; }
+    else if (f && V4KW.tag && f.tag === V4KW.tag) V4DOORF.force = null;
+  }
+  function v4KwEnd(){   // 도착·취소: 내가 연 문만 원래대로 (들여다보는 견사가 있으면 그 문)
+    V4KW.on = false; V4KW.from = null;
+    var f = V4DOORF.force;
+    if (!V4PK.phase && f && V4KW.tag && f.tag === V4KW.tag && !(V52.kennel && v52KenDoorTag(V52.kennel.id) === f.tag)) V4DOORF.force = null;
+    V4KW.tag = '';
+  }
+  function v4KwTick(){
+    if (!V4KW.k && !V4KW.on) return;
+    var H = S.human.root.position;
+    if (V4KW.on){
+      if (S.strolling || v4EscortActive() || V4PK.phase){ v4KwEnd(); V4KW.k = null; return; }
+      if (S.tapActive && S.tapGoal === V4KW.goal){ v4KwDoor(); return; }
+      if (S.tapActive){ v4KwEnd(); }   // 다른 곳으로 가기 시작
+      else { var d = Math.hypot(H.x - V4KW.goal.x, H.z - V4KW.goal.z); V4KW.last.dist = +d.toFixed(3); V4KW.last.arrived = d < 0.25; v4KwEnd(); }
+    }
+    if (V4KW.k && !v4InKennelNarrow(V4KW.k, H.x, H.z)) V4KW.k = null;   // 칸에서 나왔다
+  }
+  function v4KwTap(gp){   // 견사 히트를 톡 했을 때 — 바닥이 칸·복도 안이면 걷기 (들여다보는 중인 견사는 기존처럼 피드)
+    if (V4MAP.open) return false;
+    var k = v4KenAt(gp.x, gp.z, 0);
+    if (k && V52.kennel && V52.kennel.id === k.id) return false;
+    var g = v4KwGo(gp.x, gp.z);
+    if (g === null) return false;
+    if (g){
+      try { v4TapFxAt(g.x, g.z); } catch (eFx) {}
+      if (k){
+        var nms = (k.names || []).filter(Boolean);
+        v4Toast(v52KenLabel(k) + (nms.length ? ' · ' + nms.slice(0, 3).join(', ') + (nms.length > 3 ? ' 외' : '') : '') + ' ›', nms[0] ? function(){ v4GoFeedByName(nms[0]); } : null, 2600, 'k:' + k.id);
+      }
+    }
+    return true;
+  }
   var _v6ReRoute = reRouteHuman;
   reRouteHuman = function(){   // 끼임 뒤 재경로: 견사 똥은 planRoute(견사 뒤편으로 목표가 밀림) 대신 견사 경로로
-    var p = V4PK.phase === 'go' ? v4PkRoute() : null;
-    if (p) v4PkWalk(p); else _v6ReRoute();
+    var p = V4PK.phase === 'go' ? v4PkRoute() : null, w = (!p && V4KW.on && S.tapGoal === V4KW.goal) ? v4KwRoute() : null;   // 11차 ⑥: 견사·복도 걷기도 같은 길로 다시
+    if (p) v4PkWalk(p); else if (w){ v4PkWalk(w); V4KW.goal = S.tapGoal; } else _v6ReRoute();
   };
   var _v6KennelTick = v52KennelTick;
-  v52KennelTick = function(dt){ _v6KennelTick(dt); v4PkTick(dt); };
+  v52KennelTick = function(dt){ _v6KennelTick(dt); v4PkTick(dt); v4KwTick(); };
   var _v6StartTapWalk = startTapWalk;
   startTapWalk = function(x, z, noMode){
     if (V4PK.phase === 'go' && S.escapeGoal === S.tapGoal && S.tapGoal && x === V4PK.po.x && z === V4PK.po.z){   // 끼임 탈출 뒤 이어 가기
       var p = v4PkRoute(); if (p){ v4PkWalk(p); return { x: x, z: z }; }
     }
+    var kw = v4KwGo(x, z);   // 11차 ⑥: 목표가 견사 칸·복도 안이면 문·복도로 걸어 들어간다
+    if (kw !== null) return kw || null;
     var r = _v6StartTapWalk(x, z, noMode);
     if (!r) return r;
     if (S.escape && Math.hypot(S.escape.tx - S.human.root.position.x, S.escape.tz - S.human.root.position.z) <= 0.07) S.escape = null;   // 이미 빈 자리 바로 옆 — 탈출만 되풀이하며 제자리에 멈추던 것 방지
@@ -20055,6 +20235,7 @@ cat:[
       setStep('실측 1:1 지형 그리는 중...');
       buildBase(layout);
       buildRiver(layout);
+      buildHorizon(layout);   // 11차 ⑤: 바깥 풀밭 · 먼 산 (드로우콜 2)
       buildFence(layout);
       buildKennels(layout);
       buildGreenhouseWing(layout);
@@ -20303,6 +20484,13 @@ cat:[
             simulateFinal: function(t){ v4MicFinal(t); return window.__world.v4voice.state(); },
             stopSim: function(){ v4BarClose(false); return window.__world.v4voice.state(); },
             state: function(){ return { listening: V4BAR.mode === 'listening', mode: V4BAR.mode, interim: V4MIC.interim, final: V4MIC.final, supported: v4MicEnv().supported, fallback: v4MicFallback(), denied: V4MIC.denied, sim: V4MIC.sim }; }
+          },
+          v4horizon: function(){   // 11차 ⑤ 검수용 — near/far = 지금 화면에 쓰는 카메라 거리 · base = 판 끝 기준 원래 값
+            var f = S.scene.fog; return { fog: !!f, fogColor: f ? '#' + f.color.getHexString() : '', near: f ? +f.near.toFixed(1) : 0, far: f ? +f.far.toFixed(1) : 0, base: { near: V4HZ.near, far: V4HZ.far }, skirt: !!(V4HZ.skirt && V4HZ.skirt.visible), hills: !!(V4HZ.hills && V4HZ.hills.visible), hillsN: V4HZ.hillsN };
+          },
+          v4kennelTap: function(){   // 11차 ⑥ 검수용 — 마지막 견사·복도 바닥 톡
+            var l = V4KW.last, H = S.human && S.human.root.position;
+            return { last: l ? { tx: l.tx, tz: l.tz, kennelId: l.kennelId, corridor: l.corridor, doorTag: l.doorTag, routePoints: l.routePoints, arrived: l.arrived, dist: V4KW.on && H ? +Math.hypot(H.x - l.tx, H.z - l.tz).toFixed(3) : l.dist } : null, walking: V4KW.on, force: V4DOORF.force ? V4DOORF.force.tag : '' };
           },
           v4BgmPopState: function(){ return { open: !!V4.bgmOpen, on: !!(P2 && P2.bgm && P2.bgm.on), vol: P2 && P2.bgm ? P2.bgm.vol : null }; },
           v4OpenMe: v4OpenMe, v4OpenShop: v4OpenShop, v4OpenCodex: v4OpenCodex, v4OpenGardenMini: v4OpenGardenMini, v4OpenWardrobe: v4OpenWardrobe, v4Open2D: v4Open2D,
