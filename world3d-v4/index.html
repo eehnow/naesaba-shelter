@@ -8923,7 +8923,7 @@ cat:[
     NET.sim = false;
     NET.loggedIn = false; NET.user = null; NET.profile = null; NET.isAdmin = false; NET.owned = [];
     Object.keys(NET.peers).forEach(function(id){ peerRemove(id); });
-    NET.msgs = []; NET.seen = {}; renderChat();
+    NET.msgs = []; NET.seen = {}; NET.chatSinceMs = 0; renderChat();   // v4.25: 다시 로그인하면 최근 30분을 처음부터 받게
     closeSheet('acct');
     netApplyProfile();
     toast('로그아웃했어요 · 게스트로 이어서 즐겨요');
@@ -10023,45 +10023,130 @@ cat:[
     if (NET.rtStarted || !NET.loggedIn) return;
     NET.rtStarted = true;
     try { v36PropsStart(); } catch (ePS) {}
-    setInterval(function(){ if (!document.hidden){ chatPoll(); presPoll(); } }, 10000);
+    setInterval(function(){ if (!document.hidden){ presPoll(); } }, 10000);
+    /* v4.25 (2026-12-29): 채팅은 실시간(Realtime)으로 새 글만 즉시 받는다. 10초마다 20개를 통째로 다시 받던 것을 없앴다.
+       대비책: 실시간이 붙어 있으면 60초, 끊겼으면 15초마다 '새 글만' 확인 (보통 빈 응답이라 거의 0 바이트). */
+    setInterval(function(){ if (document.hidden) return; var gap = CHAT_RT.ok ? 60000 : 15000; if (Date.now() - (NET.chatPolledAt || 0) >= gap) chatPoll(); }, 5000);
+    chatRtStart();
     setInterval(function(){ if (!document.hidden) presSend(); }, 15000);
     setInterval(function(){ var s = NET.session; if (s && (netSessionExp(s) - Date.now() / 1000) <= 300) netRefresh(); }, 60000);   // 세션 만료 5분 전 자동 갱신
     document.addEventListener('visibilitychange', function(){
-      if (!document.hidden){ if (w3pVisOK()){ presSend(); presPoll(); chatPoll(); } var s = NET.session; if (s && (netSessionExp(s) - Date.now() / 1000) <= 300) netRefresh(); }
+      if (!document.hidden){ if (w3pVisOK()){ presSend(); presPoll(); chatPoll(); if (!CHAT_RT.ws) chatRtStart(); } var s = NET.session; if (s && (netSessionExp(s) - Date.now() / 1000) <= 300) netRefresh(); }
       bgmVisibilitySync();   // v3.4 (06:21): 백그라운드 가면 OST 정지 · 돌아오면 (켜 둔 상태면) 자동 재개
     });
     window.addEventListener('pagehide', function(){ bgmPauseForBg(); });
     window.addEventListener('beforeunload', function(){ try { if (P2.bgm && P2.bgm.audio && !P2.bgm.audio.paused && P2.bgm.on) _bgmFadeTo(0, false, 60); } catch (eBu) {} });
     window.addEventListener('pageshow', function(){ bgmVisibilitySync(); });
     window.addEventListener('focus', function(){ var s = NET.session; if (s && (netSessionExp(s) - Date.now() / 1000) <= 300) netRefresh(); });
-    window.addEventListener('online', function(){ if (!document.hidden && w3pVisOK()){ presSend(); presPoll(); chatPoll(); } });
+    window.addEventListener('online', function(){ if (!document.hidden && w3pVisOK()){ presSend(); presPoll(); chatPoll(); if (!CHAT_RT.ws) chatRtStart(); } });
   }
 
   // ------------------------------------------------------------
   // 실시간 채팅 (chat_messages — 2D 와 같은 테이블) + 머리 위 말풍선
   // ------------------------------------------------------------
-  function chatPoll(){
+  /* v4.25 (2026-12-29): 처음 한 번만 최근 30분(최대 20개)을 받고, 그 뒤로는 마지막 글 이후 '새 글만' 받는다. */
+  function chatPoll(force){
     if (NET.chatBusy) return;
-    if (w3pWait('chat')) return;
-    NET.chatBusy = true;
-    var _cutIso = new Date(Date.now() - 30 * 60 * 1000).toISOString();   // v4.16 (36번): 30분 지난 채팅은 아예 안 받는다 (legacy v21ChatCutoff)
-    sbGet('chat_messages', 'select=id,user_id,nickname,content,created_at&order=created_at.desc&limit=20&created_at=gte.' + encodeURIComponent(_cutIso)).then(function(rows){
+    if (!force && w3pWait('chat')) return;
+    NET.chatBusy = true; NET.chatPolledAt = Date.now();
+    var _cutMs = Date.now() - 30 * 60 * 1000;   // v4.16 (36번): 30분 지난 채팅은 아예 안 받는다 (legacy v21ChatCutoff)
+    var _sinceIso = new Date(Math.max(_cutMs, NET.chatSinceMs || 0)).toISOString();
+    sbGet('chat_messages', 'select=id,user_id,nickname,content,created_at&order=created_at.desc&limit=20&created_at=gte.' + encodeURIComponent(_sinceIso)).then(function(rows){
       NET.chatBusy = false; w3pOK('chat');
       if (!Array.isArray(rows)) return;
-      var arr = rows.slice().reverse();
-      var _nowC = Date.now();
-      arr = arr.filter(function(m){ var ts = Date.parse(m.created_at) || 0; return !ts || (_nowC - ts) <= 30 * 60 * 1000; });
-      NET.msgs = arr; renderChat();
-      try { v4ChatLogRender(); } catch (eCL) {}
-      if (EMBED) parentPost({ t: 'w3d:chat', msgs: arr.map(function(m){ return { id: m.id, user_id: String(m.user_id || ''), nickname: m.nickname || '봉사자', content: m.content || '', created_at: m.created_at }; }) });
-      var now = Date.now(), myId = NET.user && NET.user.id;
-      arr.forEach(function(m){
-        var id = String(m.id); if (NET.seen[id]) return; NET.seen[id] = 1;
-        var ts = Date.parse(m.created_at) || now; if (now - ts > 9000) return;
-        var key = String(m.user_id) === myId ? 'human' : ('p:' + String(m.user_id));
-        showBubble(key, String(m.content || '').slice(0, 40), 8000);
-      });
+      if (!chatApply(rows)) chatPrune();
     }, function(){ NET.chatBusy = false; w3pErr('chat', 10000); });
+  }
+  /* 새 글(폴링 또는 실시간)을 합치고 화면·말풍선·부모창에 반영. 새 글이 있으면 true */
+  function chatApply(rows){
+    if (!Array.isArray(rows) || !rows.length) return false;
+    var byId = {};
+    (NET.msgs || []).forEach(function(m){ byId[String(m.id)] = m; });
+    var added = [];
+    rows.forEach(function(m){
+      if (!m || m.id == null) return;
+      var k = String(m.id); if (byId[k]) return;
+      byId[k] = m; added.push(m);
+    });
+    if (!added.length) return false;
+    var now = Date.now();
+    var arr = Object.keys(byId).map(function(k){ return byId[k]; })
+      .filter(function(m){ var ts = Date.parse(m.created_at) || 0; return !ts || (now - ts) <= 30 * 60 * 1000; })
+      .sort(function(a, b){ return (Date.parse(a.created_at) || 0) - (Date.parse(b.created_at) || 0); })
+      .slice(-20);
+    arr.forEach(function(m){ var ts = Date.parse(m.created_at) || 0; if (ts > (NET.chatSinceMs || 0)) NET.chatSinceMs = ts; });
+    NET.msgs = arr; renderChat();
+    try { v4ChatLogRender(); } catch (eCL) {}
+    if (EMBED) parentPost({ t: 'w3d:chat', msgs: arr.map(function(m){ return { id: m.id, user_id: String(m.user_id || ''), nickname: m.nickname || '봉사자', content: m.content || '', created_at: m.created_at }; }) });
+    var myId = NET.user && NET.user.id;
+    added.sort(function(a, b){ return (Date.parse(a.created_at) || 0) - (Date.parse(b.created_at) || 0); }).forEach(function(m){
+      var id = String(m.id); if (NET.seen[id]) return; NET.seen[id] = 1;
+      var ts = Date.parse(m.created_at) || now; if (now - ts > 9000) return;
+      var key = String(m.user_id) === myId ? 'human' : ('p:' + String(m.user_id));
+      showBubble(key, String(m.content || '').slice(0, 40), 8000);
+    });
+    return true;
+  }
+  /* 새 글이 없을 때 30분 지난 글만 걷어 낸다 (예전엔 매 10초 통째 교체로 자연히 사라졌음) */
+  function chatPrune(){
+    var now = Date.now(), before = (NET.msgs || []).length;
+    var arr = (NET.msgs || []).filter(function(m){ var ts = Date.parse(m.created_at) || 0; return !ts || (now - ts) <= 30 * 60 * 1000; });
+    if (arr.length === before) return;
+    NET.msgs = arr; renderChat();
+    try { v4ChatLogRender(); } catch (eCL) {}
+    if (EMBED) parentPost({ t: 'w3d:chat', msgs: arr.map(function(m){ return { id: m.id, user_id: String(m.user_id || ''), nickname: m.nickname || '봉사자', content: m.content || '', created_at: m.created_at }; }) });
+  }
+
+  // ------------------------------------------------------------
+  // v4.25 (2026-12-29): 채팅 실시간 받기 — Supabase Realtime(postgres_changes, chat_messages INSERT)
+  //   · 라이브러리 없이 웹소켓 하나 (Phoenix 프로토콜 vsn 1.0.0) · 로그인한 사람만 (예전 10초 폴링과 같은 범위)
+  //   · 끊기면 2초→4초→…최대 60초 뒤 다시 연결 · ?chatrt=0 이면 끄고 폴링(15초 · 새 글만)만 사용
+  //   · DB 쓰기 없음 · 스키마 변경 없음 (대시보드에서 chat_messages 의 Realtime 만 켜 두면 됨)
+  // ------------------------------------------------------------
+  var CHAT_RT = { ws: null, ok: false, ref: 0, joinRef: '', hb: 0, retry: 0, retryT: 0, tok: '', topic: 'realtime:w3d-chat' };
+  function chatRtSend(o){ try { if (CHAT_RT.ws && CHAT_RT.ws.readyState === 1) CHAT_RT.ws.send(JSON.stringify(o)); } catch (e) {} }
+  function chatRtStart(){
+    if (CHAT_RT.ws || !NET.loggedIn || typeof WebSocket === 'undefined') return;
+    try { if (new URLSearchParams(location.search).get('chatrt') === '0') return; } catch (eQ) {}
+    var ws;
+    try { ws = new WebSocket(SB_URL.replace(/^http/, 'ws') + '/realtime/v1/websocket?apikey=' + encodeURIComponent(SB_KEY) + '&vsn=1.0.0'); } catch (e) { return; }
+    CHAT_RT.ws = ws; CHAT_RT.ok = false;
+    ws.onopen = function(){
+      CHAT_RT.tok = sbToken() || SB_KEY;
+      var r = String(++CHAT_RT.ref); CHAT_RT.joinRef = r;
+      chatRtSend({ topic: CHAT_RT.topic, event: 'phx_join', ref: r, join_ref: r, payload: {
+        config: { broadcast: { self: false }, presence: { key: '' }, postgres_changes: [{ event: 'INSERT', schema: 'public', table: 'chat_messages' }] },
+        access_token: CHAT_RT.tok } });
+      clearInterval(CHAT_RT.hb);
+      CHAT_RT.hb = setInterval(function(){
+        chatRtSend({ topic: 'phoenix', event: 'heartbeat', payload: {}, ref: String(++CHAT_RT.ref) });
+        var t = sbToken() || SB_KEY;   // 로그인 토큰이 갱신되면 실시간 쪽에도 알려 준다
+        if (t !== CHAT_RT.tok){ CHAT_RT.tok = t; chatRtSend({ topic: CHAT_RT.topic, event: 'access_token', payload: { access_token: t }, ref: String(++CHAT_RT.ref), join_ref: CHAT_RT.joinRef }); }
+      }, 25000);
+    };
+    ws.onmessage = function(ev){
+      var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (!m || m.topic !== CHAT_RT.topic) return;
+      if (m.event === 'phx_reply' && m.ref === CHAT_RT.joinRef){
+        CHAT_RT.ok = !!(m.payload && m.payload.status === 'ok');
+        if (CHAT_RT.ok){ CHAT_RT.retry = 0; chatPoll(true); }   // 붙는 사이 빈 틈만 새 글로 메운다
+        return;
+      }
+      if (m.event === 'postgres_changes'){
+        var d = m.payload && m.payload.data; var rec = d && (d.record || d.new);
+        if (rec && rec.id != null) chatApply([rec]);
+        return;
+      }
+      if (m.event === 'phx_error' || m.event === 'phx_close' || (m.event === 'system' && m.payload && m.payload.status === 'error')) CHAT_RT.ok = false;
+    };
+    ws.onclose = function(){
+      clearInterval(CHAT_RT.hb); CHAT_RT.ws = null; CHAT_RT.ok = false;
+      if (!NET.loggedIn) return;
+      var wait = Math.min(60000, 2000 * Math.pow(2, CHAT_RT.retry)); CHAT_RT.retry = Math.min(CHAT_RT.retry + 1, 6);
+      clearTimeout(CHAT_RT.retryT);
+      CHAT_RT.retryT = setTimeout(function(){ if (!document.hidden) chatRtStart(); }, wait);
+    };
+    ws.onerror = function(){ try { ws.close(); } catch (e) {} };
   }
   function renderChat(){
     var list = document.getElementById('chat-list'); if (!list) return;
@@ -10118,7 +10203,7 @@ cat:[
     var now = Date.now(); if (now - NET.lastSend < 1400){ toast('잠깐! 조금 천천히 보내요'); return false; }
     NET.lastSend = now;
     sbPost('chat_messages', '', { user_id: NET.user.id, content: txt }, 'return=minimal').then(function(){
-      showBubble('human', txt.slice(0, 40), 8000); chatPoll();
+      showBubble('human', txt.slice(0, 40), 8000); if (!CHAT_RT.ok) chatPoll(true);
       try { v4ChatLogRender(); } catch (eCL2) {}
     }, function(){ toast('메시지를 보내지 못했어요'); });
     return true;
@@ -17563,7 +17648,7 @@ cat:[
           ESCORT.guestName = st.esc.g || null;
           var guest = v35MakeGuest(k, st.esc.g);
           if (guest){ k.guestOut = true; k.items.forEach(function(it){ it.root.visible = false; }); ESCORT.guest = guest; ROSTER.guest = guest; ESCORT.k = k; ESCORT.phase = 'stroll'; S.edgeDog = guest; S.strollGuest = guest; }
-          if (st.esc.ph === 'stroll' || !guest) startStrollPlain();
+          if (st.esc.ph === 'stroll' || !guest){ if (MOVE_ON && guest) try { v4RoutePick(); } catch (eRp) {} startStrollPlain(); }   // 15차: 복원된 산책도 구역을 다시 뽑는다 (전엔 늘 운동장 기본 코스로 돌아옴)
           if (MOVE_ON && guest){ try { Movement.heel(guest); var hh0 = S.human.root.position, hy0 = S.human.root.rotation.y; Movement.teleport('dog', hh0.x - Math.sin(hy0) * 0.36, hh0.z - Math.cos(hy0) * 0.36, hy0); } catch (eMvRs) {} }   // 1단계 코어: 복원 시 동행견을 사람 옆으로 (씬 전환)
         } catch (eS) {}
       } else if (st.esc && k && st.esc.ph === 'go'){
