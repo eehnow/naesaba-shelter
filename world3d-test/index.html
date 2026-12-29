@@ -1724,6 +1724,12 @@
   #w3tCamShow{display:flex;align-items:center;justify-content:center;height:28px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.32);background:rgba(255,255,255,.09);color:#fff;font-size:10.5px;font-weight:900;letter-spacing:-.02em;text-shadow:0 1px 2px rgba(0,0,0,.45);pointer-events:auto;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
   #w3tCamShow[hidden]{display:none !important}
   #w3tCamShow:active{transform:scale(.95)}
+  /* ---------- 자동뷰 A~D 알약 (2026-12-29) — #w3tCamBar 안에 컴팩트하게 ---------- */
+  #w3tAutoSeg{flex:0 0 auto;display:flex;align-items:center;gap:1px;height:26px;padding:1px 2px;border-radius:999px;background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.28)}
+  #w3tAutoSeg .w3t-auto-lb{font-size:9px;font-weight:900;letter-spacing:-.04em;color:rgba(255,255,255,.88);padding:0 2px;line-height:1;text-shadow:0 1px 2px rgba(0,0,0,.5)}
+  #w3tAutoSeg button{height:20px;min-width:17px;padding:0 3px;border:0;border-radius:999px;background:transparent;color:rgba(255,255,255,.88);font-size:10px;font-weight:900;letter-spacing:-.02em;line-height:1;display:flex;align-items:center;justify-content:center;text-shadow:0 1px 2px rgba(0,0,0,.45)}
+  #w3tAutoSeg button.on{background:#e0a14f;color:#231708;text-shadow:none;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+  #w3tAutoSeg button:active{transform:scale(.94)}
   /* 시트·서랍·채팅이 열리면 테스트 바 숨김 · 토스트·roomBar 는 테스트 바 위로 */
   body.v4-sheet-open #w3tHud, body.v4-v3sheet #w3tHud, body.v4-chat-open #w3tHud, body.v4-drawer-open #w3tHud{display:none !important}
   body.w3t-on #v4toast{bottom:calc(150px + env(safe-area-inset-bottom)) !important}
@@ -20400,6 +20406,14 @@ cat:[
       +     '<button type="button" id="w3tCamPrev" class="w3t-camarr" aria-label="이전 카메라 뷰">◀</button>'
       +     '<div id="w3tCamMid" aria-live="polite"><b id="w3tCamName">—</b><span id="w3tCamIdx">—</span></div>'
       +     '<button type="button" id="w3tCamNext" class="w3t-camarr" aria-label="다음 카메라 뷰">▶</button>'
+      +     '<div id="w3tAutoSeg" role="group" aria-label="자동뷰 프리셋 OFF A B C D">'
+      +       '<span class="w3t-auto-lb" aria-hidden="true">자동</span>'
+      +       '<button type="button" data-w3t-auto="0" class="on" aria-label="자동뷰 끄기" aria-pressed="true">OFF</button>'
+      +       '<button type="button" data-w3t-auto="1" aria-label="자동뷰 A 황금 혼합" aria-pressed="false">A</button>'
+      +       '<button type="button" data-w3t-auto="2" aria-label="자동뷰 B 위쪽 안정형" aria-pressed="false">B</button>'
+      +       '<button type="button" data-w3t-auto="3" aria-label="자동뷰 C GTA 밀착형" aria-pressed="false">C</button>'
+      +       '<button type="button" data-w3t-auto="4" aria-label="자동뷰 D 시네마틱형" aria-pressed="false">D</button>'
+      +     '</div>'
       +     '<button type="button" id="w3tCamHide" aria-label="카메라 뷰 바 숨기기" aria-pressed="false">▾</button>'
       +   '</div>'
       +   '<button type="button" id="w3tCamShow" hidden aria-label="카메라 뷰 바 보이기">뷰 바 보기</button>'
@@ -20429,6 +20443,7 @@ cat:[
       if (b.id === 'w3tCamNext'){ cvStep(1); return; }
       if (b.id === 'w3tCamHide'){ cvSetHidden(true); return; }
       if (b.id === 'w3tCamShow'){ cvSetHidden(false); return; }
+      var av = b.getAttribute('data-w3t-auto'); if (av !== null){ autoSet(parseInt(av, 10), false); return; }
       var v = b.getAttribute('data-w3t-mode'); if (v){ w3tSetMode(v); return; }
       v = b.getAttribute('data-w3t-gender'); if (v){ w3tSetGender(v); return; }
     });
@@ -20459,15 +20474,21 @@ cat:[
     }
     var fb = document.getElementById('w3tFree');
     if (fb){ fb.classList.toggle('on', !!FREE.on); fb.setAttribute('aria-pressed', FREE.on ? 'true' : 'false'); }
-    /* 카메라 뷰 8종 바 */
+    /* 카메라 뷰 8종 바 · 자동뷰 A~D (2026-12-29) */
     if (typeof CV !== 'undefined'){
       var cvP = CV_PRESETS[CV.idx] || CV_PRESETS[0];
       var cvN = document.getElementById('w3tCamName'), cvI = document.getElementById('w3tCamIdx');
-      if (cvN) cvN.textContent = cvP.label;
-      if (cvI) cvI.textContent = (CV.idx + 1) + '/' + CV_PRESETS.length;
+      var auOn = (typeof AUTO !== 'undefined' && AUTO.on && AUTO.idx > 0);
+      var auP = auOn ? AUTO_PRESETS[AUTO.idx - 1] : null;
+      if (cvN) cvN.textContent = auOn ? ('자동 ' + auP.id + ' · ' + auP.name) : cvP.label;
+      if (cvI) cvI.textContent = auOn ? ((AUTO.idx) + '/' + AUTO_PRESETS.length) : ((CV.idx + 1) + '/' + CV_PRESETS.length);
       var cvBar = document.getElementById('w3tCamBar'), cvSh = document.getElementById('w3tCamShow');
       if (cvBar) cvBar.hidden = !!CV.hidden;
       if (cvSh) cvSh.hidden = !CV.hidden;
+      if (typeof AUTO !== 'undefined' && AUTO_PRESETS){
+        var abtns = document.querySelectorAll('#w3tAutoSeg [data-w3t-auto]'), ai, ab, aon;
+        for (ai = 0; ai < abtns.length; ai++){ ab = abtns[ai]; aon = (parseInt(ab.getAttribute('data-w3t-auto'), 10) || 0) === (auOn ? AUTO.idx : 0); ab.classList.toggle('on', aon); ab.setAttribute('aria-pressed', aon ? 'true' : 'false'); }
+      }
     }
   }
 
@@ -20809,6 +20830,194 @@ cat:[
   var CV = { on: false, ready: false, idx: 0, hidden: false, hasTgt: false, curTheta: 0, curPhi: 0, curDist: 0, zoom: 1, appliedDist: 0, tr: null, distNow: null, azSide: [], pickT: 0, tgt: new THREE.Vector3() };
   var _cvTgt = new THREE.Vector3(), _cvPos = new THREE.Vector3();
 
+  /* ============================================================
+     world3d-test (2026-12-29) — 자동뷰 프리셋 A~D + 벽 당김(Spring-Arm)
+       · #w3tCamBar 안 [자동 OFF|A|B|C|D] · 기존 수동 8종 뷰는 그대로
+       · 넓은 곳(운동장·흙길) = 프리셋 기본 피치/FOV · 견사·좁은 통로·실내 = 좁음 계수 n(0..1) → 높은 피치로 0.85~1.0s 보간
+       · 어르신 멀미 방지: yaw 데드존 10° → 지수 감쇠 + 최대 각속도(yawMax °/s 55~68) · smoothstep/지수 보간
+       · Spring-Arm: 머리→카메라 레이(COLL.segs 2D · 벽·창고·견사·울타리 높이별) → 가림벽 앞(margin)까지 즉시 당김 · 복귀는 ≤ armSpd wu/s 느긋하게
+       · 손으로 드래그하면 1.5s 동안 자동 상승을 멈춤 (수동 시점 존중 · 드래그 응답은 기존 그대로) · 좁은 곳은 정후방·목표점을 캐릭터 쪽으로
+     ============================================================ */
+  var AUTO_PRESETS = [
+    { id: 'A', name: '황금 혼합',   pitch: 22, pitchN: 38, fov: 46, dist: 3.10, tgtY: 0.46, tgtFwd: 0.50, tgtSide: 0.08, side: 0.30, kT: 4.2, yawT: 0.46, yawMax: 62, dead: 10, zoneT: 0.30, margin: 0.35, armSpd: 1.8, minArm: 0.50 },
+    { id: 'B', name: '위쪽 안정형', pitch: 35, pitchN: 48, fov: 38, dist: 4.00, tgtY: 0.42, tgtFwd: 0.30, tgtSide: 0.00, side: 0.00, kT: 3.8, yawT: 0.42, yawMax: 55, dead: 10, zoneT: 0.30, margin: 0.35, armSpd: 1.8, minArm: 0.55 },
+    { id: 'C', name: 'GTA 밀착형',  pitch: 14, pitchN: 24, fov: 54, dist: 2.35, tgtY: 0.42, tgtFwd: 0.55, tgtSide: 0.10, side: 0.26, kT: 4.6, yawT: 0.50, yawMax: 68, dead: 10, zoneT: 0.34, margin: 0.22, armSpd: 2.0, minArm: 0.46 },
+    { id: 'D', name: '시네마틱형',  pitch: 20, pitchN: 42, fov: 58, dist: 3.20, tgtY: 0.45, tgtFwd: 0.45, tgtSide: 0.10, side: 0.55, kT: 3.6, yawT: 0.54, yawMax: 58, dead: 10, zoneT: 0.33, margin: 0.35, armSpd: 1.6, minArm: 0.50 }
+  ];
+  var AUTO = { on: false, idx: 0, n: 0, raw: 0, tYaw: 0, followTheta: 0, armNow: 0, armHit: '', lastWant: 0, manualUntil: 0, eff: null, simT: 0,
+    dbg: { zone: 'wide', pitch: 0, manual: false } };
+  var AUTO_Z = { t: 0, avg: 0, rects: null };
+  var AUTO_TR_DUR = 0.85;   /* 자동 프리셋 전환 보간 (0.85s) — 장소 전환은 zoneT τ 0.30~0.34s(95% 까지 ~0.9~1.0s) */
+  var AUTO_ARM_DBG = { allow: 0, want: 0, t: 1 };
+
+  function autoSegH(tag){
+    /* 카메라를 가리는 벽·울타리 높이 (wu 실측) — 벽/창고/방 + 견사 칸·외부견사·운동장 철망까지 (카메라가 울타리 밖으로 나가지 않게).
+       강(river)만 제외 — 물 위는 트여 있음 */
+    if (!tag) return 0;
+    if (tag.indexOf('wh') === 0 || tag === 'sink') return 1.15;
+    if (tag === 'office' || tag === 'wc' || tag === 'wcstall') return 1.15;
+    if (tag === 'bigroom' || tag === 'bigdiv') return 1.15;
+    if (tag === 'blueshed') return 0.95;
+    if (tag === 'mungkeu' || tag === 'kkomul' || tag === 'jjokomi' || tag === 'cat') return 1.05;
+    if (tag.indexOf('kennel') === 0) return KEN_H;        /* 0.85 — 견사 칸 철조망 */
+    if (tag.indexOf('ext') === 0) return EXT_H;           /* 0.85 — 외부견사·간이견사 철조망 */
+    if (tag === 'fence' || tag === 'gate') return YARD_FENCE_H;   /* 1.00 — 운동장 초록 메시 펜스 */
+    if (tag.indexOf('plot') === 0) return 0.24;
+    return 0;
+  }
+  function autoBuildZones(){
+    var out = []; AUTO_Z.rects = out;
+    try {
+      if (typeof L === 'undefined' || !L) return;
+      (L.cells || []).forEach(function(c){
+        if (c.kind !== 'kennel' && c.kind !== 'ext' && c.kind !== 'room') return;
+        if (c.id === 'R-W' || c.id === 'R-B11' || c.id === 'R-B12') return;
+        var w = wl(c.w), d = wl(c.d), a = deg(c.axisU_deg || 0), mkS = (c.id === 'mungkeu') ? 1.7 : 1;
+        var cx = wx(c.center[0]), cz = wz(c.center[1]);
+        if (c.id === 'mungkeu'){ var sh = (d * mkS - d) / 2; cx += Math.sin(a) * sh; cz -= Math.cos(a) * sh; }
+        out.push({ cx: cx, cz: cz, ca: Math.cos(a), sa: Math.sin(a), hw: w * mkS / 2, hd: d * mkS / 2 });
+      });
+      (L.extras || []).forEach(function(x){
+        var a = deg(x.axisU_deg || 0);
+        out.push({ cx: wx(x.center[0]), cz: wz(x.center[1]), ca: Math.cos(a), sa: Math.sin(a), hw: wl(x.w) / 2, hd: wl(x.d) / 2 });
+      });
+      if (L.shed && L.shed.rect){ var sR = L.shed.rect, sa = deg(sR.angle_deg + 90); out.push({ cx: wx(sR.cx), cz: wz(sR.cy), ca: Math.cos(sa), sa: Math.sin(sa), hw: wl(sR.h) / 2, hd: wl(sR.w) / 2 }); }
+    } catch (e) { AUTO_Z.rects = out; }
+  }
+  function autoNarrowRaw(x, z){
+    AUTO_Z.avg = 0;
+    try { if (typeof v52Narrow === 'function' && v52Narrow(x, z)) return 1; } catch (e0) {}
+    try { if (typeof v52RoomAt === 'function' && v52RoomAt(x, z)) return 1; } catch (e1) {}
+    if (!AUTO_Z.rects) autoBuildZones();
+    var rs = AUTO_Z.rects || [], i;
+    for (i = 0; i < rs.length; i++){
+      var r = rs[i], dx = x - r.cx, dz = z - r.cz;
+      var lu = dx * r.ca + dz * r.sa, lv = -dx * r.sa + dz * r.ca;
+      if (Math.abs(lu) <= r.hw + 0.05 && Math.abs(lv) <= r.hd + 0.05) return 1;   /* 견사 칸·외부견사·창고·방 안 */
+    }
+    /* 8방 개방도 — 가장 가까운 벽까지 평균 자유거리 (견사 복도 ~0.4 · 넓은 운동장 ≥0.8) */
+    var segs = (typeof COLL !== 'undefined' && COLL && COLL.segs) ? COLL.segs : null;
+    if (!segs || !segs.length) return 0;
+    var R = 1.0, sum = 0, k;
+    for (k = 0; k < 8; k++){
+      var a = k * Math.PI / 4, ux = Math.sin(a), uz = Math.cos(a), best = R;
+      for (var s = 0; s < segs.length; s++){
+        var sg = segs[s], ex = sg.bx - sg.ax, ez = sg.bz - sg.az;
+        var den = ux * ez - uz * ex; if (Math.abs(den) < 1e-9) continue;
+        var qx = sg.ax - x, qz = sg.az - z;
+        var tt = (qx * ez - qz * ex) / den, uu = (qx * uz - qz * ux) / den;
+        if (tt > 0.02 && tt < best && uu >= 0 && uu <= 1) best = tt;
+      }
+      sum += best;
+    }
+    var avg = sum / 8; AUTO_Z.avg = avg;
+    if (avg >= 0.70) return 0;
+    if (avg <= 0.42) return 1;
+    return (0.70 - avg) / 0.28;
+  }
+  /* 머리 → 카메라 방향 레이 — 단단한 벽과 처음 만나는 t(0..1) + tag (2D COLL.segs · 높이 검사) */
+  function autoArmCast(tx, ty, tz, dx, dy, dz, want){
+    var segs = (typeof COLL !== 'undefined' && COLL && COLL.segs) ? COLL.segs : null;
+    var best = 1, tag = '';
+    if (!segs || !segs.length) return { t: 1, tag: '' };
+    var hx = dx * want, hz = dz * want;
+    if (Math.abs(hx) + Math.abs(hz) < 1e-5) return { t: 1, tag: '' };
+    for (var i = 0; i < segs.length; i++){
+      var sg = segs[i], sh = autoSegH(sg.tag); if (sh <= 0) continue;
+      var ex = sg.bx - sg.ax, ez = sg.bz - sg.az;
+      var den = hx * ez - hz * ex; if (Math.abs(den) < 1e-9) continue;
+      var qx = sg.ax - tx, qz = sg.az - tz;
+      var t = (qx * ez - qz * ex) / den, u = (qx * hz - qz * hx) / den;
+      if (t <= 0.005 || t >= best || u < 0 || u > 1) continue;
+      if (ty + dy * want * t >= sh) continue;      /* 벽 위를 지나면 가림 아님 */
+      best = t; tag = sg.tag;
+    }
+    return { t: best, tag: tag };
+  }
+  function autoEffective(apIn){
+    var ap = apIn || AUTO_PRESETS[Math.max(0, AUTO.idx - 1)] || AUTO_PRESETS[0];
+    var e = AUTO.eff;
+    if (!e || !e._auto) e = AUTO.eff = { id: '', label: '', kind: 'behind', _auto: true };
+    e.label = '자동 ' + ap.id + ' · ' + ap.name; e.id = 'auto' + ap.id;
+    e.kind = 'behind'; e.side = (ap.side || 0) * (1 - 0.85 * AUTO.n);   /* 좁은 곳에서는 정후방으로 — 옆으로 비껴 벽에 먼저 걸리지 않게 */
+    e.pitch = ap.pitch + (ap.pitchN - ap.pitch) * AUTO.n;
+    e.fov = ap.fov; e.dist = ap.dist; e.tgtY = ap.tgtY;
+    e.tgtFwd = (ap.tgtFwd || 0) * (1 - 0.75 * AUTO.n);    /* 좁은 곳에서는 목표점을 캐릭터 쪽으로 당겨 — 좁은 칸에서도 캐릭터가 화면에 남게 */
+    e.tgtSide = (ap.tgtSide || 0) * (1 - 0.6 * AUTO.n);
+    e.zoomMin = 0.5; e.zoomMax = 2.2; e.kT = ap.kT || 4.2; e.kA = 4.0; e.centerPull = false; e.azCands = null;
+    e._ap = ap;
+    return e;
+  }
+  function autoTickState(dtc, now){
+    var ap = AUTO_PRESETS[AUTO.idx - 1]; if (!ap) return;
+    AUTO.simT += dtc;
+    var dragging = false;
+    try { dragging = !!(CAMROT.dragging || S.camDragging); } catch (e0) {}
+    if (dragging) AUTO.manualUntil = now + 1500;                   /* 손으로 드래그 → 1.5s 수동 시점 존중 */
+    var manual = now < AUTO.manualUntil;
+    if (now - AUTO_Z.t > 120 || !AUTO_Z.t){
+      AUTO_Z.t = now;
+      var hpx = (S.human && S.human.root) ? S.human.root.position.x : CV.tgt.x;   /* 캐릭터 실제 발 위치 기준 (카메라 타깃은 앞쪽으로 치우침) */
+      var hpz = (S.human && S.human.root) ? S.human.root.position.z : CV.tgt.z;
+      AUTO.raw = autoNarrowRaw(hpx, hpz);
+      AUTO.dbg.zone = AUTO.raw >= 0.66 ? 'narrow' : (AUTO.raw <= 0.2 ? 'wide' : 'edge');
+    }
+    if (!manual){
+      var kz = 1 - Math.exp(-dtc / Math.max(0.05, ap.zoneT));      /* τ≈0.30s → 95% 까지 ~0.9s : 느긋한 장소 전환 */
+      AUTO.n += (AUTO.raw - AUTO.n) * kz;
+      if (Math.abs(AUTO.raw - AUTO.n) < 0.003) AUTO.n = AUTO.raw;
+    }
+    /* yaw 데드존 10° — 작은 좌우 지그재그·순간 떨림은 무시 */
+    var yaw = (S.human && S.human.root) ? S.human.root.rotation.y : 0;
+    var dz = deg(ap.dead || 10);
+    var de = Math.atan2(Math.sin(yaw - AUTO.tYaw), Math.cos(yaw - AUTO.tYaw));
+    if (Math.abs(de) > dz) AUTO.tYaw = yaw;
+    /* 지수 감쇠 + 최대 각속도 상한 — 유턴해도 휙 돌지 않는다 */
+    var thi = AUTO.tYaw + Math.PI + (ap.side || 0) * (1 - 0.85 * AUTO.n);   /* 좁은 곳에서는 정후방으로 */
+    var dth = thi - AUTO.followTheta; dth = Math.atan2(Math.sin(dth), Math.cos(dth));
+    var alpha = 1 - Math.exp(-dtc / Math.max(0.08, ap.yawT));
+    var step = dth * alpha;
+    var cap = deg(ap.yawMax || 60) * dtc;
+    if (step > cap) step = cap; else if (step < -cap) step = -cap;
+    AUTO.followTheta += step;
+    AUTO.dbg.manual = manual;
+    AUTO.dbg.pitch = ap.pitch + (ap.pitchN - ap.pitch) * AUTO.n;
+  }
+  function autoSet(idx, silent){
+    idx = idx | 0;
+    if (idx < 0 || idx > AUTO_PRESETS.length) idx = 0;
+    var wasOn = AUTO.on, prev = AUTO.idx;
+    AUTO.idx = idx; AUTO.on = idx > 0;
+    if (idx === 0){
+      if (wasOn){
+        cvSet(CV.idx, false, true);
+        if (!silent){ try { toast('자동 카메라 OFF — ' + ((CV_PRESETS[CV.idx] || {}).label || '')); } catch (e0) {} }
+      }
+      try { w3tSyncHud(); } catch (e1) {}
+      return AUTO.idx;
+    }
+    CV.on = true;   /* ?cam= 검수용으로 꺼져 있어도 자동뷰는 켠다 */
+    try { CAMROT.delta = 0; CAMROT.dphi = 0; CAMROT.vel = 0; CAMROT.tSince = 0; CAMROT.dragging = false; S.camDragging = false; } catch (e2) {}
+    CV.zoom = 1; CV.hasTgt = false; CV.appliedDist = 0; CV.distNow = null; CV.azSide = []; CV.pickT = 0;
+    AUTO.armNow = 0; AUTO.armHit = ''; AUTO.manualUntil = 0; AUTO_Z.t = 0; AUTO.lastWant = 0;
+    var ap = AUTO_PRESETS[idx - 1];
+    var hx0 = (S.human && S.human.root) ? S.human.root.position.x : CV.tgt.x;
+    var hz0 = (S.human && S.human.root) ? S.human.root.position.z : CV.tgt.z;
+    var yaw0 = (S.human && S.human.root) ? S.human.root.rotation.y : 0;
+    AUTO.n = autoNarrowRaw(hx0, hz0); AUTO.raw = AUTO.n;
+    AUTO.dbg.zone = AUTO.raw >= 0.66 ? 'narrow' : (AUTO.raw <= 0.2 ? 'wide' : 'edge');
+    AUTO.tYaw = yaw0;
+    AUTO.followTheta = yaw0 + Math.PI + (ap.side || 0);
+    AUTO.dbg.pitch = ap.pitch + (ap.pitchN - ap.pitch) * AUTO.n;
+    CV.curTheta = AUTO.followTheta; CV.curPhi = deg(90 - AUTO.dbg.pitch);
+    var can = !!(S.camera && S.controls && S.camerasReady && S.human);
+    if (can && CV.ready && prev !== idx && !silent)
+      CV.tr = { t: 0, dur: AUTO_TR_DUR, fromPos: S.camera.position.clone(), fromTgt: S.controls.target.clone(), fromFov: S.camera.fov, fromNear: S.camera.near };
+    if (!silent){ try { toast('자동 카메라 ' + ap.id + ' · ' + ap.name); } catch (e3) {} }
+    try { w3tSyncHud(); } catch (e4) {}
+    return AUTO.idx;
+  }
+
   function cvAspect(){
     var w = window.innerWidth || 1, h = window.innerHeight || 1;
     if (document.body && (document.body.classList.contains('v4-land') || document.body.classList.contains('v4-port'))){ var t = w; w = h; h = t; }
@@ -20830,8 +21039,8 @@ cat:[
     } catch (e) {}
     return null;
   }
-  function cvBaseAngles(){
-    var p = CV_PRESETS[CV.idx];
+  function cvBaseAngles(pIn){
+    var p = pIn || ((typeof AUTO !== 'undefined' && AUTO.on && CV.eff && CV.eff._auto) ? CV.eff : CV_PRESETS[CV.idx]);
     var H = S.human, yaw = H ? H.root.rotation.y : 0;
     var th;
     if (p.kind === 'abs') th = deg(p.theta);
@@ -20849,11 +21058,17 @@ cat:[
   }
   function cvApplyLimits(){
     if (!CV.on || !S.controls || !S.camera) return false;
-    var p = CV_PRESETS[CV.idx]; if (!p) return false;
+    var autoL = !!(typeof AUTO !== 'undefined' && AUTO.on && CV.eff && CV.eff._auto);
+    var p = autoL ? CV.eff : CV_PRESETS[CV.idx]; if (!p) return false;
     var baseD = p.dist * cvAspectK(p);
+    if (autoL){
+      /* 자동뷰: Spring-Arm 이 벽 앞까지 당길 수 있게 minDistance 를 열어 둔다 (OrbitControls 가 되밀지 않게) */
+      S.controls.minDistance = 0.05; S.controls.maxDistance = Math.max(baseD * (p.zoomMax || 2.2), 12);
+      return true;
+    }
     if (p.kind === 'fp' && !FREE.on){
       S.controls.minDistance = p.dist * 0.999; S.controls.maxDistance = p.dist * 1.001;
-    } else if (FREE.on){
+    } else if (FREE.on && !autoL){
       /* 시점 해제 — 거리 자유 (0.25 ~ 월드 전체 조망) · 지하 뚫림 방지 최소치만 */
       S.controls.minDistance = CV_FREE_MIN;
       S.controls.maxDistance = cvFreeMax();
@@ -20951,14 +21166,19 @@ cat:[
     if (!CV.on || !S.camera || !S.controls || !S.human || !S.human.root) return;
     if (S.followOn === false) return;                                             /* 검수용 placeCamera 등 */
     if (typeof V52 !== 'undefined' && V52 && (V52.active || V52.kennel)) return;  /* 방 안·견사 들여다보기 시점은 기존 V52 그대로 */
-    var p = CV_PRESETS[CV.idx]; if (!p) return;
+    var autoOn = !!(typeof AUTO !== 'undefined' && AUTO.on && AUTO.idx > 0);
     var cam = S.camera, ctl = S.controls, H = S.human.root;
     var dtc = Math.min(0.08, Math.max(0.001, dt || 0.033));
+    if (autoOn) autoTickState(dtc, performance.now());               /* 좁음 계수 · yaw 데드존 · 감쇠/각속도 상한 */
+    var p = autoOn ? autoEffective(AUTO_PRESETS[AUTO.idx - 1]) : CV_PRESETS[CV.idx]; if (!p) return;
+    CV.eff = p;
+    var cvSlot = autoOn ? (100 + AUTO.idx) : CV.idx;
     var yaw = H.rotation.y, hx = H.position.x, hz = H.position.z;
     var fx = Math.sin(yaw), fz = Math.cos(yaw);          /* 캐릭터 정면 */
     var rx = -Math.cos(yaw), rz = Math.sin(yaw);         /* 캐릭터 오른쪽 */
-    var b = cvBaseAngles();
+    var b = cvBaseAngles(p);
     var thetaBase = b.theta, phiBase = b.phi;
+    if (autoOn){ thetaBase = AUTO.followTheta; phiBase = deg(90 - p.pitch); }
 
     /* ---- 뷰별 목표점 ---- */
     var tx = hx, ty = (p.tgtY != null ? p.tgtY : 0.32), tz = hz;
@@ -20976,14 +21196,14 @@ cat:[
     /* ---- 거리(줌) — 핀치/휠로 OrbitControls 가 바꾼 거리를 다음 프레임에 흡수 ---- */
     var baseD = p.dist * cvAspectK(p);
     var zMin = p.zoomMin, zMax = p.zoomMax;
-    if (FREE.on){ zMin = CV_FREE_MIN / baseD; zMax = cvFreeMax() / baseD; }   /* 시점 해제: 거리 제한 개방 */
-    if (p.kind !== 'fp' && !CV.tr && CV.appliedDist > 0){
+    if (FREE.on && !autoOn){ zMin = CV_FREE_MIN / baseD; zMax = cvFreeMax() / baseD; }   /* 시점 해제: 거리 제한 개방 (자동뷰는 프리셋 범위) */
+    if (p.kind !== 'fp' && !CV.tr && CV.appliedDist > 0 && !(autoOn && AUTO.armHit)){
       var liveD = cam.position.distanceTo(ctl.target);
       if (Math.abs(liveD - CV.appliedDist) > Math.max(0.004, CV.appliedDist * 0.012)){
         CV.zoom = Math.max(zMin, Math.min(zMax, liveD / baseD));
       }
     }
-    var wantDist = p.kind === 'fp' ? p.dist : Math.max(CV_FREE_MIN, Math.min(cvFreeMax(), baseD * CV.zoom));
+    var wantDist = p.kind === 'fp' ? p.dist : (autoOn ? Math.max(baseD * zMin, Math.min(baseD * zMax, baseD * CV.zoom)) : Math.max(CV_FREE_MIN, Math.min(cvFreeMax(), baseD * CV.zoom)));
 
     /* ---- 멀리 줌아웃하면 타깃을 보호소 중앙으로 (기존 home 줌아웃 규칙) ---- */
     if (p.centerPull && !CV.tr){
@@ -21014,18 +21234,20 @@ cat:[
     var azBase = thetaBase - (p.side || 0);
     if (p.azCands && p.kind !== 'fp' && !CV.tr){
       var nowP = performance.now();
-      var prevPick = (CV.azSide && CV.azSide[CV.idx] != null) ? CV.azSide[CV.idx] : null;
+      var prevPick = (CV.azSide && CV.azSide[cvSlot] != null) ? CV.azSide[cvSlot] : null;
       if (prevPick == null || !CV.pickT || (nowP - CV.pickT) > 450){
         var pick = cvPickAz(p, CV.tgt.x, CV.tgt.y, CV.tgt.z, azBase, wantPhi, wantDist, prevPick);
         if (!CV.azSide) CV.azSide = [];
-        CV.azSide[CV.idx] = pick; CV.pickT = nowP;
+        CV.azSide[cvSlot] = pick; CV.pickT = nowP;
       }
-      thetaBase = azBase + (CV.azSide[CV.idx] != null ? CV.azSide[CV.idx] : (p.side || 0));
+      thetaBase = azBase + (CV.azSide[cvSlot] != null ? CV.azSide[cvSlot] : (p.side || 0));
     }
 
     /* ---- 회전(드래그 delta) 반영 ---- */
     var wantTheta = thetaBase + CAMROT.delta;
-    if (p.kind === 'abs' || p.kind === 'fp' || FREE.on){
+    if (autoOn){
+      CV.curTheta = AUTO.followTheta + CAMROT.delta;   /* 추적 yaw 는 이미 감쇠+각속도 상한 · 드래그 회전은 기존처럼 즉시 */
+    } else if (p.kind === 'abs' || p.kind === 'fp' || FREE.on){
       CV.curTheta = wantTheta;
     } else {
       var dth = wantTheta - CV.curTheta; dth = Math.atan2(Math.sin(dth), Math.cos(dth));
@@ -21047,8 +21269,28 @@ cat:[
       var sp = Math.sin(CV.curPhi), cph = Math.cos(CV.curPhi);
       var dx = sp * Math.sin(CV.curTheta), dy = cph, dz = sp * Math.cos(CV.curTheta);
       _cvTgt.copy(CV.tgt);
-      CV.distNow = wantDist;   /* 가림 회피는 방향(azCands)으로만 — 거리 당김은 줌(OrbitControls)과 섞이지 않게 하지 않는다 */
-      _cvPos.set(_cvTgt.x + dx * wantDist, _cvTgt.y + dy * wantDist, _cvTgt.z + dz * wantDist);
+      var dUse = wantDist;
+      if (autoOn && p._ap){
+        /* ---- Spring-Arm: 가림벽이면 즉시 당김 · 벽이 사라지면 ≤ armSpd wu/s 로 느긋하게 복귀 ---- */
+        var apA = p._ap;
+        var hit = autoArmCast(_cvTgt.x, _cvTgt.y, _cvTgt.z, dx, dy, dz, wantDist);
+        var allow = (hit.t < 1) ? Math.max(apA.minArm || 0.5, wantDist * hit.t - (apA.margin || 0.35)) : wantDist;
+        if (!(AUTO.armNow > 0)) AUTO.armNow = allow;
+        var zoomCh = Math.abs(wantDist - AUTO.lastWant) > 0.01;
+        AUTO.lastWant = wantDist;
+        if (allow < AUTO.armNow || (zoomCh && hit.t >= 1)) AUTO.armNow = allow;        /* 가까워질 때(가려짐) = 즉시 */
+        else {
+          var easeA = (allow - AUTO.armNow) * (1 - Math.exp(-dtc * 3.2));
+          var capA = (apA.armSpd || 1.8) * dtc;
+          AUTO.armNow += Math.max(0, Math.min(easeA, capA, allow - AUTO.armNow));       /* 멀어질 때 = 지수 감쇠 + 속도 상한 */
+        }
+        if (AUTO.armNow > wantDist) AUTO.armNow = wantDist;
+        dUse = AUTO.armNow;
+        AUTO.armHit = hit.tag || '';
+        AUTO_ARM_DBG.t = hit.t; AUTO_ARM_DBG.allow = allow; AUTO_ARM_DBG.want = wantDist;
+      }
+      CV.distNow = dUse;   /* 거리 당김은 CV.distNow 에 반영 → 줌(OrbitControls) 흡수와 섞이지 않는다 */
+      _cvPos.set(_cvTgt.x + dx * dUse, _cvTgt.y + dy * dUse, _cvTgt.z + dz * dUse);
     }
 
     /* ---- 사람 가리기(1인칭만) ---- */
@@ -21088,6 +21330,7 @@ cat:[
   function cvSet(idx, instant, silent){
     var n = CV_PRESETS.length;
     idx = ((idx % n) + n) % n;
+    if (typeof AUTO !== 'undefined' && AUTO.on){ AUTO.on = false; AUTO.idx = 0; AUTO.armNow = 0; AUTO.dbg.manual = false; }   /* 수동 뷰를 고르면 자동뷰 OFF */
     var prev = CV.idx;
     CV.idx = idx;
     var p = CV_PRESETS[idx];
@@ -21114,13 +21357,19 @@ cat:[
     try { w3tSyncHud(); } catch (e) {}
   }
   function cvState(){
-    var p = CV_PRESETS[CV.idx] || CV_PRESETS[0];
+    var autoOn = !!(typeof AUTO !== 'undefined' && AUTO.on && AUTO.idx > 0);
+    var p = autoOn ? autoEffective(AUTO_PRESETS[AUTO.idx - 1]) : (CV_PRESETS[CV.idx] || CV_PRESETS[0]);
     var cam = S.camera, c = S.controls ? S.controls.target : null;
     var barEl = document.getElementById('w3tCamBar');
     var barR = barEl ? barEl.getBoundingClientRect() : null;
     var d = cvDog();
     return {
       on: CV.on, ready: CV.ready, idx: CV.idx, n: CV_PRESETS.length, id: p.id, label: p.label, fov: p.fov, kind: p.kind,
+      auto: (typeof AUTO !== 'undefined') ? { on: autoOn, idx: AUTO.idx, id: autoOn ? AUTO_PRESETS[AUTO.idx - 1].id : null, name: autoOn ? AUTO_PRESETS[AUTO.idx - 1].name : null,
+        pitch: +(AUTO.dbg.pitch || 0).toFixed(1), n: +AUTO.n.toFixed(3), raw: +AUTO.raw.toFixed(3), zone: AUTO.dbg.zone, zoneAvg: +AUTO_Z.avg.toFixed(3),
+        arm: +AUTO.armNow.toFixed(3), hit: AUTO.armHit || '', hitT: +(AUTO_ARM_DBG.t || 1).toFixed(3), allow: +AUTO_ARM_DBG.allow.toFixed(3),
+        manual: !!AUTO.dbg.manual, followThetaDeg: +(AUTO.followTheta * 180 / Math.PI).toFixed(1), tYawDeg: +(AUTO.tYaw * 180 / Math.PI).toFixed(1), simT: +AUTO.simT.toFixed(3),
+        yawMax: autoOn ? AUTO_PRESETS[AUTO.idx - 1].yawMax : null, armSpd: autoOn ? AUTO_PRESETS[AUTO.idx - 1].armSpd : null } : null,
       hidden: CV.hidden, transitioning: !!CV.tr, zoom: +CV.zoom.toFixed(3),
       camFov: cam ? +cam.fov.toFixed(2) : null, camNear: cam ? +cam.near.toFixed(3) : null,
       pos: cam ? [+cam.position.x.toFixed(2), +cam.position.y.toFixed(2), +cam.position.z.toFixed(2)] : null,
@@ -21170,7 +21419,8 @@ cat:[
     setFree: function(on){ return applyFreeCam(on !== false, true); },
     freezeAnim: function(on){ on = !!on; try { if (S.human && S.human.mixer) S.human.mixer.timeScale = on ? 0 : 1; if (W3T.pet && W3T.pet.mixer) W3T.pet.mixer.timeScale = on ? 0 : 1; } catch (eFr) {} return on; },
     state: w3tState,
-    camViews: { count: CV_PRESETS.length, labels: CV_PRESETS.map(function(p){ return p.label; }), set: cvSet, step: cvStep, hide: cvSetHidden, state: cvState }
+    camViews: { count: CV_PRESETS.length, labels: CV_PRESETS.map(function(p){ return p.label; }), set: cvSet, step: cvStep, hide: cvSetHidden, state: cvState },
+    camAuto: { presets: AUTO_PRESETS.map(function(p){ return { id: p.id, name: p.name, pitch: p.pitch, pitchN: p.pitchN, fov: p.fov, dist: p.dist, yawMax: p.yawMax, armSpd: p.armSpd, margin: p.margin }; }), set: autoSet, state: function(){ return cvState().auto; }, zoneAt: function(x, z){ return { n: +autoNarrowRaw(x, z).toFixed(3), avg: +AUTO_Z.avg.toFixed(3) }; } }
   };
   w3tInit();
 
