@@ -2789,7 +2789,8 @@
     for (var k = 0; k < pos.count; k++) {
       uv.setXY(k, (pos.getX(k) + W / 2) / W, (pos.getZ(k) + D / 2) / D);
     }
-    var top = new THREE.Mesh(topGeo, new THREE.MeshStandardMaterial({ map: S.tex.ground, roughness: 0.97, metalness: 0 }));
+    S.groundMat = new THREE.MeshStandardMaterial({ map: S.tex.ground, roughness: 0.97, metalness: 0 });   // 14차 ⑤: 복귀 뒤 다시 올릴 때 쓰는 참조
+    var top = new THREE.Mesh(topGeo, S.groundMat);
     top.position.y = 0.012;
     top.receiveShadow = true;
     grp.add(top);
@@ -4678,11 +4679,75 @@
       else el.style.display = 'none';
     } catch (e) {}
   }
+  /* 14차 ⑤: 백그라운드에서 돌아온 뒤 바닥이 까맣게 남던 것 — 휴대폰이 숨은 동안 2D 캔버스 내용을 버리면 바닥·하늘·불빛 무늬의 원본이 비어 버린다.
+     몇 점만 읽어 비었는지 보고, 비었을 때만 같은 캔버스에 다시 그려 GPU 로 다시 올린다 (멀쩡하면 아무것도 하지 않는다) */
+  var V4GH = { checks: 0, heals: 0, lastHealAt: 0, lastReason: '', soon: 0 };
+  function v4CanvasBlank(cv, pts){   // 찍어 본 점이 모두 투명하거나 새까만가 · 못 읽으면 null
+    try {
+      if (!cv || !cv.getContext) return null;
+      if (!cv.width || !cv.height) return true;
+      var g = cv.getContext('2d'); if (!g) return null;
+      for (var i = 0; i < pts.length; i++){
+        var d = g.getImageData((cv.width * pts[i][0]) | 0, (cv.height * pts[i][1]) | 0, 1, 1).data;
+        if (d[3] > 0 && (d[0] + d[1] + d[2]) > 0) return false;
+      }
+      return true;
+    } catch (e) { return null; }
+  }
+  var V4GH_G = [[0.5, 0.5], [0.3, 0.38], [0.66, 0.5], [0.2, 0.75]], V4GH_C = [[0.5, 0.5], [0.45, 0.55]];   // 바닥(가운데·풀밭·정문 흙길·논밭) · 하늘/불빛(가운데)
+  function v4TexRedraw(tex, make, after){   // 새로 그려 원래 캔버스에 옮긴다(텍스처·재질 참조 그대로 → 메모리 누수 0) · 원래 캔버스가 못 쓰게 됐으면 캔버스만 바꾼다
+    var nt = make(), src = nt.image, cv = tex.image, ok = false;
+    try {
+      if (cv && cv.getContext && cv.width === src.width && cv.height === src.height){
+        var g = cv.getContext('2d'); g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'copy'; g.drawImage(src, 0, 0); g.restore();
+        ok = v4CanvasBlank(cv, V4GH_G) === false;
+      }
+    } catch (e0) {}
+    if (!ok) tex.image = src;
+    if (after){ try { after(tex.image); } catch (e1) {} }
+    tex.needsUpdate = true;
+    try { nt.dispose(); if (ok) src.width = src.height = 0; } catch (e2) {}   // 임시 캔버스 메모리 바로 반납
+  }
+  function v4GroundHeal(reason){   // → 이번에 다시 그렸으면 true
+    try {
+      if (!S.tex || !S.tex.ground || !L) return false;
+      var t = Date.now(); if (V4GH.lastHealAt && t - V4GH.lastHealAt < 1500) return false;   // 연달아 울리는 복귀 이벤트는 한 번만
+      V4GH.checks++;
+      var did = false;
+      if (v4CanvasBlank(S.tex.ground.image, V4GH_G) === true){
+        v4TexRedraw(S.tex.ground, function(){ return paintGround(L); }, v36ClayOverlay);
+        if (S.groundMat) S.groundMat.needsUpdate = true;
+        did = true;
+      }
+      [['skyDay', function(){ return makeSkyTexture('day'); }], ['skyNight', function(){ return makeSkyTexture('night'); }], ['pool', makePoolTexture]].forEach(function(o){
+        var tx = S.tex[o[0]]; if (tx && v4CanvasBlank(tx.image, V4GH_C) === true){ v4TexRedraw(tx, o[1]); did = true; }
+      });
+      if (!did) return false;
+      if (S.scene) S.scene.background = S.time === 'night' ? S.tex.skyNight : S.tex.skyDay;
+      V4GH.heals++; V4GH.lastHealAt = t; V4GH.lastReason = String(reason || '');
+      if (S.ready && S.renderer && !S.ctxLost){
+        if (S.renderer.shadowMap) S.renderer.shadowMap.needsUpdate = true;
+        S.renderer.render(S.scene, S.camera);
+      }
+      return true;
+    } catch (e) { return false; }
+  }
+  function v4GroundHealSoon(reason){   // 바로 한 번 + 조금 뒤 한 번 더(복귀 직후에는 아직 멀쩡해 보이다 비는 기기가 있다)
+    if (!S.ready || document.hidden) return;
+    v4GroundHeal(reason);
+    clearTimeout(V4GH.soon); V4GH.soon = setTimeout(function(){ if (!document.hidden) v4GroundHeal(reason + '+'); }, 120);
+  }
+  function v4GroundInfo(){   // 검수용(읽기 전용)
+    var gt = S.tex && S.tex.ground, cv = gt && gt.image;
+    return { w: cv ? cv.width : 0, h: cv ? cv.height : 0, blank: v4CanvasBlank(cv, V4GH_G), checks: V4GH.checks, heals: V4GH.heals, lastHealAt: V4GH.lastHealAt, lastReason: V4GH.lastReason,
+      texVersion: gt ? gt.version : 0, skyBlank: S.tex && S.tex.skyDay ? (v4CanvasBlank(S.tex.skyDay.image, V4GH_C) || v4CanvasBlank(S.tex.skyNight.image, V4GH_C)) : null, poolBlank: S.tex && S.tex.pool ? v4CanvasBlank(S.tex.pool.image, V4GH_C) : null };
+  }
   function onWebGLContextRestored(){
     S.ctxLost = false;
     try { clearTimeout(ctxNotice._timer); ctxNotice(false); } catch (e0) {}
     try { if (S.renderer && S.renderer.shadowMap) S.renderer.shadowMap.needsUpdate = true; } catch (e1) {}
     try { onResize(); } catch (e2) {}
+    v4GroundHealSoon('ctx');   // 14차 ⑤
     try {
       if (S.ready && !document.hidden){
         V36LOOP.last = 0; try { S.clock.getDelta(); } catch (e3) {}
@@ -12532,7 +12597,15 @@ cat:[
       o.traverse(function(n){ if (n.isMesh && n.material && n.material.isMeshStandardMaterial){ var hh0 = sz.y / Math.max(0.0001, sc); if (n.isInstancedMesh && n.geometry){ if (!n.geometry.boundingBox) n.geometry.computeBoundingBox(); var gb0 = n.geometry.boundingBox; if (gb0) hh0 = Math.max(0.05, gb0.max.y - gb0.min.y); } n.material = v36WindPatch(n.material, sc, Math.max(0.05, hh0)); } });
     });
   }
-  var V36CLAY = { done: false };
+  var V36CLAY = { done: false, img: null };
+  function v36ClayOverlay(cv){
+    var img = V36CLAY.img; if (!img || !cv) return;
+    var g = cv.getContext('2d');
+    var tile = document.createElement('canvas'); tile.width = tile.height = 128;
+    tile.getContext('2d').drawImage(img, 0, 0, 128, 128);
+    var pat = g.createPattern(tile, 'repeat'); if (!pat) return;
+    g.save(); g.globalCompositeOperation = 'overlay'; g.globalAlpha = 0.06; g.fillStyle = pat; g.fillRect(0, 0, cv.width, cv.height); g.restore();   /* 1단계 대개편 ① 동숲: 초록 틴트 과다 방지 (0.30→0.06) */
+  }
   function v36ApplyClay(){
     if (V36CLAY.done || !S.tex) return; V36CLAY.done = true;
     var tl = new THREE.TextureLoader();
@@ -12541,11 +12614,8 @@ cat:[
     load('grass', function(t){
       try {
         var tex = S.tex.ground, cv = tex && tex.image; if (!cv || !cv.getContext) return;
-        var g = cv.getContext('2d');
-        var tile = document.createElement('canvas'); tile.width = tile.height = 128;
-        tile.getContext('2d').drawImage(t.image, 0, 0, 128, 128);
-        var pat = g.createPattern(tile, 'repeat'); if (!pat) return;
-        g.save(); g.globalCompositeOperation = 'overlay'; g.globalAlpha = 0.06; g.fillStyle = pat; g.fillRect(0, 0, cv.width, cv.height); g.restore();   /* 1단계 대개편 ① 동숲: 초록 틴트 과다 방지 (0.30→0.06) */
+        V36CLAY.img = t.image;   // 14차 ⑤: 바닥을 다시 그릴 때 같은 질감을 또 입힌다
+        v36ClayOverlay(cv);
         tex.needsUpdate = true;
       } catch (e0) {}
     });
@@ -20679,6 +20749,7 @@ cat:[
       // v4.11: 백그라운드에서 돌아오면 화면·시점 그대로 유지 — 저장본은 지워 앱을 완전히 껐다 켤 때(콜드 스타트)는 기본 뷰로 시작
       try { v4ClearState(); } catch (eC0) {}
       if (S.ready && !V36LOOP.running){ V36LOOP.last = 0; try { S.clock.getDelta(); } catch (eC) {} V36LOOP.raf = requestAnimationFrame(animate); }
+      try { v4GroundHealSoon('visible'); } catch (eGh) {}   // 14차 ⑤: 바닥이 비었으면 다시 그린다
     });
     window.addEventListener('pagehide', function(){
       // v4.11: pagehide 가 보일 때(앱을 직접 닫음)면 콜드 스타트 → 저장본 삭제 / 숨겨진 채 넘어갈 때만 백그라운드 복귀용 저장
@@ -20686,7 +20757,10 @@ cat:[
     });
     window.addEventListener('pageshow', function(){
       if (S.ready && !V36LOOP.running && !document.hidden){ V36LOOP.last = 0; try { S.clock.getDelta(); } catch (eP1) {} V36LOOP.raf = requestAnimationFrame(animate); }
+      try { v4GroundHealSoon('pageshow'); } catch (eGh1) {}
     });
+    window.addEventListener('focus', function(){ try { v4GroundHealSoon('focus'); } catch (eGh2) {} });
+    window.addEventListener('online', function(){ try { v4GroundHealSoon('online'); } catch (eGh3) {} });
   } catch (eVis) {}
 
   // ============================================================
@@ -21140,6 +21214,7 @@ cat:[
             return { esc: (typeof ESCORT !== 'undefined') ? ESCORT.phase : null, stroll: !!S.strolling, tap: !!S.tapActive, h: [+_H.x.toFixed(2), +_H.z.toFixed(2)],
               dog: _D ? [+_D.x.toFixed(2), +_D.z.toFixed(2)] : null, dogSpd: _md ? +_md.frameSpd.toFixed(3) : null, dogDist: _D ? +Math.hypot(_D.x - _H.x, _D.z - _H.z).toFixed(3) : null, dogGait: _md ? _md.gait : null, dogStall: (_md && _md.stall && _md.stall.via) ? _md.stall.via.kind : null };
           },
+          v4ground: v4GroundInfo, v4groundHeal: function(){ return v4GroundHeal('qa'); },   // 14차 ⑤
           v4Peers: function(){
             var out = []; try { Object.keys(NET.peers).forEach(function(id){ var p = NET.peers[id]; if (!p || !p.ch || !p.root) return; var v = new THREE.Vector3(p.x, 0.03, p.z).project(S.camera); var ls = v4LayoutSize(); out.push({ uid: id, nick: p.nickname, x: p.x, z: p.z, sx: (v.x * 0.5 + 0.5) * ls.w, sy: (-v.y * 0.5 + 0.5) * ls.h }); }); } catch (e) {}
             return out;
