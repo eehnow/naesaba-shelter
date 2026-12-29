@@ -6649,8 +6649,7 @@ cat:[
     });
 
     // ③ 똥 (v3.4 #25·#26: 15~20분 간격 · 최대 5개 · 치운 id 원장 저장/복원 — 22초 무한 리젠 폐지)
-    P2.poops.length = 0;
-    initPoop3();
+    P2.poops.length = 0;   // 6차 패치: initPoop3() 는 명단·견사가 만들어진 뒤에 부른다 (주인 자리를 알아야 생성·보정 가능)
 
     // ④ 강아지 3종(v5) 터치 판정 구
     if (S.dogs){
@@ -6670,6 +6669,7 @@ cat:[
     P2.ready = true;
     opInit();   // v3.2: 운영자 소품 편집(저장 좌표 복원 + 히트판)
     try { v35SetupRoster(); } catch (e) { console.warn('v35 roster', e); }   // v3.5: 실제 보호소 로스터 · 견사 아이들 · 이름표
+    initPoop3();   // 똥 (6차 패치: 명단 다음)
   }
   // v3.4 (#25·#26) 똥 — 22초 무한 리젠 폐지 · 15~20분 간격 · 동시 최대 5개 · 치운 id 원장(되살아남·중복 보상 0) · 주인 이름 표시
   var POOP3 = { KEY: 'naesaba-v4-world-poop', MAX: 5, MIN_MS: 15 * 60000, MAX_MS: 20 * 60000, ST: null };
@@ -6686,28 +6686,44 @@ cat:[
     if (!out.length) out.push({ key: 'semo', name: '세모' });
     return out;
   }
+  /* 6차 패치: 똥 자리 규칙 — 전부 울타리 안쪽. 견사 아이 = 자기 칸 안(벽에 안 끼는 자리) · 야외 아이 = 울타리를 안 나가고 걸어서 닿는 자리.
+     12번 다 실패하면 null(생성 안 함) — 검증 없이 home 을 돌려주던 폴백 삭제 */
+  function v4PoopSpotOk(x, z){
+    if (!FENCE_POLY || !NAV.ready || !v4InFence(x, z)) return false;
+    var k = v4KenAt(x, z, 0);
+    if (!k) return v4FenceReach(x, z);
+    var r = collideMove(x, z, x, z, V49CORR.rIn);
+    return Math.hypot(r[0] - x, r[1] - z) < 0.01;
+  }
   function v4PoopSpotForOwner(ow){
     try {
-      if (ow && ow.kennel){
-        var k = ow.kennel, c = k.cell; if (!c) return null;
-        for (var t = 0; t < 8; t++){
+      var k = ow && ow.kennel, c = k && k.cell;
+      if (!ow || (k ? !c : !ow.home)) return null;
+      for (var t = 0; t < 12; t++){
+        var x, z;
+        if (k){
           var a = deg(c.axisU_deg || 0);
           var hw = Math.max(0.08, wl(c.w) / 2 - 0.12), hd = Math.max(0.08, wl(c.d) / 2 - 0.12);
           var lu = (Math.random() * 2 - 1) * hw, lv = (Math.random() * 2 - 1) * hd;
-          var x = k.cx + lu * Math.cos(a) - lv * Math.sin(a), z = k.cz + lu * Math.sin(a) + lv * Math.cos(a);
-          return { x: x, z: z };
-        }
-      }
-      if (ow && ow.home){
-        for (var t2 = 0; t2 < 6; t2++){
+          x = k.cx + lu * Math.cos(a) - lv * Math.sin(a); z = k.cz + lu * Math.sin(a) + lv * Math.cos(a);
+        } else {
           var ang = Math.random() * Math.PI * 2, rr = 0.22 + Math.random() * 0.42;
-          var hx = ow.home.x + Math.cos(ang) * rr, hz = ow.home.z + Math.sin(ang) * rr;
-          if (!NAV.ready || navReachable(hx, hz)) return { x: hx, z: hz };
+          x = ow.home.x + Math.cos(ang) * rr; z = ow.home.z + Math.sin(ang) * rr;
         }
-        return { x: ow.home.x, z: ow.home.z };
+        if (v4PoopSpotOk(x, z)) return { x: x, z: z };
       }
     } catch (e) {}
     return null;
+  }
+  function v4PoopRepair(rec){   // 저장돼 있던 똥이 울타리 밖·못 닿는 자리면 안쪽으로 옮긴다 (못 옮기면 false = 버림)
+    if (!isFinite(rec.mx) || !isFinite(rec.my)) return false;
+    var x = wx(rec.mx), z = wz(rec.my), sp = null;
+    if (v4PoopSpotOk(x, z)) return true;
+    poopOwners().forEach(function(o){ if (!sp && o.key === rec.ownerKey) sp = v4PoopSpotForOwner(o); });
+    if (!sp) sp = v4FenceNearest(x, z, 60);
+    if (!sp || !v4PoopSpotOk(sp.x, sp.z)) return false;
+    rec.mx = sp.x * CO.ws + CO.cx; rec.my = sp.z * CO.ws + CO.cy;
+    return true;
   }
   function findDogByKey(key){
     if (!key) return null;
@@ -6771,6 +6787,8 @@ cat:[
   function initPoop3(){
     var st = poopLoad();
     var now = Date.now();
+    st.live = st.live.filter(function(rec){ return rec && rec.id && !st.cleaned[rec.id] && v4PoopRepair(rec); });   // 6차 패치: 울타리 밖 좌표가 남지 않게
+    poopSave();
     // 살아있는 똥 복원 (원장에 이미 치운 id 는 절대 되살아나지 않는다)
     st.live.forEach(function(rec){ if (!rec || !rec.id || st.cleaned[rec.id]) return; if (!P2.poops.some(function(p){ return p.id === rec.id; })) poopSpawnModel(rec); });
     st.live = st.live.filter(function(rec){ return rec && rec.id && !st.cleaned[rec.id]; });
@@ -6867,6 +6885,7 @@ cat:[
   }
   function v36StartPoopClean(po){
     if (!po || !po.alive) return;
+    if (!v4PoopCleanOk(po)) return;   // 6차 패치: 울타리 밖·견사 밖에서는 치울 수 없다
     if (!S._arriving && v4ActionBusy()) return;   // v4.16 (48번): 산책·동행·이동 중 똥 치우기 진입 금지 (목줄 고아 원인 차단)
     if (MOVE_ON && !v4WorkBegin('poop:' + po.id, 1.5, function(){ if (po.alive) cleanPoop(po); })) return;   // 3차 모션: 1.5초 동작이 끝난 뒤 1회 지급 · 이미 작업 중이면 무시
     if (S.human){ mvFaceTo(po.x, po.z); }   // 1단계 코어: Movement 작업 응시(즉시 반전 0)
@@ -10611,6 +10630,7 @@ cat:[
   function v49CollR(x, z, R){
     var base = R || COLL.R;
     if (typeof v52Narrow === 'function' && v52Narrow(x, z)) return Math.min(base, V52_NARROW_R);   // v52: 사무실동 실내·문 통로는 좁은 반지름
+    if (V4PK.k && v4InKennelNarrow(V4PK.k, x, z)) return Math.min(base, V49CORR.rIn);   // 6차 패치: 똥 치우러 들어간 그 견사 안
     return v49InCorridor(x, z) ? Math.min(base, V49CORR.rIn) : base;
   }
   function v49KennelStand(k){ return { x: k.cx, z: v49CorrZ(k.cx) }; }
@@ -15667,10 +15687,16 @@ cat:[
   function v4TapPoop(po){
     if (!po || !po.alive || !S.human) return;
     if (v4FeedIsOpen()) return;
+    var ken = v4KenAt(po.x, po.z, 0);
+    if (ken){   // 6차 패치: 견사 안 똥 = 그 견사 안으로 들어가서 치운다
+      if (S.strolling || v4EscortActive()) v4Toast('견사 안 똥은 산책이 끝나면 들어가서 치워요', null, 2200, 'poopskip', true);   // 산책·동행 중에는 건너뛰기 (다른 아이를 데리고 남의 견사에 들어가지 않는다)
+      else v4PkGo(po, ken);
+      return;
+    }
     if (S.strolling){ try { v4StrollDetourGo('poop', po, po.x, po.z); v4Toast('같이 똥을 치우러 가요', null, 1800, 'poopgo', true); } catch (eD) {} return; }   // v4.20: 산책 중에도 같이 가서 치우고 이어 산책
     var pdd = Math.hypot(S.human.root.position.x - po.x, S.human.root.position.z - po.z);
-    if (pdd < 0.46) v36StartPoopClean(po);
-    else { S.pendingPoop = po; v4Toast('똥을 치우러 가요 ›', null, 2500, 'poopgo', true); try { startTapWalk(po.x, po.z, true); } catch (eW) {} }   // v4.11: 탭 즉시 하단 토스트(지연 0)
+    if (pdd < 0.46 && v4PoopCleanOk(po)) v36StartPoopClean(po);
+    else { S.pendingPoop = po; v4Toast('똥을 치우러 가요 ›', null, 2500, 'poopgo', true); try { startTapWalk(po.x, po.z, true); v4PoopRouteCheck(po); } catch (eW) {} }   // v4.11: 탭 즉시 하단 토스트(지연 0)
   }
   function v4TapKennel(kk){   // 견사 탭 — 3D 와 2D 지도가 같이 쓴다
     var lb = v52KenLabel(kk);
@@ -18078,6 +18104,7 @@ cat:[
   var V4_WALKPOOP = { next: 0, pending: null };
   function v4SpawnPoopAt(x, z, owner){
     var st = poopState(); if (st.live.length >= POOP3.MAX) return null;
+    if (!v4PoopSpotOk(x, z)){ var np = v4FenceNearest(x, z, 20); if (!np) return null; x = np.x; z = np.z; }   // 6차 패치: 산책 중 똥도 울타리 안쪽에만
     var mx = x * CO.ws + CO.cx, my = z * CO.ws + CO.cy;
     var ow = owner || { key: 'guest', name: '아이' };
     return poopAddLive(mx, my, ow, Date.now());
@@ -18626,6 +18653,202 @@ cat:[
       V52KEN.cut.forEach(function(o){ o.mat.opacity = o.base.opacity * op; o.mat.alphaTest = o.base.alphaTest * op; });
     } else if (want) v52KenCutClear();
   }
+  /* ---------- 6차 패치: 울타리 안쪽 길 · 견사 안으로 들어가 똥 치우기 ----------
+     기존 이동 함수는 그대로 두고 앞뒤에 덧씌운다(planRoute · startTapWalk · v49RouteToKennelFrom · v52KennelTick).
+     · 안쪽 → 안쪽 이동이 울타리 밖(정문 우회)으로 새면 울타리 밖 칸을 막은 격자로 다시 찾는다
+     · 견사 똥: 그 문 1개 열기 → 복도 → 문 → 칸 안 → 치우기(보상 1회) → 문 → 복도 → 문 닫기 */
+  var V4PK = { phase: '', po: null, k: null, zoom: false, wait: 0 };   // phase: '' · go(들어가기) · clean(치우기) · out(나오기)
+  var V4FNAV = { src: null, blk: null, reach: null };
+  function v4InFence(x, z){ return !!(FENCE_POLY && pipW(x, z, FENCE_POLY)); }
+  function v4FenceNav(fn){   // 울타리 밖 칸을 막은 격자로 fn 실행 (끝나면 원래 격자로)
+    var b0 = NAV.blk, r0 = NAV.reach;
+    try {
+      if (V4FNAV.src !== b0){
+        var b = new Uint8Array(b0), i, c;
+        for (i = 0; i < b.length; i++) if (!b[i]){ c = navCellXZ(i); if (!v4InFence(c.x, c.z)) b[i] = 1; }
+        NAV.blk = b; navFlood();
+        V4FNAV.blk = b; V4FNAV.reach = NAV.reach; V4FNAV.src = b0;
+      }
+      NAV.blk = V4FNAV.blk; NAV.reach = V4FNAV.reach;
+      return fn();
+    } finally { NAV.blk = b0; NAV.reach = r0; }
+  }
+  function v4FenceReach(x, z){ return v4FenceNav(function(){ return navReachable(x, z); }); }
+  function v4FenceNearest(x, z, maxR){
+    return v4FenceNav(function(){ if (navReachable(x, z)) return { x: x, z: z }; var i = navNearestFree(x, z, maxR, true); return i >= 0 ? navCellXZ(i) : null; });
+  }
+  /* 경로를 0.05 간격으로 훑는다 → out: 안쪽에 들어온 뒤 다시 밖으로 나간 점 수(+ 정문이 아닌 울타리를 가로지른 횟수) · ei/ex/ez: 처음 들어온 구간·자리 */
+  function v4RouteScan(fx, fz, pts){
+    var r = { n: 0, out: 0, ei: -1, ex: fx, ez: fz }, ax = fx, az = fz;
+    if (v4InFence(fx, fz)) r.ei = 0;
+    for (var i = 0; i < pts.length; i++){
+      var dx = pts[i].x - ax, dz = pts[i].z - az, n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.05));
+      for (var j = 1; j <= n; j++){
+        var x = ax + dx * j / n, z = az + dz * j / n, inF = v4InFence(x, z);
+        r.n++;
+        if (r.ei >= 0){ if (!inF) r.out++; }
+        else if (inF && v4FenceReach(x, z)){ r.ei = i; r.ex = x; r.ez = z; }
+      }
+      if (fenceBlocked(ax, az, pts[i].x, pts[i].z)) r.out++;
+      ax = pts[i].x; az = pts[i].z;
+    }
+    return r;
+  }
+  var _v6PlanRoute = planRoute;
+  planRoute = function(fx, fz, tx, tz){
+    var r = _v6PlanRoute(fx, fz, tx, tz);
+    if (!NAV.ready || !r || !v4InFence(tx, tz)) return r;
+    var s = v4RouteScan(fx, fz, r);
+    if (s.ei < 0 || !s.out) return r;
+    var g = v4FenceNearest(tx, tz, 140) || { x: tx, z: tz };
+    var q = v4FenceNav(function(){ var a = _v6PlanRoute(s.ex, s.ez, g.x, g.z); return (a && a.length === 1 && !navLine({ x: s.ex, z: s.ez }, a[0])) ? null : a; });
+    if (!q || v4RouteScan(s.ex, s.ez, q).out) return r;
+    return (s.ex === fx && s.ez === fz) ? q : r.slice(0, s.ei).concat([{ x: s.ex, z: s.ez }], q);
+  };
+  function v4InKennelNarrow(k, x, z, pad){   // 그 견사 칸 안인가 (좁은 몸 반지름 구역과 같은 판정)
+    var c = k && k.cell; if (!c) return false;
+    var a = deg(c.axisU_deg || 0), ca = Math.cos(a), sa = Math.sin(a), dx = x - k.cx, dz = z - k.cz;
+    pad = pad == null ? 0.02 : pad;
+    return Math.abs(dx * ca + dz * sa) <= wl(c.w) / 2 + pad && Math.abs(-dx * sa + dz * ca) <= wl(c.d) / 2 + pad;
+  }
+  function v4KenAt(x, z, pad){
+    var ks = (typeof ROSTER !== 'undefined' && ROSTER.kennels) || {};
+    for (var id in ks) if (v4InKennelNarrow(ks[id], x, z, pad)) return ks[id];
+    return null;
+  }
+  function v4KenHasDoor(k){ var s = v49KennelStand(k); return !v4InKennelNarrow(k, s.x, s.z, 0); }   // R-W 는 복도 위에 있는 칸이라 문이 없다
+  function v4KenOut(k){ return (v4KenHasDoor(k) ? [{ x: k.cx, z: k.cz }, { x: k.doorX, z: k.doorZ }] : []).concat([v49KennelStand(k)]); }
+  function v4PoopCleanOk(po){   // 똥과 같은 쪽에 서 있을 때만 치운다
+    var H = S.human && S.human.root.position; if (!H) return false;
+    if (v4InFence(po.x, po.z) && !v4InFence(H.x, H.z)) return false;
+    var k = v4KenAt(po.x, po.z, 0);
+    if (k) return v4InKennelNarrow(k, H.x, H.z);
+    return !COLL.segs.some(function(s){ return segCross(H.x, H.z, po.x, po.z, s.ax, s.az, s.bx, s.bz); });
+  }
+  function v4PoopRouteCheck(po){   // 운동장 똥: 그래도 울타리 밖을 지나는 길뿐이면 가지 않는다
+    var H = S.human.root.position;
+    if (!S.tapActive || !S.tapRoute || !v4InFence(po.x, po.z) || !v4RouteScan(H.x, H.z, S.tapRoute).out) return;
+    S.pendingPoop = null; v4WalkStop(); v4Toast('지금은 갈 수 없는 자리예요', null, 1800, 'poopno', true);
+  }
+  function v4WalkStop(){
+    S.tapActive = false; S.tapRoute = null; S.tapTarget = null; S.tapGoal = null; S.escape = null; S.unstuck = null; S.tapHumanSpd = 0;
+    if (MOVE_ON) Movement.endTap();
+    S.mode = 'Idle'; applyMode(); updateUI();
+  }
+  /* 다른 견사 안에서 출발해도 벽을 뚫지 않고 그 문 → 복도로 나온 뒤 간다 */
+  var _v6RouteToKennelFrom = v49RouteToKennelFrom;
+  v49RouteToKennelFrom = function(k, fx, fz, forceSide){
+    var k0 = v49InCorridor(fx, fz) ? null : v4KenAt(fx, fz);
+    return k0 ? v4KenOut(k0).concat(v49CorridorLeg(k0.cx, k.cx)) : _v6RouteToKennelFrom(k, fx, fz, forceSide);
+  };
+  function v4PkEscape(){   // 벽·울타리에 바짝 붙어 서 있으면 먼저 빠져나올 안쪽 빈 자리 (견사·복도 안이면 필요 없음)
+    var H = S.human.root.position;
+    if (!NAV.ready || !v4InFence(H.x, H.z) || navReachable(H.x, H.z) || v49InCorridor(H.x, H.z) || v4KenAt(H.x, H.z)) return null;
+    var e = v4FenceNearest(H.x, H.z, 90);
+    return e && Math.hypot(e.x - H.x, e.z - H.z) > 0.07 ? e : null;   // 0.07 안이면 이미 빠져나온 것 (updateTapWalk 도착 판정과 같은 값)
+  }
+  function v4PkRoute(){   // 지금 자리 → 복도 → 문 → 칸 안 → 똥 (밖으로 새는 길이면 null)
+    var k = V4PK.k, po = V4PK.po, H = v4PkEscape() || S.human.root.position, end = [{ x: po.x, z: po.z }];
+    if (v4InKennelNarrow(k, H.x, H.z)) return end;
+    if (v4KenHasDoor(k)) end = [{ x: k.doorX, z: k.doorZ }, { x: k.inX, z: k.inZ }, { x: k.cx, z: k.cz }].concat(end);
+    var pts = v49RouteToKennelFrom(k, H.x, H.z).concat(end);
+    if (v4RouteScan(H.x, H.z, pts).out) pts = v49RouteToKennelFrom(k, H.x, H.z, 'm').concat(end);
+    return v4RouteScan(H.x, H.z, pts).out ? null : pts;
+  }
+  function v4PkWalk(pts){
+    var e = v4PkEscape();
+    S.escape = null; v49StartRoute(pts, true);
+    if (e){ S.escape = { tx: e.x, tz: e.z }; S.escapeGoal = S.tapGoal; S.escapeNoMode = true; }
+  }
+  function v4PkDoor(){   // 이 견사 문 1개만 — 멀리서 다른 견사를 들여다보는 동안에는 그 문을 그대로 둔다
+    var k = V4PK.k, v = V52.kennel, H = S.human.root.position, f = V4DOORF.force;
+    if (v && v.id !== k.id && Math.hypot(H.x - k.doorX, H.z - k.doorZ) > 0.9) return;
+    var tag = v52KenDoorTag(k.id);
+    if (tag ? !(f && f.tag === tag) : f) V4DOORF.force = tag ? { tag: tag, until: Infinity } : null;
+  }
+  function v4PkGo(po, k){
+    if (v4HardBusy()) return false;
+    if (V4PK.po === po && (V4PK.phase === 'clean' || (V4PK.phase === 'go' && S.tapActive))) return true;   // 같은 똥 연타 = 하던 일 계속
+    v4PkEnd();
+    V4PK.phase = 'go'; V4PK.po = po; V4PK.k = k;
+    var pts = v4PkRoute();
+    if (!pts){ v4PkEnd(); v4Toast('지금은 갈 수 없는 자리예요', null, 1800, 'poopno', true); return false; }
+    v4PkWalk(pts); S.pendingPoop = po; v4PkDoor();
+    v4Toast(v52KenLabel(k) + ' 견사로 들어가서 치워요 ›', null, 2500, 'poopgo', true);
+    return true;
+  }
+  function v4PkOut(){   // 다 치웠다 → 문 → 복도 자리
+    V4PK.phase = 'out'; V4PK.po = null; V4PK.wait = 0;
+    if (V4PK.zoom && V52.kennel && V52.kennel.id === V4PK.k.id) v52KennelExit();
+    v4PkWalk(v4KenOut(V4PK.k));
+  }
+  function v4PkEnd(){   // 문은 원래대로 (들여다보는 견사가 있으면 그 문)
+    if (!V4PK.phase) return;
+    if (S.pendingPoop && S.pendingPoop === V4PK.po) S.pendingPoop = null;
+    V4PK.phase = ''; V4PK.po = null; V4PK.k = null; V4PK.zoom = false; V4PK.wait = 0;
+    var tag = V52.kennel ? v52KenDoorTag(V52.kennel.id) : '';
+    V4DOORF.force = tag ? { tag: tag, until: Infinity } : null;
+  }
+  function v4PkTick(dt){
+    var H = S.human.root.position, k = V4PK.k;
+    /* 견사·복도에서 끼임 탈출이 켜지면 벽 너머(울타리 밖일 수 있음) 대신 지금 경로의 다음 점으로 */
+    if (S.escape && !S.escape.v6 && S.tapTarget && !S.strolling && !v4EscortActive() && !navReachable(H.x, H.z) && (v49InCorridor(H.x, H.z) || v4KenAt(H.x, H.z))){
+      S.escape = { tx: S.tapTarget.x, tz: S.tapTarget.z, v6: true }; S.escapeGoal = S.tapGoal; S.escapeNoMode = true;
+    }
+    if (!V4PK.phase) return;
+    if (S.strolling || v4EscortActive()){ v4PkEnd(); return; }
+    v4PkDoor();
+    var inK = v4InKennelNarrow(k, H.x, H.z);
+    if (V4PK.phase === 'out'){
+      if (!inK || (!S.tapActive && !v4KenHasDoor(k))) v4PkEnd();
+      else if (!S.tapActive && (V4PK.wait += dt) > 0.4) v4PkOut();
+      return;
+    }
+    var po = V4PK.po, busy = v4WorkBusy() || !!po._loveT;
+    if (V4PK.phase === 'go'){
+      var st = v49KennelStand(k);
+      if (!V4PK.zoom && !V52.kennel && S.tapActive && Math.hypot(H.x - st.x, H.z - st.z) < 0.5) V4PK.zoom = v52KennelEnter(k);   // 문 앞에 오면 견사 시점(앞 펜스 옅게) — 걷기는 그대로
+      if (S.tapActive){ V4PK.wait = 0; return; }
+      if (busy || !po.alive){ V4PK.phase = 'clean'; V4PK.wait = 0; }
+      else if ((V4PK.wait += dt) > 0.4){ if (inK) v4PkOut(); else v4PkEnd(); }
+      return;
+    }
+    if (busy || S.tapActive) return;
+    V4PK.wait += dt;
+    if (!V4ANIM.oneshot || V4PK.wait > 1.5) v4PkOut();
+  }
+  var _v6ReRoute = reRouteHuman;
+  reRouteHuman = function(){   // 끼임 뒤 재경로: 견사 똥은 planRoute(견사 뒤편으로 목표가 밀림) 대신 견사 경로로
+    var p = V4PK.phase === 'go' ? v4PkRoute() : null;
+    if (p) v4PkWalk(p); else _v6ReRoute();
+  };
+  var _v6KennelTick = v52KennelTick;
+  v52KennelTick = function(dt){ _v6KennelTick(dt); v4PkTick(dt); };
+  var _v6StartTapWalk = startTapWalk;
+  startTapWalk = function(x, z, noMode){
+    if (V4PK.phase === 'go' && S.escapeGoal === S.tapGoal && S.tapGoal && x === V4PK.po.x && z === V4PK.po.z){   // 끼임 탈출 뒤 이어 가기
+      var p = v4PkRoute(); if (p){ v4PkWalk(p); return { x: x, z: z }; }
+    }
+    var r = _v6StartTapWalk(x, z, noMode);
+    if (!r) return r;
+    if (S.escape && Math.hypot(S.escape.tx - S.human.root.position.x, S.escape.tz - S.human.root.position.z) <= 0.07) S.escape = null;   // 이미 빈 자리 바로 옆 — 탈출만 되풀이하며 제자리에 멈추던 것 방지
+    var H = S.human.root.position, k0 = v4KenAt(H.x, H.z), inside = v4InFence(H.x, H.z);
+    if (V4PK.phase){   // 다른 곳을 톡 = 견사 똥 그만 (칸 안이면 문을 열어 둔 채 나간다)
+      if (k0 !== V4PK.k) v4PkEnd();
+      else { if (S.pendingPoop === V4PK.po) S.pendingPoop = null; V4PK.phase = 'out'; V4PK.po = null; V4PK.wait = 0; }
+    }
+    if (S.strolling || v4EscortActive() || !NAV.ready || !inside || navReachable(H.x, H.z)) return r;
+    if (k0 || v49InCorridor(H.x, H.z)){   // 견사·복도에서 출발: 벽을 뚫지 않고 문 → 복도 → 입구로 나간다
+      var g = (v4InFence(r.x, r.z) && v4FenceNearest(r.x, r.z, 60)) || r, at = { cx: k0 ? k0.cx : H.x }, side = v49SideOf(at);
+      var pts = v49BuildRouteFrom(at, 'm', g);
+      if (side !== 'm'){ var p2 = v49BuildRouteFrom(at, side, g); if (v49PathLen(p2) + V49_END_WIN < v49PathLen(pts)) pts = p2; }
+      if (k0){ pts = v4KenOut(k0).concat(pts); V4PK.phase = 'out'; V4PK.k = k0; v4PkDoor(); }   // 칸을 벗어날 때까지 그 문만 열어 둔다
+      S.escape = null; S.tapRoute = pts; S.tapRi = 0; S.tapTarget = pts[0]; S.tapGoal = pts[pts.length - 1];
+    } else if (S.escape && !v4InFence(S.escape.tx, S.escape.tz)){   // 울타리에 바짝 붙어 있을 때도 안쪽으로 빠져나온다
+      var e = v4PkEscape(); if (e) S.escape = { tx: e.x, tz: e.z };
+    }
+    return r;
+  };
   function v52Exit(){
     if (V52.kennel) return v52KennelExit();
     if (!V52.active) return false;
