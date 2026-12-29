@@ -9,7 +9,7 @@
 import * as overlayManager from '../../m-v1/ui/overlayManager.js';
 import * as authMachine from '../../m-v1/auth/authMachine.js';
 import * as store from '../data/store.js';
-import { sbGet, sbInsert, sbDelete } from '../api.js';
+import { sbGet, sbInsert, sbDelete, sbPatch } from '../api.js';
 import { esc, linkify, fmtFull, relTime, nicknameOf, tagClass } from '../data/format.js';
 import { getPostMedia, resolveTikTokThumb } from '../data/media.js';
 import { BACK_SVG } from './cards.js';
@@ -30,10 +30,23 @@ let el = null;
 let bodyEl = null;
 let sheetEl = null;
 let delBtn = null;
+let editBtn = null;
 let delSpacer = null;
 let delConfirmEl = null;
 let deleting = false;
 let delErr = '';
+/* v4.23g: 운영자 게시글 수정 — 수정 시트 상태 */
+let editEl = null;
+let editTagsEl = null;
+let editTitleEl = null;
+let editBodyEl = null;
+let editErrEl = null;
+let editSaveEl = null;
+let editCancelEl = null;
+let editTag = '';
+let editBusy = false;
+let editErr = '';
+const EDIT_TAGS = ['공지', '멍냥 신문', '카페 소식', '인스타', '유튜브', '틱톡', '자유글'];
 let currentId = null;
 let post = null;
 let media = EMPTY_MEDIA;
@@ -60,6 +73,7 @@ export function initPostDetail() {
         '<span class="v2-detail-bar-title">게시글</span>' +
         '<span class="v2-detail-right">' +
           '<span class="v2-icon-spacer" id="v2-post-del-spacer" aria-hidden="true"></span>' +
+          '<button type="button" class="v4-post-edit" id="v2-post-edit" data-action="post-edit" hidden aria-label="이 게시글 수정">수정</button>' +
           '<button type="button" class="v4-post-del" id="v2-post-del" data-action="post-delete" hidden aria-label="이 게시글 삭제">삭제</button>' +
         '</span>' +
       '</header>' +
@@ -68,6 +82,7 @@ export function initPostDetail() {
   sheetEl = el.querySelector('.v2-detail-sheet');
   bodyEl = el.querySelector('#v2-post-detail-body');
   delBtn = el.querySelector('#v2-post-del');
+  editBtn = el.querySelector('#v2-post-edit');
   delSpacer = el.querySelector('#v2-post-del-spacer');
 
   /* v4.12: 삭제 확인창 — 작성자·운영자에게만 보이는 '삭제' 버튼을 누르면 뜬다 */
@@ -90,6 +105,56 @@ export function initPostDetail() {
   ].join('\n');
   el.appendChild(delConfirmEl);
 
+  /* v4.23g: 운영자 게시글 수정 시트 — 카테고리 · 제목 · 본문 편집(첨부 사진은 그대로 유지) */
+  editEl = document.createElement('div');
+  editEl.id = 'v4-post-edit-sheet';
+  editEl.className = 'v4-pe';
+  editEl.hidden = true;
+  editEl.setAttribute('aria-hidden', 'true');
+  editEl.innerHTML = [
+    '<div class="v4-pe-sheet" role="dialog" aria-modal="true" aria-labelledby="v4pe-title">',
+    '  <div class="v4-pe-grab" aria-hidden="true"></div>',
+    '  <header class="v4-pe-head">',
+    '    <h2 class="v4-pe-title" id="v4pe-title">게시글 수정</h2>',
+    '    <button type="button" class="v4-pe-close" data-pe="cancel" aria-label="닫기">×</button>',
+    '  </header>',
+    '  <form class="v4-pe-form" id="v4pe-form" novalidate>',
+    '    <p class="v4-pe-label" id="v4pe-cat-label">카테고리</p>',
+    '    <div class="v4-pe-tags" id="v4pe-tags" role="group" aria-labelledby="v4pe-cat-label"></div>',
+    '    <label class="v4-pe-field"><span>제목</span><input type="text" id="v4pe-title-input" maxlength="80" placeholder="제목을 적어 주세요" autocomplete="off" enterkeyhint="next"></label>',
+    '    <label class="v4-pe-field"><span>본문</span><textarea id="v4pe-body" rows="6" maxlength="5000" placeholder="내용을 적어 주세요"></textarea></label>',
+    '    <p class="v4-pe-note" id="v4pe-note">첨부 사진은 그대로 유지돼요</p>',
+    '    <p class="v4-pe-err" id="v4pe-err" role="alert" hidden></p>',
+    '    <div class="v4-pe-actions">',
+    '      <button type="button" class="v3-btn v3-tone-gray v3-btn-big v4-pe-btn" data-pe="cancel">취소</button>',
+    '      <button type="submit" class="v3-btn v3-tone-teal v3-btn-big v4-pe-btn" id="v4pe-save">저장</button>',
+    '    </div>',
+    '  </form>',
+    '</div>',
+  ].join('\n');
+  el.appendChild(editEl);
+  editTagsEl = editEl.querySelector('#v4pe-tags');
+  editTitleEl = editEl.querySelector('#v4pe-title-input');
+  editBodyEl = editEl.querySelector('#v4pe-body');
+  editErrEl = editEl.querySelector('#v4pe-err');
+  editSaveEl = editEl.querySelector('#v4pe-save');
+  editCancelEl = editEl.querySelector('[data-pe="cancel"].v4-pe-btn');
+  editEl.addEventListener('click', function (e) {
+    if (e.target === editEl) { closeEditSheet(); return; }
+    const cl = e.target.closest('[data-pe]');
+    if (cl) {
+      if (cl.getAttribute('data-pe') === 'cancel') closeEditSheet();
+      return;
+    }
+    const tb = e.target.closest('[data-pe-tag]');
+    if (tb) { selectEditTag(tb.getAttribute('data-pe-tag') || ''); return; }
+  });
+  editEl.addEventListener('submit', function (e) {
+    e.preventDefault();
+    saveEdit();
+  });
+  editEl.addEventListener('input', function () { if (editErr) setEditErr(''); });
+
   overlayManager.registerOverlay({
     id: 'post',
     el: el,
@@ -99,6 +164,8 @@ export function initPostDetail() {
       try { mediaViewer.close(); } catch (e0) { /* 무시 */ }
       currentId = null; post = null; media = EMPTY_MEDIA; comments = []; commentsState = 'idle'; posting = false; composeErr = ''; deleting = false; delErr = '';
       if (delConfirmEl) { delConfirmEl.hidden = true; delConfirmEl.setAttribute('aria-hidden', 'true'); }
+      editBusy = false; editErr = ''; editTag = '';
+      if (editEl) { editEl.hidden = true; editEl.setAttribute('aria-hidden', 'true'); }
     },
   });
 
@@ -126,6 +193,7 @@ export function initPostDetail() {
     const act = btn.dataset.action;
     if (act === 'login') { link.requestLogin({ type: 'post', id: currentId, notice: btn.dataset.notice || '' }); }
     else if (act === 'post-delete') { openDelConfirm(); }
+    else if (act === 'post-edit') { openEditSheet(); }
     else if (act === 'post-share') { if (post) share.sharePost({ id: post.id, title: post.title }); }
     else if (act === 'post-like') { onPostLikeClick(); }
     else if (act === 'comment-like') { onCommentLikeClick(btn.getAttribute('data-cmt-id') || ''); }
@@ -140,6 +208,9 @@ export function initPostDetail() {
     if (f.dataset.form === 'post') submitComment();
   });
   el.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && editEl && !editEl.hidden) {
+      e.preventDefault(); e.stopPropagation(); closeEditSheet(); return;
+    }
     if (e.key === 'Escape' && delConfirmEl && !delConfirmEl.hidden) {
       e.preventDefault(); e.stopPropagation(); closeDelConfirm(); return;
     }
@@ -197,6 +268,8 @@ export function open(postId) {
   currentId = id;
   composeErr = ''; posting = false; deleting = false; delErr = '';
   if (delConfirmEl) { delConfirmEl.hidden = true; delConfirmEl.setAttribute('aria-hidden', 'true'); }
+  editBusy = false; editErr = ''; editTag = '';
+  if (editEl) { editEl.hidden = true; editEl.setAttribute('aria-hidden', 'true'); }
   comments = []; commentsState = 'loading'; commentsError = '';
   const hit = detailCache.get(id);
   post = (hit && (Date.now() - hit.ts < 60000)) ? hit.post : null;
@@ -255,14 +328,144 @@ function currentDeleteAllowed() {
   return canDeletePost(post, authMachine.getState(), authMachine.getContext());
 }
 
+/* v4.23g: 수정 버튼 노출 조건 — 로그인 상태 + 운영자(isAdminCtx)만. 작성자 본인·일반 사용자·비로그인은 미표시 */
+export function canEditPost(p, state, ctx) {
+  if (!p) return false;
+  if (state !== 'LOGGED_IN') return false;
+  return isAdminCtx(ctx);
+}
+
+function currentEditAllowed() {
+  return canEditPost(post, authMachine.getState(), authMachine.getContext());
+}
+
 function syncDeleteButton() {
+  const showEdit = currentEditAllowed();
+  if (editBtn) {
+    editBtn.hidden = !showEdit;
+    editBtn.disabled = editBusy;
+    editBtn.textContent = editBusy ? '저장 중…' : '수정';
+  }
+  if (!showEdit && editEl && !editEl.hidden) closeEditSheet();
   if (!delBtn) return;
   const show = currentDeleteAllowed();
   delBtn.hidden = !show;
   delBtn.disabled = deleting;
   delBtn.textContent = deleting ? '삭제 중…' : '삭제';
-  if (delSpacer) delSpacer.hidden = show;   /* 삭제 버튼이 없을 땐 오른쪽 44px 자리 지킴(제목 가운데 유지) */
+  if (delSpacer) delSpacer.hidden = show || showEdit;   /* 수정·삭제 버튼이 없을 땐 오른쪽 44px 자리 지킴(제목 가운데 유지) */
   if (!show && delConfirmEl && !delConfirmEl.hidden) closeDelConfirm();
+}
+
+/* ---------- v4.23g: 운영자 게시글 수정 시트 ---------- */
+function setEditErr(msg) {
+  editErr = msg || '';
+  if (editErrEl) { editErrEl.textContent = editErr; editErrEl.hidden = !editErr; }
+}
+
+function editTagsFor(p) {
+  const cur = String((p && p.tag) || '').trim();
+  const list = EDIT_TAGS.slice();
+  if (cur && list.indexOf(cur) < 0) list.push(cur);   /* 목록에 없는 옛 태그도 그대로 보존 */
+  return list;
+}
+
+function renderEditTags() {
+  if (!editTagsEl || !post) return;
+  const tags = editTagsFor(post);
+  editTagsEl.innerHTML = tags.map(function (t) {
+    const on = t === editTag;
+    return '<button type="button" class="v4-pe-tag' + (t === '공지' ? ' is-notice' : '') + (on ? ' is-active' : '') + '" data-pe-tag="' + esc(t) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(t) + '</button>';
+  }).join('');
+}
+
+function selectEditTag(t) {
+  if (!post) return;
+  const tags = editTagsFor(post);
+  editTag = tags.indexOf(t) >= 0 ? t : String(post.tag || '자유글');
+  renderEditTags();
+  if (editErr) setEditErr('');
+}
+
+function openEditSheet() {
+  if (!post || !editEl || !currentEditAllowed() || editBusy) return;
+  editTag = String(post.tag || '자유글').trim() || '자유글';
+  editBusy = false;
+  setEditErr('');
+  if (editTitleEl) editTitleEl.value = String(post.title || '');
+  if (editBodyEl) editBodyEl.value = String(post.body || '');
+  const noteEl = editEl.querySelector('#v4pe-note');
+  if (noteEl) noteEl.textContent = media.images.length ? ('첨부 사진 ' + media.images.length + '장은 그대로 유지돼요') : '첨부 사진은 그대로 유지돼요';
+  if (editSaveEl) { editSaveEl.disabled = false; editSaveEl.textContent = '저장'; }
+  if (editCancelEl) editCancelEl.disabled = false;
+  renderEditTags();
+  editEl.hidden = false;
+  editEl.setAttribute('aria-hidden', 'false');
+  if (editTitleEl) {
+    setTimeout(function () {
+      try {
+        if (!editEl || editEl.hidden) return;
+        editTitleEl.focus({ preventScroll: true });
+        const n = editTitleEl.value.length;
+        editTitleEl.setSelectionRange(n, n);
+      } catch (e) { /* 무시 */ }
+    }, 30);
+  }
+}
+
+function closeEditSheet() {
+  if (editBusy) return;
+  if (!editEl || editEl.hidden) return;
+  editEl.hidden = true;
+  editEl.setAttribute('aria-hidden', 'true');
+  editErr = '';
+  setEditErr('');
+}
+
+async function saveEdit() {
+  if (!editEl || editBusy) return;
+  if (!post || !currentEditAllowed()) { closeEditSheet(); return; }
+  const targetId = String(post.id);
+  const title = String(editTitleEl ? editTitleEl.value : '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  const body = String(editBodyEl ? editBodyEl.value : '').replace(/\r\n/g, '\n').trim().slice(0, 5000);
+  const tag = editTag || String(post.tag || '자유글');
+  if (!title) { setEditErr('제목을 적어 주세요.'); try { editTitleEl.focus(); } catch (e) { /* 무시 */ } return; }
+  if (!body) { setEditErr('본문을 적어 주세요.'); try { editBodyEl.focus(); } catch (e) { /* 무시 */ } return; }
+  editBusy = true; setEditErr('');
+  if (editSaveEl) { editSaveEl.disabled = true; editSaveEl.textContent = '저장 중…'; }
+  if (editCancelEl) editCancelEl.disabled = true;
+  try {
+    /* image_url 은 보내지 않는다 — 첨부 사진은 그대로 유지된다.
+       return=representation: 실제로 바뀐 행이 0개면(RLS 차단) 권한 없음으로 판단한다 */
+    const res = await sbPatch('board_posts?id=eq.' + encodeURIComponent(targetId), { title: title, body: body, tag: tag });
+    if (Array.isArray(res) && !res.length) {
+      const err = new Error('patch_denied'); err.code = 'denied'; throw err;
+    }
+    const row = (Array.isArray(res) && res[0]) ? res[0] : null;
+    const next = Object.assign({}, post, {
+      title: row && row.title !== undefined ? row.title : title,
+      body: row && row.body !== undefined ? row.body : body,
+      tag: row && row.tag !== undefined ? row.tag : tag,
+    });
+    post = next;
+    media = getPostMedia(post);
+    detailCache.set(targetId, { post: post, ts: Date.now() });
+    editBusy = false;
+    if (editEl) { editEl.hidden = true; editEl.setAttribute('aria-hidden', 'true'); }
+    editErr = '';
+    if (currentId === targetId) renderAll();
+    try { store.invalidatePosts(); } catch (e0) { /* 무시 */ }
+    try { window.dispatchEvent(new CustomEvent('v4:post-edited', { detail: { id: targetId, post: post } })); } catch (e1) { /* 무시 */ }
+    showToast('게시글을 수정했어요.');
+  } catch (e) {
+    editBusy = false;
+    if (editSaveEl) { editSaveEl.disabled = false; editSaveEl.textContent = '저장'; }
+    if (editCancelEl) editCancelEl.disabled = false;
+    const st = (e && e.status) || 0;
+    const code = (e && e.code) || '';
+    setEditErr((code === 'denied' || st === 401 || st === 403 || code === 'not_logged_in')
+      ? '수정 권한이 없거나 로그인이 만료됐어요. 운영자만 고칠 수 있어요.'
+      : '게시글을 수정하지 못했어요. 잠시 후 다시 시도해 주세요.');
+  }
 }
 
 function openDelConfirm() {
@@ -655,5 +858,6 @@ async function submitComment() {
 }
 
 export function debug() {
-  return { id: currentId, open: isOpen(), hasPost: !!post, author: post ? post.author : '', items: media.images.length, images: media.images.length, videos: media.videos.length, links: media.links.length, comments: comments.length, commentsState: commentsState, posting: posting, canDelete: currentDeleteAllowed(), hasDeleteBtn: !!(delBtn && !delBtn.hidden), deleting: deleting, confirmOpen: !!(delConfirmEl && !delConfirmEl.hidden), postLike: post ? feed.postLikeOf(post.id) : null, likeBusy: likeBusy, hasShare: !!(bodyEl && bodyEl.querySelector('[data-action="post-share"]')) };
+  return { id: currentId, open: isOpen(), hasPost: !!post, author: post ? post.author : '', items: media.images.length, images: media.images.length, videos: media.videos.length, links: media.links.length, comments: comments.length, commentsState: commentsState, posting: posting, canDelete: currentDeleteAllowed(), hasDeleteBtn: !!(delBtn && !delBtn.hidden), deleting: deleting, confirmOpen: !!(delConfirmEl && !delConfirmEl.hidden),
+    canEdit: currentEditAllowed(), hasEditBtn: !!(editBtn && !editBtn.hidden), editOpen: !!(editEl && !editEl.hidden), editBusy: editBusy, editTag: editTag, editErr: editErr, postLike: post ? feed.postLikeOf(post.id) : null, likeBusy: likeBusy, hasShare: !!(bodyEl && bodyEl.querySelector('[data-action="post-share"]')) };
 }

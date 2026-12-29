@@ -123,12 +123,15 @@ export function init(panelEl) {
   window.addEventListener('v4:data', function (e) {
     if (e && e.detail && e.detail.what === 'dogs' && loadedOnce && !loading) buildFeed(homeRendered);
   });
-  /* v4.12: 상세에서 게시글을 지우면 홈 '최근 소식'과 공지 바를 바로 다시 받는다 */
-  window.addEventListener('v4:post-deleted', function () {
+  /* v4.12: 상세에서 게시글을 지우면 홈 '최근 소식'과 공지 바를 바로 다시 받는다
+     v4.23g: 상세에서 게시글을 고쳐도 홈 '최근 소식'과 공지 바를 바로 다시 받는다 */
+  const refreshAfterPostChange = function () {
     if (!el) return;
     loadRecent();
     store.loadNotices({ force: true }).then(function (arr) { notices = arr || []; renderNotice(); }).catch(function () {});
-  });
+  };
+  window.addEventListener('v4:post-deleted', refreshAfterPostChange);
+  window.addEventListener('v4:post-edited', refreshAfterPostChange);
   /* v4.15(31번): 아래로 스크롤하면 3장씩 추가 렌더링 (추가 DB 조회 0회) */
   if (typeof IntersectionObserver !== 'undefined' && el.sentinel) {
     io = new IntersectionObserver(function (entries) {

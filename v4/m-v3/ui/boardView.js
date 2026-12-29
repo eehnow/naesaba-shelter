@@ -128,15 +128,18 @@ export function init(panelEl) {
   const fab = root.querySelector('#v4-board-write');
   if (fab) fab.addEventListener('click', function () { openCompose(); });
   buildCompose();
-  /* v4.12: 상세에서 게시글을 지우면 목록·고정 공지를 바로 다시 받아 온다 */
-  window.addEventListener('v4:post-deleted', function () {
+  /* v4.12: 상세에서 게시글을 지우면 목록·고정 공지를 바로 다시 받아 온다
+     v4.23g: 상세에서 게시글을 고쳐도(제목·본문·카테고리) 목록·고정 공지를 바로 다시 받아 온다 */
+  const refreshAfterPostChange = function () {
     if (!activatedOnce) return;
     store.loadNotices({ force: true }).then(function (arr) {
       pinned = (arr || []).slice(0, 3);
       renderPinned();
     }).catch(function () { /* 고정 공지는 없어도 됨 */ });
     loadPage(true);
-  });
+  };
+  window.addEventListener('v4:post-deleted', refreshAfterPostChange);
+  window.addEventListener('v4:post-edited', refreshAfterPostChange);
 }
 
 function renderChips() {
