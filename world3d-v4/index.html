@@ -8383,17 +8383,24 @@ cat:[
       var arrive = lastLeg ? T.arrive : 0.11;
       if (dist <= arrive){
         S.tapRi = (S.tapRi || 0) + 1;
-        if (S.tapRoute && S.tapRi < S.tapRoute.length){ S.tapTarget = S.tapRoute[S.tapRi]; S.tapHumanSpd *= 0.6; }
+        if (S.tapRoute && S.tapRi < S.tapRoute.length){ S.tapTarget = S.tapRoute[S.tapRi]; S.tapHumanSpd *= 0.6; jogging = !!MVH && MVH.speed > 0.95; }   // 10차 ③: 경유지를 지나는 프레임에 달리기 → 걷기로 깜빡이지 않게
         else { S.tapTarget = null; S.tapHumanSpd = 0; S.bypass = false; S._arriving = true; try { v35OnHumanArrive(); } catch (e) {} S._arriving = false; }
         S.stuck = null;
         if (!S.tapTarget) Movement.endTap();   // 도착: tap 작업 내림 (아래 stroll 이 있으면 그대로 유지)
         if (S.strolling && !S.strollPaused) return;   // 5차 패치: 도착 즉시 산책 재개 — 아래 대기(Idle) 전환으로 멈칫하지 않게
       } else {
-        var want = (lastLeg && dist > 2.2) ? T.jog : Math.min(T.jog, Math.max(0.16, dist * 3.0));
+        /* 10차 ③: 다음 경유지가 아니라 최종 목적지까지 남은 거리로 — 2.2 이상 달리기 · 0.9 이하 감속 걷기 · 그 사이 빠른 걷기.
+           빠른 걷기 0.84: Movement 의 runExit(0.85) 보다 살짝 낮아야 달리다가도 gait 가 'walk' 로 내려온다. 달리기 클립을 못 쓰는 옷은 멀어도 빠른 걷기까지만 */
+        var goal = S.tapGoal || S.tapTarget;
+        var remain = Math.hypot(goal.x - H.root.position.x, goal.z - H.root.position.z), canRun = v4AnimCheck('Run').ok, want, phase;
+        if (remain <= 0.9){ phase = 'slow'; want = Math.min(T.speed, Math.max(0.16, remain * 3.0)); }
+        else if (remain >= 2.2 && canRun){ phase = 'run'; want = T.jog; }
+        else { phase = 'brisk'; want = 0.84; }
         /* 3차 모션: 아이와 함께일 때는 아이 걸음에 맞춘다 — 산책 중 탭 0.62(천천히 함께) · 데려다주기 0.72 · 견사에서 나올 때 0.98(같이 달리기) */
         if (underStroll) want = Math.min(want, 0.62);
         else if (ESCORT.phase === 'back') want = Math.min(want, 0.72);
         else if (ESCORT.phase === 'out') want = Math.min(want, 0.98);
+        S.tapRun = { remain: +remain.toFixed(3), want: +want.toFixed(3), canRun: canRun, phase: phase === 'run' && want <= 0.95 ? 'brisk' : phase };
         if (S.unstuck){
           var us = S.unstuck;
           if (us.phase === 'pause'){
@@ -12875,6 +12882,7 @@ cat:[
   /* 사람 걸음 1프레임: 섰다가 새로 움직일 때만 걷기·달리기를 1개씩 뽑고, 배속은 매 프레임 실제 속도로. false = 기존 걸음을 쓰라는 뜻 */
   function v4WrGait(H, kind, spd, fade){
     if (H.__wr !== 'ok') return false;
+    if (kind === 'run' && !v4AnimCheck('Run').ok) kind = 'walk';   // 10차 ③: dress_safe 준수 — 원피스는 달리기 클립 0
     var duo = (S.strolling && ESCORT.guest) ? ESCORT.guest.type : '', s = V4WR.sel, pool, c;
     if (!s || s.duo !== duo || H.current === H.actions['Idle']) s = V4WR.sel = { duo: duo };
     if (s[kind] == null){
@@ -19859,6 +19867,7 @@ cat:[
           /* 2026-12-28 최종 합류 검수 API — anim_pack · 자동 품질 · ?open · stPull 성별 보호 */
           v4anim: function(){ return { state: V4ANIM.state, loadedAt: V4ANIM.loadedAt, errors: V4ANIM.errors.slice(), active: V4ANIM.oneshot ? V4ANIM.oneshot.name : null, runOn: !!V4ANIM.runOn, outfit: v4AnimOutfitInfo(), current: (S.human && S.human.current && S.human.current._clip) ? S.human.current._clip.name : null, actions: Object.keys((S.human && S.human.actions) || {}), pack: (S.human && S.human.__animPack) || null, meta: Object.keys(V4ANIM_CLIPS) }; },
           v4animPool: function(){ return { pool: [], excluded: Object.keys(V4ANIM_CLIPS), autoOff: true }; },   // 10차 ①
+          v4taprun: function(){ return (S.tapActive && S.tapRun) || { remain: 0, want: 0, canRun: v4AnimCheck('Run').ok, phase: null }; },   // 10차 ③ (이동 중이 아니면 phase null)
           v4animCheck: function(name){ return v4AnimCheck(name); },
           v4animPlay: function(name, ms, opts){ return v4AnimPlayOnce(name, ms, opts); },
           v4animEnd: function(){ v4AnimEndOneShot(true); return !V4ANIM.oneshot; },
