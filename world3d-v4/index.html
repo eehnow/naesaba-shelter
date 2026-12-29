@@ -2174,7 +2174,7 @@
        · 씬 레벨 전용 메시(모델 root 자식 아님 → 경계·복제·dispose 영향 0)
        · v4AOTick 이 매 프레임 owner(root).x/z 를 따라가며, root 가 사라지면 자동 정리
      ============================================================ */
-  var V4AO = { tex: null, geo: null, list: [] };
+  var V4AO = { tex: null, geo: null, list: [], off: [] };
   function v4AOTex(){
     if (V4AO.tex) return V4AO.tex;
     var sz = 128, cv = cvs(sz, sz), g = cv.g;
@@ -2190,7 +2190,9 @@
   function v4AOAdd(root, radius, opacity, opts){
     try {
       if (!root || !S || !S.scene || typeof THREE === 'undefined') return null;
+      if ((opts && opts.noAO) || (root.userData && root.userData.noAO)) return null;   // 9차 ⑦: 비행체 등 그림자 금지 표시
       for (var i = 0; i < V4AO.list.length; i++) if (V4AO.list[i].root === root) return V4AO.list[i];
+      for (var j = 0; j < V4AO.off.length; j++) if (V4AO.off[j].root === root) return V4AO.off[j];
       if (!V4AO.geo) V4AO.geo = new THREE.PlaneGeometry(1, 1);
       var mat = new THREE.MeshBasicMaterial({ map: v4AOTex(), transparent: true, opacity: (opacity == null ? 0.95 : opacity), depthWrite: false, color: 0xffffff });
       var m = new THREE.Mesh(V4AO.geo, mat);
@@ -2200,19 +2202,59 @@
       m.position.set(root.position.x, (opts && opts.y != null) ? opts.y : 0.018, root.position.z);
       m.renderOrder = 1; m.frustumCulled = false; m.userData.v4ao = true; m.castShadow = false; m.receiveShadow = false;
       S.scene.add(m);
-      var rec = { root: root, m: m, base: r };
+      var rec = { root: root, m: m, base: r, kind: (opts && opts.kind) || 'prop', ref: (opts && opts.ref) || null };
       V4AO.list.push(rec);
       return rec;
     } catch (e) { return null; }
   }
+  /* 9차 ⑦: 고아 그림자 0 — 0 = 주인이 사라짐(폐기) · 1 = 살아서 보임 · 2 = 살아 있지만 숨김(그림자만 씬에서 뺐다가 다시 보이면 복귀) */
+  function v4AOLive(rec){
+    var p = rec.root, vis = true, top = null, o = rec.ref;
+    if (!p) return 0;
+    for (; p; p = p.parent){ if (!p.visible) vis = false; top = p; }
+    if (top !== S.scene) return 0;
+    if (rec.kind === 'char'){   // 내 아바타 · 동행 강아지 · 다른 접속자(와 그 펫) 중 지금 쓰는 root 인가
+      var rt = rec.root, own = !!((S.human && S.human.root === rt) || (S.dog && S.dog.root === rt) || (S.dogs || []).some(function(d){ return d.root === rt; }));
+      if (!own) own = Object.keys(NET.peers).some(function(id){ var q = NET.peers[id]; return (q.ch && q.ch.root === rt) || (q.pet && q.pet.ch && q.pet.ch.root === rt); });
+      if (!own) return 0;
+    } else if (rec.kind === 'guest'){
+      if (ESCORT.guest !== o || o.dead) return 0;
+      if (!o.model) vis = false;   // 모델이 아직 안 떴으면 그림자만 먼저 보이지 않게
+    } else if (rec.kind === 'npc'){
+      if (ROSTER.npcs.indexOf(o) < 0) return 0;
+      if (!o.model) vis = false;
+    } else if (rec.kind === 'kennel'){
+      if (!o.kennel || o.kennel.items[o.idx] !== o) return 0;
+      if (!o.sil && !o.sharp) vis = false;
+    } else if (rec.kind === 'gift' && V4GIFT.root !== rec.root) return 0;
+    return vis ? 1 : 2;
+  }
+  function v4AODrop(rec){ try { if (rec.m.parent) rec.m.parent.remove(rec.m); if (rec.m.material) rec.m.material.dispose(); } catch (e) {} }
+  function v4AORemove(root){   // root 를 빼거나 갈아치우는 자리에서 바로 호출 (다음 프레임까지 기다리지 않음)
+    [V4AO.list, V4AO.off].forEach(function(L0){ for (var i = L0.length - 1; i >= 0; i--) if (L0[i].root === root){ v4AODrop(L0[i]); L0.splice(i, 1); } });
+  }
+  var _aoV = null;
   function v4AOTick(){
-    if (!V4AO.list.length) return;
-    for (var i = V4AO.list.length - 1; i >= 0; i--){
-      var r = V4AO.list[i], rt = r.root;
-      if (!rt || !rt.parent){ try { if (r.m.parent) r.m.parent.remove(r.m); if (r.m.material) r.m.material.dispose(); } catch (e) {} V4AO.list.splice(i, 1); continue; }
-      r.m.position.x = rt.position.x; r.m.position.z = rt.position.z;
+    var i, r, st;
+    if (!_aoV) _aoV = new THREE.Vector3();
+    for (i = V4AO.off.length - 1; i >= 0; i--){
+      r = V4AO.off[i]; st = v4AOLive(r);
+      if (st === 2) continue;
+      V4AO.off.splice(i, 1);
+      if (st){ S.scene.add(r.m); V4AO.list.push(r); } else v4AODrop(r);
+    }
+    for (i = V4AO.list.length - 1; i >= 0; i--){
+      r = V4AO.list[i]; st = v4AOLive(r);
+      if (st !== 1){
+        V4AO.list.splice(i, 1);
+        if (st){ S.scene.remove(r.m); V4AO.off.push(r); } else v4AODrop(r);
+        continue;
+      }
+      r.root.getWorldPosition(_aoV);   // 부모가 회전·이동해도 실제 월드 자리 (y 는 만든 때 고정)
+      r.m.position.x = _aoV.x; r.m.position.z = _aoV.z;
     }
   }
+  function v4AOInfo(){ return { n: V4AO.list.length, hidden: V4AO.off.length, items: V4AO.list.map(function(r){ return { kind: r.kind, x: +r.m.position.x.toFixed(3), z: +r.m.position.z.toFixed(3), vis: v4AOLive(r) === 1 }; }) }; }
 
   // ============================================================
   // coordinate map (실측 584×448 → world)
@@ -5213,7 +5255,7 @@
       actions[clip.name] = a;
     });
     var _hipsRest = null; model.traverse(function(o){ if (!_hipsRest && o.isBone && /hips$/i.test(o.name || '')) _hipsRest = [o.position.x, o.position.y, o.position.z]; });
-    try { v4AOAdd(root, targetSize * (byLength ? 0.36 : 0.27), 0.95); } catch (eAO) {}   /* 1단계 대개편 ① 동숲: 발밑 둥근 AO */
+    try { v4AOAdd(root, targetSize * (byLength ? 0.36 : 0.27), 0.95, { kind: 'char' }); } catch (eAO) {}   /* 1단계 대개편 ① 동숲: 발밑 둥근 AO */
     return { root: root, model: model, gltf: gltf, hipsRest: _hipsRest, mixer: mixer, actions: actions, current: null, height: targetSize, rawH: rawH, rawLen: rawLen, blendFrom: null };
   }
   var CLIP_MAP = {
@@ -9613,6 +9655,8 @@ cat:[
   function peerRemove(id){
     var p = NET.peers[id]; if (!p) return;
     try {
+      if (p.ch) v4AORemove(p.ch.root);   // 9차 ⑦
+      if (p.pet && p.pet.ch) v4AORemove(p.pet.ch.root);
       if (p.ch && p.ch.root && p.ch.root.parent) p.ch.root.parent.remove(p.ch.root);
       if (p.pet && p.pet.kind === '3d' && p.pet.ch && p.pet.ch.root.parent) p.pet.ch.root.parent.remove(p.pet.ch.root);
       if (p.pet && p.pet.kind === 'bill' && p.pet.sp && p.pet.sp.parent) p.pet.sp.parent.remove(p.pet.sp);
@@ -10349,7 +10393,7 @@ cat:[
       var item = { key: n.key, name: n.name, kind: n.kind, npc: true, root: new THREE.Group(), home: { x: wx(n.mx), z: wz(n.my) }, tgt: null, waitU: (n.key === 'mungkeu' ? 300 : 1500 + Math.random() * 2500), model: null, mixer: null, actions: null, cur: null, static: false, height: v37DogH(_npType), scaleK: 1, type: _npType, roam: n.roam || 0, modelKey: n.model, tint: n.tint, bob: Math.random() * 10 };   // v3.8 (#102): 체급 통일표
       item.root.position.set(item.home.x, 0.03, item.home.z);
       S.scene.add(item.root);
-      try { v4AOAdd(item.root, Math.max(0.13, item.height * 0.34), 0.95, { y: 0.02 }); } catch (eAO1) {}
+      try { v4AOAdd(item.root, Math.max(0.13, item.height * 0.34), 0.95, { y: 0.02, kind: 'npc', ref: item }); } catch (eAO1) {}
       // v3.7 (#56): 야외 NPC 탭 판정 — 탭하면 그 아이 이름 알약 1개 표시
       if (P2.hitMat && !item.npcHit){ var nh = new THREE.Mesh(new THREE.SphereGeometry(Math.max(0.24, item.height * 0.55), 10, 8), P2.hitMat); nh.position.set(0, item.height * 0.55, 0); nh.userData.pick = { type: 'dog', ref: item }; item.root.add(nh); P2.pick.push(nh); item.npcHit = nh; }
       // v3.8 (#84/#93): tint 는 v37ApplyNpcLook 에서 처리 (뭉크 딥 차콜)
@@ -10420,7 +10464,7 @@ cat:[
         var item = { key: 'k:' + c.id + ':' + i, name: nm, kennel: k, root: new THREE.Group(), kind: 'dog', inside: true, home: p, model: null, mixer: null, actions: null, cur: null, static: true, height: v37DogH(v35PetTypeFor(nm, c.id)), scaleK: 1, bob: Math.random() * 10, yaw: Math.random() * Math.PI * 2, idx: i, lod: false, sil: null, sharp: null, sharpT: 0, hasSil: false };   // v3.8 (#102): 체급 통일표
         item.root.position.set(p.x, 0.03, p.z); item.root.rotation.y = item.yaw;
         S.scene.add(item.root);
-        try { v4AOAdd(item.root, Math.max(0.10, item.height * 0.34), 0.90, { y: 0.028 }); } catch (eAO2) {}
+        try { v4AOAdd(item.root, Math.max(0.10, item.height * 0.34), 0.90, { y: 0.028, kind: 'kennel', ref: item }); } catch (eAO2) {}
         k.items.push(item); ROSTER.dogs.push(item);
         v35KennelDogInit(item);
       });
@@ -10843,7 +10887,7 @@ cat:[
     guest.root.position.set(k.cx, 0, k.cz);
     guest.root.visible = true;
     S.scene.add(guest.root);
-    try { v4AOAdd(guest.root, Math.max(0.13, (first.height || DOG_H) * 0.34), 0.95, { y: 0.02 }); } catch (eAO3) {}
+    try { v4AOAdd(guest.root, Math.max(0.13, (first.height || DOG_H) * 0.34), 0.95, { y: 0.02, kind: 'guest', ref: guest }); } catch (eAO3) {}
     var build = function(gltf){
       if (!gltf || guest.dead || guest.model) return;
       try {
@@ -11005,6 +11049,7 @@ cat:[
     if (ESCORT.guest){
       ESCORT.guest.dead = true;   // v4.16 (49번): 늦게 로드되는 비동기 모델 빌드 차단
       if (ESCORT.guest.root && ESCORT.guest.root.parent) ESCORT.guest.root.parent.remove(ESCORT.guest.root);
+      v4AORemove(ESCORT.guest.root);   // 9차 ⑦
     }
     if (k){
       k.guestOut = false;
@@ -11786,7 +11831,7 @@ cat:[
       var prev = S.dog, o = prev.root, cfg = { x: o.position.x, z: o.position.z, rotY: o.rotation.y, dogGrade: prev.root.children[0] && prev.root.children[0].__dogGrade ? true : true };
       var ch = setupChar(gltf, { x: o.position.x, z: o.position.z, rotY: o.rotation.y, dogGrade: true }, v37DogH(type === 'baekgu' ? 'baekgu' : type), false);   // v3.8 (#102)
       ch.key = prev.key; ch.npc = prev.npc; ch.inside = prev.inside;
-      try { S.scene.remove(prev.root); prev.mixer.stopAllAction(); } catch (e0) {}
+      try { v4AORemove(prev.root); S.scene.remove(prev.root); prev.mixer.stopAllAction(); } catch (e0) {}
       S.dog = ch; S.dogs = [ch]; if (ch.key === 'baekgu') V35_BAEKGU = gltf;
       try { crossFadeTo(ch, 'Idle', 0.01, true); } catch (e1) {}
       toast('동물 — ' + L[V36BAR.di][1]);
@@ -11918,6 +11963,7 @@ cat:[
       var old = S.dog; if (!old) return;
       var px = old.root.position.x, pz = old.root.position.z, py = old.root.rotation.y;
       if (old.root.parent) old.root.parent.remove(old.root);
+      v4AORemove(old.root);   // 9차 ⑦
       var cfg = { x: px, z: pz, rotY: py, dogGrade: kind === 'base' };
       var ch = setupChar(gltf, cfg, v37DogH('baekgu'), false);   // v3.8 (#67/#102)
       ch.key = 'baekgu';
@@ -12838,7 +12884,7 @@ cat:[
       var prev = S.human, o = prev.root;
       var ch = setupChar(gltf, { x: o.position.x, z: o.position.z, rotY: o.rotation.y, brighten: true }, HUMAN_H, false);
       ch.key = 'human';
-      try { S.scene.remove(prev.root); } catch (e) {}
+      try { S.scene.remove(prev.root); v4AORemove(prev.root); } catch (e) {}   // 9차 ⑦: 발밑 그림자도 바로
       try { prev.mixer.stopAllAction(); } catch (e2) {}
       try { prev.root.traverse(function(o){ if (o.isMesh){ if (o.geometry) o.geometry.dispose(); if (o.material){ if (o.material.map) o.material.map.dispose(); o.material.dispose(); } } }); } catch (eD) {}
       S.human = ch;
@@ -17600,7 +17646,7 @@ cat:[
           wrap.rotation.y = deg(-12);
           S.scene.add(wrap);
           V4GIFT.root = wrap; V4GIFT.model = m; V4GIFT.size = { x: sz.x, y: sz.y, z: sz.z, sc: sc };
-          try { v4AOAdd(wrap, 0.26, 0.92, { y: 0.016 }); } catch (eAo) {}
+          try { v4AOAdd(wrap, 0.26, 0.92, { y: 0.016, kind: 'gift' }); } catch (eAo) {}
           var hit = new THREE.Mesh(new THREE.SphereGeometry(V4GIFT.HIT_R, 14, 10), P2.hitMat);   // 2차 패치: 0.32 → 0.80 (손가락으로 바로 눌리게)
           hit.position.set(V4GIFT.x, 0.26, V4GIFT.z);
           hit.userData.pick = { type: 'gift' };
@@ -19764,6 +19810,7 @@ cat:[
               offSvgShown: (function(){ var o = document.querySelector('#v4-bgm-toggle .v4-bgm-off'); return o ? getComputedStyle(o).display !== 'none' : null; })(),
               onSvgShown: (function(){ var o = document.querySelector('#v4-bgm-toggle .v4-bgm-on'); return o ? getComputedStyle(o).display !== 'none' : null; })() }; },
           v4ToastState: function(){ var t = document.getElementById('v4toast'); if (!t) return null; var cs = window.getComputedStyle ? getComputedStyle(t) : null; return { cls: t.className, text: t.textContent, display: cs ? cs.display : null, visibility: cs ? cs.visibility : null, t0: t.__t0 || 0, ng: !!t.__ng, ms: V4TQ.ms, shownAt: V4TQ.shownAt, queue: V4TQ.list.map(function(q){ return { text: q.text, key: q.key, ms: q.ms }; }), guardMs: V4TOAST_GUARD_MS }; },
+          ao: v4AOInfo,   // 9차 ⑦
           v4natBelt: function(){ var n = 0, sh = false; var ks = V4NATB.map(function(b){ n += b.mesh.count; if (b.mesh.castShadow || b.mesh.receiveShadow) sh = true; return { key: b.key, count: b.mesh.count, instanced: b.mesh.isInstancedMesh === true, wind: !!b.mesh.userData.__windDone }; }); return { kinds: ks, total: n, shadow: sh, listed: V4NATBELT.length }; },   // 9차 ⑥
           get v4TapFx(){ return { count: V4TFX.count, active: V4TFX.active, x: V4TFX.x, z: V4TFX.z, t: V4TFX.t, ring: !!V4TFX.ring, puffs: V4TFX.puffs ? V4TFX.N : 0 }; },
           v4ToastInvoke: function(txt){ v4Toast(txt || '테스트', null, 4000, 'qa'); return true; },
@@ -20145,7 +20192,7 @@ cat:[
             sfxLog: function(){ return { last: V4SFX.last, lastAt: V4SFX.lastAt, thunderAlt: V4SFX.thunderAlt, thunderAt: V4SFX.thunderAt, log: V4SFX.log.slice(-6), files: V4SFX.fileLog.slice(-8) }; },
             thunder: function(f){ return v4ThunderPlay(f !== false); },
             state: function(){ try { return { auto: (ST.data && ST.data.care && ST.data.care.auto) || null, bundle: (ST.data && ST.data.care && ST.data.care.bundle) || null, rewardedN: Object.keys((ST.data && ST.data.care && ST.data.care.rewarded) || {}).length, queue: (ST.data && ST.data.care && ST.data.care.queue || []).length }; } catch (e) { return null; } },
-            ao: function(){ return { n: V4AO.list.length }; },
+            ao: v4AOInfo,
             rooms: function(){ try { return Object.keys(ROSTER.kennels || {}); } catch (e) { return []; } },
             rewind: function(hours){ try { var c = ST.data && ST.data.care; if (!c) return false; c.auto = c.auto || { last: 0 }; c.auto.last = Date.now() - (hours || 1) * 3600000; if (typeof stSave === 'function') stSave(); return true; } catch (e) { return false; } },
             coins: function(){ try { return { coin: P2.coin, exp: P2.exp, level: P2.level }; } catch (e) { return null; } },
