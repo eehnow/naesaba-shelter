@@ -9114,8 +9114,9 @@ cat:[
     cat_legend_starlight: ['pet_01_cat_chubby', 'grayscale(1) brightness(1.22)']
   };
   var V4IMG_BLANK = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><g fill="#b9c6c0"><ellipse cx="20" cy="26" rx="8" ry="6.500"/><circle cx="10" cy="18" r="3.500"/><circle cx="16" cy="12" r="3.500"/><circle cx="24" cy="12" r="3.500"/><circle cx="30" cy="18" r="3.500"/></g></svg>');
+  function v4Pet2dOf(it){ return V4PET2D[it.id] || (it.kind === 'dog' ? ['pet_04_mix_med_semiprick'] : it.kind === 'cat' ? ['pet_01_cat_chubby'] : null); }
   function v4PetImgHtml(it){
-    var id = String(it.id), m = V4PET2D[id] || (it.kind === 'dog' ? ['pet_04_mix_med_semiprick'] : it.kind === 'cat' ? ['pet_01_cat_chubby'] : null);
+    var id = String(it.id), m = v4Pet2dOf(it);
     if (!m) return '<img src="' + escAttr(v4ArtUrl(id)) + '" data-fb="" alt="" loading="lazy">';
     return '<img src="../v4/assets/pets2d/' + m[0] + '.webp" data-fb="' + escAttr(v4ArtUrl(id)) + '" alt="" loading="lazy" decoding="async"' + (m[1] ? ' style="filter:' + m[1] + '"' : '') + '>';
   }
@@ -9253,8 +9254,7 @@ cat:[
   function v4scOpen(tab){
     var el = v4Dom('v4sc'), w = v4scWorn(); if (!el) return;
     if (tab) V4SHOP.tab = tab;
-    var dog = v4Dom('v4sc-dog'); if (!dog.getAttribute('src')) dog.src = dog.getAttribute('data-src');   // 처음 열 때만 받는다
-    V4SC.open = true; V4SC.g = w.g; V4SC.oid = w.oid; V4SC.key = '';
+    V4SC.open = true; V4SC.g = w.g; V4SC.oid = w.oid; V4SC.key = ''; V4SC.pet = null;   // 7차: 새로 열면 미리보기 동물은 기본 백구
     v4scExpand(false);
     el.hidden = false; el.offsetWidth; el.classList.add('open'); el.setAttribute('aria-hidden', 'false');
     v4OvlAdd('sc');
@@ -9314,8 +9314,19 @@ cat:[
     }
     return own.concat(not, lock).join('');
   }
+  /* 7차 패치 ②: 미리보기 동물 — 펫 탭에서 고른 동물(V4SC.pet)의 2D 스티커. 바뀔 때만 그린다(실패 폴백 그림을 다시 덮지 않게) */
+  function v4scPetSync(){
+    var im = v4Dom('v4sc-dog'), it = V4SC.pet || { id: 'pet_baekgu', name: '흰 강아지' }, m = v4Pet2dOf(it);
+    if (im.getAttribute('data-pet') === it.id) return;
+    im.setAttribute('data-pet', it.id);
+    im.setAttribute('data-fb', v4ArtUrl(it.id));
+    im.style.filter = m[1] ? m[1] + ' drop-shadow(0 3px 4px rgba(40,70,55,.18))' : '';   // 색 보정이 없으면 CSS 그림자 그대로
+    im.alt = it.name || it.id;
+    im.src = '../v4/assets/pets2d/' + m[0] + '.webp';
+  }
   function v4scRender(){
     if (!V4SC.open) return;
+    v4scPetSync();
     var box = v4Dom('v4sc-cards'), key = V4SHOP.tab + (V4SHOP.tab === 'cloth' ? V4SC.g : ''), n = v4ShopTotal();
     v4Dom('v4sc-coin').textContent = String(P2.coin || 0);
     v4Dom('v4sc-total').textContent = n ? '아이템 ' + n + '종' : '';
@@ -9363,7 +9374,7 @@ cat:[
       else if ((v = t.getAttribute('data-shop-tab'))){ V4SHOP.tab = v; v4scRender(); }
       else if ((v = t.getAttribute('data-outfit'))){ var o = v4OutfitById(v); if (o){ V4SC.oid = o.oid; v37ApplyHero(o.g, o.oid); v4scRender(); } }
       else if ((v = t.getAttribute('data-donate'))) v4DonateTap(v);
-      else if ((v = t.getAttribute('data-shop'))){ shopClick(v); setTimeout(v4scRender, 40); }
+      else if ((v = t.getAttribute('data-shop'))){ (NET.catalog || []).forEach(function(c){ if (c.id === v && (c.kind === 'dog' || c.kind === 'cat')) V4SC.pet = c; }); v4scPetSync(); shopClick(v); setTimeout(v4scRender, 40); }
     });
     grip.addEventListener('pointerdown', function(e){
       var y = v4LocalPt(e.clientX, e.clientY).y;   // 가로 전체화면(CSS 회전)에서도 화면 기준 위아래
