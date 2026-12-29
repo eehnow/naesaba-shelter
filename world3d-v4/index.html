@@ -16092,7 +16092,14 @@ cat:[
     clearTimeout(V4HINT.timer); clearTimeout(V4HINT.fade); V4HINT.timer = 0; V4HINT.fade = 0; V4HINT.text = '';
     h.classList.remove('on'); h.hidden = true;
   }
-  function v4HintTap(){ var tx = V4HINT.text; if (tx && V4.chatOpen) v4VoiceRun(tx); }   // 실행해도 글씨는 계속 돈다
+  function v4HintTap(){   // 13차 ⑨: 자판·입력창을 먼저 닫고 실행한다
+    var tx = V4HINT.text; if (!tx || !V4.chatOpen) return;
+    var i = v4Dom('v4-chat-input'); if (i){ try { i.blur(); } catch (e) {} }
+    try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e) {}
+    v4BarClose(false);
+    try { v4ChatViewportFix(); } catch (e) {}
+    v4VoiceRun(tx);
+  }
   /* ============ 11차 ④: 말·글로 시키기 — 명령 파서 + Web Speech ============ */
   var V4VC = {
     NEG: /하지\s*마|가지\s*마|열지\s*마|끄지\s*마|켜지\s*마|뽑지\s*마|심지\s*마|치우지\s*마|줄이지\s*마|키우지\s*마|보지\s*마|받지\s*마|주지\s*마|쓰다듬지\s*마|만지지\s*마|뛰지\s*마|앉지\s*마|달리지\s*마|말자|말고|싫어|안\s*(?:가|해|할|갈|열)/,
