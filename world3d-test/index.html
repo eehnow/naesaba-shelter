@@ -1728,6 +1728,39 @@
   body.v4-sheet-open #w3tHud, body.v4-v3sheet #w3tHud, body.v4-chat-open #w3tHud, body.v4-drawer-open #w3tHud{display:none !important}
   body.w3t-on #v4toast{bottom:calc(150px + env(safe-area-inset-bottom)) !important}
   body.w3t-on #roomBar{bottom:calc(150px + env(safe-area-inset-bottom)) !important}
+
+  /* ---------- w3t (2026-12-29): 버튼 가독성 패치 + 뒤로가기 확인 모달 ----------
+     초투명 유리 톤은 유지하되 밝은 잔디·흙길 위에서도 흰 글씨가 읽히게 배경만 진하게(0.56) */
+  #v4botbar .v4-cap,
+  #v4hud #v4-who, #v4hud #v4-coin-btn, #v4hud #v4-2d-btn, #v4hud #v4-exit{
+    background:rgba(20,28,22,.56) !important;
+    border-color:rgba(255,255,255,.55) !important;
+  }
+  #v4botbar .v4-cap{-webkit-backdrop-filter:blur(8px) saturate(1.2) !important;backdrop-filter:blur(8px) saturate(1.2) !important}
+  #v4botbar .v4-cap, #v4botbar .v4-cap *,
+  #v4hud #v4-who, #v4hud #v4-coin-btn, #v4hud #v4-2d-btn, #v4hud #v4-exit{text-shadow:0 1px 2px rgba(0,0,0,.55) !important}
+  #w3tBar.w3t-glass{background:rgba(20,28,22,.56) !important;border:1px solid rgba(255,255,255,.55) !important;-webkit-backdrop-filter:blur(10px) saturate(1.25) !important;backdrop-filter:blur(10px) saturate(1.25) !important}
+  #w3tCamBar{background:rgba(20,28,22,.56) !important;border:1px solid rgba(255,255,255,.55) !important;-webkit-backdrop-filter:blur(8px) saturate(1.2) !important;backdrop-filter:blur(8px) saturate(1.2) !important}
+  #w3tCamShow{background:rgba(20,28,22,.56) !important;border-color:rgba(255,255,255,.55) !important}
+  #w3tHud .w3t-arr, #w3tCamBar .w3t-camarr{background:rgba(255,255,255,.16) !important;text-shadow:0 1px 2px rgba(0,0,0,.55) !important}
+  #w3tName, #w3tIdx, #w3tCamName, #w3tCamIdx, #w3tCamHide, #w3tCamShow, #w3tHud .w3t-seg button, #w3tFree{text-shadow:0 1px 2px rgba(0,0,0,.55) !important}
+  #w3tHud .w3t-seg{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.40)}
+  #w3tFree{border-color:rgba(255,255,255,.48);background:rgba(255,255,255,.14)}
+  #w3tFree.on{background:#e0a14f !important;color:#231708 !important;border-color:rgba(255,255,255,.62) !important;text-shadow:none !important}
+  #w3tHud .w3t-seg button.on{text-shadow:none !important}
+  /* 뒤로가기 확인 모달 — 초투명 다크 글래스 */
+  #w3tExitModal{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(8,14,10,.34);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);opacity:0;transition:opacity .16s ease;font-family:"Pretendard Variable",Pretendard,system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif}
+  #w3tExitModal[hidden]{display:none !important}
+  #w3tExitModal.on{opacity:1}
+  #w3tExitCard{width:100%;max-width:320px;padding:22px 18px 16px;border-radius:22px;background:rgba(20,28,22,.56);border:1px solid rgba(255,255,255,.55);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3);box-shadow:0 14px 40px rgba(4,10,6,.35),inset 0 1px 0 rgba(255,255,255,.28);color:#fff;text-align:center;transform:scale(.96);transition:transform .16s ease}
+  #w3tExitModal.on #w3tExitCard{transform:none}
+  #w3tExitTitle{margin:0 0 18px;font-size:16px;font-weight:800;letter-spacing:-.02em;line-height:1.35;text-shadow:0 1px 2px rgba(0,0,0,.55)}
+  #w3tExitBtns{display:flex;gap:8px}
+  #w3tExitBtns button{flex:1 1 0;min-height:46px;padding:0 10px;border-radius:14px;font-family:inherit;font-size:14px;font-weight:800;letter-spacing:-.02em;color:#fff;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;text-shadow:0 1px 2px rgba(0,0,0,.55)}
+  #w3tExitStay{background:rgba(255,255,255,.22);border:1px solid rgba(255,255,255,.60)}
+  #w3tExitStay:active{background:rgba(255,255,255,.34)}
+  #w3tExitLeave{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.36)}
+  #w3tExitLeave:active{background:rgba(255,255,255,.20)}
   @media (orientation:landscape) and (max-height:520px){#w3tHud{width:min(560px,calc(100vw - 16px))}}
 </style>
 </head>
@@ -14913,6 +14946,7 @@ cat:[
     if (kind === 'room'){ try { v52Exit(); } catch (e) {} return; }   // v52: 휴대폰 뒤로가기 → 방 밖 운동장으로 (그다음 뒤로가기는 홈)
   }
   window.addEventListener('popstate', function(ev){
+    if (window.__W3T_BACK) return;   // world3d-test: 테스트 전용 뒤로가기 확인 모달이 처리(w3tOnPop)
     if (V4OVL.skip > 0){ V4OVL.skip--; return; }
     if (V4LAND.skip > 0){ V4LAND.skip--; return; }
     var _st = ev && ev.state;
@@ -14941,6 +14975,7 @@ cat:[
      · 기본 기록(v4base) 위에 문지기 기록(v4root)을 하나 얹어 첫 뒤로가기를 받는다. 두 번째 뒤로가기는 브라우저가 그대로 나간다. */
   var V4EXIT = { until: 0, timer: 0 };
   function v4ExitArm(){
+    if (window.__W3T_BACK) return;   // world3d-test: 문지기 기록은 w3t guard 하나만 쓴다(w3tGuardPush)
     if (EMBED || performance.now() < V4EXIT.until) return;
     try {
       var st = history.state;
@@ -20602,10 +20637,150 @@ cat:[
     if (++W3T.waitN > 600) return;
     setTimeout(w3tWaitReady, 150);
   }
+  /* ============================================================
+     world3d-test (2026-12-29) — 뒤로가기 확인 (테스트 페이지 전용)
+       · 페이지 진입 시 history.pushState({ w3tGuard: 1 }, '', location.href) 1회
+       · 뒤로가기(popstate):
+           - 열린 시트·메뉴·서랍이 있으면 기존 닫기 로직만 실행하고 현재 화면 유지
+           - 가로 회전(v4-land/port) 중이면 세로 복귀 후 화면 유지
+           - 아무것도 안 열렸으면 확인 모달: [계속 보기] = 유지 · [나가기] = history.back() 이탈
+       · v4 자체 뒤로가기(v4ExitArm·v4 popstate)는 __W3T_BACK 이 있으면 물러난다
+     ============================================================ */
+  var W3T_BACK = { on: false, leaving: false, open: false };
+  function w3tGuardPush(){
+    try { history.pushState({ w3tGuard: 1 }, '', location.href); } catch (e) {}
+  }
+  function w3tGuardEnsure(){
+    try {
+      if (history.state && history.state.w3tGuard) history.replaceState({ w3tGuard: 1 }, '', location.href);
+      else history.pushState({ w3tGuard: 1 }, '', location.href);
+    } catch (e) {}
+  }
+  function w3tHasOpenOverlay(){
+    try {
+      if (V4OVL.list.length) return true;
+      if (V4.drawerOpen) return true;
+      if (v4AnyOverlayOpen()) return true;
+      var d = document.getElementById('v4drawer'); if (d && !d.hidden) return true;
+      var s = document.getElementById('v4sheet'); if (s && !s.hidden) return true;
+    } catch (e) {}
+    return false;
+  }
+  function w3tCloseOneOverlay(){
+    try {
+      if (V4OVL.list.length){
+        V4OVL.pushed = false;   // 뒤로가기로 그 기록을 이미 소비했다
+        var k = V4OVL.list.pop();
+        if (k) { try { v4CloseOverlayByKind(k); } catch (e1) {} }
+        try { v4SyncSheetBody(); } catch (e2) {}
+        return k || true;
+      }
+    } catch (e0) {}
+    try {
+      if (V4.drawerOpen){ v4OpenDrawer(false); return 'drawer'; }
+      var d = document.getElementById('v4drawer'); if (d && !d.hidden){ v4OpenDrawer(false); return 'drawer'; }
+      if (V4.chatOpen){ v4ChatToggle(false); return 'chat'; }
+      if (V4.sheetOpen){ v4CloseSheet(); return 'v4sheet'; }
+      var s = document.getElementById('v4sheet'); if (s && !s.hidden){ v4CloseSheet(); return 'v4sheet'; }
+      var ids = ['shop', 'acct', 'codex', 'wardrobe'], closed = '';
+      ids.some(function(id){
+        if (!document.querySelector('#' + id + '.open')) return false;
+        try { if (id === 'wardrobe') toggleWardrobe(false); else closeSheet(id); } catch (e3) {}
+        closed = id; return true;
+      });
+      if (closed){ try { v4SyncSheetBody(); } catch (e4) {} return closed; }
+    } catch (e5) {}
+    return '';
+  }
+  function w3tOnPop(ev){
+    if (!W3T_BACK.on || W3T_BACK.leaving) return;
+    if (V4OVL.skip > 0){ V4OVL.skip--; return; }   // 패널을 버튼으로 닫을 때 v4OvlDrop 이 만든 history.back()
+    if (V4LAND.skip > 0){ V4LAND.skip--; return; }   // 회전 버튼으로 세로 복귀할 때의 history.back()
+    var isRot = false; try { isRot = document.body.classList.contains('v4-land') || document.body.classList.contains('v4-port'); } catch (eR0) {}
+    if (isRot){
+      if (V4LAND.pushed) V4LAND.pushed = false;
+      try { document.body.classList.remove('v4-land'); document.body.classList.remove('v4-port'); } catch (eR1) {}
+      try { window.dispatchEvent(new Event('resize')); } catch (eR2) {}
+      setTimeout(function(){ try { window.dispatchEvent(new Event('resize')); } catch (eR3) {} }, 120);
+      try { if (typeof v4ChatViewportFix === 'function') v4ChatViewportFix(); } catch (eR4) {}
+      w3tGuardEnsure();
+      return;
+    }
+    if (w3tHasOpenOverlay()){
+      w3tCloseOneOverlay();
+      w3tGuardEnsure();
+      return;
+    }
+    w3tExitModalShow();
+  }
+  function w3tExitModalEl(){
+    var m = document.getElementById('w3tExitModal');
+    if (m) return m;
+    m = document.createElement('div');
+    m.id = 'w3tExitModal';
+    m.hidden = true;
+    m.setAttribute('role', 'dialog');
+    m.setAttribute('aria-modal', 'true');
+    m.setAttribute('aria-labelledby', 'w3tExitTitle');
+    m.setAttribute('aria-hidden', 'true');
+    m.innerHTML = '<div id="w3tExitCard">'
+      + '<p id="w3tExitTitle">테스트 페이지를 나갈까요?</p>'
+      + '<div id="w3tExitBtns">'
+      +   '<button type="button" id="w3tExitStay">계속 보기</button>'
+      +   '<button type="button" id="w3tExitLeave">나가기</button>'
+      + '</div></div>';
+    m.addEventListener('click', function(e){
+      var t = e.target; if (!t || !t.closest) return;
+      var b = t.closest('button'); if (!b) return;
+      if (b.id === 'w3tExitStay') w3tExitModalStay();
+      else if (b.id === 'w3tExitLeave') w3tExitModalLeave();
+    });
+    m.addEventListener('pointerdown', function(e){ e.stopPropagation(); });
+    document.body.appendChild(m);
+    return m;
+  }
+  function w3tExitModalShow(){
+    var m = w3tExitModalEl(); if (!m || W3T_BACK.open) return;
+    W3T_BACK.open = true;
+    m.hidden = false;
+    try { m.offsetWidth; } catch (e) {}
+    m.classList.add('on');
+    m.setAttribute('aria-hidden', 'false');
+  }
+  function w3tExitModalHide(){
+    var m = document.getElementById('w3tExitModal'); if (!m) return;
+    W3T_BACK.open = false;
+    m.classList.remove('on');
+    m.setAttribute('aria-hidden', 'true');
+    setTimeout(function(){ if (!W3T_BACK.open) m.hidden = true; }, 180);
+  }
+  function w3tExitModalStay(){
+    w3tExitModalHide();
+    w3tGuardPush();   // 다시 pushState — 현재 화면 유지
+  }
+  function w3tExitModalLeave(){
+    w3tExitModalHide();
+    W3T_BACK.leaving = true;
+    setTimeout(function(){
+      if (!W3T_BACK.leaving) return;
+      W3T_BACK.leaving = false;
+      w3tGuardEnsure();   // 뒤로가기가 안 먹는 환경(기록 1개)이면 문지기만 다시 세운다
+    }, 600);
+    try { history.back(); } catch (e) {}
+  }
+  function w3tBackInit(){
+    if (W3T_BACK.on) return;
+    W3T_BACK.on = true;
+    window.__W3T_BACK = w3tOnPop;
+    window.addEventListener('popstate', w3tOnPop);
+    window.addEventListener('keydown', function(e){ if (e.key === 'Escape' && W3T_BACK.open){ e.preventDefault(); w3tExitModalStay(); } });
+    w3tGuardPush();
+  }
   function w3tInit(){
     w3tBuildHud();
     try { cvInit(); } catch (eCvI) {}
     window.addEventListener('keydown', w3tKeydown);
+    try { w3tBackInit(); } catch (eBk) {}
     var gi = w3tHoutIdx(V37.gender, V37.outfit); if (gi >= 0) W3T.oIdx = gi;
     w3tSyncHud();
     w3tWaitReady();
