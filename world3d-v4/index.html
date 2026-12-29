@@ -4892,7 +4892,7 @@
     var c = getCamAngles(key);
     var d = fitDist(key);
     S.followActive = false;   // v3.1: 시점 초기화·검수용 카메라는 캐릭터 추적 해제
-    CAMROT.delta = 0; CAMROT.dragging = false;   // v3.4: 회전 델타 리셋
+    CAMROT.delta = 0; CAMROT.dphi = 0; CAMROT.dragging = false;   // v3.4: 회전 델타 리셋 (12차 ④: 틸트도 — 이제 손 뗀 각도가 저절로 돌아오지 않는다)
     S.fitRef = d; updateCameraLimits(d);   // v3.1: 직전 클로즈업의 maxDistance 에 카메라가 묶이지 않도록 먼저 한계 갱신
     if (key === 'home' && S.human && !Q.get('cam')){
       // #12: 첫 진입·시점 초기화는 캐릭터를 화면 정중앙에 (target = 캐릭터)
@@ -4900,8 +4900,7 @@
     }
     setCameraRaw(c.target, c.theta, c.phi, d, instant);
     S.viewKey = key;
-    // v3.4 (#12): 홈 시점은 캐릭터 추적 ON — 최대로 줌아웃하면 타깃이 지도 중앙으로 부드럽게 옮겨가 보호소 전체가 한 화면
-    if (key === 'home' && S.human && !Q.get('cam')) S.followActive = true;
+    // 12차 ④: 운동장 카메라 고정 — 홈 시점에서도 캐릭터를 자동으로 따라가지 않는다 (어지러움 0)
   }
   // 2026-12-25: +/− 버튼 · 홈페이지 브릿지용 카메라 줌 — 각도 유지, 거리만 f 배 (min/maxDistance 클램프)
   var _zoomV = new THREE.Vector3();
@@ -4918,6 +4917,7 @@
     return true;
   }
   function setCameraRaw(target, theta, phi, dist, instant){
+    if (typeof V52 !== 'undefined' && V52 && V52.camT){ V52.camT = null; if (!V52.active && !V52.kennel) V52.camSave = null; }   // 12차 ④: 방 시점 전환 중이면 새 시점이 우선
     var pos = new THREE.Vector3(
       target.x + dist * Math.sin(phi) * Math.sin(theta),
       target.y + dist * Math.cos(phi),
@@ -5038,6 +5038,7 @@
     el.addEventListener('pointermove', function(e){
       if (CAMROT.pid !== e.pointerId) return;
       if (OP && (OP.drag || (OP.on && OP.pressKey))) return;
+      if (V52.camT){ var _lpT = v4LocalPt(e.clientX, e.clientY); CAMROT.x0 = _lpT.x; CAMROT.y0 = _lpT.y; CAMROT.baseDelta = CAMROT.delta; CAMROT.baseDphi = CAMROT.dphi; return; }   // 12차 ④: 방 시점으로 바뀌는 0.8초 동안은 회전을 쉬고, 끝난 자리부터 이어 돌린다
       var _lp1 = v4LocalPt(e.clientX, e.clientY); var dx = _lp1.x - CAMROT.x0, dy = _lp1.y - CAMROT.y0;   // v4.20: 가로 전체화면(v4-land/port)에서도 세로와 동일한 한 벌 로직
       if (!CAMROT.dragging){
         if (FREE.on){
@@ -5370,7 +5371,7 @@
     if (S.strolling || !S.human) return;
     S.tapTarget = null; S.tapActive = false; S.tapHumanSpd = 0; S.tapDogSpd = 0;   // v3.0(item7): 산책 시작 시 탭 이동 취소
     if (!S.strollEver){ S.strollEver = true; S.strollDist = v49LoopNearestS(S.human.root.position.x, S.human.root.position.z); }   // v4.9: 코스에 가장 가까운 자리에서 자연스럽게 합류
-    S.strolling = true; S.strollBlend = 0; S.mode = 'Walk'; S.followActive = true; S._bubT = 0; S._bubGap = V4_BUB_GAP.next();
+    S.strolling = true; S.strollBlend = 0; S.mode = 'Walk'; S._bubT = 0; S._bubGap = V4_BUB_GAP.next();
     S.human.blendFrom = { x: S.human.root.position.x, z: S.human.root.position.z, yaw: S.human.root.rotation.y };
     if (S.dog) S.dog.blendFrom = { x: S.dog.root.position.x, z: S.dog.root.position.z, yaw: S.dog.root.rotation.y };
     if (MOVE_ON){ try { v4StrollReset(); Movement.beginStroll(S.strollDist, 0, 0.0, V49_LOOP.speed || 0.55, v4StrollTarget(0)); } catch (eMvS) {} }   // movement.js: 사람 스택에 산책 경로 올리기
@@ -8123,7 +8124,6 @@ cat:[
     S.tapGoal = pts[pts.length - 1] || { x: x, z: z };   // v3.2: 최종 목적지 (워치독 재경로·유령통과 기준)
     S.tapTarget = pts[0] || { x: x, z: z };
     S.tapActive = true; S.tapHumanSpd = 0; S.tapDogSpd = 0;
-    S.followActive = true;
     S.stuck = null; S.bypass = false; S.blockT = 0; S.unstuck = null;   // v3.4: 끼임 감쇠·탈출 상태 리셋
     S.trapN = 0;
     /* v4 QA Q10(12-28): 시작점이 막힌 칸(견사 울타리 안·오브제 사이)이면 먼저 가장 가까운 도달 가능 자유칸으로 빠져나온 뒤 목표로 간다 */
@@ -10978,7 +10978,7 @@ cat:[
     S.tapRoute = pts; S.tapRi = 0;
     S.tapGoal = pts[pts.length - 1];
     S.tapTarget = pts[0];
-    S.tapActive = true; S.tapHumanSpd = 0; S.tapDogSpd = 0; S.followActive = true;
+    S.tapActive = true; S.tapHumanSpd = 0; S.tapDogSpd = 0;
     S.stuck = null; S.bypass = false; S.blockT = 0; S.unstuck = null;
     if (!noMode){ S.mode = 'Walk'; updateUI(); }
     return pts;
@@ -14184,7 +14184,7 @@ cat:[
   }
 
   // ---------- #85 설정 ⚙ 3줄 (+ test-v36 테스트 도구 접기) · #63 · #97 · #80 ----------
-  var V37_AUTORET = { on: true };
+  var V37_AUTORET = { on: false };   // 12차 ④: 자동 복귀·관성 기본 OFF — 손 뗀 각도 그대로 (설정에서 직접 켠 동안만 동작)
   var V37_TXT = { size: 'normal' };
   var V37_CSS = ''
     + '#gearBtn{position:fixed;right:10px;top:calc(10px + env(safe-area-inset-top));z-index:65;width:40px;height:40px;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.8);background:rgba(255,252,245,.78);color:#1e6e5a;box-shadow:0 3px 10px rgba(20,28,22,.16);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);cursor:pointer}'
@@ -14279,7 +14279,6 @@ cat:[
   function v37InitTextSize(){
     try {
       var s = localStorage.getItem('naesaba-v4-world-txtsize'); if (s === 'big'){ V37_TXT.size = 'big'; document.body.classList.add('bigtext'); }
-      var ar = localStorage.getItem('naesaba-v4-world-autoret'); if (ar === '0') V37_AUTORET.on = false;
     } catch (e) {}
   }
   function v37SyncGearUI(){
@@ -14316,7 +14315,7 @@ cat:[
       p.innerHTML = ''
         + '<div class="gp-head"><span>설정</span><button type="button" class="gp-close">닫기</button></div>'
         + '<div class="gp-row"><span class="gp-lbl">배경음·효과음</span><button type="button" id="gpMute" class="gp-btn">소리 켬</button><input type="range" id="gpVol" class="gp-slider" min="0" max="100" step="1" value="10" aria-label="볼륨 (%)"><b class="gp-val" id="gpVolTx">10%</b></div>'
-        + '<div class="gp-row"><span class="gp-lbl">화면 자동 복귀</span><button type="button" id="gpAutoRet" class="gp-btn">켬</button><span style="font-size:11px;opacity:.72">자석 복귀 ON/OFF</span></div>'
+        + '<div class="gp-row"><span class="gp-lbl">화면 자동 복귀</span><button type="button" id="gpAutoRet" class="gp-btn">끔</button><span style="font-size:11px;opacity:.72">자석 복귀 ON/OFF</span></div>'
         + '<div class="gp-row"><span class="gp-lbl">글씨 크기</span><button type="button" id="gpTx" class="gp-btn">보통</button><button type="button" id="gpTxBig" class="gp-btn">크게</button></div>'
         + '<details id="gpTest" open><summary>테스트 도구 (test-v36)</summary>'
         + '<div class="gp-testrow">동작 <button type="button" class="gp-btn" data-pose="Idle">대기</button><button type="button" class="gp-btn" data-pose="Walk">걷기</button><button type="button" class="gp-btn" data-pose="Run">뛰기</button></div>'
@@ -14334,7 +14333,7 @@ cat:[
         var pose = t.closest('[data-pose]'); if (pose){ v36BarPose(pose.getAttribute('data-pose')); return; }
         var tm = t.closest('[data-time]'); if (tm){ v37SetTimeMode(tm.getAttribute('data-time')); return; }
         if (t.closest('#gpMute')){ setBgm(!P2.bgm.on); v37SyncVolUI(); return; }
-        if (t.closest('#gpAutoRet')){ V37_AUTORET.on = !V37_AUTORET.on; try { localStorage.setItem('naesaba-v4-world-autoret', V37_AUTORET.on ? '1' : '0'); } catch (er) {} v37SyncGearUI(); toast(V37_AUTORET.on ? '화면 자동 복귀 ON' : '화면 자동 복귀 OFF — 각도 그대로 유지'); return; }
+        if (t.closest('#gpAutoRet')){ V37_AUTORET.on = !V37_AUTORET.on; v37SyncGearUI(); toast(V37_AUTORET.on ? '화면 자동 복귀 ON' : '화면 자동 복귀 OFF — 각도 그대로 유지'); return; }
         if (t.closest('#gpTx')){ v37SetTextSize('normal'); return; }
         if (t.closest('#gpTxBig')){ v37SetTextSize('big'); return; }
         if (t.closest('#gpOutfitPrev')){ v37BarOutfit(-1); v37SyncGearUI(); return; }
@@ -16907,7 +16906,8 @@ cat:[
     try {
       var H = S.human.root, c = S.camera, t = S.controls ? S.controls.target : null;
       var th = 0, ph = 0, dist = 0;
-      if (c && t){ var off = c.position.clone().sub(t); dist = off.length() || 1; th = Math.atan2(off.x, off.z); ph = Math.acos(Math.max(-1, Math.min(1, off.y / dist))); }
+      var sv = (V52.active || V52.kennel || V52.camT) ? V52.camSave : null; if (sv) t = sv.tgt;   // 12차 ④: 방·견사 시점이면 들어오기 전 카메라를 저장
+      if (c && t){ var off = (sv ? sv.pos : c.position).clone().sub(t); dist = off.length() || 1; th = Math.atan2(off.x, off.z); ph = Math.acos(Math.max(-1, Math.min(1, off.y / dist))); }
       var st = {
         v: V4RES.v, ts: Date.now(),
         hx: +H.position.x.toFixed(2), hz: +H.position.z.toFixed(2), hy: +H.rotation.y.toFixed(3),
@@ -16944,7 +16944,8 @@ cat:[
         var tg = new THREE.Vector3(st.cam.tx, st.cam.ty, st.cam.tz);
         S.camera.position.set(tg.x + Math.sin(th) * Math.sin(ph) * d, tg.y + Math.cos(ph) * d, tg.z + Math.cos(th) * Math.sin(ph) * d);
         S.controls.target.copy(tg);
-        S.followActive = false;   // 복원 직후엔 카메라 고정 — 다시 걸으면 followActive 가 켜져 부드럽게 따라온다
+        S.followActive = false;   // 카메라 고정 (12차 ④: 다시 걸어도 따라가지 않는다)
+        CAMROT.delta = Math.atan2(Math.sin(th - camHomeTheta()), Math.cos(th - camHomeTheta())); CAMROT.dphi = ph - deg(CAM_VIEW_PHI);   // 복원한 각도에서 이어 돌리기
         try { S.controls.update(); } catch (eC) {}
       }
       // 4) 백구 — 사람 뒤 가까운 열린 자리로 (순간이동 0)
@@ -19099,8 +19100,8 @@ cat:[
   var V52CUT = { mats: [], meshes: [] };
   var V52ARCH = [];
   var V52 = { inited: false, active: '', kennel: null, exiting: false, dogsBuilt: false, furnBuilt: false,
-    camPhi: 34, camTheta: deg(-8), tgtY: 0.30, rooms: {}, order: ['jjokomi', 'kkomul', 'cat', 'office'], dogs: {},
-    camT: null, camDone: null, wantRoom: '' };
+    camPhi: 48, camTheta: deg(-8), tgtY: 0.30, rooms: {}, order: ['jjokomi', 'kkomul', 'cat', 'office'], dogs: {},
+    camT: null, camDone: null, camSave: null, wantRoom: '' };
 
   function v52L2W(u, v){
     var gx = wx(GW.cx), gz = wz(GW.cy);
@@ -19239,13 +19240,12 @@ cat:[
     V52.rooms.jjokomi = fromCell('jjokomi', '쪼꼬미방', 'n', 0.34, [[-2.16, 0.48], [-1.98, 0.60], [-1.78, 0.46], [-1.58, 0.58], [-1.42, 0.46]]);
     V52.rooms.kkomul = fromCell('kkomul', '꼬물이방', 's', 0.34, [[-2.16, -0.48], [-1.98, -0.60], [-1.78, -0.46], [-1.58, -0.58], [-1.42, -0.46]]);
     V52.rooms.cat = fromCell('cat', '고양이방', 'w', 0.44, null);
-    V52.rooms.jjokomi.camPhi = 26; V52.rooms.kkomul.camPhi = 26;   // 얕은 방 — phi 26 (카메라 24° 하한 위) 이라야 앞 울타리에 바닥이 덜 가림
-    V52.rooms.cat.camPhi = 32;
+    V52.rooms.jjokomi.camPhi = V52.rooms.kkomul.camPhi = V52.rooms.cat.camPhi = 48;   // 12차 ④: 네 방·견사 모두 48°
     V52.rooms.jjokomi.doorPos = V52.rooms.jjokomi.u;
     V52.rooms.kkomul.doorPos = V52.rooms.kkomul.u;
     V52.rooms.cat.doorPos = V52.rooms.cat.v;
     // 사무실: layout 'office' 셀(39.95)은 화장실 칸까지 포함 — 실제 판넬 방 치수(26.3 × 36.8 · u 23.15)와 같게
-    V52.rooms.office = { id: 'office', name: '사무실', u: dv(23.15), v: 0, w: dv(26.3), d: dv(36.8), doorSide: 'e', doorPos: 0, doorW: 0.34, camPhi: 32,
+    V52.rooms.office = { id: 'office', name: '사무실', u: dv(23.15), v: 0, w: dv(26.3), d: dv(36.8), doorSide: 'e', doorPos: 0, doorW: 0.34, camPhi: 48,
       spots: [[1.02, -0.42], [1.40, -0.44]] };
     V52.order.forEach(function(id){
       var rm = V52.rooms[id]; if (!rm) return;
@@ -19306,10 +19306,19 @@ cat:[
     S.controls.target.lerpVectors(tw.fromTgt, tw.toTgt, e);
     if (tw.t >= 1){ V52.camT = null; var f = V52.camDone; V52.camDone = null; if (f){ try { f(); } catch (e0) {} } }
   }
+  /* 12차 ④: 방·견사에 들어가기 직전 카메라(위치·타깃·손으로 돌린 각도·거리 한계)를 한 번 담아 두고, 나올 때 그대로 되돌린다.
+     견사 → 방처럼 이어 들어가거나 돌아오는 도중 다시 들어가면 처음 담은 것을 그대로 쓴다 */
+  var V52_CAM_DUR = 0.8;
+  function v52CamSnap(){
+    if (V52.camSave || !S.camera || !S.controls) return;
+    var tw = S.cameraTween;
+    V52.camSave = { pos: (tw ? tw.toPos : S.camera.position).clone(), tgt: (tw ? tw.toTarget : S.controls.target).clone(),
+      delta: CAMROT.delta, dphi: CAMROT.dphi, fit: S.fitRef, view: fitDist(S.viewKey), min: S.controls.minDistance, max: S.controls.maxDistance };
+  }
   function v52OnResize(){
     if (!V52.inited || !(V52.active || V52.kennel)) return false;
     var rm = V52.active ? V52.rooms[V52.active] : V52.kennel.rm; if (!rm || !S.camera || !S.controls) return false;
-    V52.camPhi = rm.camPhi || 34;
+    V52.camPhi = rm.camPhi || 48;
     var th = V52.camTheta + CAMROT.delta, ph = deg(V52.camPhi) + (CAMROT.dphi || 0);
     var d = v52FitDist(rm, V52.camTheta, deg(V52.camPhi), rm.pad || 1.04);
     var tgt = new THREE.Vector3(rm.c[0], V52.tgtY, rm.c[1]);
@@ -19351,14 +19360,15 @@ cat:[
     if (V52.kennel) v52KennelExit(true);
     V52.active = id; V52.exiting = false;
     if (S.controls && S.camera){
-      S.followActive = false;
+      v52CamSnap();
+      S.followActive = false; V52.camDone = null;
       CAMROT.delta = 0; CAMROT.dphi = 0;
-      V52.camPhi = rm.camPhi || 34;
+      V52.camPhi = rm.camPhi || 48;
       var th = V52.camTheta, ph = deg(V52.camPhi);
       var d = v52FitDist(rm, th, ph, 1.04);
       S.controls.minDistance = 1.2; S.controls.maxDistance = Math.max(60, d * 2);
       var tgt = new THREE.Vector3(rm.c[0], V52.tgtY, rm.c[1]);
-      v52CamTo(tgt, th, ph, d, 0.55);
+      v52CamTo(tgt, th, ph, d, V52_CAM_DUR);
     }
     try { v4OvlAdd('room'); } catch (e0) {}
     v52ShowBar(id);
@@ -19377,22 +19387,21 @@ cat:[
     try { v4OvlDrop('room'); } catch (e) {}
     try { V4.lastNear = ''; } catch (e2) {}
   }
-  function v52CamHome(){   // 방·견사 시점 → 원래(home) 카메라 · 다시 내 아바타를 따라간다
-    if (S.controls && S.camera && S.human){
-      var hc = getCamAngles('home');
-      CAMROT.delta = 0; CAMROT.dphi = 0;
-      S.fitRef = fitDist('home');
-      updateCameraLimits(S.fitRef);
-      var hp = S.human.root.position;
-      var tgt = new THREE.Vector3(hp.x, 0.26, hp.z);
-      v52CamTo(tgt, hc.theta, hc.phi, S.fitRef, 0.55);
-      V52.camDone = function(){ S.followActive = true; };
-    }
+  function v52CamHome(){   // 방·견사 시점 → 들어가기 전 카메라 그대로 (12차 ④: 돌아온 뒤에도 고정)
+    var sv = V52.camSave; if (!sv || !S.controls || !S.camera) return;
+    var off = sv.pos.clone().sub(sv.tgt), fit = fitDist(S.viewKey);
+    CAMROT.delta = sv.delta; CAMROT.dphi = sv.dphi; S.followActive = false;
+    if (sv.view > 0 && Math.abs(fit - sv.view) > 1e-3){   // 방 안에서 화면 크기가 바뀌었으면 onResize 와 같은 비율로 거리만 맞춘다
+      off.multiplyScalar(fit / sv.view); S.fitRef = sv.fit * fit / sv.view; updateCameraLimits(S.fitRef);
+    } else { S.fitRef = sv.fit; S.controls.minDistance = sv.min; S.controls.maxDistance = sv.max; }
+    var r = off.length();
+    v52CamTo(sv.tgt.clone(), Math.atan2(off.x, off.z), Math.acos(Math.max(-1, Math.min(1, off.y / r))), r, V52_CAM_DUR);
+    V52.camDone = function(){ V52.camSave = null; };
   }
   /* ---------- 5차 패치: 견사 전용 가벼운 시점 (V52.rooms 에 넣지 않는다) ----------
      견사 1칸을 톡 → 그 문 1개만 열림 + 앞 펜스 옅게 + 줌 인 + #v52room 바. 사람은 걷지 않는다.
      끝: [나가기] · 뒤로가기 · 다른 곳으로 걷기 · 산책 시작 */
-  var V52KEN = { phi: 36, pad: 1.7, op: 0.24, cut: [], cur: 1 };
+  var V52KEN = { phi: 48, pad: 1.7, op: 0.24, cut: [], cur: 1 };
   function v52KenLabel(kk){ return v4KennelSub(kk.id) || (kk.cell && kk.cell.label) || kk.id; }
   function v52KenRoom(kk){
     var c = kk.cell, a = deg(c.axisU_deg || 0), ca = Math.cos(a), sa = Math.sin(a);
@@ -19436,10 +19445,10 @@ cat:[
     V52.kennel = { id: kk.id, rm: rm, goal: S.tapActive ? S.tapGoal : null };
     V4DOORF.force = tag ? { tag: tag, until: Infinity } : null;
     v52KenCutMake(kk.id);
-    S.followActive = false; CAMROT.delta = 0; CAMROT.dphi = 0; V52.camPhi = rm.camPhi; V52.camDone = null;
+    v52CamSnap(); S.followActive = false; CAMROT.delta = 0; CAMROT.dphi = 0; V52.camPhi = rm.camPhi; V52.camDone = null;
     var d = v52FitDist(rm, V52.camTheta, deg(rm.camPhi), rm.pad);
     S.controls.minDistance = 1.2; S.controls.maxDistance = Math.max(60, d * 2);
-    v52CamTo(new THREE.Vector3(kk.cx, V52.tgtY, kk.cz), V52.camTheta, deg(rm.camPhi), d, 0.55);
+    v52CamTo(new THREE.Vector3(kk.cx, V52.tgtY, kk.cz), V52.camTheta, deg(rm.camPhi), d, V52_CAM_DUR);
     var el = v4Dom('v52room');
     v4Dom('v52room-name').textContent = v52KenLabel(kk);
     v4Dom('v52room-cnt').textContent = nms.join(', ');
@@ -20066,7 +20075,7 @@ cat:[
         V52.order.forEach(function(id){
           var r = V52.rooms[id]; if (!r) return;
           o[id] = { id: r.id, name: r.name, u: +r.u.toFixed(4), v: +r.v.toFixed(4), w: +r.w.toFixed(4), d: +r.d.toFixed(4),
-            doorSide: r.doorSide, doorPos: r.doorPos, doorW: r.doorW, camPhi: r.camPhi || 34,
+            doorSide: r.doorSide, doorPos: r.doorPos, doorW: r.doorW, camPhi: r.camPhi || 48,
             c: r.c.map(function(x){ return +x.toFixed(3); }),
             doorOut: [+r.doorOut.x.toFixed(3), +r.doorOut.z.toFixed(3)], doorIn: [+r.doorIn.x.toFixed(3), +r.doorIn.z.toFixed(3)],
             inSpot: [+r.inSpot.x.toFixed(3), +r.inSpot.z.toFixed(3)], exitSpot: [+r.exitSpot.x.toFixed(3), +r.exitSpot.z.toFixed(3)],
@@ -20208,7 +20217,7 @@ cat:[
         if (dg.mixer) dg.mixer.update(dt);
       }
     } else if (S.dog) S.dog.mixer.update(dt);
-    if (S.strolling){ updateStroll(dt); S.followActive = true; }
+    if (S.strolling) updateStroll(dt);
     updateTapWalk(dt);   // v3.0(item7): 바닥 탭 이동 + 백구 따라오기 (v3.1: 충돌·경유·조깅)
     updateDogs(dt, now);
     updateDoors(dt);   // 2026-12-25: 동숲식 자동문 (문짝 rotation.y 보간)
@@ -20544,6 +20553,12 @@ cat:[
             state: function(){ return { listening: V4BAR.mode === 'listening', mode: V4BAR.mode, interim: V4MIC.interim, final: V4MIC.final, supported: v4MicEnv().supported, fallback: v4MicFallback(), denied: V4MIC.denied, sim: V4MIC.sim }; }
           },
           v4roomEscort: function(){ return v52EscInfo(); },   // 12차 ① 검수용 — 실내 방 아이 산책
+          v4cam: function(){   // 12차 ④ 검수용 — phiDeg·thetaDeg 는 실제 카메라 위치·타깃에서 잰 값
+            var o = S.camera.position.clone().sub(S.controls.target), r = o.length() || 1, tw = V52.camT || S.cameraTween;
+            return { phiDeg: +(Math.acos(o.y / r) * 180 / Math.PI).toFixed(2), thetaDeg: +(Math.atan2(o.x, o.z) * 180 / Math.PI).toFixed(2), dist: +r.toFixed(3),
+              followActive: !!S.followActive, autoRet: V37_AUTORET.on, rotLock: ROTLOCK.on, tween: tw ? { active: true, dur: tw.dur } : null, saved: !!V52.camSave,
+              inRoom: V52.active || '', inKennel: V52.kennel ? V52.kennel.id : '', camPhi: V52.camPhi };
+          },
           v4horizon: function(){   // 11차 ⑤ 검수용 — near/far = 지금 화면에 쓰는 카메라 거리 · base = 판 끝 기준 원래 값
             var f = S.scene.fog; return { fog: !!f, fogColor: f ? '#' + f.color.getHexString() : '', near: f ? +f.near.toFixed(1) : 0, far: f ? +f.far.toFixed(1) : 0, base: { near: V4HZ.near, far: V4HZ.far }, skirt: !!(V4HZ.skirt && V4HZ.skirt.visible), hills: !!(V4HZ.hills && V4HZ.hills.visible), hillsN: V4HZ.hillsN };
           },
@@ -20751,7 +20766,7 @@ cat:[
             var v = bubbleAnchor(key); return v ? [v.x, v.y, v.z] : null;
           },
           routeTo: function(x, z){ return planRoute(S.human.root.position.x, S.human.root.position.z, x, z); },
-          rawWalkTo: function(x, z){ if (S.strolling) stopStroll(); S.tapRoute = [{ x: x, z: z }]; S.tapRi = 0; S.tapTarget = { x: x, z: z }; S.tapActive = true; S.tapHumanSpd = 0; S.tapDogSpd = 0; S.followActive = true; S.mode = 'Walk'; return { x: x, z: z }; },
+          rawWalkTo: function(x, z){ if (S.strolling) stopStroll(); S.tapRoute = [{ x: x, z: z }]; S.tapRi = 0; S.tapTarget = { x: x, z: z }; S.tapActive = true; S.tapHumanSpd = 0; S.tapDogSpd = 0; S.mode = 'Walk'; return { x: x, z: z }; },
           slotPos: function(id){ for (var i = 0; i < P2.slots.length; i++) if (P2.slots[i].id === id){ var s = P2.slots[i]; return [s.x, 0.14, s.z]; } return null; },
           setHuman: function(x, z){ if (S.human){ S.human.root.position.x = x; S.human.root.position.z = z; if (MOVE_ON) try { Movement.teleport('human', x, z, S.human.root.rotation.y); } catch (eMvT3) {} } return S.human ? [S.human.root.position.x, S.human.root.position.z] : null; },
           insideFence: function(x, z){ return FENCE_POLY ? pipW(x, z, FENCE_POLY) : null; },
