@@ -1,0 +1,866 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#e9ede5">
+<title>달리기 · 걷기 모션 비교 — 내사바 3D 테스트</title>
+<style>
+  :root{
+    --ink:#1d2822; --muted:#5e6e63; --accent:#2c6b4e; --accent-ink:#ffffff;
+    --panel:rgba(255,255,255,.86); --line:rgba(29,40,34,.12); --shadow:0 6px 24px rgba(24,44,32,.14);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0; width:100%; height:100%; overflow:hidden; background:#e9ede5;}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,sans-serif; color:var(--ink); user-select:none; -webkit-user-select:none;}
+  #stage{position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none;}
+  #top{position:fixed; left:0; right:0; top:calc(env(safe-area-inset-top,0px) + 12px); display:flex; flex-direction:column; align-items:center; gap:8px; pointer-events:none; padding:0 12px; text-align:center; z-index:2;}
+  #filters{pointer-events:auto; display:inline-flex; background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:3px; gap:2px; box-shadow:var(--shadow); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);}
+  #filters button{appearance:none; border:0; background:transparent; color:var(--muted); font-family:inherit; font-weight:700; font-size:13px; line-height:1; padding:10px 18px; border-radius:999px; letter-spacing:.02em; cursor:pointer;}
+  #filters button.on{background:var(--accent); color:var(--accent-ink);}
+  #cname{margin-top:2px; font-size:21px; font-weight:800; letter-spacing:-.01em; line-height:1.2; text-shadow:0 1px 0 rgba(255,255,255,.65); max-width:calc(100vw - 24px);}
+  #cmeta{font-size:12.5px; color:var(--muted); line-height:1.35; max-width:calc(100vw - 36px); min-height:17px;}
+  #views{position:fixed; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom,0px) + 88px); display:flex; background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:4px; gap:2px; box-shadow:var(--shadow); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); z-index:2;}
+  #views button{appearance:none; border:0; background:transparent; color:var(--muted); font-family:inherit; font-weight:700; font-size:14px; line-height:1; width:64px; height:40px; border-radius:999px; cursor:pointer;}
+  #views button.on{background:var(--accent); color:var(--accent-ink);}
+  #nav{position:fixed; left:14px; right:14px; bottom:calc(env(safe-area-inset-bottom,0px) + 20px); display:flex; align-items:center; justify-content:space-between; gap:10px; z-index:2;}
+  #nav button{appearance:none; width:58px; height:58px; flex:0 0 58px; border-radius:999px; border:1px solid var(--line); background:var(--panel); color:var(--ink); font-size:20px; line-height:1; box-shadow:var(--shadow); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); display:flex; align-items:center; justify-content:center; cursor:pointer;}
+  #nav button:active{transform:scale(.94);}
+  #counter{flex:1 1 auto; text-align:center; font-variant-numeric:tabular-nums; line-height:1.15;}
+  #counter b{font-size:17px; font-weight:800;}
+  #counter span{font-size:13px; color:var(--muted); margin-left:4px;}
+  #counter small{display:block; font-size:11px; color:var(--muted); margin-top:3px; letter-spacing:.02em;}
+  .fade{position:fixed; left:0; right:0; pointer-events:none; z-index:1;}
+  #topfade{top:0; height:178px; background:linear-gradient(180deg, #e9ede5 0%, rgba(233,237,229,.9) 52%, rgba(233,237,229,0) 100%);}
+  #botfade{bottom:0; height:236px; background:linear-gradient(0deg, #e9ede5 0%, rgba(233,237,229,.9) 52%, rgba(233,237,229,0) 100%);}
+  #load{position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:#e9ede5; color:var(--muted); font-size:14px; letter-spacing:.02em; transition:opacity .25s; z-index:5;}
+  #load.off{opacity:0; pointer-events:none;}
+  #err{position:fixed; left:20px; right:20px; top:45%; transform:translateY(-50%); color:#a13333; font-size:13px; text-align:center; display:none; z-index:6; line-height:1.5;}
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<div id="topfade" class="fade"></div>
+<div id="botfade" class="fade"></div>
+
+<div id="top">
+  <div id="filters" role="tablist" aria-label="모션 종류">
+    <button type="button" data-f="all" class="on">전체</button>
+    <button type="button" data-f="walk">걷기</button>
+    <button type="button" data-f="run">달리기</button>
+  </div>
+  <div id="cname">불러오는 중…</div>
+  <div id="cmeta"></div>
+</div>
+
+<div id="views" role="tablist" aria-label="카메라 시점">
+  <button type="button" data-v="front" class="on">앞</button>
+  <button type="button" data-v="back">뒤</button>
+  <button type="button" data-v="side">옆</button>
+  <button type="button" data-v="q34">3/4</button>
+</div>
+
+<div id="nav">
+  <button type="button" id="prev" aria-label="이전 후보">◀</button>
+  <div id="counter"><b id="cidx">–</b><span id="ctot"></span><small id="clabel"></small></div>
+  <button type="button" id="next" aria-label="다음 후보">▶</button>
+</div>
+
+<div id="load">불러오는 중…</div>
+<div id="err"></div>
+
+<script src="../vendor/three.min.js"></script>
+<script src="../vendor/GLTFLoader.js"></script>
+<script src="../vendor/meshopt_decoder.js"></script>
+<script src="../assets/anim/anim_pack_retarget.js?v=1229a"></script>
+<script>
+var DEFS = [
+ {
+  "key": "__walk_now",
+  "kind": "walk",
+  "src": "native",
+  "name": "현재 Walk (기준)",
+  "sub": "게임 기본 걷기 · 의상 기본 클립"
+ },
+ {
+  "key": "Unarmed_Walk_Forward",
+  "kind": "walk",
+  "src": "cand",
+  "name": "Unarmed Walk Forward",
+  "sub": "Mixamo · Walking Forward"
+ },
+ {
+  "key": "Standard_Walk",
+  "kind": "walk",
+  "src": "cand",
+  "name": "Standard Walk",
+  "sub": "Mixamo · Standard Walk"
+ },
+ {
+  "key": "Walking_21",
+  "kind": "walk",
+  "src": "cand",
+  "name": "Male Standard Walk",
+  "sub": "Mixamo · Male Standard Walk"
+ },
+ {
+  "key": "Walking",
+  "kind": "walk",
+  "src": "cand",
+  "name": "Male Happy Walk",
+  "sub": "Mixamo · Male Happy Walk"
+ },
+ {
+  "key": "Happy_Walk",
+  "kind": "walk",
+  "src": "cand",
+  "name": "Happy Walk",
+  "sub": "Mixamo · Happy Walking Forward"
+ },
+ {
+  "key": "Walking_2",
+  "kind": "walk",
+  "src": "cand",
+  "name": "Male Hurried Walk",
+  "sub": "Mixamo · Male Hurried Walk",
+  "gap": 10.88
+ },
+ {
+  "key": "Walk",
+  "kind": "walk",
+  "src": "cand",
+  "name": "Female Walk",
+  "sub": "Mixamo · Female Walk"
+ },
+ {
+  "key": "Female_Walk",
+  "kind": "walk",
+  "src": "cand",
+  "name": "Female Normal Walk",
+  "sub": "Mixamo · Female Normal Walk"
+ },
+ {
+  "key": "Walking_6",
+  "kind": "walk",
+  "src": "cand",
+  "name": "Feminine Walk Forward",
+  "sub": "Mixamo · Feminine Walk Forward"
+ },
+ {
+  "key": "Standing_Walk_Forward",
+  "kind": "walk",
+  "src": "cand",
+  "name": "Standing Walk Forward",
+  "sub": "Mixamo · Walking Forwards"
+ },
+ {
+  "key": "Sad_Walk",
+  "kind": "walk",
+  "src": "cand",
+  "name": "Sad Walk",
+  "sub": "Mixamo · Walking Forward In A Sad Disposition"
+ },
+ {
+  "key": "Swagger_Walk",
+  "kind": "walk",
+  "src": "cand",
+  "name": "Swagger Walk",
+  "sub": "Mixamo · Walking With A Swagger"
+ },
+ {
+  "key": "Strut_Walking",
+  "kind": "walk",
+  "src": "cand",
+  "name": "Strut Walking",
+  "sub": "Mixamo · Male Strut Walk"
+ },
+ {
+  "key": "Old_Man_Walk",
+  "kind": "walk",
+  "src": "cand",
+  "name": "Old Man Walk",
+  "sub": "Mixamo · Slow Old Man Shuffle Walk"
+ },
+ {
+  "key": "Sneak_Walk",
+  "kind": "walk",
+  "src": "cand",
+  "name": "Sneak Walk",
+  "sub": "Mixamo · Male Ninja Sneak Walk"
+ },
+ {
+  "key": "Zombie_Walk",
+  "kind": "walk",
+  "src": "cand",
+  "name": "Zombie Walk",
+  "sub": "Mixamo · Zombie Walking"
+ },
+ {
+  "key": "Dwarf_Walk",
+  "kind": "walk",
+  "src": "cand",
+  "name": "Dwarf Walk",
+  "sub": "Mixamo · Male Dwarf Walk Forward"
+ },
+ {
+  "key": "Orc_Walk",
+  "kind": "walk",
+  "src": "cand",
+  "name": "Orc Walk",
+  "sub": "Mixamo · Male Orc Walk Forward"
+ },
+ {
+  "key": "Mutant_Walking",
+  "kind": "walk",
+  "src": "cand",
+  "name": "Mutant Walking",
+  "sub": "Mixamo · Mutant Brutal Walk"
+ },
+ {
+  "key": "Drunk_Walk",
+  "kind": "walk",
+  "src": "cand",
+  "name": "Drunk Walk",
+  "sub": "Mixamo · Drunk Walk Forward"
+ },
+ {
+  "key": "Injured_Walking",
+  "kind": "walk",
+  "src": "cand",
+  "name": "Injured Walk",
+  "sub": "Mixamo · Walking With Arm Injury",
+  "gap": 6.28
+ },
+ {
+  "key": "Holding_Walk",
+  "kind": "walk",
+  "src": "cand",
+  "name": "Holding Walk",
+  "sub": "Mixamo · Holding An Object While Walking",
+  "gap": 11.47
+ },
+ {
+  "key": "Walk_With_Briefcase",
+  "kind": "walk",
+  "src": "cand",
+  "name": "Walk With Briefcase",
+  "sub": "Mixamo · Male Walk With Briefcase"
+ },
+ {
+  "key": "Walking_With_Shopping_Bag",
+  "kind": "walk",
+  "src": "cand",
+  "name": "Walking With Shopping Bag",
+  "sub": "Mixamo · Male Walking With Shopping Bag"
+ },
+ {
+  "key": "Texting_And_Walking",
+  "kind": "walk",
+  "src": "cand",
+  "name": "Texting And Walking",
+  "sub": "Mixamo · Female Walking And Texting On Phone"
+ },
+ {
+  "key": "Moonwalk",
+  "kind": "walk",
+  "src": "cand",
+  "name": "Moonwalk",
+  "sub": "Mixamo · Walking Backwards Sliding Feet"
+ },
+ {
+  "key": "Female_Tough_Walk",
+  "kind": "walk",
+  "src": "cand",
+  "name": "Female Tough Walk",
+  "sub": "Mixamo · Madeline Walk Like A Cowgirl - 2 Strides Loop"
+ },
+ {
+  "key": "Walking_16",
+  "kind": "walk",
+  "src": "cand",
+  "name": "Male Brutal Walk",
+  "sub": "Mixamo · Male Brutal Walk"
+ },
+ {
+  "key": "Walking_22",
+  "kind": "walk",
+  "src": "cand",
+  "name": "Male Careful Walk",
+  "sub": "Mixamo · Male Careful Walk",
+  "gap": 9.11
+ },
+ {
+  "key": "__run_now",
+  "kind": "run",
+  "src": "pack",
+  "name": "현재 Run (문제)",
+  "sub": "게임 달리기 · anim_pack.glb Run"
+ },
+ {
+  "key": "Jogging",
+  "kind": "run",
+  "src": "cand",
+  "name": "Jogging",
+  "sub": "Mixamo · Jogging"
+ },
+ {
+  "key": "Jog_Forward",
+  "kind": "run",
+  "src": "cand",
+  "name": "Jog Forward",
+  "sub": "Mixamo · Soccer Jog Forward"
+ },
+ {
+  "key": "Slow_Jog",
+  "kind": "run",
+  "src": "cand",
+  "name": "Slow Jog",
+  "sub": "Mixamo · Jogging Slowly Varying Angles Of Twist"
+ },
+ {
+  "key": "Slow_Run",
+  "kind": "run",
+  "src": "cand",
+  "name": "Slow Run",
+  "sub": "Mixamo · Slow Run Forward"
+ },
+ {
+  "key": "Medium_Run",
+  "kind": "run",
+  "src": "cand",
+  "name": "Medium Run",
+  "sub": "Mixamo · Medium Speed Running"
+ },
+ {
+  "key": "Running_8",
+  "kind": "run",
+  "src": "cand",
+  "name": "Running Forward Quickly 1",
+  "sub": "Mixamo · Running Forward Quickly"
+ },
+ {
+  "key": "Running_9",
+  "kind": "run",
+  "src": "cand",
+  "name": "Running Forward Quickly 2",
+  "sub": "Mixamo · Running Forward Quickly"
+ },
+ {
+  "key": "Fast_Run",
+  "kind": "run",
+  "src": "cand",
+  "name": "Fast Run",
+  "sub": "Mixamo · Running Fast"
+ },
+ {
+  "key": "Sprint",
+  "kind": "run",
+  "src": "cand",
+  "name": "Sprint",
+  "sub": "Mixamo · Standard Sprint"
+ },
+ {
+  "key": "Standing_Sprint_Forward",
+  "kind": "run",
+  "src": "cand",
+  "name": "Standing Sprint Forward",
+  "sub": "Mixamo · Sprinting Forward"
+ },
+ {
+  "key": "Two_Cycle_Sprint",
+  "kind": "run",
+  "src": "cand",
+  "name": "Two Cycle Sprint",
+  "sub": "Mixamo · Full Speed Sprint For Two Cycles",
+  "gap": 10.49
+ },
+ {
+  "key": "Run_Forward",
+  "kind": "run",
+  "src": "cand",
+  "name": "Run Forward (Female)",
+  "sub": "Mixamo · Female Run Forward"
+ },
+ {
+  "key": "Run_Forward_2",
+  "kind": "run",
+  "src": "cand",
+  "name": "Run Forward (Happy)",
+  "sub": "Mixamo · Happy Run Forward"
+ },
+ {
+  "key": "Run_Forward_3",
+  "kind": "run",
+  "src": "cand",
+  "name": "Run Forward (Sad)",
+  "sub": "Mixamo · Running Forward In A Sad Disposition"
+ },
+ {
+  "key": "Running_4",
+  "kind": "run",
+  "src": "cand",
+  "name": "Running With Intention",
+  "sub": "Mixamo · Running With Intention"
+ },
+ {
+  "key": "Running_6",
+  "kind": "run",
+  "src": "cand",
+  "name": "Male Weighted Run",
+  "sub": "Mixamo · Male Weighted Run"
+ },
+ {
+  "key": "Running_7",
+  "kind": "run",
+  "src": "cand",
+  "name": "Running Leaning Back/Forth",
+  "sub": "Mixamo · Running Leaning Back Or Forth"
+ },
+ {
+  "key": "Goofy_Running",
+  "kind": "run",
+  "src": "cand",
+  "name": "Goofy Running",
+  "sub": "Mixamo · Feminine Scared Cartoon-Like Goofy Run",
+  "gap": 5.83
+ },
+ {
+  "key": "Mutant_Run",
+  "kind": "run",
+  "src": "cand",
+  "name": "Mutant Run",
+  "sub": "Mixamo · Mutant Running"
+ },
+ {
+  "key": "Drunk_Run_Forward",
+  "kind": "run",
+  "src": "cand",
+  "name": "Drunk Run Forward",
+  "sub": "Mixamo · Running Forward While Drunk"
+ },
+ {
+  "key": "Injured_Run",
+  "kind": "run",
+  "src": "cand",
+  "name": "Injured Run",
+  "sub": "Mixamo · Injured Running",
+  "gap": 5.23
+ }
+];
+(function(){
+  'use strict';
+  var V = '1229a';
+  var CAND_URL = 'run_candidates/candidates.glb?v=' + V;
+  var OUTFIT_URL = '../assets/chars/m_puffer_mixamo_pbr_lite.glb?v=' + V;
+  var PACK_URL = '../assets/anim/anim_pack.glb?v=' + V;
+
+  var $ = function(id){ return document.getElementById(id); };
+  var cname = $('cname'), cmeta = $('cmeta'), cidx = $('cidx'), ctot = $('ctot'), clabel = $('clabel');
+  var btnPrev = $('prev'), btnNext = $('next');
+  var filterBtns = Array.prototype.slice.call(document.querySelectorAll('#filters button'));
+  var viewBtns = Array.prototype.slice.call(document.querySelectorAll('#views button'));
+
+  /* 카메라 시점: dir = 캐릭터 중심 → 카메라 방향 (모델 정면이 +Z 기준) */
+  var VIEWS = {
+    front: { dir: [0, 0, 1], elev: 0.05 },
+    back:  { dir: [0, 0, -1], elev: 0.05 },
+    side:  { dir: [1, 0, 0], elev: 0.03 },
+    q34:   { dir: [0.70, 0, 0.72], elev: 0.09 }
+  };
+  var TOP_PAD = 138, BOT_PAD = 204;   /* 상·하단 UI에 캐릭터가 가리지 않도록 비워 둘 px */
+
+  var renderer = null, scene = null, camera = null;
+  var holder = null, outfitGltf = null, outfitScene = null, mixer = null;
+  var bones = {};
+  var actions = {};
+  var shadow = null;
+  var fit = null;           /* {cx,cy,cz,w,h} */
+  var camDist = 3;
+
+  var list = [], idx = 0, filter = 'all', curDef = null, current = null;
+  var view = 'front';
+  var frozen = false;
+  var clock = null, lastT = 0;
+  var hasSample = false;
+
+  var state = { ready: false, error: null, missing: [], clipErrors: [], loadMs: 0 };
+
+  function fail(msg){
+    state.error = String(msg);
+    var e = $('err'); e.style.display = 'block'; e.textContent = '불러오지 못했어요: ' + msg;
+    $('load').className = 'off';
+  }
+
+  function loadGLB(url){
+    return new Promise(function(res, rej){
+      var loader = new THREE.GLTFLoader();
+      if (window.MeshoptDecoder && loader.setMeshoptDecoder) loader.setMeshoptDecoder(window.MeshoptDecoder);
+      loader.load(url, res, undefined, rej);
+    });
+  }
+
+  function setupStage(){
+    renderer = new THREE.WebGLRenderer({ canvas: $('stage'), antialias: true, alpha: false });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.setClearColor(0xe9ede5, 1);
+
+    scene = new THREE.Scene();
+    camera = new THREE.PerspectiveCamera(30, window.innerWidth / window.innerHeight, 0.01, 60);
+    clock = new THREE.Clock();
+
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x9ea895, 0.95));
+    var key = new THREE.DirectionalLight(0xfff3e4, 1.05); key.position.set(2.2, 3.6, 3.2); scene.add(key);
+    var fill = new THREE.DirectionalLight(0xdbe6ff, 0.42); fill.position.set(-2.4, 2.2, -2.8); scene.add(fill);
+
+    holder = new THREE.Group();
+    scene.add(holder);
+
+    /* 바닥 그림자 (캔버스 라디얼 그라디언트) */
+    var c = document.createElement('canvas'); c.width = c.height = 128;
+    var g = c.getContext('2d'); var gr = g.createRadialGradient(64, 64, 3, 64, 64, 62);
+    gr.addColorStop(0, 'rgba(26,38,30,0.40)'); gr.addColorStop(0.55, 'rgba(26,38,30,0.18)'); gr.addColorStop(1, 'rgba(26,38,30,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    var st = new THREE.CanvasTexture(c); st.encoding = THREE.sRGBEncoding;
+    shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: st, transparent: true, depthWrite: false }));
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.002;
+    shadow.renderOrder = -1;
+    scene.add(shadow);
+
+    window.addEventListener('resize', onResize);
+    onResize();
+  }
+
+  function onResize(){
+    var w = window.innerWidth, h = window.innerHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    if (fit) applyView();
+  }
+
+  function applyView(){
+    if (!fit) return;
+    var v = VIEWS[view] || VIEWS.front;
+    var d = new THREE.Vector3(v.dir[0], v.dir[1], v.dir[2]).normalize();
+    var ty = fit.cy - (fit.shiftPx || 0) * (fit.upp || 0);
+    var target = new THREE.Vector3(fit.cx, ty, fit.cz);
+    var pos = target.clone().addScaledVector(d, camDist);
+    pos.y = target.y + v.elev * camDist;
+    camera.position.copy(pos);
+    camera.lookAt(target);
+  }
+
+  function setView(v){
+    if (!VIEWS[v]) return;
+    view = v;
+    viewBtns.forEach(function(b){ b.className = (b.getAttribute('data-v') === v) ? 'on' : ''; });
+    applyView();
+    renderOnce();
+  }
+
+  /* ---------- 위치 측정(모델 로컬 X 기준) ---------- */
+  var _v1 = null, _v2 = null, _v3 = null;
+  function boneLocal(name, out){
+    var b = bones[name];
+    if (!b) return out.set(0, 0, 0);
+    b.getWorldPosition(out);
+    return holder.worldToLocal(out);
+  }
+  function measureNow(){
+    outfitScene.updateMatrixWorld(true);
+    boneLocal('LeftUpLeg', _v1);
+    boneLocal('RightUpLeg', _v2);
+    var cx = (_v1.x + _v2.x) / 2;
+    var side = Math.sign(_v1.x - cx) || 1;
+    var out = { cx: cx };
+    var names = ['LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot'];
+    var vals = {};
+    for (var i = 0; i < names.length; i++){
+      boneLocal(names[i], _v3);
+      vals[names[i]] = { x: _v3.x, y: _v3.y, z: _v3.z };
+    }
+    out.kneeL = side * (vals.LeftLeg.x - cx);
+    out.kneeR = -side * (vals.RightLeg.x - cx);
+    out.footL = side * (vals.LeftFoot.x - cx);
+    out.footR = -side * (vals.RightFoot.x - cx);
+    out.kneeGap = out.kneeL + out.kneeR;
+    out.footGap = out.footL + out.footR;
+    out.cross = (out.footL < 0) || (out.footR < 0);
+    return out;
+  }
+
+  function sampleAction(a, nSteps){
+    if (!a) return null;
+    var clip = a.getClip();
+    var dur = clip.duration || 1;
+    var n = nSteps || 30;
+    var wasFrozen = frozen, wasTime = a.time;
+    frozen = true;
+    if (current !== a){
+      if (current) current.stop();
+      a.reset(); a.play();
+    }
+    var res = { duration: dur, n: n, minKneeGap: 1e9, minKneeL: 1e9, minKneeR: 1e9, minFootGap: 1e9, minFootL: 1e9, minFootR: 1e9, crossFrames: 0, frames: [] };
+    for (var i = 0; i < n; i++){
+      var t = dur * i / n;
+      a.time = t;
+      mixer.update(0);
+      var m = measureNow();
+      res.minKneeL = Math.min(res.minKneeL, m.kneeL);
+      res.minKneeR = Math.min(res.minKneeR, m.kneeR);
+      res.minFootL = Math.min(res.minFootL, m.footL);
+      res.minFootR = Math.min(res.minFootR, m.footR);
+      res.minKneeGap = Math.min(res.minKneeGap, m.kneeGap);
+      res.minFootGap = Math.min(res.minFootGap, m.footGap);
+      if (m.cross) res.crossFrames++;
+      res.frames.push([+t.toFixed(3), +m.kneeGap.toFixed(4), +m.footL.toFixed(4), +m.footR.toFixed(4)]);
+    }
+    if (current === a){ a.time = wasTime; mixer.update(0); }
+    frozen = wasFrozen;
+    return res;
+  }
+
+  /* ---------- 후보 표시 ---------- */
+  function show(i){
+    if (!list.length) return;
+    idx = ((i % list.length) + list.length) % list.length;
+    var def = list[idx];
+    curDef = def;
+    var a = actions[def.key];
+    if (current && current !== a) current.stop();
+    if (a){
+      a.reset(); a.enabled = true;
+      a.setEffectiveTimeScale(1); a.setEffectiveWeight(1);
+      a.setLoop(THREE.LoopRepeat, Infinity); a.clampWhenFinished = false;
+      a.play();
+      current = a;
+    } else current = null;
+    frozen = false;
+
+    cname.textContent = def.name;
+    var clip = a ? a.getClip() : null;
+    var dur = clip ? clip.duration : 0;
+    var meta = def.sub + (dur ? ' · ' + dur.toFixed(2) + 's' : '') + (def.gap ? ' · 루프 이음 ' + def.gap + '°' : '');
+    cmeta.textContent = meta;
+    cidx.textContent = String(idx + 1);
+    ctot.textContent = '/ ' + list.length;
+    clabel.textContent = filter === 'all' ? (def.kind === 'walk' ? '걷기' : '달리기') : (filter === 'walk' ? '걷기 후보' : '달리기 후보');
+    renderOnce();
+  }
+
+  function setFilter(f){
+    if (f !== 'all' && f !== 'walk' && f !== 'run') return;
+    filter = f;
+    filterBtns.forEach(function(b){ b.className = (b.getAttribute('data-f') === f) ? 'on' : ''; });
+    list = DEFS.filter(function(d){ return f === 'all' || d.kind === f; });
+    var keep = curDef ? list.indexOf(curDef) : -1;
+    show(keep >= 0 ? keep : 0);
+  }
+
+  function next(){ show(idx + 1); }
+  function prev(){ show(idx - 1); }
+
+  function renderOnce(){
+    renderer.render(scene, camera);
+  }
+
+  /* ---------- 렌더 루프 ---------- */
+  function loop(){
+    requestAnimationFrame(loop);
+    if (!state.ready) return;
+    var dt = Math.min(clock.getDelta(), 0.05);
+    if (!frozen && mixer) mixer.update(dt);
+    renderOnce();
+  }
+
+  /* ---------- 카메라 자동 맞춤 (뼈 위치 기준) ---------- */
+  function computeFit(){
+    var box = new THREE.Box3(); var v = new THREE.Vector3();
+    var probeActions = [actions['__walk_now'], actions['__run_now']].filter(Boolean);
+    var wasFrozen = frozen, wasCur = current;
+    frozen = true;
+    probeActions.forEach(function(a){
+      var dur = a.getClip().duration || 1;
+      if (current) current.stop();
+      a.reset(); a.play();
+      for (var i = 0; i < 8; i++){
+        a.time = dur * i / 8;
+        mixer.update(0);
+        outfitScene.updateMatrixWorld(true);
+        outfitScene.traverse(function(o){
+          if (o.isBone){
+            o.getWorldPosition(v); box.expandByPoint(v);
+          }
+        });
+      }
+      a.stop();
+    });
+    frozen = wasFrozen;
+    if (box.isEmpty()){ box.set(new THREE.Vector3(-0.4, 0, -0.4), new THREE.Vector3(0.4, 1.0, 0.4)); }
+    var cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2;
+    var h = box.max.y - box.min.y;
+    /* 발바닥 위치 = box.min.y → 모델을 지면에 내림 */
+    var w = Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
+    fit = { cx: cx, cy: box.min.y + h * 0.50, cz: cz, w: w, h: h, minY: box.min.y };
+    /* 모델 y를 지면(0)에 맞춤 */
+    holder.position.y = -fit.minY;
+    fit.minYWorld = 0;
+    fit.cy = h * 0.50; fit.cx = cx; fit.cz = cz;
+    shadow.position.x = cx; shadow.position.z = cz;
+    shadow.scale.set(w * 1.55, w * 1.55, 1);
+    refitDist();
+  }
+
+  function refitDist(){
+    var W = window.innerWidth, H = window.innerHeight;
+    var availH = Math.max(180, H - TOP_PAD - BOT_PAD);
+    var fV = availH / H;
+    var vf = THREE.MathUtils.degToRad(camera.fov);
+    var tv = Math.tan(vf / 2), th = tv * camera.aspect;
+    var dv = (fit.h / fV) / (2 * tv);
+    var fH = Math.max(0.35, (W - 24) / W);
+    var dh = (fit.w * 1.06 / fH) / (2 * th);
+    camDist = Math.max(dv, dh);
+    fit.upp = (2 * camDist * tv) / H;
+    fit.shiftPx = H / 2 - (TOP_PAD + availH / 2);
+    applyView();
+  }
+
+  /* ---------- 초기화 ---------- */
+  function init(){
+    setupStage();
+    _v1 = new THREE.Vector3(); _v2 = new THREE.Vector3(); _v3 = new THREE.Vector3();
+    var t0 = performance.now();
+
+    Promise.all([loadGLB(OUTFIT_URL), loadGLB(CAND_URL), loadGLB(PACK_URL)]).then(function(res){
+      outfitGltf = res[0]; var candGltf = res[1]; var packGltf = res[2];
+      outfitScene = outfitGltf.scene;
+      outfitScene.traverse(function(o){
+        if (o.isMesh){
+          o.frustumCulled = false;
+          if (o.material){ o.material.side = THREE.FrontSide; }
+        }
+        if (o.isBone) bones[String(o.name).replace(/^mixamorig:?/i, '')] = o;
+      });
+      holder.add(outfitScene);
+      mixer = new THREE.AnimationMixer(outfitScene);
+
+      /* 기준 1: 의상 기본 Walk */
+      var walkClip = null;
+      (outfitGltf.animations || []).forEach(function(c){ if (c.name === 'Walk') walkClip = c; });
+      if (walkClip) actions['__walk_now'] = mixer.clipAction(walkClip);
+      else state.clipErrors.push('native Walk not found');
+
+      /* 기준 2: anim_pack Run */
+      try {
+        var packClips = retargetAnimPack(packGltf, outfitGltf);
+        if (packClips['Run']) actions['__run_now'] = mixer.clipAction(packClips['Run']);
+        else state.clipErrors.push('pack Run not found');
+      } catch (e){ state.clipErrors.push('pack retarget: ' + (e && e.message || e)); }
+
+      /* 후보 클립 (50) */
+      var candClips = null;
+      try { candClips = retargetAnimPack(candGltf, outfitGltf); }
+      catch (e){ state.clipErrors.push('cand retarget: ' + (e && e.message || e)); }
+      if (candClips){
+        DEFS.forEach(function(d){
+          if (d.src !== 'cand') return;
+          var c = candClips[d.key];
+          if (c){ try { actions[d.key] = mixer.clipAction(c); } catch (e2){ state.clipErrors.push(d.key + ': ' + (e2 && e2.message || e2)); } }
+          else state.missing.push(d.key);
+        });
+      }
+
+      state.loadMs = Math.round(performance.now() - t0);
+      state.ready = true;
+      list = DEFS.slice();
+      show(0);
+      computeFit();
+      show(0); /* computeFit 후 첫 후보 다시 재생 */
+      $('load').className = 'off';
+      window.__runTest.ready = true;
+      loop();
+    }).catch(function(err){
+      fail((err && err.message) || err);
+      window.__runTest.error = state.error;
+    });
+  }
+
+  /* ---------- 이벤트 ---------- */
+  btnPrev.addEventListener('click', function(){ prev(); });
+  btnNext.addEventListener('click', function(){ next(); });
+  filterBtns.forEach(function(b){ b.addEventListener('click', function(){ setFilter(b.getAttribute('data-f')); }); });
+  viewBtns.forEach(function(b){ b.addEventListener('click', function(){ setView(b.getAttribute('data-v')); }); });
+  window.addEventListener('keydown', function(e){
+    if (e.key === 'ArrowLeft') prev();
+    else if (e.key === 'ArrowRight') next();
+  });
+
+  /* 좌우 스와이프로 후보 넘기기 */
+  var tx0 = null, ty0 = null;
+  var stage = $('stage');
+  stage.addEventListener('touchstart', function(e){ if (e.touches.length === 1){ tx0 = e.touches[0].clientX; ty0 = e.touches[0].clientY; } }, { passive: true });
+  stage.addEventListener('touchend', function(e){
+    if (tx0 == null) return;
+    var t = e.changedTouches[0]; var dx = t.clientX - tx0, dy = t.clientY - ty0;
+    tx0 = null;
+    if (Math.abs(dx) >= 42 && Math.abs(dx) > Math.abs(dy) * 1.4){ if (dx < 0) next(); else prev(); }
+  }, { passive: true });
+
+  /* ---------- 검수용 API ---------- */
+  window.__runTest = {
+    ready: false, error: null,
+    defs: DEFS,
+    get state(){ return { ready: state.ready, error: state.error, missing: state.missing.slice(), clipErrors: state.clipErrors.slice(), loadMs: state.loadMs }; },
+    get list(){ return list.map(function(d){ return d.key; }); },
+    get idx(){ return idx; },
+    get view(){ return view; },
+    get filter(){ return filter; },
+    get cur(){ return curDef ? { key: curDef.key, name: curDef.name, kind: curDef.kind } : null; },
+    setFilter: setFilter,
+    setIdx: function(i){ show(i); },
+    next: next,
+    prev: prev,
+    setView: setView,
+    freeze: function(t){ frozen = true; if (current){ current.time = t; mixer.update(0); } renderOnce(); },
+    resume: function(){ frozen = false; },
+    probe: function(){
+      var a = current;
+      var m = null; try { m = measureNow(); } catch (e){}
+      return {
+        ready: state.ready, idx: idx, listLen: list.length, filter: filter, view: view,
+        key: curDef && curDef.key, name: curDef && curDef.name,
+        running: !!(a && a.isRunning()), time: a ? +a.time.toFixed(3) : null, duration: a ? +a.getClip().duration.toFixed(3) : null,
+        weight: a ? +a.getEffectiveWeight().toFixed(3) : null,
+        frozen: frozen,
+        measure: m ? { kneeL: +m.kneeL.toFixed(4), kneeR: +m.kneeR.toFixed(4), footL: +m.footL.toFixed(4), footR: +m.footR.toFixed(4), kneeGap: +m.kneeGap.toFixed(4), footGap: +m.footGap.toFixed(4), cross: m.cross } : null,
+        cam: camera ? { pos: camera.position.toArray().map(function(x){ return +x.toFixed(3); }), dist: +camDist.toFixed(3), fov: camera.fov } : null,
+        fit: fit ? { h: +fit.h.toFixed(3), w: +fit.w.toFixed(3), cy: +fit.cy.toFixed(3) } : null,
+        overflow: { sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight, iw: window.innerWidth, ih: window.innerHeight },
+        canvas: { cw: renderer.domElement.width, ch: renderer.domElement.height, cssW: renderer.domElement.clientWidth, cssH: renderer.domElement.clientHeight }
+      };
+    },
+    /* 현재 클립 한 바퀴 샘플링 → 구간별 다리 간격(모델 로컬) */
+    sample: function(){ return sampleAction(current, 30); },
+    /* 지정 키 클립 샘플링(현재 후보는 유지) */
+    measureKey: function(key){
+      var keep = idx, keepDef = curDef, wasFrozen = frozen;
+      var a = actions[key]; if (!a) return null;
+      if (current) current.stop();
+      a.reset(); a.play(); current = a; frozen = true;
+      var r = sampleAction(a, 30);
+      a.stop(); current = null;
+      /* 원래 후보 복원 */
+      curDef = null; show(keep);
+      return r;
+    }
+  };
+
+  init();
+})();
+</script>
+</body>
+</html>
