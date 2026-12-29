@@ -14952,11 +14952,30 @@ cat:[
     return true;
   }
 
-  function v4HideToast(){
+  /* 9차 ②: 순차 큐(FIFO) — 떠 있는 토스트는 자기 ms 동안 덮어쓰지 않는다. 같은 key 는 제자리 갱신(표시 중) / 교체(대기 중) */
+  var V4TQ = { list: [], MAX: 10, ms: 0, shownAt: 0 };
+  function v4ToastOff(){   // 지금 표시 중인 토스트만 내린다
+    if (V4TOAST_TIMER){ clearTimeout(V4TOAST_TIMER); V4TOAST_TIMER = null; }
+    V4.toastKey = ''; V4TQ.ms = 0; V4TQ.shownAt = 0;
     var t = v4Dom('v4toast'); if (!t) return;
     t.classList.remove('on', 'tap');
     t.onclick = null; t.__fn = null; t.__ng = false; t.__t0 = 0;
-    V4.toastKey = '';
+  }
+  function v4ToastClear(){ V4TQ.list.length = 0; v4ToastOff(); }   // 현재 + 대기열 모두 비움 (오버레이가 열린 상태)
+  function v4ToastBlocked(){
+    try { return !!((typeof v4AnyOverlayOpen === 'function' && v4AnyOverlayOpen()) || V4.drawerOpen || V4.sheetOpen); } catch (eOv) { return false; }
+  }
+  function v4HideToast(){   // 현재 토스트를 내리고 다음 대기 토스트를 이어서
+    v4ToastOff();
+    if (!V4TQ.list.length) return;
+    if (V4SC.open || v4ToastBlocked()){ v4ToastClear(); return; }
+    v4ToastShow(V4TQ.list.shift());
+  }
+  /* 드래그가 취소 경로로 끝나면 후원 안내(600000ms)가 남아 대기열을 막으므로 — 끌고 있지 않으면 바로 정리 */
+  function v4ToastDragSweep(){
+    if (OP.drag) return;
+    V4TQ.list = V4TQ.list.filter(function(q){ return q.key.indexOf('dragdonor:') !== 0; });
+    if (V4.toastKey.indexOf('dragdonor:') === 0) v4HideToast();
   }
   /* v4.11: 토스트 클릭 0.25초 오터치 방지 — 탭 이동용 토스트에만. 똥 반응 토스트(noGuard)는 지연 0으로 즉시 반응 */
   var V4TOAST_GUARD_MS = 250;
@@ -14964,17 +14983,23 @@ cat:[
     if (window.Map2dLive && Map2dLive.toast(text, onTap, ms, noGuard)) return;   // 4차: 2D 로 노는 중에는 지도 위에 같은 토스트
     var t = v4Dom('v4toast'); if (!t) return;
     if (V4SC.open){ v4scMsg(text); return; }
-    try { if ((typeof v4AnyOverlayOpen === 'function' && v4AnyOverlayOpen()) || (typeof V4 !== 'undefined' && (V4.drawerOpen || V4.sheetOpen))){ v4HideToast(); return; } } catch (eOv) {}
-    if (ms === undefined || ms === null) ms = 2500;
-    var txt = String(text === undefined || text === null ? '' : text);
-    var changed = (t.textContent !== txt) || !t.classList.contains('on');
+    if (v4ToastBlocked()){ v4ToastClear(); return; }
+    var it = { text: String(text === undefined || text === null ? '' : text), fn: onTap || null, ms: (ms === undefined || ms === null) ? 2500 : ms, key: key || ('msg:' + text), ng: !!noGuard };
+    if (!V4.toastKey || V4.toastKey === it.key){ v4ToastShow(it); return; }
+    for (var i = 0; i < V4TQ.list.length; i++) if (V4TQ.list[i].key === it.key){ V4TQ.list[i] = it; return; }
+    V4TQ.list.push(it);
+    if (V4TQ.list.length > V4TQ.MAX) V4TQ.list.shift();
+  }
+  function v4ToastShow(it){
+    var t = v4Dom('v4toast'); if (!t) return;
+    var changed = (t.textContent !== it.text) || !t.classList.contains('on');
     if (changed) t.__t0 = performance.now();
-    t.__ng = !!noGuard;
-    t.textContent = txt;
+    t.__ng = it.ng;
+    t.textContent = it.text;
     t.classList.add('on');
-    if (onTap){
+    if (it.fn){
       t.classList.add('tap');
-      t.__fn = onTap;
+      t.__fn = it.fn;
       t.onclick = function(ev){
         ev.preventDefault(); ev.stopPropagation();
         if (!t.__ng && performance.now() - (t.__t0 || 0) < V4TOAST_GUARD_MS) return;   // 뜨자마자 0.25초 — 오터치 무시
@@ -14983,9 +15008,9 @@ cat:[
     } else {
       t.classList.remove('tap'); t.__fn = null; t.onclick = null;
     }
-    V4.toastKey = key || ('msg:' + text);
+    V4.toastKey = it.key; V4TQ.ms = it.ms; V4TQ.shownAt = performance.now();
     if (V4TOAST_TIMER) clearTimeout(V4TOAST_TIMER);
-    V4TOAST_TIMER = setTimeout(function(){ if (V4.toastKey === (key || ('msg:' + text))) v4HideToast(); }, ms);
+    V4TOAST_TIMER = setTimeout(v4HideToast, it.ms);
   }
 
   /* v4.16 (48/49번) — 공통 상태 가드: 산책·에스코트·이동·피드 열림·다른 도구 동작 중에는 딴짓 금지 */
@@ -16006,6 +16031,7 @@ cat:[
     if (!S.ready || !S.human || !ROSTER) return;
     if (now - V4.last < 300) return;
     V4.last = now;
+    try { v4ToastDragSweep(); } catch (eTds) {}
     try { v4SyncWalkBtn(); } catch (eWB) {}
     try { v4SyncSheetBody(); } catch (eSB2) {}
     try { v4IdleMotion(now); } catch (eIm) {}
@@ -19658,7 +19684,7 @@ cat:[
               offCls: !!(v4Dom('v4-bgm-pill') && v4Dom('v4-bgm-pill').classList.contains('is-off')),
               offSvgShown: (function(){ var o = document.querySelector('#v4-bgm-toggle .v4-bgm-off'); return o ? getComputedStyle(o).display !== 'none' : null; })(),
               onSvgShown: (function(){ var o = document.querySelector('#v4-bgm-toggle .v4-bgm-on'); return o ? getComputedStyle(o).display !== 'none' : null; })() }; },
-          v4ToastState: function(){ var t = document.getElementById('v4toast'); if (!t) return null; var cs = window.getComputedStyle ? getComputedStyle(t) : null; return { cls: t.className, text: t.textContent, display: cs ? cs.display : null, visibility: cs ? cs.visibility : null, t0: t.__t0 || 0, ng: !!t.__ng, guardMs: V4TOAST_GUARD_MS }; },
+          v4ToastState: function(){ var t = document.getElementById('v4toast'); if (!t) return null; var cs = window.getComputedStyle ? getComputedStyle(t) : null; return { cls: t.className, text: t.textContent, display: cs ? cs.display : null, visibility: cs ? cs.visibility : null, t0: t.__t0 || 0, ng: !!t.__ng, ms: V4TQ.ms, shownAt: V4TQ.shownAt, queue: V4TQ.list.map(function(q){ return { text: q.text, key: q.key, ms: q.ms }; }), guardMs: V4TOAST_GUARD_MS }; },
           v4ToastInvoke: function(txt){ v4Toast(txt || '테스트', null, 4000, 'qa'); return true; },
           v4ToastDo: function(txt, fn, ms, key, noGuard){ v4Toast(txt || '테스트', fn || null, ms || 4000, key || 'qa', !!noGuard); return window.__world.v4ToastState(); },
           npcOutfits: function(){ return (ROSTER.npcs || []).map(function(n){ var o = n.npcOutfits || {}; return { key: n.key, name: n.name, outfits: Object.keys(o), items: Object.keys(o).map(function(k){ var m = o[k]; return { id: k, vis: !!(m && m.visible), parent: !!(m && m.parent), verts: m && m.geometry && m.geometry.attributes && m.geometry.attributes.position ? m.geometry.attributes.position.count : 0 }; }) }; }); },
