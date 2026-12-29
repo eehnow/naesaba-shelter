@@ -1730,6 +1730,12 @@
   #w3tAutoSeg button{height:20px;min-width:17px;padding:0 3px;border:0;border-radius:999px;background:transparent;color:rgba(255,255,255,.88);font-size:10px;font-weight:900;letter-spacing:-.02em;line-height:1;display:flex;align-items:center;justify-content:center;text-shadow:0 1px 2px rgba(0,0,0,.45)}
   #w3tAutoSeg button.on{background:#e0a14f;color:#231708;text-shadow:none;box-shadow:0 1px 3px rgba(0,0,0,.2)}
   #w3tAutoSeg button:active{transform:scale(.94)}
+  /* ---------- 산책 끄기 알약 (2026-12-29) — 산책 중일 때만 하단 HUD 위에 바로 보이게 ---------- */
+  #w3tWalkRow{display:flex;align-items:center;justify-content:center;gap:6px;height:34px;pointer-events:none}
+  #w3tWalkRow[hidden]{display:none !important}
+  #w3tWalkRow .w3t-walk-lb{display:flex;align-items:center;height:28px;max-width:170px;padding:0 11px;border-radius:999px;background:rgba(20,28,22,.56);border:1px solid rgba(255,255,255,.5);color:#fff;font-size:11px;font-weight:800;letter-spacing:-.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 2px rgba(0,0,0,.55);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+  #w3tWalkOff{height:32px;padding:0 15px;border-radius:999px;border:1px solid rgba(255,255,255,.66);background:#d94a3f;color:#fff;font-size:12.5px;font-weight:900;letter-spacing:-.02em;box-shadow:0 3px 10px rgba(120,24,16,.35);text-shadow:0 1px 1px rgba(0,0,0,.3)}
+  #w3tWalkOff:active{transform:scale(.95);background:#c23e34}
   /* 시트·서랍·채팅이 열리면 테스트 바 숨김 · 토스트·roomBar 는 테스트 바 위로 */
   body.v4-sheet-open #w3tHud, body.v4-v3sheet #w3tHud, body.v4-chat-open #w3tHud, body.v4-drawer-open #w3tHud{display:none !important}
   body.w3t-on #v4toast{bottom:calc(150px + env(safe-area-inset-bottom)) !important}
@@ -4973,7 +4979,8 @@
         S.controls.maxPolarAngle = deg(FREE.on ? FREE_PITCH_MAX : CAM_VIEW_PHI + 26);
       }
       updateCameraLimits(S.fitRef || fitDist(S.viewKey));
-      if (!FREE.on && (CAMROT.delta || CAMROT.dphi)){ CAMROT.delta = 0; CAMROT.dphi = 0; applyCamRot(0, 0); }
+      var _dFree = (typeof AUTO !== 'undefined' && AUTO.on && AUTO_PRESETS[AUTO.idx - 1] && AUTO_PRESETS[AUTO.idx - 1].free);
+      if (!FREE.on && !_dFree && (CAMROT.delta || CAMROT.dphi)){ CAMROT.delta = 0; CAMROT.dphi = 0; applyCamRot(0, 0); }   /* D 자유+견사만: 시점 해제 OFF 여도 손 각도 유지 */
       /* world3d-test: 자유 시점 OFF → 기본 쿼터뷰(현재 뷰)로 되돌림 · ON 이었을 때만 */
       if (!FREE.on && wasFree && !silent && S.ready && S.human){ try { setCamera('home', false); } catch (eHome) {} }
     } catch (e) {}
@@ -5027,15 +5034,16 @@
       if (CAMROT.pid !== e.pointerId) return;
       if (OP && (OP.drag || (OP.on && OP.pressKey))) return;
       var _lp1 = v4LocalPt(e.clientX, e.clientY); var dx = _lp1.x - CAMROT.x0, dy = _lp1.y - CAMROT.y0;   // v4.20: 가로 전체화면(v4-land/port)에서도 세로와 동일한 한 벌 로직
+      var freeDrag = FREE.on || (typeof AUTO !== 'undefined' && AUTO.on && AUTO_PRESETS[AUTO.idx - 1] && AUTO_PRESETS[AUTO.idx - 1].free);   /* D 자유+견사만: 모든 방향 자유 드래그 */
       if (!CAMROT.dragging){
-        if (FREE.on){
+        if (freeDrag){
           if (Math.hypot(dx, dy) > 5){ CAMROT.dragging = true; CAMROT.axis = 'free'; S.camDragging = true; S.cameraTween = null; }
           else return;
         } else if (Math.abs(dx) > 9 && Math.abs(dx) > Math.abs(dy) * 1.15){ CAMROT.dragging = true; CAMROT.axis = 'x'; S.camDragging = true; S.cameraTween = null; }
         else if (Math.abs(dy) > 9 && Math.abs(dy) > Math.abs(dx) * 1.15){ CAMROT.dragging = true; CAMROT.axis = 'y'; S.camDragging = true; S.cameraTween = null; }   // v3.6 (#5): 위아래 스와이프 잠금 해제
         else return;
       }
-      if (FREE.on){
+      if (freeDrag){
         // v3.7 (#59): 모든 방향 동시 자유 — 좌우 yaw ±∞(360°) · 위아래 pitch 4°~88° · 손 떼도 그 각도 그대로
         var ndF = CAMROT.baseDelta - dx * CAM_ROT_K;
         var _cvBph = (typeof CV !== 'undefined' && CV.on && typeof cvBaseAngles === 'function') ? cvBaseAngles().phi : deg(CAM_VIEW_PHI);   /* world3d-test: 뷰 기준 틸트 */
@@ -5080,6 +5088,7 @@
   //        손을 떼면 남은 관성으로 잠깐 더 돌다가 가장 가까운 기본 각도(2π 배수)로 자연스럽게 돌아온다.
   function updateCamRubber(dt){
     if (FREE.on) return;   // 자유 카메라 ON = 고무줄 복귀 0%
+    if (typeof AUTO !== 'undefined' && AUTO.on && AUTO_PRESETS[AUTO.idx - 1] && AUTO_PRESETS[AUTO.idx - 1].free) return;   /* D 자유+견사만: 손 각도 그대로 유지 (고무줄 복귀 0) */
     if (CAMROT.dragging) return;
     if (!ROTLOCK.on || !V37_AUTORET.on){ CAMROT.vel = 0; return; }
     if (CAMROT.delta === 0 && CAMROT.dphi === 0 && Math.abs(CAMROT.vel || 0) < 0.02) return;
@@ -15817,6 +15826,57 @@ cat:[
   function v4WalkActive(){
     return !!(S.strolling || (typeof ESCORT !== 'undefined' && ESCORT.phase && ESCORT.phase !== 'idle'));
   }
+  /* world3d-test (2026-12-29) — 산책 끄기: 진행 중인 산책(에스코트 go/out/stroll/back/in · 산책 루프 · 목줄)을 즉시 안전하게 멈춘다.
+     · 사람 : 하던 이동·산책·공동 작업 detour 를 모두 내리고 제자리에 Idle (문틈·통로에 끼지 않음)
+     · 강아지: 견사 밖/문틈에 남기지 않고 견사 칸으로 복귀 (guest 제거 · 견사 칸 아이 복원 · 목줄 해제)
+     · 산책 대기열(walk)은 완료·보상·낮잠 권한 없이 취소 → 기존 [산책] 버튼으로 바로 다시 시작 가능 */
+  function v4WalkCancel(talk){
+    if (!v4WalkActive()) return false;
+    var g = ESCORT.guest, k = ESCORT.k;
+    var nm = (g && g.name) || ESCORT.guestName || (k && k.names && k.names[0]) || v4CareWalkingName() || '아이';
+    var wid = ESCORT.walkId || '';
+    try { if (MOVE_ON) v4WorkCancel(); } catch (e0) {}
+    try {
+      if (typeof V4DETOUR !== 'undefined' && V4DETOUR.active){
+        try { v4DetourCancelWork(); } catch (e1) {}
+        try { if (V4DETOUR.kind === 'poop' && V4DETOUR.data && V4DETOUR.data._loveT){ clearTimeout(V4DETOUR.data._loveT); V4DETOUR.data._loveT = 0; } } catch (e2) {}
+        V4DETOUR.active = false; V4DETOUR.kind = ''; V4DETOUR.data = null; V4DETOUR.phase = ''; V4DETOUR.workAt = 0; V4DETOUR.workUntil = 0;
+      }
+    } catch (e3) {}
+    S.strollPaused = false;
+    try { if (S.strolling) stopStrollPlain(); } catch (e4) {}
+    try { if (MOVE_ON) v4StrollActEnd(); } catch (e5) {}
+    try { if (MOVE_ON) v4RouteBase(); } catch (e6) {}
+    try { if (V4ANIM.oneshot) v4AnimEndOneShot(true); } catch (e7) {}
+    try { if (P2.water){ P2.water.can.visible = false; if (P2.drops) P2.drops.forEach(function(d){ d.visible = false; }); P2.water = null; } } catch (e7b) {}
+    try { S.tapActive = false; S.tapTarget = null; S.tapRoute = null; S.tapGoal = null; S.tapRi = 0; S.tapHumanSpd = 0; S.tapDogSpd = 0; S.escape = null; S.unstuck = null; S.blockT = 0; S.stuck = null; S.bypass = false; } catch (e8) {}
+    try { if (MOVE_ON && window.Movement) Movement.clearHuman(); } catch (e9) {}
+    /* 손님 강아지 → 견사 칸으로 복귀 (울타리 밖 · 문틈에 남기지 않는다) */
+    try { for (var ri = V4_REACT.act.length - 1; ri >= 0; ri--) if (V4_REACT.act[ri] && V4_REACT.act[ri].d === g) v4ReactEnd(V4_REACT.act[ri], ri); } catch (e10b) {}
+    try { if (g){ g.dead = true; if (g.root && g.root.parent) g.root.parent.remove(g.root); } } catch (e10) {}
+    try { if (k){ k.guestOut = false; k.items.forEach(function(it){ if (it && it.root) it.root.visible = true; }); } } catch (e11) {}
+    try { V4WALK.lastCancel = { name: nm, kennel: k ? k.id : null, kennelOut: k ? !!k.guestOut : null, items: k ? k.items.length : 0, itemsVisible: k ? k.items.filter(function(it){ return it && it.root && it.root.visible; }).length : 0, walkId: wid, at: Date.now() }; } catch (e11b) {}
+    try { ESCORT.guest = null; ESCORT.greet = null; ESCORT.k = null; ESCORT.phase = 'idle'; ESCORT.path = null; ESCORT.guestName = null; ESCORT.walkId = ''; ESCORT.t = 0; ESCORT.waitOut = 0; ESCORT.bubOut = 0; ESCORT.bubT = 0; ESCORT.bubBackT = 0; } catch (e12) {}
+    try { ROSTER.guest = null; } catch (e13) {}
+    try { if (MOVE_ON) Movement.unbindDog(); } catch (e14) {}
+    try { S.edgeDog = null; S.strollGuest = null; } catch (e15) {}
+    try { LEASH.visible = false; if (LEASH.mesh) LEASH.mesh.visible = false; V37LEASH.d = 0; V37LEASH.target = null; } catch (e16) {}
+    try { V4WALKT.ms = 0; V4WALKT.last = 0; } catch (e17) {}
+    /* 산책 대기열 취소 (완료 · 보상 · 낮잠 권한 없음) */
+    try {
+      var q = v4CareQueue();
+      for (var i = q.length - 1; i >= 0; i--){
+        var e = q[i]; if (!e || e.kind !== 'walk') continue;
+        if ((wid && e.id === wid) || e.name === nm){ q.splice(i, 1); break; }
+      }
+      v4CareSave();
+    } catch (e18) {}
+    S.mode = 'Idle'; applyMode(); updateUI();
+    try { v4SyncWalkBtn(); } catch (e19) {}
+    try { if (typeof w3tSyncHud === 'function') w3tSyncHud(); } catch (e20) {}
+    if (talk !== false){ try { toast('산책을 껐어요 — ' + nm + '는 견사로 돌아갔어요'); } catch (e21) {} }
+    return true;
+  }
   function v4WalkToggle(){
     /* [산책] 한 번 = 최근 산책 못 한 아이 한 마리와 바로 산책 · 산책 중에 다시 누르면 안내만 (끝은 V4WALKT 타이머가 알아서) */
     if (v4WalkActive()){ try { v4Toast((v4CareWalkingName() || '아이') + ' 산책 중이에요 — 다 돌면 알아서 집에 데려다줘요', null, 2000, 'walking'); } catch (eWt) {} return true; }
@@ -20401,6 +20461,10 @@ cat:[
     var el = document.createElement('div');
     el.id = 'w3tHud'; el.setAttribute('role', 'group'); el.setAttribute('aria-label', '월드 테스트 도구');
     el.innerHTML = ''
+      + '<div id="w3tWalkRow" hidden role="status" aria-live="polite">'
+      +   '<span id="w3tWalkLb" class="w3t-walk-lb">산책 중</span>'
+      +   '<button type="button" id="w3tWalkOff" aria-label="산책 끄기">산책 끄기</button>'
+      + '</div>'
       + '<div id="w3tCamWrap">'
       +   '<div id="w3tCamBar" role="group" aria-label="카메라 뷰 8종 전환">'
       +     '<button type="button" id="w3tCamPrev" class="w3t-camarr" aria-label="이전 카메라 뷰">◀</button>'
@@ -20409,10 +20473,10 @@ cat:[
       +     '<div id="w3tAutoSeg" role="group" aria-label="자동뷰 프리셋 OFF A B C D">'
       +       '<span class="w3t-auto-lb" aria-hidden="true">자동</span>'
       +       '<button type="button" data-w3t-auto="0" class="on" aria-label="자동뷰 끄기" aria-pressed="true">OFF</button>'
-      +       '<button type="button" data-w3t-auto="1" aria-label="자동뷰 A 황금 혼합" aria-pressed="false">A</button>'
-      +       '<button type="button" data-w3t-auto="2" aria-label="자동뷰 B 위쪽 안정형" aria-pressed="false">B</button>'
-      +       '<button type="button" data-w3t-auto="3" aria-label="자동뷰 C GTA 밀착형" aria-pressed="false">C</button>'
-      +       '<button type="button" data-w3t-auto="4" aria-label="자동뷰 D 시네마틱형" aria-pressed="false">D</button>'
+      +       '<button type="button" data-w3t-auto="1" aria-label="자동뷰 A 동숲+B 추천" aria-pressed="false">A</button>'
+      +       '<button type="button" data-w3t-auto="2" aria-label="자동뷰 B 스타듀 45°" aria-pressed="false">B</button>'
+      +       '<button type="button" data-w3t-auto="3" aria-label="자동뷰 C 탑다운 65°" aria-pressed="false">C</button>'
+      +       '<button type="button" data-w3t-auto="4" aria-label="자동뷰 D 자유+견사만 자동" aria-pressed="false">D</button>'
       +     '</div>'
       +     '<button type="button" id="w3tCamHide" aria-label="카메라 뷰 바 숨기기" aria-pressed="false">▾</button>'
       +   '</div>'
@@ -20443,6 +20507,7 @@ cat:[
       if (b.id === 'w3tCamNext'){ cvStep(1); return; }
       if (b.id === 'w3tCamHide'){ cvSetHidden(true); return; }
       if (b.id === 'w3tCamShow'){ cvSetHidden(false); return; }
+      if (b.id === 'w3tWalkOff'){ v4WalkCancel(true); return; }
       var av = b.getAttribute('data-w3t-auto'); if (av !== null){ autoSet(parseInt(av, 10), false); return; }
       var v = b.getAttribute('data-w3t-mode'); if (v){ w3tSetMode(v); return; }
       v = b.getAttribute('data-w3t-gender'); if (v){ w3tSetGender(v); return; }
@@ -20490,6 +20555,12 @@ cat:[
         for (ai = 0; ai < abtns.length; ai++){ ab = abtns[ai]; aon = (parseInt(ab.getAttribute('data-w3t-auto'), 10) || 0) === (auOn ? AUTO.idx : 0); ab.classList.toggle('on', aon); ab.setAttribute('aria-pressed', aon ? 'true' : 'false'); }
       }
     }
+    /* 산책 끄기 — 산책 중일 때만 하단 테스트 바 위에 바로 보이게 (2026-12-29) */
+    var wr = document.getElementById('w3tWalkRow'), wl = document.getElementById('w3tWalkLb');
+    var wOn = false, wNm = '';
+    try { wOn = (typeof v4WalkActive === 'function') && v4WalkActive(); wNm = wOn ? (v4CareWalkingName() || '') : ''; } catch (eWk1) {}
+    if (wr) wr.hidden = !wOn;
+    if (wl) wl.textContent = wNm ? ('산책 중 · ' + wNm) : '산책 중';
   }
 
   /* ---------- 사람 옷 24벌 넘기기 · 성별 토글 ---------- */
@@ -20640,7 +20711,8 @@ cat:[
 
   function w3tTick(dt, now){
     if (W3T.pet && W3T.pet.mixer){ try { W3T.pet.mixer.update(dt || 0); } catch (e) {} }
-    var hk = (V37.busy ? 'b' : '') + '|' + V37.gender + '|' + V37.outfit + '|' + W3T.mode + '|' + (FREE.on ? 1 : 0);
+    var wkey = ''; try { wkey = (typeof v4WalkActive === 'function' && v4WalkActive()) ? ('w:' + (v4CareWalkingName() || '')) : ''; } catch (eWk0) {}
+    var hk = (V37.busy ? 'b' : '') + '|' + V37.gender + '|' + V37.outfit + '|' + W3T.mode + '|' + (FREE.on ? 1 : 0) + '|' + wkey;
     if (hk !== W3T.lastHudKey){ W3T.lastHudKey = hk; w3tSyncHud(); }
   }
   function w3tKeydown(e){
@@ -20831,21 +20903,25 @@ cat:[
   var _cvTgt = new THREE.Vector3(), _cvPos = new THREE.Vector3();
 
   /* ============================================================
-     world3d-test (2026-12-29) — 자동뷰 프리셋 A~D + 벽 당김(Spring-Arm)
+     world3d-test (2026-12-29 리뉴얼) — 자동뷰 프리셋 4종 + 벽 당김(Spring-Arm)
        · #w3tCamBar 안 [자동 OFF|A|B|C|D] · 기존 수동 8종 뷰는 그대로
-       · 넓은 곳(운동장·흙길) = 프리셋 기본 피치/FOV · 견사·좁은 통로·실내 = 좁음 계수 n(0..1) → 높은 피치로 0.85~1.0s 보간
-       · 어르신 멀미 방지: yaw 데드존 10° → 지수 감쇠 + 최대 각속도(yawMax °/s 55~68) · smoothstep/지수 보간
+       · A (1 · 동숲+B, 추천)   : 밖 22° / FOV 46 (동물의 숲 뷰) → 견사 안 48° 내려다보기 (울타리 위 시원한 시야)
+       · B (2 · 스타듀 45°)     : 밖/안 모두 45° 사선 쿼터뷰 (높이 변화 0 · 멀미 0% · 견사 안은 정후방으로 펴서 펜스 위 시야)
+       · C (3 · 탑다운 65°)     : 밖 35° → 견사 안 65° 하이뷰 (강아지·똥 위치 찾기 최강)
+       · D (4 · 자유+견사만 자동): 평소 100% 사용자 손 드래그 각도 그대로 유지 · 견사 칸/통로 안에 진입할 때만 부드럽게 48° 로 띄우고
+                                   나오면 진입 전 원래 각도로 부드럽게 복귀 (yaw 자동 추적 0 · 고무줄 복귀 0)
+       · 모든 프리셋 공통: 느긋한 0.85~1.0s 전환(zoneT τ 0.30~0.32 · 프리셋 전환 0.85s) + yaw 데드존 10° + 최대 각속도 상한(55~62°/s)
        · Spring-Arm: 머리→카메라 레이(COLL.segs 2D · 벽·창고·견사·울타리 높이별) → 가림벽 앞(margin)까지 즉시 당김 · 복귀는 ≤ armSpd wu/s 느긋하게
-       · 손으로 드래그하면 1.5s 동안 자동 상승을 멈춤 (수동 시점 존중 · 드래그 응답은 기존 그대로) · 좁은 곳은 정후방·목표점을 캐릭터 쪽으로
+       · 좁음 계수 n(0..1): 넓은 곳 0 · 견사 칸/외부견사/방/창고/좁은 통로 1 (지수 감쇠)
      ============================================================ */
   var AUTO_PRESETS = [
-    { id: 'A', name: '황금 혼합',   pitch: 22, pitchN: 38, fov: 46, dist: 3.10, tgtY: 0.46, tgtFwd: 0.50, tgtSide: 0.08, side: 0.30, kT: 4.2, yawT: 0.46, yawMax: 62, dead: 10, zoneT: 0.30, margin: 0.35, armSpd: 1.8, minArm: 0.50 },
-    { id: 'B', name: '위쪽 안정형', pitch: 35, pitchN: 48, fov: 38, dist: 4.00, tgtY: 0.42, tgtFwd: 0.30, tgtSide: 0.00, side: 0.00, kT: 3.8, yawT: 0.42, yawMax: 55, dead: 10, zoneT: 0.30, margin: 0.35, armSpd: 1.8, minArm: 0.55 },
-    { id: 'C', name: 'GTA 밀착형',  pitch: 14, pitchN: 24, fov: 54, dist: 2.35, tgtY: 0.42, tgtFwd: 0.55, tgtSide: 0.10, side: 0.26, kT: 4.6, yawT: 0.50, yawMax: 68, dead: 10, zoneT: 0.34, margin: 0.22, armSpd: 2.0, minArm: 0.46 },
-    { id: 'D', name: '시네마틱형',  pitch: 20, pitchN: 42, fov: 58, dist: 3.20, tgtY: 0.45, tgtFwd: 0.45, tgtSide: 0.10, side: 0.55, kT: 3.6, yawT: 0.54, yawMax: 58, dead: 10, zoneT: 0.33, margin: 0.35, armSpd: 1.6, minArm: 0.50 }
+    { id: 'A', name: '동숲+B',      rec: true, pitch: 22, pitchN: 48, fov: 46, dist: 3.10, tgtY: 0.46, tgtFwd: 0.50, tgtSide: 0.08, side: 0.30, sideN: 0.85, kT: 4.2, yawT: 0.46, yawMax: 62, dead: 10, zoneT: 0.30, margin: 0.35, armSpd: 1.8, minArm: 0.50 },
+    { id: 'B', name: '스타듀 45°',  pitch: 45, pitchN: 45, fov: 38, dist: 4.20, tgtY: 0.44, tgtFwd: 0.20, tgtSide: 0.00, side: 0.45, sideN: 0.85, kT: 3.8, yawT: 0.42, yawMax: 55, dead: 10, zoneT: 0.30, margin: 0.35, armSpd: 1.8, minArm: 0.55 },
+    { id: 'C', name: '탑다운 65°',  pitch: 35, pitchN: 65, fov: 46, dist: 4.00, distN: 5.00, tgtY: 0.34, tgtFwd: 0.30, tgtSide: 0.00, side: 0.20, sideN: 0.85, kT: 4.0, yawT: 0.46, yawMax: 60, dead: 10, zoneT: 0.32, margin: 0.30, armSpd: 1.8, minArm: 0.55 },
+    { id: 'D', name: '자유+견사만',  free: true, pitch: 50, pitchN: 48, fov: 50, dist: 3.20, tgtY: 0.46, tgtFwd: 0.00, tgtSide: 0.00, side: 0.00, sideN: 1.00, kT: 4.2, yawT: 0.46, yawMax: 60, dead: 10, zoneT: 0.30, margin: 0.35, armSpd: 1.8, minArm: 0.50, zoomMin: 0.35, zoomMax: 3.0 }
   ];
-  var AUTO = { on: false, idx: 0, n: 0, raw: 0, tYaw: 0, followTheta: 0, armNow: 0, armHit: '', lastWant: 0, manualUntil: 0, eff: null, simT: 0,
-    dbg: { zone: 'wide', pitch: 0, manual: false } };
+  var AUTO = { on: false, idx: 0, n: 0, raw: 0, tYaw: 0, followTheta: 0, dTheta: 0, armNow: 0, armHit: '', lastWant: 0, manualUntil: 0, eff: null, simT: 0,
+    dbg: { zone: 'wide', pitch: 0, manual: false, free: false } };
   var AUTO_Z = { t: 0, avg: 0, rects: null };
   var AUTO_TR_DUR = 0.85;   /* 자동 프리셋 전환 보간 (0.85s) — 장소 전환은 zoneT τ 0.30~0.34s(95% 까지 ~0.9~1.0s) */
   var AUTO_ARM_DBG = { allow: 0, want: 0, t: 1 };
@@ -20859,9 +20935,9 @@ cat:[
     if (tag === 'bigroom' || tag === 'bigdiv') return 1.15;
     if (tag === 'blueshed') return 0.95;
     if (tag === 'mungkeu' || tag === 'kkomul' || tag === 'jjokomi' || tag === 'cat') return 1.05;
-    if (tag.indexOf('kennel') === 0) return KEN_H;        /* 0.85 — 견사 칸 철조망 */
-    if (tag.indexOf('ext') === 0) return EXT_H;           /* 0.85 — 외부견사·간이견사 철조망 */
-    if (tag === 'fence' || tag === 'gate') return YARD_FENCE_H;   /* 1.00 — 운동장 초록 메시 펜스 */
+    if (tag.indexOf('kennel') === 0) return KEN_H - 0.10;        /* 0.75 (실제 0.85) — 견사 칸 철조망: 45~65°로 내려다볼 때 꼭대기 위로 넘어 보이게 0.10 여유 */
+    if (tag.indexOf('ext') === 0) return EXT_H - 0.10;           /* 0.75 — 외부견사·간이견사 철조망 */
+    if (tag === 'fence' || tag === 'gate') return YARD_FENCE_H - 0.10;   /* 0.90 (실제 1.00) — 운동장 초록 메시 펜스 */
     if (tag.indexOf('plot') === 0) return 0.24;
     return 0;
   }
@@ -20939,12 +21015,13 @@ cat:[
     var e = AUTO.eff;
     if (!e || !e._auto) e = AUTO.eff = { id: '', label: '', kind: 'behind', _auto: true };
     e.label = '자동 ' + ap.id + ' · ' + ap.name; e.id = 'auto' + ap.id;
-    e.kind = 'behind'; e.side = (ap.side || 0) * (1 - 0.85 * AUTO.n);   /* 좁은 곳에서는 정후방으로 — 옆으로 비껴 벽에 먼저 걸리지 않게 */
+    e.kind = 'behind'; e.side = (ap.side || 0) * (1 - (ap.sideN != null ? ap.sideN : 0.85) * AUTO.n);   /* 좁은 곳에서는 정후방으로 — 옆으로 비껴 벽에 먼저 걸리지 않게 (B 는 사선 유지) */
     e.pitch = ap.pitch + (ap.pitchN - ap.pitch) * AUTO.n;
-    e.fov = ap.fov; e.dist = ap.dist; e.tgtY = ap.tgtY;
+    e.fov = ap.fov; e.dist = ap.dist + ((ap.distN != null ? ap.distN : ap.dist) - ap.dist) * AUTO.n; e.tgtY = ap.tgtY;
     e.tgtFwd = (ap.tgtFwd || 0) * (1 - 0.75 * AUTO.n);    /* 좁은 곳에서는 목표점을 캐릭터 쪽으로 당겨 — 좁은 칸에서도 캐릭터가 화면에 남게 */
     e.tgtSide = (ap.tgtSide || 0) * (1 - 0.6 * AUTO.n);
-    e.zoomMin = 0.5; e.zoomMax = 2.2; e.kT = ap.kT || 4.2; e.kA = 4.0; e.centerPull = false; e.azCands = null;
+    e.zoomMin = (ap.zoomMin != null) ? ap.zoomMin : 0.5; e.zoomMax = (ap.zoomMax != null) ? ap.zoomMax : 2.2; e.kT = ap.kT || 4.2; e.kA = 4.0; e.centerPull = false; e.azCands = null;
+    e.free = !!ap.free;
     e._ap = ap;
     return e;
   }
@@ -20953,8 +21030,8 @@ cat:[
     AUTO.simT += dtc;
     var dragging = false;
     try { dragging = !!(CAMROT.dragging || S.camDragging); } catch (e0) {}
-    if (dragging) AUTO.manualUntil = now + 1500;                   /* 손으로 드래그 → 1.5s 수동 시점 존중 */
-    var manual = now < AUTO.manualUntil;
+    if (dragging && !ap.free) AUTO.manualUntil = now + 1500;       /* 손으로 드래그 → 1.5s 수동 시점 존중 (D 자유는 손 각도 그대로 · 견사만 자동) */
+    var manual = ap.free ? false : (now < AUTO.manualUntil);
     if (now - AUTO_Z.t > 120 || !AUTO_Z.t){
       AUTO_Z.t = now;
       var hpx = (S.human && S.human.root) ? S.human.root.position.x : CV.tgt.x;   /* 캐릭터 실제 발 위치 기준 (카메라 타깃은 앞쪽으로 치우침) */
@@ -20967,13 +21044,21 @@ cat:[
       AUTO.n += (AUTO.raw - AUTO.n) * kz;
       if (Math.abs(AUTO.raw - AUTO.n) < 0.003) AUTO.n = AUTO.raw;
     }
+    if (ap.free){
+      /* D · 자유+견사만 자동: yaw 는 사용자가 돌린 세계 좌표 각도 그대로 (AUTO.dTheta + CAMROT.delta) — 자동 추적 0.
+         피치는 cvFrame 에서 dphi*(1-n) 로 반영 → 밖은 손 각도 100% · 견사 안은 48° 로 수렴 · 나오면 원래 각도 복귀 */
+      AUTO.dbg.manual = false; AUTO.dbg.free = true;
+      AUTO.dbg.pitch = ap.pitch + (ap.pitchN - ap.pitch) * AUTO.n;
+      return;
+    }
+    AUTO.dbg.free = false;
     /* yaw 데드존 10° — 작은 좌우 지그재그·순간 떨림은 무시 */
     var yaw = (S.human && S.human.root) ? S.human.root.rotation.y : 0;
     var dz = deg(ap.dead || 10);
     var de = Math.atan2(Math.sin(yaw - AUTO.tYaw), Math.cos(yaw - AUTO.tYaw));
     if (Math.abs(de) > dz) AUTO.tYaw = yaw;
     /* 지수 감쇠 + 최대 각속도 상한 — 유턴해도 휙 돌지 않는다 */
-    var thi = AUTO.tYaw + Math.PI + (ap.side || 0) * (1 - 0.85 * AUTO.n);   /* 좁은 곳에서는 정후방으로 */
+    var thi = AUTO.tYaw + Math.PI + (ap.side || 0) * (1 - (ap.sideN != null ? ap.sideN : 0.85) * AUTO.n);   /* 좁은 곳에서는 정후방으로 (B 는 사선 유지) */
     var dth = thi - AUTO.followTheta; dth = Math.atan2(Math.sin(dth), Math.cos(dth));
     var alpha = 1 - Math.exp(-dtc / Math.max(0.08, ap.yawT));
     var step = dth * alpha;
@@ -21009,11 +21094,19 @@ cat:[
     AUTO.tYaw = yaw0;
     AUTO.followTheta = yaw0 + Math.PI + (ap.side || 0);
     AUTO.dbg.pitch = ap.pitch + (ap.pitchN - ap.pitch) * AUTO.n;
-    CV.curTheta = AUTO.followTheta; CV.curPhi = deg(90 - AUTO.dbg.pitch);
+    if (ap.free){
+      /* D: 지금 보던 각도를 사용자 자유 각도로 그대로 물려받는다 (전환 시 점프 0 · 사용자 피치 = 50° - dphi) */
+      AUTO.dTheta = CV.curTheta;
+      var elev0 = 90 - (CV.curPhi * 180 / Math.PI);
+      if (!isFinite(elev0)) elev0 = 50;
+      elev0 = Math.max(4, Math.min(86, elev0));
+      CAMROT.delta = 0; CAMROT.dphi = (50 - elev0) * Math.PI / 180;
+    } else AUTO.dTheta = 0;
+    CV.curTheta = ap.free ? AUTO.dTheta : AUTO.followTheta; CV.curPhi = deg(90 - AUTO.dbg.pitch);
     var can = !!(S.camera && S.controls && S.camerasReady && S.human);
     if (can && CV.ready && prev !== idx && !silent)
       CV.tr = { t: 0, dur: AUTO_TR_DUR, fromPos: S.camera.position.clone(), fromTgt: S.controls.target.clone(), fromFov: S.camera.fov, fromNear: S.camera.near };
-    if (!silent){ try { toast('자동 카메라 ' + ap.id + ' · ' + ap.name); } catch (e3) {} }
+    if (!silent){ try { toast('자동 카메라 ' + ap.id + ' · ' + ap.name + (ap.rec ? ' (추천)' : '')); } catch (e3) {} }
     try { w3tSyncHud(); } catch (e4) {}
     return AUTO.idx;
   }
@@ -21041,6 +21134,7 @@ cat:[
   }
   function cvBaseAngles(pIn){
     var p = pIn || ((typeof AUTO !== 'undefined' && AUTO.on && CV.eff && CV.eff._auto) ? CV.eff : CV_PRESETS[CV.idx]);
+    if (p && p.free) return { theta: (typeof AUTO !== 'undefined' ? (AUTO.dTheta || 0) : 0), phi: deg(90 - 50) };   /* D 자유: 세계 고정 yaw + 사용자 피치 기준 50° */
     var H = S.human, yaw = H ? H.root.rotation.y : 0;
     var th;
     if (p.kind === 'abs') th = deg(p.theta);
@@ -21178,7 +21272,7 @@ cat:[
     var rx = -Math.cos(yaw), rz = Math.sin(yaw);         /* 캐릭터 오른쪽 */
     var b = cvBaseAngles(p);
     var thetaBase = b.theta, phiBase = b.phi;
-    if (autoOn){ thetaBase = AUTO.followTheta; phiBase = deg(90 - p.pitch); }
+    if (autoOn){ thetaBase = p.free ? AUTO.dTheta : AUTO.followTheta; phiBase = deg(90 - p.pitch); }
 
     /* ---- 뷰별 목표점 ---- */
     var tx = hx, ty = (p.tgtY != null ? p.tgtY : 0.32), tz = hz;
@@ -21225,6 +21319,7 @@ cat:[
     /* ---- 드래그 틸트(dphi) ---- */
     var dph = CAMROT.dphi || 0;
     if (p.kind === 'fp') dph = Math.max(-0.45, Math.min(0.45, dph));
+    else if (autoOn && p.free) dph = dph * (1 - AUTO.n);   /* D: 밖 = 손이 돌린 각도 100% 그대로 · 견사 안은 48° 로 수렴 · 나오면 원래 각도 복귀 */
     else if (FREE.on) dph = Math.max(deg(FREE_PITCH_MIN) - phiBase, Math.min(deg(FREE_PITCH_MAX) - phiBase, dph));
     else dph = Math.max(-CAM_TILT_LIM, Math.min(CAM_TILT_LIM, dph));
     var wantPhi = phiBase + dph;
@@ -21246,7 +21341,7 @@ cat:[
     /* ---- 회전(드래그 delta) 반영 ---- */
     var wantTheta = thetaBase + CAMROT.delta;
     if (autoOn){
-      CV.curTheta = AUTO.followTheta + CAMROT.delta;   /* 추적 yaw 는 이미 감쇠+각속도 상한 · 드래그 회전은 기존처럼 즉시 */
+      CV.curTheta = (p.free ? AUTO.dTheta : AUTO.followTheta) + CAMROT.delta;   /* A~C 추적 yaw(감쇠+각속도 상한) · D 사용자가 돌린 세계 yaw 그대로 · 드래그 회전은 즉시 */
     } else if (p.kind === 'abs' || p.kind === 'fp' || FREE.on){
       CV.curTheta = wantTheta;
     } else {
@@ -21366,6 +21461,7 @@ cat:[
     return {
       on: CV.on, ready: CV.ready, idx: CV.idx, n: CV_PRESETS.length, id: p.id, label: p.label, fov: p.fov, kind: p.kind,
       auto: (typeof AUTO !== 'undefined') ? { on: autoOn, idx: AUTO.idx, id: autoOn ? AUTO_PRESETS[AUTO.idx - 1].id : null, name: autoOn ? AUTO_PRESETS[AUTO.idx - 1].name : null,
+        free: !!(autoOn && AUTO_PRESETS[AUTO.idx - 1].free), dThetaDeg: +(AUTO.dTheta * 180 / Math.PI).toFixed(1), userPitchDeg: +(50 - (CAMROT.dphi || 0) * 180 / Math.PI).toFixed(1), effPitch: +(90 - CV.curPhi * 180 / Math.PI).toFixed(1),
         pitch: +(AUTO.dbg.pitch || 0).toFixed(1), n: +AUTO.n.toFixed(3), raw: +AUTO.raw.toFixed(3), zone: AUTO.dbg.zone, zoneAvg: +AUTO_Z.avg.toFixed(3),
         arm: +AUTO.armNow.toFixed(3), hit: AUTO.armHit || '', hitT: +(AUTO_ARM_DBG.t || 1).toFixed(3), allow: +AUTO_ARM_DBG.allow.toFixed(3),
         manual: !!AUTO.dbg.manual, followThetaDeg: +(AUTO.followTheta * 180 / Math.PI).toFixed(1), tYawDeg: +(AUTO.tYaw * 180 / Math.PI).toFixed(1), simT: +AUTO.simT.toFixed(3),
@@ -21420,7 +21516,21 @@ cat:[
     freezeAnim: function(on){ on = !!on; try { if (S.human && S.human.mixer) S.human.mixer.timeScale = on ? 0 : 1; if (W3T.pet && W3T.pet.mixer) W3T.pet.mixer.timeScale = on ? 0 : 1; } catch (eFr) {} return on; },
     state: w3tState,
     camViews: { count: CV_PRESETS.length, labels: CV_PRESETS.map(function(p){ return p.label; }), set: cvSet, step: cvStep, hide: cvSetHidden, state: cvState },
-    camAuto: { presets: AUTO_PRESETS.map(function(p){ return { id: p.id, name: p.name, pitch: p.pitch, pitchN: p.pitchN, fov: p.fov, dist: p.dist, yawMax: p.yawMax, armSpd: p.armSpd, margin: p.margin }; }), set: autoSet, state: function(){ return cvState().auto; }, zoneAt: function(x, z){ return { n: +autoNarrowRaw(x, z).toFixed(3), avg: +AUTO_Z.avg.toFixed(3) }; } }
+    camAuto: { presets: AUTO_PRESETS.map(function(p){ return { id: p.id, name: p.name, free: !!p.free, rec: !!p.rec, pitch: p.pitch, pitchN: p.pitchN, fov: p.fov, dist: p.dist, distN: p.distN != null ? p.distN : p.dist, side: p.side || 0, sideN: p.sideN != null ? p.sideN : 0.85, yawMax: p.yawMax, armSpd: p.armSpd, margin: p.margin }; }), set: autoSet, state: function(){ return cvState().auto; }, zoneAt: function(x, z){ return { n: +autoNarrowRaw(x, z).toFixed(3), avg: +AUTO_Z.avg.toFixed(3) }; } },
+    walkOff: { stop: function(talk){ return v4WalkCancel(talk !== false); }, state: function(){
+      var el = document.getElementById('w3tWalkRow'), bt = document.getElementById('w3tWalkOff');
+      return { active: v4WalkActive(), strolling: !!S.strolling, strollPaused: !!S.strollPaused, phase: (typeof ESCORT !== 'undefined' ? ESCORT.phase : 'idle'),
+        guest: !!(typeof ESCORT !== 'undefined' && ESCORT.guest), guestRootInScene: !!(typeof ESCORT !== 'undefined' && ESCORT.guest && ESCORT.guest.root && ESCORT.guest.root.parent),
+        kennel: (typeof ESCORT !== 'undefined' && ESCORT.k) ? ESCORT.k.id : null, kennelOut: (typeof ESCORT !== 'undefined' && ESCORT.k) ? !!ESCORT.k.guestOut : null,
+        kennelItemsVisible: (typeof ESCORT !== 'undefined' && ESCORT.k) ? ESCORT.k.items.filter(function(it){ return it && it.root && it.root.visible; }).length : null,
+        guestName: (typeof ESCORT !== 'undefined' && ESCORT.guestName) || '', walkId: (typeof ESCORT !== 'undefined' ? ESCORT.walkId : ''),
+        queue: v4CareQueue().filter(function(e){ return e && e.kind === 'walk'; }).map(function(e){ return { id: e.id, name: e.name }; }),
+        detour: (typeof V4DETOUR !== 'undefined') ? !!V4DETOUR.active : false,
+        leash: (function(){ try { return { visible: !!LEASH.visible, mesh: !!(LEASH.mesh && LEASH.mesh.visible), d: +V37LEASH.d.toFixed(3) }; } catch (e0) { return null; } })(),
+        mode: S.mode, human: S.human ? [+S.human.root.position.x.toFixed(2), +S.human.root.position.z.toFixed(2)] : null,
+        humanMoving: (function(){ try { var h = (MOVE_ON && window.Movement) ? Movement.get('human') : null; return h ? +(h.frameSpd || 0).toFixed(3) : null; } catch (e1) { return null; } })(),
+        rowHidden: el ? !!el.hidden : null, rowText: (document.getElementById('w3tWalkLb') || {}).textContent || '', btnText: bt ? bt.textContent : '',
+        lastCancel: (typeof V4WALK !== 'undefined' && V4WALK.lastCancel) ? V4WALK.lastCancel : null }; } }
   };
   w3tInit();
 
