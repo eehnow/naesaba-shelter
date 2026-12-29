@@ -7371,6 +7371,7 @@ cat:[
   }
   function updateFx(dt){
     try { _v36ToolTick(dt); } catch (eTool) {}
+    try { v4TapFxTick(dt); } catch (eTfx) {}   // 9차 ⑤
     // 스케일 팝
     for (var i = P2.fx.length - 1; i >= 0; i--){
       var f = P2.fx[i];
@@ -7875,6 +7876,44 @@ cat:[
     toast('소품을 기본 위치로 되돌렸어요');
     return opCoords();
   }
+  /* 9차 ⑤: 바닥 탭 이펙트 — 부드러운 링 1장 + 흙먼지 퍼프 6개(Points 1개). 한 번만 만들고 재사용 · 추가 드로우콜 2 */
+  var V4TFX = { ring: null, puffs: null, N: 6, dur: 0.62, t: 0, active: false, x: 0, z: 0, count: 0 };
+  function v4TapFxTex(ring){
+    var c = cvs(64, 64), g = c.g, r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    (ring ? [[0, 0], [0.62, 0.10], [0.82, 1], [0.90, 0.75], [1, 0]] : [[0, 0.95], [0.45, 0.6], [1, 0]]).forEach(function(s){ r.addColorStop(s[0], 'rgba(255,255,255,' + s[1] + ')'); });
+    g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c.c);
+  }
+  function v4TapFxInit(){
+    var ring = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: v4TapFxTex(true), color: '#fff3d2', transparent: true, opacity: 0, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2; ring.renderOrder = 2;
+    var pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(V4TFX.N * 3), 3));
+    var puffs = new THREE.Points(pg, new THREE.PointsMaterial({ map: v4TapFxTex(false), color: '#f6e8c8', size: 0.2, sizeAttenuation: true, transparent: true, opacity: 0, depthWrite: false }));
+    puffs.renderOrder = 3;
+    [ring, puffs].forEach(function(o){ o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false; o.visible = false; S.scene.add(o); });
+    V4TFX.ring = ring; V4TFX.puffs = puffs;
+  }
+  function v4TapFxAt(x, z){
+    if (!V4TFX.ring) v4TapFxInit();
+    V4TFX.x = x; V4TFX.z = z; V4TFX.t = 0; V4TFX.active = true; V4TFX.count++;
+    V4TFX.ring.position.set(x, 0.034, z); V4TFX.puffs.position.set(x, 0, z);
+    V4TFX.ring.visible = V4TFX.puffs.visible = true;
+    v4TapFxTick(0);
+  }
+  function v4TapFxTick(dt){
+    if (!V4TFX.active) return;
+    V4TFX.t += dt;
+    var k = Math.min(1, V4TFX.t / V4TFX.dur), e = 1 - (1 - k) * (1 - k), p = V4TFX.puffs.geometry.attributes.position;
+    V4TFX.ring.scale.setScalar(0.16 + 0.56 * e); V4TFX.ring.material.opacity = 0.62 * (1 - k * k);
+    for (var i = 0; i < V4TFX.N; i++){
+      var a = i / V4TFX.N * Math.PI * 2 + V4TFX.count * 0.7, r = (0.06 + 0.17 * e) * (i % 2 ? 1 : 0.78);
+      p.setXYZ(i, Math.cos(a) * r, 0.05 + (i % 2 ? 0.08 : 0.12) * e, Math.sin(a) * r);
+    }
+    p.needsUpdate = true;
+    /* Points 크기는 카메라 화각을 반영하지 않음 → 이 게임의 좁은 화각(9°)만큼 보정해야 월드 크기(0.13~0.25 wu)로 보인다 */
+    V4TFX.puffs.material.size = (0.13 + 0.12 * e) / Math.tan(S.camera.fov * Math.PI / 360); V4TFX.puffs.material.opacity = 0.72 * (1 - k * k);
+    if (k >= 1){ V4TFX.active = false; V4TFX.ring.visible = V4TFX.puffs.visible = false; }
+  }
   function initTapWalk(){
     var el = S.renderer.domElement;
     el.addEventListener('pointerdown', function(e){
@@ -7897,7 +7936,7 @@ cat:[
       if (P2.ready && pickInteractive(e.clientX, e.clientY)) return;   // v3.1: 밭·똥·강아지 탭 상호작용
       try { v37CloseTransient(); } catch (eTr) {}   // v3.8 (#71/#70): 빈 땅 탭 → ↻·통합바·팝업 즉시 숨김
       var gp = screenToGround(e.clientX, e.clientY);
-      if (gp) startTapWalk(gp.x, gp.z);
+      if (gp){ var tw = startTapWalk(gp.x, gp.z); if (tw){ try { v4TapFxAt(isFinite(tw.x) ? tw.x : gp.x, isFinite(tw.z) ? tw.z : gp.z); } catch (eTfx) {} } }   // 9차 ⑤: 실제로 걸어가기 시작했을 때만
     }
     el.addEventListener('pointerup', endPointer);
     /* v4 (2026-12-27): 손가락·마우스를 DOM(미니 액션 바 버튼 등) 위에서 떼도 탭 상태가 끼지 않게 */
@@ -19691,6 +19730,7 @@ cat:[
               offSvgShown: (function(){ var o = document.querySelector('#v4-bgm-toggle .v4-bgm-off'); return o ? getComputedStyle(o).display !== 'none' : null; })(),
               onSvgShown: (function(){ var o = document.querySelector('#v4-bgm-toggle .v4-bgm-on'); return o ? getComputedStyle(o).display !== 'none' : null; })() }; },
           v4ToastState: function(){ var t = document.getElementById('v4toast'); if (!t) return null; var cs = window.getComputedStyle ? getComputedStyle(t) : null; return { cls: t.className, text: t.textContent, display: cs ? cs.display : null, visibility: cs ? cs.visibility : null, t0: t.__t0 || 0, ng: !!t.__ng, ms: V4TQ.ms, shownAt: V4TQ.shownAt, queue: V4TQ.list.map(function(q){ return { text: q.text, key: q.key, ms: q.ms }; }), guardMs: V4TOAST_GUARD_MS }; },
+          get v4TapFx(){ return { count: V4TFX.count, active: V4TFX.active, x: V4TFX.x, z: V4TFX.z, t: V4TFX.t, ring: !!V4TFX.ring, puffs: V4TFX.puffs ? V4TFX.N : 0 }; },
           v4ToastInvoke: function(txt){ v4Toast(txt || '테스트', null, 4000, 'qa'); return true; },
           v4ToastDo: function(txt, fn, ms, key, noGuard){ v4Toast(txt || '테스트', fn || null, ms || 4000, key || 'qa', !!noGuard); return window.__world.v4ToastState(); },
           npcOutfits: function(){ return (ROSTER.npcs || []).map(function(n){ var o = n.npcOutfits || {}; return { key: n.key, name: n.name, outfits: Object.keys(o), items: Object.keys(o).map(function(k){ var m = o[k]; return { id: k, vis: !!(m && m.visible), parent: !!(m && m.parent), verts: m && m.geometry && m.geometry.attributes && m.geometry.attributes.position ? m.geometry.attributes.position.count : 0 }; }) }; }); },
