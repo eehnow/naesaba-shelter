@@ -10,7 +10,7 @@
    · 밖에서 root 를 몰래 바꾸면 다음 tick 첫머리에 stats.external 로 잡는다.
    · 빌드 없는 ES5 IIFE · window.Movement · 롤백은 index.html 의 ?move=0 (window.MOVEMENT_ON = false).
    ── 2·3단계 ────────────────────────────────────────────────────────────
-   · Routes : 산책 구역 추첨(정문 밖 논길 50 · 운동장 20 · 보호소 나머지 20 · 논/밭/화단 10). 좌표·길찾기는 index.html 이 맡는다.
+   · Routes : 산책 구역 추첨(정문 밖 흙길·논길 80 · 운동장 10 · 보호소 나머지 5 · 논/밭/화단 5 · 봉성포천 0). 좌표·길찾기는 index.html 이 맡는다.
    · stroll : 컨트롤러가 준 앞쪽 지점(pt)을 따라간다 — 벽·하천 충돌을 그대로 통과시켜 정문·논길에서도 뚫고 지나가지 않는다.
    · hold / act : 산책 위에 잠깐 올리는 멈춤(사람)·개성 동작(강아지: 냄새 맡기·휴식·인사). 감속해서 멈추고 천천히 돌아본다.
    · Work   : 작업 보상 장부 — begin → (동작 끝) → 1회 지급. 중간에 cancel 하면 지급 0 · 같은 키 중복 시작 거절.
@@ -18,7 +18,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = 'mv3.0';
+  var VERSION = 'mv4.0';
 
   /* ── 설정 (1 wu = 2 m · 기존 V49_LOOP.speed 0.55 wu/s · TAPMOVE.speed 0.64 wu/s 와 같은 단위) ── */
   var CFG = {
@@ -34,10 +34,24 @@
       maxYawWalk: 4.5, maxYawGallop: 6.5, maxYawWork: 2.0,
       idleEnter: 0.08, walkEnter: 0.16, gallopEnter: 0.90, gallopExit: 0.70,
       hold: 0.18, stop: 0.03, R: 0.20, basisYawRate: 6.0,
-      minWalk: 0.16, catchupErr: 0.85, catchupMul: 1.35, catchupMax: 1.15, catchupFloor: 0.55
+      minWalk: 0.16, catchupErr: 0.85, catchupMul: 1.35, catchupMax: 1.6, catchupFloor: 0.55   // 12-29: 1.15 → 1.6 — 산책 중 탭하면 사람이 1.18 로 달리므로 아이가 뒤처져 목줄에 끌려가지 않게
     },
-    heel: { behind: 0.36, left: 0.28 },     // 사람 basisYaw 기준 뒤 0.36 · 왼쪽 0.28 (빗변 ~0.46)
+    heel: { behind: 0.36, left: 0.28,       // 사람 basisYaw 기준 뒤 0.36 · 왼쪽 0.28 (빗변 ~0.46)
+      gain: 2.4,                             // 슬롯 오차 1 wu 당 더하는 속도(wu/s)
+      accel: 2.2, decel: 3.0,                // 산책 추종 가감속(wu/s²) — 급출발·급정지 0
+      basisK: 6, basisRate: 2.6,             // 슬롯 방향 평활(1/s) · 최대 회전(rad/s) — 모퉁이에서 슬롯이 휙 돌지 않게
+      yawK: 8, turnMin: 0.35, fwdMin: 0.25,  // 회전 평활(1/s) · 크게 돌 때/사람보다 앞섰을 때 남기는 속도 비율
+      space: 0.42, spaceK: 6,                // 사람과 이보다 가까우면 비켜서는 거리 · 세기(1/s)
+      restIn: 0.05, restOut: 0.14 },         // 사람이 멈췄을 때 쉬기 시작/다시 움직이기 거리(히스테리시스)
+    leash: { anchorK: 10, dead: 0.01, k: 12, vMax: 1.0, hard: 0.35 },   // 8차: 손 앵커 평활(1/s) · 데드존 · 당김 감쇠(1/s) · 당김 최대속도(wu/s) · 절대 상한 여유(0.60+0.35)
     hold: { decel: 1.9, yaw: 1.5 },         // 산책 중 멈춤: 감속도(wu/s²) · 돌아보는 각속도(rad/s)
+    stall: { t: 0.6, moved: 0.02, err: 0.35,   // 14차 ②: 이만큼(초) 동안 이만큼(wu)도 못 움직였는데 목표가 이보다 멀면 '끼임'
+      check: 0.12, push: 0.03, stepLen: 0.09,  // 직선이 막혔는지 살피는 간격(초) · 충돌 보정이 이보다 크면 막힘 · 훑는 간격(wu)
+      trail: 80, see: 48, near: 0.10,          // 기억할 발자취 수(약 9.6 wu) · 한 번에 훑는 발자취 수 · 경유점 도착 거리
+      floor: 0.50,                             // 우회할 때 최저 걸음 속도
+      far: 0.70, back: 0.55,                   // 사람과 이보다 멀 때만 우회 시작 · 이 안으로 들어오면 바로 끝 (붙어 있으면 막힌 것이 아니다)
+      slowT: 1.5, slowMoved: 0.10,             // 제자리에서 떨기만 하는 경우: 이만큼(초) 동안 이만큼(wu) 안에서만 맴돌면 끼임
+      retry: 1.0, gain: 0.05, cool: 1.5 },     // 우회 중 이 시간(초)마다 남은 길이 이만큼(wu) 줄어야 계속 · 아니면 버리고 이만큼(초) 평소 heel 로만
     strollYaw: 2.6,                          // 산책 중 사람 최대 각속도(rad/s) — 모퉁이에서 휙 돌지 않게
     bigJump: 0.15,                           // 한 프레임 이동이 이보다 크면 순간이동으로 기록
     yawSlack: 0.03                           // Δyaw 허용 여유(rad)
@@ -48,6 +62,7 @@
   var human = null;      // 사람 액터
   var dog = null;        // 동행견 액터 (ESCORT.guest)
   var leash = null;      // 목줄 한계(0.60) 클램프 요청 — v35UpdateLeash 가 넣고 commit 이 강아지 이동에 적용
+  var anchor = null;     // 8차: 평활된 손 앵커 { ox, oz(사람 기준), x, z(월드), of(대상 강아지) } — 목줄이 꺼지거나 대상이 바뀌면 새로 시작
   var time = 0;
   var lastTick = { dt: 0, t: 0 };
 
@@ -56,6 +71,8 @@
     yawJumps: 0, flutter: 0, moonwalk: 0, doubleWrite: 0, writeMax: 0,
     external: 0, riverHits: 0, riverBlocks: 0, bigJumps: 0, collisionPush: 0,
     transitions: 0, guestAnimCalls: 0, holds: 0, acts: 0, actKinds: {},
+    leashPulls: 0, leashHard: 0, leashMaxOver: 0, leashD: null,
+    stalls: 0, stallFixes: 0, stallTrail: 0, stallWay: 0, stallDrops: 0, stallSamples: [],   // 14차 ②: 끼임 감지 · 풀린 횟수(발자취로 / 경유점으로) · 우회를 버린 횟수
     yawSamples: [], flutterSamples: [], moonSamples: [], externalSamples: [],
     riverSamples: [], bigJumpSamples: [], pushSamples: [], doubleSamples: [], transitionLog: []
   };
@@ -100,11 +117,49 @@
     if (hooks.groundY){ try { dog.root.position.y = hooks.groundY('dog'); } catch (e) {} }
     return dog;
   }
-  function unbindDog(){ dog = null; leash = null; }
+  function unbindDog(){ dog = null; setLeash(null); }
 
   /* 목줄 한계 요청 — v35UpdateLeash 가 매 프레임 손(A)·목(B) 좌표와 최대 거리를 넣어 주면
      commit 이 강아지 이동 뒤에 B 도 같이 이동한다고 보고 초과분만큼 사람 쪽으로 당긴다 (단일 기록 유지) */
-  function setLeash(req){ leash = (req && req.on) ? req : null; }
+  function setLeash(req){ leash = (req && req.on) ? req : null; if (!leash){ anchor = null; stats.leashD = null; } }
+
+  /* 8차: 손 앵커 평활 — 걸을 때 팔 흔들림만 걸러 낸다.
+     손의 월드 좌표가 아니라 '사람 몸 기준 손 위치'를 평활하므로 사람이 걸어도 앵커가 뒤로 처지지 않는다.
+     사람이 이번 프레임에 움직이기 전에 anchorTick, 움직인 뒤에 anchorPlace 를 부른다 (목줄 메쉬는 실제 손 본 그대로) */
+  function anchorTick(dt){
+    if (!leash || !dog){ anchor = null; return; }
+    var hx = human ? human.root.position.x : 0, hz = human ? human.root.position.z : 0;
+    var ox = leash.ax - hx, oz = leash.az - hz;
+    if (!anchor || anchor.of !== dog) anchor = { ox: ox, oz: oz, x: leash.ax, z: leash.az, of: dog };
+    var k = 1 - Math.exp(-CFG.leash.anchorK * dt);
+    anchor.ox += (ox - anchor.ox) * k; anchor.oz += (oz - anchor.oz) * k;
+  }
+  function anchorPlace(){
+    if (!anchor) return;
+    anchor.x = anchor.ox + (human ? human.root.position.x : 0); anchor.z = anchor.oz + (human ? human.root.position.z : 0);
+  }
+  /* 8차: 목줄 당김 — 데드존 밖 초과분만 지수 감쇠로 부드럽게, 절대 상한(hardCap)을 넘으면 그 안으로 즉시.
+     당긴 자리도 벽·펜스 충돌과 하천 검사를 지난다 */
+  function leashPull(a, px, pz, nx, nz, nyaw, dt){
+    var L = CFG.leash, hardCap = leash.max + L.hard;
+    var ldx = leash.bx + (nx - px) - anchor.x, ldz = leash.bz + (nz - pz) - anchor.z, ld = Math.hypot(ldx, ldz);
+    var over = ld - leash.max, pull = 0, hard = false;
+    if (over > stats.leashMaxOver) stats.leashMaxOver = over;
+    if (over > L.dead){
+      /* 뒤로 끌려가는 모양(문워크) 방지 — 등지고 돌고 있을 때는 당기지 않고 선회를 기다린다 (옆을 볼수록 약하게 → 경계에서 깜빡임 0) */
+      var fwd = -(Math.sin(nyaw) * ldx + Math.cos(nyaw) * ldz) / ld;
+      if (fwd > 0) pull = Math.min(over * (1 - Math.exp(-L.k * dt)), L.vMax * dt) * Math.min(1, fwd / 0.3);
+      if (ld - pull > hardCap){ pull = ld - hardCap; hard = true; }
+    }
+    stats.leashD = ld;
+    if (!(pull > 0)) return [nx, nz];
+    var qx = nx - ldx / ld * pull, qz = nz - ldz / ld * pull;
+    var rr = collideAt(a, nx, nz, qx, qz, CFG.dog.R); qx = rr[0]; qz = rr[1];
+    if (riverHit(qx, qz)) return [px, pz];
+    if (hard) stats.leashHard++; else stats.leashPulls++;
+    stats.leashD = Math.hypot(leash.bx + (qx - px) - anchor.x, leash.bz + (qz - pz) - anchor.z);
+    return [qx, qz];
+  }
 
   /* ── 하드 클램프: 봉선포천(하천) ── */
   function riverHit(x, z){
@@ -167,20 +222,7 @@
     var p = a.root.position;
     var px = p.x, pz = p.z, pyaw = a.root.rotation.y;
     /* 목줄 한계(0.60 wu): 손 ↔ 목 거리가 넘으면 사람 쪽으로 당긴다 — 구 v35UpdateLeash 의 직접 쓰기를 여기로 옮김 */
-    if (a.kind === 'dog' && leash && leash.on){
-      var nckX = leash.bx + (nx - px), nckZ = leash.bz + (nz - pz);
-      var ldx = nckX - leash.ax, ldz = nckZ - leash.az, ld = Math.hypot(ldx, ldz);
-      if (ld > leash.max && ld > 1e-6){
-        /* 뒤로 끌려가는 모양(문워크) 방지 — 등지고 돌고 있을 때는 당기지 않고 선회를 기다린다 */
-        var pdx = -ldx / ld, pdz = -ldz / ld;
-        if (Math.sin(nyaw) * pdx + Math.cos(nyaw) * pdz > 0){
-          /* 한 프레임에 0.06 wu 씩만 부드럽게 당긴다 — 큰 한 번의 당김(순간이동) 0 */
-          var pull = Math.min(ld - leash.max, 0.06);
-          nx += pdx * pull; nz += pdz * pull;
-          if (riverHit(nx, nz)){ nx = px; nz = pz; }
-        }
-      }
-    }
+    if (a.kind === 'dog' && leash && leash.on && anchor){ var lp = leashPull(a, px, pz, nx, nz, nyaw, dt); nx = lp[0]; nz = lp[1]; }
     p.x = nx; p.z = nz;
     if (y != null) p.y = y;
     a.root.rotation.y = nyaw;
@@ -426,6 +468,104 @@
     return { x: nx, z: nz, yaw: yaw, y: hooks.groundY ? hooks.groundY('dog') : null };
   }
 
+  /* ── 14차 ②: 울타리·정문 기둥에 막힌 강아지 우회 ──
+     한 자리에서 실제로 못 움직일 때만 끼어들어 '지금 갈 점'만 바꿔 준다 — 이동·회전·충돌·기록은 heelStep → commit 그대로(단일 기록자).
+     1차 = 사람이 실제로 지나간 발자취 가운데 지금 곧장 보이는 가장 최근 점 (사람이 지나간 길이므로 정문 틈을 반드시 지난다)
+     2차 = index.html 길찾기(hooks.dogRoute) 경유점 — 발자취가 안 보이거나 발자취로도 못 풀 때 */
+  function dogR(x, z){ var R = CFG.dog.R; if (hooks.collR){ try { R = hooks.collR(x, z, R); } catch (e) {} } return R; }
+  function narrowAt(x, z){ return dogR(x, z) < CFG.dog.R - 1e-6; }   // 견사 복도 · 문 안쪽처럼 좁은 반지름을 쓰는 자리
+  function lineBlocked(x0, z0, x1, z1){
+    var S = CFG.stall, d = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(d / S.stepLen));
+    var col = hooks.hasColl && hooks.hasColl() && hooks.collide, px = x0, pz = z0;
+    for (var i = 1; i <= n; i++){
+      var nx = x0 + (x1 - x0) * i / n, nz = z0 + (z1 - z0) * i / n;
+      if (riverHit(nx, nz)) return true;
+      if (col){
+        var R = Math.min(dogR(px, pz), dogR(nx, nz));   // 실제 이동과 같은 반지름(복도·문은 좁은 값) — 표본이 문턱을 건너뛰어도 좁은 쪽으로
+        var rr = hooks.collide(px, pz, nx, nz, R);
+        if (Math.hypot(rr[0] - nx, rr[1] - nz) > S.push) return true;
+      }
+      px = nx; pz = nz;
+    }
+    return false;
+  }
+  function trailPoint(a, px, pz){   // 곧장 보이는 가장 최근 발자취 (오래된 점부터 밟으면 되돌아가므로 최근 점 우선)
+    var T = a.trail, lo = Math.max(0, T.length - CFG.stall.see);
+    for (var i = T.length - 1; i >= lo; i--){
+      if (Math.hypot(T[i].x - px, T[i].z - pz) < CFG.stall.near) return null;   // 이미 그 발자취 위인데 더 최근 점이 안 보인다 → 2차로
+      if (!lineBlocked(px, pz, T[i].x, T[i].z)) return T[i];
+    }
+    return null;
+  }
+  /* 우회 길은 늘 '사람'을 향한다(슬롯은 복도 안쪽·벽 너머에 놓일 수 있다).
+     복도·문 안쪽을 지나는 점은 고르지 않는다 */
+  function pickVia(a, px, pz, skipTrail){
+    var h = human.root.position;
+    var c = skipTrail ? null : trailPoint(a, px, pz);
+    if (c && !narrowAt(c.x, c.z)) return { kind: 'trail', pts: [{ x: c.x, z: c.z }], i: 0 };
+    var r = null; try { r = hooks.dogRoute ? hooks.dogRoute(px, pz, h.x, h.z) : null; } catch (eD) { r = null; }
+    if (!r || !r.length) return null;
+    for (var i = 0; i < r.length; i++) if (narrowAt(r[i].x, r[i].z)) return null;
+    return { kind: 'way', pts: r, i: 0 };
+  }
+  function viaLeft(v, px, pz){   // 지금 우회 길의 남은 거리
+    var d = 0, x = px, z = pz;
+    for (var i = v.i; i < v.pts.length; i++){ d += Math.hypot(v.pts[i].x - x, v.pts[i].z - z); x = v.pts[i].x; z = v.pts[i].z; }
+    return d;
+  }
+  function setVia(st, v, px, pz){ st.via = v; st.left = v ? viaLeft(v, px, pz) : 0; st.left0 = st.left; st.leftT = 0; }
+  function dropVia(st){ st.via = null; st.cool = CFG.stall.cool; st.t = 0; st.slow = 0; stats.stallDrops++; }
+  function stallWatch(a, tx, tz, err, dt){   // → 이번 프레임에 갈 우회점 또는 null
+    var S = CFG.stall, p = a.root.position, px = p.x, pz = p.z, hp = human.root.position, st = a.stall;
+    var D = Math.hypot(hp.x - px, hp.z - pz);
+    if (!st) st = a.stall = { x: px, z: pz, t: 0, sx: px, sz: pz, slow: 0, chk: 0, via: null, left: 0, left0: 0, leftT: 0, cool: 0 };
+    if (D <= S.back){   // 사람 곁이면 우회할 일이 없다
+      if (st.via) fixed(st);
+      st.t = 0; st.slow = 0; st.x = st.sx = px; st.z = st.sz = pz;
+      return null;
+    }
+    if (st.cool > 0) st.cool -= dt;
+    var trying = err > S.err && !a.rest;
+    if (Math.hypot(px - st.x, pz - st.z) > S.moved){ st.x = px; st.z = pz; st.t = 0; }
+    else if (!trying) st.t = 0;
+    else if ((a.yawOff || 0) < 0.6) st.t += dt;   // 제자리에서 도는 중은 끼임이 아니다
+    if (!trying || Math.hypot(px - st.sx, pz - st.sz) > S.slowMoved){ st.sx = px; st.sz = pz; st.slow = 0; } else st.slow += dt;
+    st.chk -= dt;
+    var due = st.chk <= 0; if (due) st.chk = S.check;
+    if (!st.via){
+      /* 실제로 못 움직일 때만 시작한다 — 벽을 타고 미끄러져 들어가는 중(직선은 막혀 보여도 나아가는 중)에는 평소 heel 이 더 잘 지나간다.
+         견사 복도·문 안쪽이 끼어 있으면(사람 또는 강아지) 우회하지 않는다: 우회 길이 복도 안으로 끌고 들어가지 않게 */
+      var frozen = st.t >= S.t;
+      if (D <= S.far || st.cool > 0 || !(frozen || st.slow >= S.slowT)) return null;
+      if (narrowAt(px, pz) || narrowAt(hp.x, hp.z)) return null;
+      setVia(st, pickVia(a, px, pz, false), px, pz);
+      stats.stalls++;
+      pushSample(stats.stallSamples, { t: +time.toFixed(2), why: frozen ? 'stall' : 'slow', by: st.via ? st.via.kind : '', x: +px.toFixed(2), z: +pz.toFixed(2), err: +err.toFixed(2) }, 10);
+      st.t = 0; st.slow = 0;
+      if (!st.via){ dropVia(st); return null; }
+    } else if (due){
+      if (!lineBlocked(px, pz, tx, tz) || (st.via.kind === 'way' && !lineBlocked(px, pz, hp.x, hp.z))){ fixed(st); return null; }   // 곧은 길이 다시 열렸다 → 평소 heel 로
+      if (st.via.kind === 'trail'){   // 나아갈수록 더 최근 발자취가 보인다
+        var c = trailPoint(a, px, pz), q = st.via.pts[0];
+        if (c && (c.x !== q.x || c.z !== q.z)) setVia(st, { kind: 'trail', pts: [{ x: c.x, z: c.z }], i: 0 }, px, pz);
+      }
+    }
+    var v = st.via;
+    while (v.i < v.pts.length && Math.hypot(v.pts[v.i].x - px, v.pts[v.i].z - pz) < S.near) v.i++;
+    st.leftT += dt;
+    if (v.i >= v.pts.length){   // 다 왔는데 아직 막혀 있으면 다음 길을 고른다 (제자리에서 되풀이하지 않게 나아간 만큼만)
+      if (st.left0 < S.near * 2){ dropVia(st); return null; }
+      setVia(st, pickVia(a, px, pz, v.kind === 'trail'), px, pz);
+    } else if (st.leftT >= S.retry){   // 남은 길이 줄지 않는다 → 발자취였으면 길찾기로 한 번, 그것도 아니면 버리고 평소 heel 로
+      var left = viaLeft(v, px, pz);
+      if (left > st.left - S.gain){ if (v.kind === 'trail') setVia(st, pickVia(a, px, pz, true), px, pz); else st.via = null; }
+      else { st.left = left; st.leftT = 0; }
+    }
+    if (!st.via){ dropVia(st); return null; }
+    return st.via.pts[Math.min(st.via.i, st.via.pts.length - 1)];
+  }
+  function fixed(st){ stats.stallFixes++; if (st.via.kind === 'trail') stats.stallTrail++; else stats.stallWay++; st.via = null; st.t = 0; st.slow = 0; }
+
   /* 동행견 heel — 사람의 basisYaw 기준 뒤 0.36 · 왼쪽 0.28 슬롯을 따라간다 (사람 먼저 갱신된 이번 프레임 기준) */
   function heelStep(a, t, dt){
     var sp = CFG.dog, hl = CFG.heel;
@@ -433,6 +573,10 @@
     if (!human){ a.speed = 0; a.maxYawApplied = 0; return { x: px, z: pz, yaw: a.root.rotation.y, y: null }; }
     var hp = human.root.position;
     var basis = (human.basisYaw != null) ? human.basisYaw : human.root.rotation.y;
+    /* 8차: 슬롯 방향을 평활한다 — 사람 진행각의 프레임별 미세한 흔들림이 강아지 머리로 옮지 않게 */
+    if (a.heelBasis == null) a.heelBasis = basis;
+    var bErr = Math.abs(wrapPi(basis - a.heelBasis));
+    a.heelBasis = basis = approachYaw(a.heelBasis, basis, Math.min(hl.basisRate, bErr * hl.basisK), dt);
     var s = Math.sin(basis), c = Math.cos(basis);
     /* 뒤 0.36 · 왼쪽 0.28 (왼쪽 = (cos yaw, -sin yaw)) */
     var sx = hp.x - s * hl.behind + c * hl.left;
@@ -443,14 +587,14 @@
     var lastT = trail.length ? trail[trail.length - 1] : null;
     if (!lastT || Math.hypot(hp.x - lastT.x, hp.z - lastT.z) > 0.12){
       trail.push({ x: hp.x, z: hp.z });
-      if (trail.length > 8) trail.shift();
+      if (trail.length > CFG.stall.trail) trail.shift();   // 14차 ②: 막혔을 때 되밟을 수 있게 길게 기억한다(평소 추종에는 쓰지 않는다)
     }
     while (trail.length > 1 && Math.hypot(px - trail[0].x, pz - trail[0].z) < 0.16) trail.shift();
 
-    var tx = sx, tz = sz;
+    var tx = sx, tz = sz, ux = s, uz = c;   // u = 사람을 따라 나아가는 방향
     if (slotBlocked(sx, sz, sp.R)){
       var ddx = hp.x - px, ddz = hp.z - pz, dd = Math.hypot(ddx, ddz);
-      if (dd > 0.05){ tx = hp.x - ddx / dd * hl.behind; tz = hp.z - ddz / dd * hl.behind; }
+      if (dd > 0.05){ tx = hp.x - ddx / dd * hl.behind; tz = hp.z - ddz / dd * hl.behind; ux = ddx / dd; uz = ddz / dd; }
       else { tx = hp.x - s * hl.behind; tz = hp.z - c * hl.behind; }
       if (hooks.inCorridor && hooks.inCorridor(tx, tz) && hooks.corrZ){
         try { tz = hooks.corrZ(tx); } catch (eC) {}
@@ -460,34 +604,50 @@
       a.trailTrailT = (a.trailTrailT || 0) + dt;
     }
 
-    /* 목줄 한계(0.60) 안쪽으로 슬롯 목표를 맞춘다 — 목표 자체가 목줄 사정거리 밖이면 매 프레임 끌려오며 걸음이 떨리므로
-       목표를 사람 손 쪽으로 살짝 당겨 둔다 (commit 의 목줄 클램프는 안전망으로만 남는다) */
-    if (leash && leash.on){
-      var neckOx = leash.bx - px, neckOz = leash.bz - pz;
-      var lx2 = tx + neckOx - leash.ax, lz2 = tz + neckOz - leash.az;
-      var ld2 = Math.hypot(lx2, lz2), llim = leash.max - 0.02;
-      if (ld2 > llim && ld2 > 1e-6){ var lp2 = ld2 - llim; tx -= lx2 / ld2 * lp2; tz -= lz2 / ld2 * lp2; }
-    }
+    /* 8차: 목표는 슬롯 그대로 두고 목줄은 commit 의 부드러운 당김에 맡긴다 (손 흔들림이 목표점으로 옮지 않게).
+       원하는 속도 = 사람 속도(진행 방향) + 슬롯 오차 × gain → 슬롯에 닿으면 사람과 같은 속도·방향이 되어
+       몇 mm 짜리 오차 방향으로 머리가 홱홱 돌지 않는다 */
     var dx = tx - px, dz = tz - pz, err = Math.hypot(dx, dz);
-    var lead = human.frameSpd || 0;
-    var vmax;
+    var lead = human.frameSpd || 0, still = lead < 0.1;
+    var vx = ux * lead + dx * hl.gain, vz = uz * lead + dz * hl.gain;
+    if (!still){   // 사람보다 앞섰으면 되돌아가지 말고 천천히 걸으며 기다린다
+      var fw = vx * ux + vz * uz, fwLow = lead * hl.fwdMin;
+      if (fw < fwLow && err < sp.catchupErr){ vx += ux * (fwLow - fw); vz += uz * (fwLow - fw); }
+    }
+    /* 사람이 되돌아올 때 겹치지 않게 비켜선다 — 멀어지는 쪽 + 제 자리(왼쪽) 쪽으로 */
+    var ax = px - hp.x, az = pz - hp.z, ad = Math.hypot(ax, az);
+    var near = ad < hl.space && ad > 1e-4;
+    if (near){
+      var rep = (hl.space - ad) * hl.spaceK;
+      vx += (ax / ad + (still ? 0 : c)) * rep; vz += (az / ad - (still ? 0 : s)) * rep;
+    }
+    var want = Math.hypot(vx, vz), vmax;
     if (err > sp.catchupErr) vmax = Math.min(sp.catchupMax, Math.max(sp.catchupFloor, lead * sp.catchupMul));
     else {
-      vmax = Math.max(sp.minWalk, lead + err * 2.4);
+      vmax = Math.max(sp.minWalk, want);
       if (lead < 0.8) vmax = Math.min(vmax, sp.gallopEnter - 0.04);   // 사람이 천천히 걸으면 강아지도 Walk 유지 (걷기↔갤럽 들락날락 0)
+    }
+    a.rest = still && err <= (a.rest ? hl.restOut : hl.restIn);   // 사람이 멈추면 슬롯 근처에서 쉰다 — 문턱 하나로 들락날락하지 않게
+    /* 14차 ②: 울타리·정문 기둥에 막혀 있으면 우회점 쪽으로 걷는다 (열리면 바로 위의 평소 목표로 복귀) */
+    var via = stallWatch(a, tx, tz, err, dt);
+    if (via){
+      vx = via.x - px; vz = via.z - pz; want = Math.hypot(vx, vz); err = Math.max(err, want); near = false; a.rest = false;
+      vmax = Math.min(sp.catchupMax, Math.max(CFG.stall.floor, lead * sp.catchupMul));
+      if (lead < 0.8) vmax = Math.min(vmax, sp.gallopEnter - 0.04);
     }
     var yaw = a.root.rotation.y;
     var maxY = (a.speed > 0.9) ? sp.maxYawGallop : sp.maxYawWalk;
-    var wantYaw = err > 1e-6 ? Math.atan2(dx, dz) : yaw;
+    var wantYaw = want > 1e-4 ? Math.atan2(vx, vz) : yaw;
     var yawErr = Math.abs(wrapPi(wantYaw - yaw));
-    if (err > 1e-4 && yawErr > 0.005) yaw = approachYaw(yaw, wantYaw, maxY, dt);
-    yawErr = Math.abs(wrapPi(wantYaw - yaw));
-    var face = Math.cos(yawErr); if (face < 0) face = 0; if (yawErr > 2.1) face = 0;   // 등지고 있으면 제자리 선회 우선(문워크 0)
-    var targetSpd = (err <= sp.stop && lead < 0.1) ? 0 : vmax;   // 사람이 걷는 동안에는 슬롯에 닿아도 멈칫하지 않고 같은 속도로 (떨림 0)
-    a.speed = clamp(a.speed + clamp(targetSpd - a.speed, -sp.decel * dt, sp.accel * dt), 0, 10);
-    var step = Math.min(err, a.speed * dt) * face;
-    var nx = px, nz = pz;
-    if (err > 1e-6 && step > 0){ nx = px + dx / err * step; nz = pz + dz / err * step; }
+    if (!a.rest) yaw = approachYaw(yaw, wantYaw, Math.min(maxY, yawErr * hl.yawK * (near ? 2 : 1)), dt);
+    yawErr = a.yawOff = Math.abs(wrapPi(wantYaw - yaw));
+    /* 크게 돌 때는 속도를 '목표'로만 낮춘다 — 이동은 늘 보고 있는 방향이므로 뒷걸음(문워크)·제자리 급정지가 없다 */
+    var face = Math.max(still ? 0 : hl.turnMin, Math.cos(yawErr));
+    var fast = lead >= 0.8;
+    a.speed = Math.min(a.speed, a.frameSpd + 0.3);   // 벽에 막혔다 풀릴 때 튀어 나가지 않게
+    a.speed = clamp(a.speed + clamp((a.rest ? 0 : vmax * face) - a.speed, -(fast ? sp.decel : hl.decel) * dt, (fast || near ? sp.accel : hl.accel) * dt), 0, 10);
+    var step = a.speed * dt; if (still || via) step = Math.min(step, via ? want : err);
+    var nx = px + Math.sin(yaw) * step, nz = pz + Math.cos(yaw) * step;
     if (hooks.hasColl && hooks.hasColl() && hooks.collide){
       var R = sp.R;
       if (hooks.collR){ try { R = hooks.collR(px, pz, R); } catch (eR) {} }
@@ -530,7 +690,9 @@
     time += dt;
     stats.frames++;
     lastTick = { dt: dt, t: time };
+    anchorTick(dt);
     if (human){ human.writes = 0; checkExternal(human); runActor(human, dt); }   // 사람 먼저
+    anchorPlace();
     if (dog){ dog.writes = 0; checkExternal(dog); runActor(dog, dt); }           // 강아지는 이번 프레임 사람 위치·basisYaw 를 읽는다
     var wm = Math.max(human ? human.writes : 0, dog ? dog.writes : 0);
     if (wm > stats.writeMax) stats.writeMax = wm;
@@ -645,7 +807,7 @@
   function actName(){ var d = topOf(dog); return (d && d.id === 'act' && !d.done) ? d.name : null; }
 
   /* ── 산책 구역 추첨 ── */
-  var ROUTE_W = { gate: 0.50, yard: 0.20, shelter: 0.20, field: 0.10 };
+  var ROUTE_W = { gate: 0.80, yard: 0.10, shelter: 0.05, field: 0.05 };
   function pickZone(r){
     if (r == null) r = Math.random();
     var acc = 0, last = 'yard';
@@ -698,7 +860,7 @@
     if (yaw != null) a.root.rotation.y = yaw; else yaw = a.root.rotation.y;
     a.cx = x; a.cz = z; a.cy = yaw;
     a.speed = 0; a.frameSpd = 0; a.moved = 0; a.lastMove = 0; a.basisYaw = yaw;
-    a.gait = 'idle'; a.gaitAge = 0; a.moonN = 0; a.face = null; a.trail = [];
+    a.gait = 'idle'; a.gaitAge = 0; a.moonN = 0; a.face = null; a.trail = []; a.heelBasis = null; a.rest = false; a.stall = null;
     if (a.kind === 'human'){ a.stack.length = 0; }
     return true;
   }
@@ -713,6 +875,7 @@
       speed: +a.speed.toFixed(3), frameSpd: +a.frameSpd.toFixed(3), moved: +a.moved.toFixed(4),
       gait: a.gait, gaitAge: +a.gaitAge.toFixed(3), state: t ? t.id : 'idle',
       stack: a.stack.map(function (k) { return k.id; }),
+      stall: (a.stall && a.stall.via) ? a.stall.via.kind : null,
       writes: a.writes, maxYaw: a.maxYawApplied, face: a.face ? true : false
     };
   }
@@ -726,8 +889,11 @@
         doubleWrite: stats.doubleWrite, writeMax: stats.writeMax, external: stats.external,
         riverHits: stats.riverHits, riverBlocks: stats.riverBlocks, bigJumps: stats.bigJumps, collisionPush: stats.collisionPush,
         transitions: stats.transitions, guestAnimCalls: stats.guestAnimCalls,
-        holds: stats.holds, acts: stats.acts, actKinds: JSON.parse(JSON.stringify(stats.actKinds))
+        holds: stats.holds, acts: stats.acts, actKinds: JSON.parse(JSON.stringify(stats.actKinds)),
+        leashPulls: stats.leashPulls, leashHard: stats.leashHard, leashMaxOver: +stats.leashMaxOver.toFixed(4), leashD: stats.leashD == null ? null : +stats.leashD.toFixed(4),
+        stalls: stats.stalls, stallFixes: stats.stallFixes, stallTrail: stats.stallTrail, stallWay: stats.stallWay, stallDrops: stats.stallDrops
       },
+      stallSamples: stats.stallSamples.slice(0, 10),
       work: workState(), act: actName(),
       samples: {
         yaw: stats.yawSamples.slice(0, 5), flutter: stats.flutterSamples.slice(0, 5), moon: stats.moonSamples.slice(0, 5),
@@ -743,6 +909,8 @@
     stats.doubleWrite = 0; stats.writeMax = 0; stats.external = 0; stats.riverHits = 0; stats.riverBlocks = 0;
     stats.bigJumps = 0; stats.collisionPush = 0; stats.transitions = 0; stats.guestAnimCalls = 0;
     stats.holds = 0; stats.acts = 0; stats.actKinds = {};
+    stats.leashPulls = 0; stats.leashHard = 0; stats.leashMaxOver = 0; stats.leashD = null;
+    stats.stalls = 0; stats.stallFixes = 0; stats.stallTrail = 0; stats.stallWay = 0; stats.stallDrops = 0; stats.stallSamples.length = 0;
     stats.yawSamples.length = 0; stats.flutterSamples.length = 0; stats.moonSamples.length = 0;
     stats.externalSamples.length = 0; stats.riverSamples.length = 0; stats.bigJumpSamples.length = 0;
     stats.pushSamples.length = 0; stats.doubleSamples.length = 0; stats.transitionLog.length = 0;
