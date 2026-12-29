@@ -16182,6 +16182,9 @@ cat:[
     } catch (e) {}
     return { on: on, off: off };
   }
+  function v4NumSay(w){   // 13차 ⑦: 숫자처럼 들리는 소리를 하나로 — '사랑투 · 사랑초 · 사랑추' → '사랑2'
+    return String(w || '').replace(/쓰리|삼/g, '3').replace(/투|추|초/g, '2').replace(/원|온/g, '1');
+  }
   function v4VoiceName(rest){   // 남은 말에서 아이 이름 1마리 — 정확히 같은 이름 먼저, 없으면 자모가 가장 비슷한 1등만
     var words = [], i, j;
     rest.split(/\s+/).forEach(function(w){
@@ -16192,17 +16195,23 @@ cat:[
     if (!words.length) return null;
     var L0 = v4VoiceDogs(), all = L0.on.concat(L0.off);
     for (var pass = 0; pass < 2; pass++) for (i = 0; i < words.length; i++) for (j = 0; j < all.length; j++)   // 두 번째 바퀴: '콩이야 · 행운이랑' 처럼 조사와 같이 떨어져 나간 '이' 되살리기
-      if (all[j].say === words[i] + (pass ? '이' : '') || (!pass && all[j].name === words[i])) return { dog: all[j], sim: 1, gone: j >= L0.on.length };
+      if (all[j].say === words[i] + (pass ? '이' : '') || (!pass && all[j].name === words[i])) return { dog: all[j], sim: 1, gone: j >= L0.on.length, via: 'exact' };
+    for (i = 0; i < words.length; i++){   // 13차 ⑦: 숫자 발음만 다른 같은 이름
+      var ws = v4NumSay(words[i]); if (ws.length < 2 || !/[0-9]/.test(ws)) continue;
+      for (j = 0; j < all.length; j++) if (v4NumSay(all[j].say) === ws) return { dog: all[j], sim: 1, gone: j >= L0.on.length, via: 'norm' };
+    }
     var best = null, tie = false;
     words.forEach(function(w){
       if (w.length < 2) return;
+      w = v4NumSay(w);
       var a = v4Jamo(w);
       L0.on.forEach(function(o){
-        if (o.exact || o.say.length < 2 || Math.abs(o.say.length - w.length) > 1) return;
-        var b = v4Jamo(o.say), d = v4JamoDist(a, b), lim = Math.min(o.say.length, w.length) <= 2 ? 2 : 3;
+        var say = v4NumSay(o.say);
+        if (o.exact || say.length < 2 || Math.abs(say.length - w.length) > 1 || /[0-9]/.test(say)) return;   // 숫자가 든 이름은 비슷한 소리로 맞추지 않는다 ('사랑이' ↔ '사랑2')
+        var b = v4Jamo(say), d = v4JamoDist(a, b), lim = Math.min(say.length, w.length) <= 2 ? 2 : 3;
         if (d > lim) return;
         var sc = v4JamoDist(a, b, true) + d * 0.001;
-        if (!best || sc < best.sc - 1e-6){ best = { dog: o, sc: sc, sim: +(1 - d / Math.max(a.length, b.length)).toFixed(2), gone: false }; tie = false; }
+        if (!best || sc < best.sc - 1e-6){ best = { dog: o, sc: sc, sim: +(1 - d / Math.max(a.length, b.length)).toFixed(2), gone: false, via: 'jamo' }; tie = false; }
         else if (Math.abs(sc - best.sc) <= 1e-6 && best.dog.say !== o.say) tie = true;
       });
     });
@@ -16210,12 +16219,12 @@ cat:[
   }
   function v4VoiceParse(text){
     var t = String(text == null ? '' : text).replace(/[.,!?~…·"'“”‘’()\[\]:;^*]+/g, ' ').replace(/\s+/g, ' ').trim();
-    var no = { ok: false, kind: '', dogId: '', name: '', sim: 0 }; if (!t || V4VC.NEG.test(t)) return no;
-    function hit(kind, n){ return { ok: true, kind: kind, dogId: n ? n.dog.id : '', name: n ? n.dog.name : '', sim: n ? n.sim : 0, room: n ? n.dog.room : '', gone: !!(n && n.gone), place: kind === 'farm' && /텃밭/.test(t) && !/농사/.test(t) ? 'garden' : '' }; }
+    var no = { ok: false, kind: '', dogId: '', name: '', sim: 0, via: '' }; if (!t || V4VC.NEG.test(t)) return no;
+    function hit(kind, n){ return { ok: true, kind: kind, dogId: n ? n.dog.id : '', name: n ? n.dog.name : '', sim: n ? n.sim : 0, via: n ? n.via : '', room: n ? n.dog.room : '', gone: !!(n && n.gone), place: kind === 'farm' && /텃밭/.test(t) && !/농사/.test(t) ? 'garden' : '' }; }
     if (V4VC.INFO.test(t)){   // 13차 ⑥: {이름} 정보 보기 — 이름이 없거나 '내 정보' 면 명령이 아니다
       var q = t.replace(V4VC.INFO, ' ').replace(/\s+/g, ' ').trim(); if (!q || /^(?:내|나|나의|제)$/.test(q)) return no;
       var f = v4VcInfoFind(q), hi = hit('info', f && f.n);
-      if (f && !f.n){ hi.name = f.label; hi.sim = f.sim; }
+      if (f && !f.n){ hi.name = f.label; hi.sim = f.sim; hi.via = f.via; }
       hi.gone = false; hi.info = f; hi.say = q;
       return hi;
     }
@@ -16251,7 +16260,7 @@ cat:[
     return best;
   }
   function v4ToastDropTips(){   // 지나가다 뜬 '○○ · 피드 보기 ›' 같은 안내는 비켜 준다 (보상·진행 안내는 그대로)
-    var mine = /^(?:v52in:|v52go:|vcgo:|vcvol$|vcnone$|vcgone$|vcnogo$)/;   // 12차 ⑤: 바로 앞 명령·방 안내는 새 명령 안내가 덮는다
+    var mine = /^(?:v52in:|v52go:|vcgo:|vcvol$|vcnone$|vcgone$|vcnogo$|vcfound$|vcdog$|vctreat$)/;   // 12차 ⑤: 바로 앞 명령·방 안내는 새 명령 안내가 덮는다
     V4TQ.list = V4TQ.list.filter(function(q){ return (!q.fn || q.key.indexOf('dragdonor:') === 0) && !mine.test(q.key); });
     if (mine.test(V4.toastKey)) v4ToastOff();
     var t = v4Dom('v4toast'); if (t && t.__fn && V4.toastKey.indexOf('dragdonor:') !== 0) v4HideToast();
@@ -16345,11 +16354,12 @@ cat:[
   function v4VcInfoFind(q){   // 말 전체가 같은 이름 → 아이 이름이 정확 → 발음이 가장 비슷한 것
     var base = v4VcKey(q.split(' ').filter(function(w){ return V4VC.STOP.indexOf(w) < 0; }).join('')) || v4VcKey(q), cut = base.replace(V4VC.TAIL, '') || base;
     var n = v4VoiceName(q), list = v4VcCatalog(), i, c, best = null;
-    if (n && n.sim >= 1 && (v4VcKey(n.dog.say) === base || v4VcKey(n.dog.say) === cut)) return { t: 'dog', n: n };
-    for (i = 0; i < list.length; i++){ c = v4VcKey(list[i].label); if (c === base || c === cut){ best = list[i]; best.sim = 1; return best; } }
+    if (n && n.via === 'exact' && (v4VcKey(n.dog.say) === base || v4VcKey(n.dog.say) === cut)) return { t: 'dog', n: n };
+    for (i = 0; i < list.length; i++){ c = v4VcKey(list[i].label); if (c === base || c === cut){ best = list[i]; best.sim = 1; best.via = 'exact'; return best; } }
     if (n && n.sim >= 1) return { t: 'dog', n: n };
-    var a = v4Jamo(cut);
-    list.forEach(function(x){ var b = v4Jamo(v4VcKey(x.label)), s = 1 - v4JamoDist(a, b) / Math.max(a.length, b.length); if (s >= 0.7 && (!best || s > best.sim)){ best = x; best.sim = +s.toFixed(2); } });
+    for (i = 0; i < list.length; i++){ c = v4VcKey(list[i].label); if (v4NumSay(c) === v4NumSay(base) || v4NumSay(c) === v4NumSay(cut)){ best = list[i]; best.sim = 1; best.via = 'norm'; return best; } }
+    var a = v4Jamo(v4NumSay(cut));
+    list.forEach(function(x){ var b = v4Jamo(v4NumSay(v4VcKey(x.label))), s = 1 - v4JamoDist(a, b) / Math.max(a.length, b.length); if (s >= 0.7 && (!best || s > best.sim)){ best = x; best.sim = +s.toFixed(2); best.via = 'jamo'; } });
     if (n && n.sim >= 0.6 && (!best || n.sim >= best.sim)) return { t: 'dog', n: n };
     return best;
   }
@@ -16494,12 +16504,19 @@ cat:[
     if (r.kind === 'map'){ if (V4.chatOpen) v4BarClose(false); v4Open2D(); return true; }
     return false;
   }
+  function v4VcFound(r){   // 13차 ⑦: 말이 조금 달랐는데 이름을 알아들었으면 누구로 들었는지 알려 준다
+    if (!r.name || (r.via !== 'norm' && r.via !== 'jamo')) return '';
+    var nm = v4NameSay(r.name); return nm + (v4HasBatchim(nm) ? '을' : '를') + ' 찾았어요';
+  }
   function v4VoiceRun(text){   // 명령이면 바로 실행(로그인했으면 말풍선·채팅도) · 아니면 채팅만
-    var txt = String(text == null ? '' : text).trim().slice(0, 120), r = v4VoiceParse(txt), o = { ok: r.ok, kind: r.kind, dogId: r.dogId, name: r.name, sim: r.sim, done: false, sent: false };
+    var txt = String(text == null ? '' : text).trim().slice(0, 120), r = v4VoiceParse(txt), o = { ok: r.ok, kind: r.kind, dogId: r.dogId, name: r.name, sim: r.sim, via: r.via || '', done: false, sent: false };
     if (!txt) return o;
     if (r.ok){
       try { v4ToastDropTips(); } catch (e0) {}
+      var fd = v4VcFound(r), map = fd && window.Map2dLive && Map2dLive.isOpen();
+      if (fd){ if (r.kind === 'info') v4ToastOver(fd, 1500, 'vcfound'); else if (!map) v4ToastFirst(fd, 1500, 'vcfound'); }
       try { o.done = !!v4VoiceAct(r); } catch (e) {}
+      if (map && r.kind !== 'info'){ var mt = Map2dLive.probe().toast; v4Toast(fd + (mt ? ' · ' + mt : ''), null, 2600, 'vcfound'); }   // 2D 안내는 한 번에 한 줄이라 합쳐서
       if (NET.loggedIn && NET.user && Date.now() - NET.lastSend >= 1400){ try { o.sent = !!w3dChatSend(txt); } catch (e2) {} }   // 비로그인·연속 실행이면 조용히 행동만
     } else { try { o.sent = !!w3dChatSend(txt); } catch (e3) {} }
     return o;
@@ -20823,7 +20840,7 @@ cat:[
               rects: { bar: rc('v4bar'), close: rc('v4-bar-close'), send: rc('v4-bar-send'), mic: rc('v4-mic-btn'), sprout: rc('v4-garden-btn'), paw: rc('v4-walk-btn'), stop: rc('v4-bar-stop'), input: rc('v4-chat-input') } };
           },
           v4voice: {   // 11차 ④ 검수용 — 파서 · 실행 · 듣기 화면 시뮬레이션
-            parse: function(t){ var r = v4VoiceParse(t); return { ok: r.ok, kind: r.kind, dogId: r.dogId, name: r.name, sim: r.sim, place: r.place || '' }; }, run: v4VoiceRun,
+            parse: function(t){ var r = v4VoiceParse(t); return { ok: r.ok, kind: r.kind, dogId: r.dogId, name: r.name, sim: r.sim, via: r.via || '', place: r.place || '' }; }, run: v4VoiceRun,
             simulateListening: function(t){ v4MicDrop(true); v4MicOpen(); V4MIC.sim = true; V4MIC.interim = String(t || ''); v4MicLive(); return window.__world.v4voice.state(); },
             simulateInterim: function(t){ V4MIC.interim = String(t || ''); v4MicLive(); return window.__world.v4voice.state(); },
             simulateFinal: function(t){ v4MicFinal(t); return window.__world.v4voice.state(); },
