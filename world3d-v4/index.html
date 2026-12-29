@@ -4891,7 +4891,7 @@
   function setCamera(key, instant){
     var c = getCamAngles(key);
     var d = fitDist(key);
-    S.followActive = false;   // v3.1: 시점 초기화·검수용 카메라는 캐릭터 추적 해제
+    S.followActive = (key === 'home' && !Q.get('cam'));   // 13차 ①: 홈 시점 = 캐릭터를 늘 화면 중앙에 · 검수용 시점(?cam= · wide/top45/detail)은 추적 해제
     CAMROT.delta = 0; CAMROT.dphi = 0; CAMROT.dragging = false;   // v3.4: 회전 델타 리셋 (12차 ④: 틸트도 — 이제 손 뗀 각도가 저절로 돌아오지 않는다)
     S.fitRef = d; updateCameraLimits(d);   // v3.1: 직전 클로즈업의 maxDistance 에 카메라가 묶이지 않도록 먼저 한계 갱신
     if (key === 'home' && S.human && !Q.get('cam')){
@@ -4900,7 +4900,7 @@
     }
     setCameraRaw(c.target, c.theta, c.phi, d, instant);
     S.viewKey = key;
-    // 12차 ④: 운동장 카메라 고정 — 홈 시점에서도 캐릭터를 자동으로 따라가지 않는다 (어지러움 0)
+    // 13차 ①: 각도(yaw·틸트)는 고정한 채 위치만 캐릭터를 따라간다 (updateCamFollow · 어지러움 0)
   }
   // 2026-12-25: +/− 버튼 · 홈페이지 브릿지용 카메라 줌 — 각도 유지, 거리만 f 배 (min/maxDistance 클램프)
   var _zoomV = new THREE.Vector3();
@@ -5033,7 +5033,7 @@
         CAMROT.pid = e.pointerId; var _lp0 = v4LocalPt(e.clientX, e.clientY); CAMROT.x0 = _lp0.x; CAMROT.y0 = _lp0.y;
         CAMROT.baseDelta = CAMROT.delta; CAMROT.baseDphi = CAMROT.dphi; CAMROT.dragging = false; CAMROT.axis = null;
         CAMROT.vel = 0; CAMROT.moveT = 0; CAMROT.lastDelta = CAMROT.baseDelta; CAMROT.tSince = 0;
-      } else { CAMROT.pid = null; CAMROT.dragging = false; CAMROT.axis = null; }        // 두 손가락(핀치)이면 회전 아님
+      } else { CAMROT.pid = null; CAMROT.dragging = false; CAMROT.axis = null; S.camDragging = false; }        // 두 손가락(핀치)이면 회전 아님 (13차 ①: 돌리다 핀치로 바꿔도 추적이 멈춘 채 남지 않게)
     });
     el.addEventListener('pointermove', function(e){
       if (CAMROT.pid !== e.pointerId) return;
@@ -7599,6 +7599,7 @@ cat:[
   var _folT = new THREE.Vector3(), _folD = new THREE.Vector3();
   function updateCamFollow(dt){
     if (!S.human || !S.controls || S.cameraTween || !S.followActive) return;
+    if (V52.camT) return;   // 13차 ①: 방·견사에서 나오는 0.8초 전환이 끝난 뒤부터 이어서 따라간다
     if (S.camDragging) return;   // 사용자가 드래그로 회전·이동·줌하는 동안에는 추적을 잠시 멈춤 (조작 충돌 0)
     // OrbitControls.target 을 캐릭터로 부드럽게 lerp — 카메라 위치도 같은 델타 이동해 각도·거리 유지
     _folT.set(S.human.root.position.x, 0.26, S.human.root.position.z);
@@ -17067,7 +17068,7 @@ cat:[
         var tg = new THREE.Vector3(st.cam.tx, st.cam.ty, st.cam.tz);
         S.camera.position.set(tg.x + Math.sin(th) * Math.sin(ph) * d, tg.y + Math.cos(ph) * d, tg.z + Math.cos(th) * Math.sin(ph) * d);
         S.controls.target.copy(tg);
-        S.followActive = false;   // 카메라 고정 (12차 ④: 다시 걸어도 따라가지 않는다)
+        S.followActive = true;   // 13차 ①: 복원 뒤에도 캐릭터를 따라간다
         CAMROT.delta = Math.atan2(Math.sin(th - camHomeTheta()), Math.cos(th - camHomeTheta())); CAMROT.dphi = ph - deg(CAM_VIEW_PHI);   // 복원한 각도에서 이어 돌리기
         try { S.controls.update(); } catch (eC) {}
       }
@@ -19510,10 +19511,10 @@ cat:[
     try { v4OvlDrop('room'); } catch (e) {}
     try { V4.lastNear = ''; } catch (e2) {}
   }
-  function v52CamHome(){   // 방·견사 시점 → 들어가기 전 카메라 그대로 (12차 ④: 돌아온 뒤에도 고정)
+  function v52CamHome(){   // 방·견사 시점 → 들어가기 전 카메라로 돌아온 뒤 캐릭터를 다시 따라간다 (13차 ①)
     var sv = V52.camSave; if (!sv || !S.controls || !S.camera) return;
     var off = sv.pos.clone().sub(sv.tgt), fit = fitDist(S.viewKey);
-    CAMROT.delta = sv.delta; CAMROT.dphi = sv.dphi; S.followActive = false;
+    CAMROT.delta = sv.delta; CAMROT.dphi = sv.dphi; S.followActive = true;
     if (sv.view > 0 && Math.abs(fit - sv.view) > 1e-3){   // 방 안에서 화면 크기가 바뀌었으면 onResize 와 같은 비율로 거리만 맞춘다
       off.multiplyScalar(fit / sv.view); S.fitRef = sv.fit * fit / sv.view; updateCameraLimits(S.fitRef);
     } else { S.fitRef = sv.fit; S.controls.minDistance = sv.min; S.controls.maxDistance = sv.max; }
