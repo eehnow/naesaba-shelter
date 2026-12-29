@@ -3531,8 +3531,11 @@
     //   v3.0 (2026-12-24 item5 · 9670 보라색 표시): 우측 견사동 복도에 빠져 있던 초록 메시 펜스 문 1짝 추가 —
     //     실측 map_3d_v23.webp 에서 복도 가로 막이 문이 찍힌 u=1.205 (d2 실측 0.688 ↔ 코드 0.684 보정 → 1.204 = R-T1/R-T2 방 경계),
     //     크기 0.34 × DOOR_CORR(1.00) · 방향(−π/2) 은 d2 와 동일. 다른 복도 문 7개·다른 건 무변경.
+    //   9차 ⑧: 쪽 태그 — 중앙 통로 입구(V49_MID_X → u≈0.41)를 경계로 왼쪽 4짝 = corr:L · 오른쪽 4짝 = corr:R
+    //     (사료창고·싱크대 블록 양끝 −0.42 · 0.21 은 중앙 입구에서 '왼쪽으로 갈 때만' 지나는 문이라 L)
+    var uMidIn = kUV(V49_MID_X * CO.ws + CO.cx, KB.cy)[0];
     [[-7.733, -Math.PI / 2], [-7.02, -Math.PI / 2], [-0.42, -Math.PI / 2], [0.21, Math.PI / 2], [0.684, -Math.PI / 2], [1.204, -Math.PI / 2], [6.95, Math.PI / 2], [7.733, Math.PI / 2]].forEach(function(cd){
-      addMeshDoor(blk, cd[0], 0.05, -0.0135, cd[1], 0.34, DOOR_CORR);   // v2.5: 복도 메시 문 1.00 wu
+      addMeshDoor(blk, cd[0], 0.05, -0.0135, cd[1], 0.34, DOOR_CORR, { tag: cd[0] < uMidIn ? 'corr:L' : 'corr:R' });   // v2.5: 복도 메시 문 1.00 wu
     });
     // ---------- cells ----------
     var byId = {};
@@ -11063,7 +11066,7 @@ cat:[
     S.mode = 'Idle'; applyMode(); updateUI();
     try { v4CareFinishWalk(_gWalkName, _gWalkId); } catch (eCf) {}
     if (_pay) try { v4WalkRewardFinish(k, _gWalkName, _gWalkId); } catch (eR) {}          // v4.9: 산책 완료 보상 (코인 · 경험치)
-    try { if (k) v49StartRoute(v49RouteFromKennel(k), false); } catch (eOut) {}   // 사람도 같은 통로로 밖으로 걸어 나온다
+    try { if (k){ v49StartRoute(v49RouteFromKennel(k), false); V4DOORF.out = { side: v4SideOf(k), route: S.tapRoute }; } } catch (eOut) {}   // 사람도 같은 통로로 밖으로 걸어 나온다 (9차 ⑧: 그동안 반대쪽 통로 문 닫힘)
   }
   function v35OnHumanArrive(){
     if (typeof V4DETOUR !== 'undefined' && V4DETOUR.active){ try { v4DetourArrive(); } catch (eDv) {} return; }
@@ -17260,7 +17263,8 @@ cat:[
   var V4SOUND = { duck: 1, sfxScale: 1 };
   var V4SFX = { ctx: null, master: null, noiseBuf: null, thunderAlt: 0, thunderAt: 0, log: [], last: '', lastAt: 0, fileLog: [] };   /* 1단계 대개편: 로우파이 SFX · 천둥 ①↔③ */
   var V4SOFT = { list: [], dirty: true, lastBuild: 0 };
-  var V4DOORF = { on: true, force: null };   // force = { tag, until } : 지금 들어가 본 견사 문 1개만 강제로 열림 (5차 패치)
+  function v4SideOf(k){ return (/^([LR])-/.exec(String((k && k.id) || '')) || [])[1] || ''; }   // 9차 ⑧: 견사 id → 통로 쪽
+  var V4DOORF = { on: true, force: null, out: null };   // force = { tag, until } : 지금 들어가 본 견사 문 1개만 강제로 열림 (5차 패치)
   var V4_SIT = { active: false, until: 0, y0: 0 };
 
   /* ---------- 73: 실물 GLB 없는 더미 항목 숨김 ---------- */
@@ -18400,14 +18404,18 @@ cat:[
     var st = !!(S && S.strolling);
     var tag = d.tag || '';
     var cell = tag.indexOf('kennel:') === 0 || tag.indexOf('room:') === 0;
+    var corr = tag.indexOf('corr:') === 0, ow = V4DOORF.out;
+    if (!esc && !st && corr && ow && ow.side && S.tapActive && S.tapRoute === ow.route && tag !== 'corr:' + ow.side) return false;   // 9차 ⑧: 데려다주고 혼자 걸어 나오는 길
     if (!esc && !st) return !cell;                     // 5차 패치: 견사·방 문은 평소에도 닫힘 · 이름 없는 통로 문만 근접 자동문
+    var wantSide = (typeof ESCORT !== 'undefined' && ESCORT) ? v4SideOf(ESCORT.k) : '';
+    if (wantSide && corr && tag !== 'corr:' + wantSide) return false;   // 9차 ⑧: 반대쪽 통로 문은 경로·손님 위치와 무관하게 닫힘
     if (tag === 'wh') return false;                    // 창고 문은 산책·에스코트 때 절대 안 열림
     var want = (typeof ESCORT !== 'undefined' && ESCORT && ESCORT.k && ESCORT.k.id) ? String(ESCORT.k.id) : '';
     var isTarget = !!(want && tag && (tag === 'kennel:' + want || tag === 'room:' + want || tag === 'room:' + want.replace(/^R-B11.*/, 'R-B11')));
     if (isTarget) return true;                         // 데려갈 그 아이의 견사·방 문만
     /* v4 QA Q11(12-28): 다른 견사 문·다른 방 문은 경로가 스쳐도 절대 열지 않는다 (복도 통과 때 전부 열리던 원인 제거) */
     if (cell) return false;
-    /* 이름 없는 통로 문(중앙 메인 입구·좌·우 끝 입구·복도 문)만 실제 이동 경로 근처일 때만 열림 */
+    /* 같은 쪽 통로 문(corr:)과 이름 없는 문만 실제 이동 경로 근처일 때만 열림 */
     if (v4DoorOnRoute(d)) return true;
     try { var g = ESCORT && ESCORT.guest; if (g && g.root && Math.hypot(g.root.position.x - d.hx, g.root.position.z - d.hz) < 0.85) return true; } catch (e) {}
     return false;
