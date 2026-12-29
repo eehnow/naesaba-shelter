@@ -9311,7 +9311,7 @@ cat:[
   var V4COIN_SVG = '<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#f2cb49" stroke="#6b4e00" stroke-width="1.4"/><circle cx="10" cy="10" r="5.4" fill="none" stroke="#b78a12" stroke-width="1.2"/><path d="M10 6.6v6.8M8.4 8.4h3.2M8.4 11.6h3.2" stroke="#6b4e00" stroke-width="1.2" stroke-linecap="round" fill="none"/></svg>';   // v4.19 (72번): 황금 동전 #f2cb49
   function v4ArtUrl(id){ return 'assets/art/' + String(id) + '.svg'; }
   /* 5차 패치: 상점 펫 그림 = 2D 스티커(../v4/assets/pets2d · 읽기 전용 참조). [파일, 색 보정] — 스티커에 없는 털색은 CSS 필터로만 맞춘다.
-     동물이 아닌 펫 옷·목걸이는 스티커가 없으므로 기존 SVG 그대로 */
+     동물이 아닌 펫 옷·목걸이 9종은 assets/petitems2d 의 그림 (12차 ⑦ · 실패하면 기존 SVG → 발자국) */
   var V4PET2D = {
     pet_baekgu: ['pet_17_baekgu'], pet_hwanggu: ['pet_16_mix_med_prick'], pet_heukgu: ['pet_17_baekgu', 'grayscale(1) brightness(.34) contrast(1.15)'],
     pet_bichon: ['pet_19_bichon'], pet_maltese: ['pet_06_maltese'], pet_poodle: ['pet_07_poodle'], pet_pomeranian: ['pet_08_pome_spitz'],
@@ -9323,8 +9323,11 @@ cat:[
   };
   var V4IMG_BLANK = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><g fill="#b9c6c0"><ellipse cx="20" cy="26" rx="8" ry="6.500"/><circle cx="10" cy="18" r="3.500"/><circle cx="16" cy="12" r="3.500"/><circle cx="24" cy="12" r="3.500"/><circle cx="30" cy="18" r="3.500"/></g></svg>');
   function v4Pet2dOf(it){ return V4PET2D[it.id] || (it.kind === 'dog' ? ['pet_04_mix_med_semiprick'] : it.kind === 'cat' ? ['pet_01_cat_chubby'] : null); }
+  var V4PETITEM2D = ['pet_collar', 'pet_crown', 'pet_gold_bell_collar', 'pet_kimchi', 'pet_raincoat', 'pet_check_knit', 'pet_jersey', 'pet_winter_coat', 'pet_flower_collar'];
+  function v4PetItemSrc(id){ return V4PETITEM2D.indexOf(id) >= 0 ? 'assets/petitems2d/' + id + '.webp' : ''; }
   function v4PetImgHtml(it){
-    var id = String(it.id), m = v4Pet2dOf(it);
+    var id = String(it.id), m = v4Pet2dOf(it), ps = v4PetItemSrc(id);
+    if (ps) return '<img src="' + ps + '" data-fb="' + escAttr(v4ArtUrl(id)) + '" alt="" loading="lazy" decoding="async">';
     if (!m) return '<img src="' + escAttr(v4ArtUrl(id)) + '" data-fb="" alt="" loading="lazy">';
     return '<img src="../v4/assets/pets2d/' + m[0] + '.webp" data-fb="' + escAttr(v4ArtUrl(id)) + '" alt="" loading="lazy" decoding="async"' + (m[1] ? ' style="filter:' + m[1] + '"' : '') + '>';
   }
@@ -20672,6 +20675,12 @@ cat:[
             state: function(){ return { listening: V4BAR.mode === 'listening', mode: V4BAR.mode, interim: V4MIC.interim, final: V4MIC.final, supported: v4MicEnv().supported, fallback: v4MicFallback(), denied: V4MIC.denied, sim: V4MIC.sim }; }
           },
           v4roomEscort: function(){ return v52EscInfo(); },   // 12차 ① 검수용 — 실내 방 아이 산책
+          v4PetItemImg: function(id){   // 12차 ⑦ 검수용 — 화면의 그림을 먼저 · 없으면 한 번 불러 둔다(다 받은 뒤 다시 부르면 크기가 나온다)
+            var src = v4PetItemSrc(String(id)); if (!src) return null;
+            var im = Array.prototype.filter.call(document.images, function(x){ return x.getAttribute('src') === src && x.naturalWidth; })[0], c = V4PETITEM2D.probe || (V4PETITEM2D.probe = {});
+            if (!im){ im = c[id]; if (!im){ im = c[id] = new Image(); im.src = src; } }
+            return { src: src, naturalWidth: im.naturalWidth, naturalHeight: im.naturalHeight };
+          },
           v4gardenNearest: function(act){   // 12차 ⑥ 검수용
             var sl = v4GardenNearest(act || 'plant'), H = S.human && S.human.root.position; if (!sl || !H) return null;
             return { id: sl.id, bed: sl.bed ? sl.bed.id : '', garden: sl.bed ? sl.bed.garden : '', x: +sl.x.toFixed(3), z: +sl.z.toFixed(3), d: +Math.hypot(sl.x - H.x, sl.z - H.z).toFixed(3) };
