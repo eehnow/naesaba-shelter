@@ -20,6 +20,12 @@
   #filters button.on{background:var(--accent); color:var(--accent-ink);}
   #cname{margin-top:2px; font-size:21px; font-weight:800; letter-spacing:-.01em; line-height:1.2; text-shadow:0 1px 0 rgba(255,255,255,.65); max-width:calc(100vw - 24px);}
   #cmeta{font-size:12.5px; color:var(--muted); line-height:1.35; max-width:calc(100vw - 36px); min-height:17px;}
+  #outfits{position:fixed; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom,0px) + 146px); display:flex; align-items:center; gap:4px; background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:3px; box-shadow:var(--shadow); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); z-index:2; max-width:calc(100vw - 16px);}
+  #outfits button{appearance:none; width:40px; height:40px; flex:0 0 40px; border:0; border-radius:999px; background:transparent; color:var(--ink); font-size:15px; line-height:1; display:flex; align-items:center; justify-content:center; cursor:pointer; padding:0;}
+  #outfits button:active{transform:scale(.93);}
+  #otext{display:flex; align-items:baseline; gap:6px; text-align:center; font-size:12.5px; font-weight:700; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:236px; padding:0 2px;}
+  #otext small{font-weight:700; color:var(--muted); font-size:11px; letter-spacing:.02em;}
+  #otext span{overflow:hidden; text-overflow:ellipsis;}
   #views{position:fixed; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom,0px) + 88px); display:flex; background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:4px; gap:2px; box-shadow:var(--shadow); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); z-index:2;}
   #views button{appearance:none; border:0; background:transparent; color:var(--muted); font-family:inherit; font-weight:700; font-size:14px; line-height:1; width:64px; height:40px; border-radius:999px; cursor:pointer;}
   #views button.on{background:var(--accent); color:var(--accent-ink);}
@@ -51,6 +57,12 @@
   </div>
   <div id="cname">불러오는 중…</div>
   <div id="cmeta"></div>
+</div>
+
+<div id="outfits" aria-label="의상 선택">
+  <button type="button" id="oprev" aria-label="이전 의상">◀</button>
+  <div id="otext"><small>의상</small><span id="oname">–</span></div>
+  <button type="button" id="onext" aria-label="다음 의상">▶</button>
 </div>
 
 <div id="views" role="tablist" aria-label="카메라 시점">
@@ -451,12 +463,24 @@ var DEFS = [
   'use strict';
   var V = '1229a';
   var CAND_URL = 'run_candidates/candidates.glb?v=' + V;
-  var OUTFIT_URL = '../assets/chars/m_puffer_mixamo_pbr_lite.glb?v=' + V;
+  var OUTFIT_DIR = '../assets/chars/';
   var PACK_URL = '../assets/anim/anim_pack.glb?v=' + V;
+
+  /* 의상 6벌 — world3d-v4/assets/chars/ 와 같은 파일(world3d-test/assets/chars/ 사본), 전부 25본 mixamorig + Idle·Walk */
+  var OFFS = [
+    { key: 'm_puffer', file: 'm_puffer_mixamo_pbr_lite.glb', name: '크림 숏패딩(남)' },
+    { key: 'm01_hoodie', file: 'm01_hoodie_skyblue.glb', name: '하늘색 후드티(남)' },
+    { key: 'm_trackpants', file: 'm_trackpants_mixamo_pbr_lite.glb', name: '흰티·트랙팬츠(남)' },
+    { key: 'f12_volunteer_vest', file: 'f12_volunteer_vest_mixamo_pbr_lite.glb', name: '봉사조끼(여)' },
+    { key: 'f_leggings', file: 'f_leggings_mixamo_pbr_lite.glb', name: '검정 레깅스(여)' },
+    { key: 'f_cardigan', file: 'f_cardigan_mixamo_pbr_lite.glb', name: '니트 가디건(여)' }
+  ];
+  var outfitIdx = 0, outfitCache = {}, outfitLoading = {};
 
   var $ = function(id){ return document.getElementById(id); };
   var cname = $('cname'), cmeta = $('cmeta'), cidx = $('cidx'), ctot = $('ctot'), clabel = $('clabel');
   var btnPrev = $('prev'), btnNext = $('next');
+  var btnOPrev = $('oprev'), btnONext = $('onext'), onameEl = $('oname');
   var filterBtns = Array.prototype.slice.call(document.querySelectorAll('#filters button'));
   var viewBtns = Array.prototype.slice.call(document.querySelectorAll('#views button'));
 
@@ -467,10 +491,11 @@ var DEFS = [
     side:  { dir: [1, 0, 0], elev: 0.03 },
     q34:   { dir: [0.70, 0, 0.72], elev: 0.09 }
   };
-  var TOP_PAD = 138, BOT_PAD = 204;   /* 상·하단 UI에 캐릭터가 가리지 않도록 비워 둘 px */
+  var TOP_PAD = 138, BOT_PAD = 246;   /* 상·하단 UI에 캐릭터가 가리지 않도록 비워 둘 px */
 
   var renderer = null, scene = null, camera = null;
   var holder = null, outfitGltf = null, outfitScene = null, mixer = null;
+  var candGltf = null, packGltf = null;
   var bones = {};
   var actions = {};
   var shadow = null;
@@ -729,50 +754,89 @@ var DEFS = [
     applyView();
   }
 
+  /* ---------- 의상(25본 mixamorig · Idle/Walk 내장) 갈아 입히기 ---------- */
+  function attachOutfit(gltf){
+    if (outfitScene && outfitScene.parent) outfitScene.parent.remove(outfitScene);
+    outfitGltf = gltf; outfitScene = gltf.scene;
+    bones = {}; actions = {}; current = null;
+    outfitScene.traverse(function(o){
+      if (o.isMesh){
+        o.frustumCulled = false;
+        if (o.material){ o.material.side = THREE.FrontSide; }
+      }
+      if (o.isBone) bones[String(o.name).replace(/^mixamorig:?/i, '')] = o;
+    });
+    holder.add(outfitScene);
+    mixer = new THREE.AnimationMixer(outfitScene);
+
+    /* 기준 1: 의상 기본 Walk */
+    var walkClip = null;
+    (outfitGltf.animations || []).forEach(function(c){ if (c.name === 'Walk') walkClip = c; });
+    if (walkClip) actions['__walk_now'] = mixer.clipAction(walkClip);
+    else state.clipErrors.push('native Walk not found');
+
+    /* 기준 2: anim_pack Run */
+    try {
+      var packClips = retargetAnimPack(packGltf, outfitGltf);
+      if (packClips['Run']) actions['__run_now'] = mixer.clipAction(packClips['Run']);
+      else state.clipErrors.push('pack Run not found');
+    } catch (e){ state.clipErrors.push('pack retarget: ' + (e && e.message || e)); }
+
+    /* 후보 클립 (50) */
+    var candClips = null;
+    try { candClips = retargetAnimPack(candGltf, outfitGltf); }
+    catch (e){ state.clipErrors.push('cand retarget: ' + (e && e.message || e)); }
+    if (candClips){
+      DEFS.forEach(function(d){
+        if (d.src !== 'cand') return;
+        var c = candClips[d.key];
+        if (c){ try { actions[d.key] = mixer.clipAction(c); } catch (e2){ state.clipErrors.push(d.key + ': ' + (e2 && e2.message || e2)); } }
+        else if (state.missing.indexOf(d.key) < 0) state.missing.push(d.key);
+      });
+    }
+  }
+
+  function paintOutfitUI(o, loading){
+    onameEl.textContent = (loading ? '불러오는 중…' : o.name) + ' ' + (outfitIdx + 1) + '/' + OFFS.length;
+  }
+
+  function applyOutfit(o){
+    attachOutfit(outfitCache[o.key]);
+    var k = curDef ? list.indexOf(curDef) : 0; if (k < 0) k = 0;
+    show(k);
+    computeFit();
+    show(k);
+    renderOnce();
+  }
+
+  function setOutfit(i){
+    outfitIdx = ((i % OFFS.length) + OFFS.length) % OFFS.length;
+    var o = OFFS[outfitIdx];
+    if (outfitCache[o.key]){ paintOutfitUI(o, false); applyOutfit(o); return; }
+    paintOutfitUI(o, true);
+    if (outfitLoading[o.key]) return;
+    outfitLoading[o.key] = true;
+    loadGLB(OUTFIT_DIR + o.file + '?v=' + V).then(function(g){
+      outfitLoading[o.key] = false;
+      outfitCache[o.key] = g;
+      if (OFFS[outfitIdx] === o){ paintOutfitUI(o, false); applyOutfit(o); }
+    }, function(err){
+      outfitLoading[o.key] = false;
+      state.clipErrors.push('outfit ' + o.key + ': ' + ((err && err.message) || err));
+      paintOutfitUI(o, false);
+    });
+  }
+
   /* ---------- 초기화 ---------- */
   function init(){
     setupStage();
     _v1 = new THREE.Vector3(); _v2 = new THREE.Vector3(); _v3 = new THREE.Vector3();
     var t0 = performance.now();
 
-    Promise.all([loadGLB(OUTFIT_URL), loadGLB(CAND_URL), loadGLB(PACK_URL)]).then(function(res){
-      outfitGltf = res[0]; var candGltf = res[1]; var packGltf = res[2];
-      outfitScene = outfitGltf.scene;
-      outfitScene.traverse(function(o){
-        if (o.isMesh){
-          o.frustumCulled = false;
-          if (o.material){ o.material.side = THREE.FrontSide; }
-        }
-        if (o.isBone) bones[String(o.name).replace(/^mixamorig:?/i, '')] = o;
-      });
-      holder.add(outfitScene);
-      mixer = new THREE.AnimationMixer(outfitScene);
-
-      /* 기준 1: 의상 기본 Walk */
-      var walkClip = null;
-      (outfitGltf.animations || []).forEach(function(c){ if (c.name === 'Walk') walkClip = c; });
-      if (walkClip) actions['__walk_now'] = mixer.clipAction(walkClip);
-      else state.clipErrors.push('native Walk not found');
-
-      /* 기준 2: anim_pack Run */
-      try {
-        var packClips = retargetAnimPack(packGltf, outfitGltf);
-        if (packClips['Run']) actions['__run_now'] = mixer.clipAction(packClips['Run']);
-        else state.clipErrors.push('pack Run not found');
-      } catch (e){ state.clipErrors.push('pack retarget: ' + (e && e.message || e)); }
-
-      /* 후보 클립 (50) */
-      var candClips = null;
-      try { candClips = retargetAnimPack(candGltf, outfitGltf); }
-      catch (e){ state.clipErrors.push('cand retarget: ' + (e && e.message || e)); }
-      if (candClips){
-        DEFS.forEach(function(d){
-          if (d.src !== 'cand') return;
-          var c = candClips[d.key];
-          if (c){ try { actions[d.key] = mixer.clipAction(c); } catch (e2){ state.clipErrors.push(d.key + ': ' + (e2 && e2.message || e2)); } }
-          else state.missing.push(d.key);
-        });
-      }
+    Promise.all([loadGLB(OUTFIT_DIR + OFFS[0].file + '?v=' + V), loadGLB(CAND_URL), loadGLB(PACK_URL)]).then(function(res){
+      outfitCache[OFFS[0].key] = res[0];
+      candGltf = res[1]; packGltf = res[2];
+      attachOutfit(res[0]);
 
       state.loadMs = Math.round(performance.now() - t0);
       state.ready = true;
@@ -780,6 +844,7 @@ var DEFS = [
       show(0);
       computeFit();
       show(0); /* computeFit 후 첫 후보 다시 재생 */
+      paintOutfitUI(OFFS[0], false);
       $('load').className = 'off';
       window.__runTest.ready = true;
       loop();
@@ -792,6 +857,8 @@ var DEFS = [
   /* ---------- 이벤트 ---------- */
   btnPrev.addEventListener('click', function(){ prev(); });
   btnNext.addEventListener('click', function(){ next(); });
+  btnOPrev.addEventListener('click', function(){ setOutfit(outfitIdx - 1); });
+  btnONext.addEventListener('click', function(){ setOutfit(outfitIdx + 1); });
   filterBtns.forEach(function(b){ b.addEventListener('click', function(){ setFilter(b.getAttribute('data-f')); }); });
   viewBtns.forEach(function(b){ b.addEventListener('click', function(){ setView(b.getAttribute('data-v')); }); });
   window.addEventListener('keydown', function(e){
@@ -814,11 +881,17 @@ var DEFS = [
   window.__runTest = {
     ready: false, error: null,
     defs: DEFS,
-    get state(){ return { ready: state.ready, error: state.error, missing: state.missing.slice(), clipErrors: state.clipErrors.slice(), loadMs: state.loadMs }; },
+    get state(){ return { ready: state.ready, error: state.error, missing: state.missing.slice(), clipErrors: state.clipErrors.slice(), loadMs: state.loadMs, outfitsCached: Object.keys(outfitCache) }; },
     get list(){ return list.map(function(d){ return d.key; }); },
     get idx(){ return idx; },
     get view(){ return view; },
     get filter(){ return filter; },
+    outfits: OFFS.map(function(o){ return { key: o.key, file: o.file, name: o.name }; }),
+    get outfitIdx(){ return outfitIdx; },
+    get outfit(){ return OFFS[outfitIdx].key; },
+    setOutfit: setOutfit,
+    nextOutfit: function(){ setOutfit(outfitIdx + 1); },
+    prevOutfit: function(){ setOutfit(outfitIdx - 1); },
     get cur(){ return curDef ? { key: curDef.key, name: curDef.name, kind: curDef.kind } : null; },
     setFilter: setFilter,
     setIdx: function(i){ show(i); },
@@ -833,6 +906,7 @@ var DEFS = [
       return {
         ready: state.ready, idx: idx, listLen: list.length, filter: filter, view: view,
         key: curDef && curDef.key, name: curDef && curDef.name,
+        outfit: OFFS[outfitIdx].key, outfitName: OFFS[outfitIdx].name, outfitIdx: outfitIdx,
         running: !!(a && a.isRunning()), time: a ? +a.time.toFixed(3) : null, duration: a ? +a.getClip().duration.toFixed(3) : null,
         weight: a ? +a.getEffectiveWeight().toFixed(3) : null,
         frozen: frozen,
