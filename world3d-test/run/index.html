@@ -62,14 +62,17 @@
   #err{position:fixed; left:20px; right:20px; top:45%; transform:translateY(-50%); color:#a13333; font-size:13px; text-align:center; display:none; z-index:6; line-height:1.5;}
   #qa{position:fixed; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom,0px) + 204px); display:flex; align-items:center; gap:6px; z-index:3; max-width:calc(100vw - 16px);}
   #qa.qa-dog{bottom:calc(env(safe-area-inset-bottom,0px) + 262px);}
-  #qa button{appearance:none; font-family:inherit; font-weight:800; font-size:13px; line-height:1; height:40px; padding:0 13px; border-radius:999px; border:1px solid var(--line); background:var(--panel); box-shadow:var(--shadow); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); cursor:pointer; white-space:nowrap; letter-spacing:.01em;}
+  #qa button{appearance:none; font-family:inherit; font-weight:800; font-size:13px; line-height:1; height:40px; padding:0 11px; border-radius:999px; border:1px solid var(--line); background:var(--panel); box-shadow:var(--shadow); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); cursor:pointer; white-space:nowrap; letter-spacing:.01em;}
   #qa button:active{transform:scale(.95);}
   #qaPass{color:#1c7a4b;}
-  #qaFail{color:#b3362e;}
+  #qaFix{color:#8a5208;}
+  #qaDel{color:#b3362e;}
   #qaPass.on{background:#1f8a52; border-color:#1f8a52; color:#ffffff;}
-  #qaFail.on{background:#c0392f; border-color:#c0392f; color:#ffffff;}
+  #qaFix.on{background:#a8650c; border-color:#a8650c; color:#ffffff;}
+  #qaDel.on{background:#c0392f; border-color:#c0392f; color:#ffffff;}
   #qaCopy{color:var(--ink); font-variant-numeric:tabular-nums;}
   #qaCopy:disabled{opacity:.45; cursor:default;}
+  @media (max-width:350px){ #qa{gap:4px;} #qa button{padding:0 7px; font-size:12px;} }
   #toast{position:fixed; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom,0px) + 324px); max-width:calc(100vw - 28px); padding:9px 15px; border-radius:999px; background:rgba(29,40,34,.9); color:#fff; font-size:12.5px; font-weight:700; line-height:1.25; text-align:center; letter-spacing:.01em; opacity:0; pointer-events:none; transition:opacity .18s; z-index:9; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
   #toast.show{opacity:1;}
   #qaSheet{position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:rgba(20,30,24,.42); z-index:10; padding:18px;}
@@ -144,7 +147,8 @@
 
 <div id="qa" aria-label="모션 검수 체크">
   <button type="button" id="qaPass" aria-pressed="false">O 합격</button>
-  <button type="button" id="qaFail" aria-pressed="false">X 불합격</button>
+  <button type="button" id="qaFix" aria-pressed="false">△ 수정</button>
+  <button type="button" id="qaDel" aria-pressed="false">X 삭제</button>
   <button type="button" id="qaCopy" disabled>체크 0개 복사</button>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
@@ -560,7 +564,8 @@ var DEFS = [
     { key: 'f_leggings', file: 'f_leggings_mixamo_pbr_lite.glb', name: '검정 레깅스(여)' },
     { key: 'f_cardigan', file: 'f_cardigan_mixamo_pbr_lite.glb', name: '니트 가디건(여)' }
   ];
-  var outfitIdx = 0, outfitCache = {}, outfitLoading = {};
+  var outfitIdx = 0, outfitCache = {}, outfitLoading = {};      /* outfitIdx = 화면에 적용된 의상 · 캐시는 그 1벌만 */
+  var outfitTarget = 0, outfitBusy = false, outfitDebounce = null;
 
   /* ---------- 강아지: FeralMotion Labrador 19동작 → 견종별 리타게팅(RT_*) + 견종 원본 9클립 = 28클립 · ◀ 견종 ▶ 7종 ---------- */
   var DOG_DIR = 'dogs/';
@@ -639,7 +644,7 @@ var DEFS = [
     side:  { dir: [1, 0, 0], elev: 0.03 },
     q34:   { dir: [0.70, 0, 0.72], elev: 0.09 }
   };
-  var TOP_PAD = 168, BOT_PAD = 304;   /* 상·하단 UI에 캐릭터가 가리지 않도록 비워 둘 px (합격/불합격 줄 포함) */
+  var TOP_PAD = 168, BOT_PAD = 304;   /* 상·하단 UI에 캐릭터가 가리지 않도록 비워 둘 px (검수 체크 줄 포함) */
   var DOG_TOP_PAD = 168, DOG_BOT_PAD = 360;   /* 강아지 탭: 견종·클립·검수 알약 세 줄 */
 
   var renderer = null, scene = null, camera = null;
@@ -662,26 +667,116 @@ var DEFS = [
   var dogGltf = null, dogRoot = null, dogMixer = null, dogActions = {}, dogBones = {};
   var dogFit = null, humanFit = null;
   var dList = [], dIdx = 0, dogFilter = 'all', dCurDef = null, dCurrent = null;
-  var breedIdx = 0, dogCache = {}, dogLoading = {};
-  var breedTarget = 0, breedBusy = false, breedDebounce = null, breedToken = 0, breedLoadingKey = null;
+  var breedIdx = 0, dogCache = {}, dogLoading = {};      /* 캐시는 화면에 적용된 견종 1종만 */
+  var boundsCache = {}, dogFitCache = {};                /* 견종별 측정값(숫자만) — 한 번만 계산 */
+  var breedTarget = 0, breedBusy = false, breedDebounce = null;
 
-  var state = { ready: false, error: null, missing: [], clipErrors: [], loadMs: 0 };
+  var state = { ready: false, error: null, missing: [], clipErrors: [], loadMs: 0, contextLost: false };
+  var loopOn = false, tapReload = false;
 
   function fail(msg){
     state.error = String(msg);
     var e = $('err'); e.style.display = 'block'; e.textContent = '불러오지 못했어요: ' + msg;
-    $('load').className = 'off';
+    cname.textContent = '';
+    if (!state.contextLost) $('load').className = 'off';
   }
 
-  function loadGLB(url){
-    return new Promise(function(res, rej){
-      var loader = new THREE.GLTFLoader();
-      if (window.MeshoptDecoder && loader.setMeshoptDecoder) loader.setMeshoptDecoder(window.MeshoptDecoder);
-      loader.load(url, res, undefined, rej);
+  /* 로더는 1개만 만들어 재사용(MeshoptDecoder 는 전역 1개 · 워커 미사용).
+     THREE.FileLoader 는 같은 주소의 진행 중 요청에 재시도를 얹어 버려 한 번 멎은 다운로드가 계속 멎으므로,
+     직접 fetch 해서 타임아웃 때 실제로 끊는다. */
+  var gltfLoader = null;
+  function loadGLB(url, signal){
+    if (!gltfLoader){
+      gltfLoader = new THREE.GLTFLoader();
+      if (window.MeshoptDecoder && gltfLoader.setMeshoptDecoder) gltfLoader.setMeshoptDecoder(window.MeshoptDecoder);
+    }
+    return fetch(url, signal ? { signal: signal } : undefined).then(function(r){
+      if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + url);
+      return r.arrayBuffer();
+    }).then(function(buf){
+      return new Promise(function(res, rej){ gltfLoader.parse(buf, '', res, rej); });
+    });
+  }
+  /* done(err, gltf) 를 정확히 한 번만 부름 — 타임아웃이면 요청을 끊고, 늦게 도착한 모델은 바로 버림 */
+  function loadWithTimeout(url, ms, done){
+    var settled = false;
+    var ac = window.AbortController ? new AbortController() : null;
+    function finish(err, g){ settled = true; clearTimeout(timer); done(err, g); }
+    var timer = setTimeout(function(){
+      if (settled) return;
+      if (ac) ac.abort();
+      finish(new Error('timeout ' + Math.round(ms / 1000) + 's'));
+    }, ms);
+    loadGLB(url, ac ? ac.signal : null).then(function(g){
+      if (settled){ disposeGltf(g); return; }
+      finish(null, g);
+    }, function(err){
+      if (!settled) finish(err || new Error('load failed'));
     });
   }
 
+  /* 화면에서 내려간 모델의 geometry·skeleton·texture 를 해제하고 material 목록을 돌려줌.
+     material 은 새 모델을 한 번 그린 뒤 해제해야 셰이더를 다시 컴파일하지 않음(freeMaterials) */
+  function releaseGltf(gltf){
+    var mats = [], texs = [];
+    (gltf.scenes || [gltf.scene]).forEach(function(sc){
+      sc.traverse(function(o){
+        if (o.geometry) o.geometry.dispose();
+        if (o.skeleton) o.skeleton.dispose();
+        if (o.material) [].concat(o.material).forEach(function(m){ if (mats.indexOf(m) < 0) mats.push(m); });
+      });
+    });
+    mats.forEach(function(m){
+      Object.keys(m).forEach(function(k){ var t = m[k]; if (t && t.isTexture && texs.indexOf(t) < 0) texs.push(t); });
+    });
+    texs.forEach(function(t){
+      var img = t.image;
+      t.dispose();
+      if (img && typeof img.close === 'function') img.close();   /* ImageBitmap 은 GC 전까지 메모리를 쥐고 있음 */
+    });
+    gltf.animations = [];
+    return mats;
+  }
+  function freeMaterials(mats){ mats.forEach(function(m){ m.dispose(); }); }
+  function disposeGltf(gltf){ freeMaterials(releaseGltf(gltf)); }
+  function releaseMixer(mx, acts){
+    if (!mx) return;
+    mx.stopAllAction();
+    Object.keys(acts).forEach(function(k){ mx.uncacheClip(acts[k].getClip()); });
+    mx.uncacheRoot(mx.getRoot());
+  }
+
+  /* ---------- 그래픽 컨텍스트 유실(폰 GPU 메모리 부족 등) → 안내 후 새로고침 ---------- */
+  var CTX_KEY = 'w3d_run_ctx_reload';
+  function showLoadMsg(msg){ var l = $('load'); l.textContent = msg; l.className = ''; }
+  function reloadPage(){
+    if (document.hidden){                       /* 뒤로 가 있으면 돌아왔을 때 */
+      document.addEventListener('visibilitychange', function f(){
+        if (document.hidden) return;
+        document.removeEventListener('visibilitychange', f); location.reload();
+      });
+    } else location.reload();
+  }
+  function onContextLost(e){
+    e.preventDefault();
+    if (state.contextLost) return;
+    state.contextLost = true;
+    tapReload = true;
+    /* 1분 안에 2번 넘게 자동 새로고침했으면 무한 반복을 막고 손으로 누르게 함 */
+    var log = [], now = Date.now();
+    try { log = (JSON.parse(sessionStorage.getItem(CTX_KEY)) || []).filter(function(t){ return now - t < 60000; }); } catch (e1){}
+    if (log.length >= 2){ showLoadMsg('그래픽 메모리가 부족해 화면이 멈췄어요 · 화면을 눌러 다시 불러와 주세요'); return; }
+    log.push(now);
+    try { sessionStorage.setItem(CTX_KEY, JSON.stringify(log)); } catch (e2){}
+    showLoadMsg('그래픽 메모리가 부족해 화면이 멈췄어요 · 다시 불러올게요');
+    var once = false;
+    function go(){ if (once) return; once = true; reloadPage(); }
+    $('stage').addEventListener('webglcontextrestored', function(){ setTimeout(go, 1200); });
+    setTimeout(go, 5000);                       /* 복구 신호가 안 오는 폰 대비 */
+  }
+
   function setupStage(){
+    $('stage').addEventListener('webglcontextlost', onContextLost, false);
     renderer = new THREE.WebGLRenderer({ canvas: $('stage'), antialias: true, alpha: false });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputEncoding = THREE.sRGBEncoding;
@@ -812,7 +907,7 @@ var DEFS = [
     var def = list[idx];
     curDef = def;
     var a = actions[def.key];
-    if (current && current !== a) current.stop();
+    if (mixer) mixer.stopAllAction();            /* 어떤 경로로 켜졌든 이전 액션은 전부 끔 → 항상 1개만 재생 */
     if (a){
       a.reset(); a.enabled = true;
       a.setEffectiveTimeScale(1); a.setEffectiveWeight(1);
@@ -851,9 +946,10 @@ var DEFS = [
   }
 
   /* ---------- 렌더 루프 ---------- */
+  function startLoop(){ if (loopOn) return; loopOn = true; loop(); }   /* rAF 루프는 페이지당 1개 */
   function loop(){
     requestAnimationFrame(loop);
-    if (!state.ready) return;
+    if (!state.ready || state.contextLost) return;
     var dt = Math.min(clock.getDelta(), 0.05);
     if (!frozen){
       if (mode === 'dog'){ if (dogMixer) dogMixer.update(dt); }
@@ -956,6 +1052,35 @@ var DEFS = [
     return dogRoot;
   }
   function setupDog(gltf){ ensureDogRoot(); }
+  /* 페이지가 통째로 멈추던 직접 원인: 닥스훈트·웰시코기·비숑·치즈냥·허스키 GLB 의 원본 클립 5개(Sit·Sniff·Jump·Sleep·Belly)는
+     트랙의 시간 개수와 값 개수가 다름(예: 시간 22 · 회전값 10). three.js 보간은 'offset !== end; offset += 4' 로 돌기 때문에
+     이런 트랙을 재생하면 무한 루프에 빠짐. 이 클립들은 백구 클립에서 만든 것이라 백구의 트랙별 시간이 그대로 맞음
+     → 믹서에 넣기 전에 백구 시간으로 복원(짝이 안 맞으면 균등 간격, 그것도 안 되면 트랙 제외). */
+  var refTimes = {};                     /* '클립|트랙' → 백구 시간 배열 사본 */
+  function keepRefTimes(gltf){
+    (gltf.animations || []).forEach(function(c){
+      if (/^RT_/.test(c.name)) return;
+      c.tracks.forEach(function(t){ refTimes[c.name + '|' + t.name] = new Float32Array(t.times); });
+    });
+  }
+  function repairClip(c){
+    var fixed = 0;
+    c.tracks = c.tracks.filter(function(t){
+      var size = /\.quaternion$/.test(t.name) ? 4 : 3;
+      var n = t.values.length / size;
+      if (n === t.times.length) return true;
+      fixed++;
+      if (n < 1 || n % 1) return false;
+      var ref = refTimes[c.name + '|' + t.name];
+      if (!ref || ref.length !== n){
+        ref = new Float32Array(n);
+        for (var i = 0; i < n; i++) ref[i] = n > 1 ? c.duration * i / (n - 1) : 0;
+      }
+      t.times = ref;
+      return true;
+    });
+    return fixed;
+  }
   function mountBreed(gltf){
     var root = ensureDogRoot();
     while (root.children.length) root.remove(root.children[0]);
@@ -967,7 +1092,8 @@ var DEFS = [
       if (o.isBone) dogBones[String(o.name)] = o;
     });
     root.scale.setScalar(1); root.position.set(0, 0, 0); root.updateMatrixWorld(true);
-    var bb = visibleBounds(root);
+    var bKey = DOG_BREEDS[breedIdx].key;
+    var bb = boundsCache[bKey] || (boundsCache[bKey] = visibleBounds(root));   /* 전 정점 스키닝은 견종당 1번만 */
     var h0 = bb.max.y - bb.min.y; if (!(h0 > 0)) h0 = 1;
     var s = 0.60 / h0;
     root.scale.setScalar(s);
@@ -976,7 +1102,10 @@ var DEFS = [
     root.position.y = -bb.min.y * s;
     root.updateMatrixWorld(true);
     dogMixer = new THREE.AnimationMixer(gltf.scene);
+    state.repaired = {};
     (gltf.animations || []).forEach(function(c){
+      var fixed = repairClip(c);
+      if (fixed) state.repaired[c.name] = fixed;
       try { dogActions[c.name] = dogMixer.clipAction(c); }
       catch (e){ state.clipErrors.push('dog ' + c.name + ': ' + (e && e.message || e)); }
     });
@@ -987,6 +1116,8 @@ var DEFS = [
   }
 
   function computeDogFit(){
+    var bKey = DOG_BREEDS[breedIdx].key;
+    if (dogFitCache[bKey]){ dogFit = dogFitCache[bKey]; return; }
     var box = new THREE.Box3(); var v = new THREE.Vector3();
     var probe = ['RT_Walk', 'RT_Gallop', 'RT_Jump', 'RT_Attack', 'RT_Sit', 'RT_Lie'].map(function(k){ return dogActions[k]; }).filter(Boolean);
     var wasFrozen = frozen;
@@ -1011,6 +1142,7 @@ var DEFS = [
     var h = box.max.y - box.min.y;
     var w = Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
     dogFit = { cx: cx, cy: box.min.y + h * 0.50, cz: cz, w: w, h: h, minY: box.min.y };
+    dogFitCache[bKey] = dogFit;
   }
 
   function dogReady(){ return !!(dogMixer && dogFit); }
@@ -1021,7 +1153,7 @@ var DEFS = [
     var def = dList[dIdx];
     dCurDef = def;
     var a = dogActions[def.key] || null;
-    if (dCurrent && dCurrent !== a) dCurrent.stop();
+    if (dogMixer) dogMixer.stopAllAction();
     if (a){
       a.reset(); a.enabled = true;
       a.setEffectiveTimeScale(1); a.setEffectiveWeight(1);
@@ -1052,18 +1184,39 @@ var DEFS = [
     showDog(keep >= 0 ? keep : 0);
   }
 
-  /* ---------- 견종 전환 (◀ 견종 ▶) — 150ms 디바운스 · 최신 1개만 로드 · 12초 타임아웃 ---------- */
+  /* ---------- 견종 전환 (◀ 견종 ▶) — 150ms 디바운스 · 최신 1개만 로드 · 12초 타임아웃 · 이전 견종은 해제 ---------- */
   var BREED_DEBOUNCE_MS = 150;
   var BREED_TIMEOUT_MS = 12000;
   function paintBreedUI(b, loading){
     bnameEl.textContent = (loading ? '불러오는 중…' : b.name + ' ' + (breedIdx + 1) + '/' + DOG_BREEDS.length);
   }
-  function applyBreed(b){
+  /* 새 견종 장착에 실패하면 이전 견종으로 되돌리고 예외를 다시 던짐. 성공하면 이전 견종을 해제 */
+  function applyBreed(t, gltf){
+    var b = DOG_BREEDS[t], root = ensureDogRoot();
     var key = dCurDef ? dCurDef.key : dList[0].key;
     var wasTime = dCurrent ? dCurrent.time : 0;
-    if (dCurrent) dCurrent.stop();
-    mountBreed(dogCache[b.key]);
-    computeDogFit();
+    var prev = { idx: breedIdx, gltf: dogGltf, mixer: dogMixer, actions: dogActions, bones: dogBones, fit: dogFit,
+                 scale: root.scale.x, pos: root.position.clone(), bbox: state.breedBbox };
+    if (dogMixer) dogMixer.stopAllAction();
+    dCurrent = null;
+    try {
+      breedIdx = t;
+      mountBreed(gltf);
+      computeDogFit();
+    } catch (e){
+      if (dogMixer !== prev.mixer) releaseMixer(dogMixer, dogActions);
+      breedIdx = prev.idx; dogGltf = prev.gltf; dogMixer = prev.mixer; dogActions = prev.actions; dogBones = prev.bones;
+      dogFit = prev.fit; state.breedBbox = prev.bbox; frozen = false;
+      while (root.children.length) root.remove(root.children[0]);
+      root.add(prev.gltf.scene);
+      root.scale.setScalar(prev.scale); root.position.copy(prev.pos);
+      disposeGltf(gltf);
+      if (mode === 'dog') showDog(dIdx);
+      throw e;
+    }
+    dogCache = {}; dogCache[b.key] = gltf;
+    releaseMixer(prev.mixer, prev.actions);
+    var oldMats = releaseGltf(prev.gltf);
     dList = DOG_DEFS.filter(function(d){ return !d.hide && (dogFilter === 'all' || d.g === dogFilter); });
     var k = 0; for (var i = 0; i < dList.length; i++) if (dList[i].key === key) k = i;
     if (mode === 'dog'){
@@ -1079,75 +1232,44 @@ var DEFS = [
     paintBreedUI(b, false);
     updateQaUI();
     renderOnce();
+    freeMaterials(oldMats);
   }
   function breedStartLoad(t){
     var b = DOG_BREEDS[t];
     breedBusy = true;
     dogLoading[b.key] = true;
-    breedLoadingKey = b.key;
-    var token = ++breedToken;
-    var settled = false;
     paintBreedUI(b, true);
-    var timer = setTimeout(function(){
-      if (settled) return;
-      settled = true;
-      breedFail(t, b, token, 'timeout ' + Math.round(BREED_TIMEOUT_MS / 1000) + 's');
-    }, BREED_TIMEOUT_MS);
-    loadGLB(DOG_DIR + b.file + '?v=' + DOG_V).then(function(g){
-      if (settled){
-        dogCache[b.key] = g;   /* 타임아웃 뒤 늦게 도착 → 캐시만 (진행 중 재시도가 있으면 그쪽에 맡김) */
-        if (!(breedBusy && breedLoadingKey === b.key)) dogLoading[b.key] = false;
-        return;
+    loadWithTimeout(DOG_DIR + b.file + '?v=' + DOG_V, BREED_TIMEOUT_MS, function(err, g){
+      dogLoading[b.key] = false; breedBusy = false;
+      try {
+        if (err) throw err;
+        if (t === breedTarget && t !== breedIdx) applyBreed(t, g);
+        else disposeGltf(g);                     /* 그 사이 다른 견종을 골랐으면 버림 */
+      } catch (e){
+        breedFail(t, b, (e && e.message) || String(e));
+      } finally {
+        breedPump();
       }
-      settled = true; clearTimeout(timer);
-      dogLoading[b.key] = false; breedBusy = false; breedLoadingKey = null;
-      dogCache[b.key] = g;
-      if (token === breedToken && t === breedTarget){
-        if (breedIdx !== t){ breedIdx = t; applyBreed(b); }
-        else paintBreedUI(b, false);
-      }
-      breedPump();
-    }, function(err){
-      if (settled) return;
-      settled = true; clearTimeout(timer);
-      breedFail(t, b, token, (err && err.message) || String(err));
     });
   }
-  function breedFail(t, b, token, why){
-    dogLoading[b.key] = false; breedBusy = false; breedLoadingKey = null;
+  function breedFail(t, b, why){
     state.clipErrors.push('breed ' + b.key + ': ' + why);
-    if (token === breedToken && t === breedTarget){
-      breedTarget = breedIdx;
-      paintBreedUI(DOG_BREEDS[breedIdx], false);
-      showToast('견종을 불러오지 못했어요 · 다시 눌러 주세요');
-    }
-    breedPump();
+    if (t !== breedTarget) return;
+    breedTarget = breedIdx;
+    showToast('견종을 불러오지 못했어요 · 다시 눌러 주세요');
   }
   function breedPump(){
     if (breedBusy || breedDebounce) return;
-    var t = breedTarget;
-    var b = DOG_BREEDS[t];
-    if (dogCache[b.key]){
-      if (breedIdx !== t){ breedIdx = t; applyBreed(b); }
-      return;
-    }
-    breedStartLoad(t);
+    if (breedTarget === breedIdx){ paintBreedUI(DOG_BREEDS[breedIdx], false); return; }
+    breedStartLoad(breedTarget);
   }
   function setBreed(i){
     var n = DOG_BREEDS.length;
-    if (!n) return;
-    var t = ((i % n) + n) % n;
-    var b = DOG_BREEDS[t];
-    breedTarget = t;
+    if (!n || !state.ready) return;
+    breedTarget = ((i % n) + n) % n;
     if (breedDebounce){ clearTimeout(breedDebounce); breedDebounce = null; }
-    if (dogCache[b.key]){
-      breedToken++;                    /* 진행 중인 다른 로드가 늦게 끝나도 덮어쓰지 않음 */
-      if (breedIdx === t){ paintBreedUI(b, false); return; }
-      breedIdx = t;
-      applyBreed(b);
-      return;
-    }
-    paintBreedUI(b, true);
+    if (breedTarget === breedIdx){ paintBreedUI(DOG_BREEDS[breedIdx], false); return; }
+    paintBreedUI(DOG_BREEDS[breedTarget], true);
     breedDebounce = setTimeout(function(){
       breedDebounce = null;
       breedPump();
@@ -1242,40 +1364,91 @@ var DEFS = [
   }
 
   function paintOutfitUI(o, loading){
-    onameEl.textContent = (loading ? '불러오는 중…' : o.name) + ' ' + (outfitIdx + 1) + '/' + OFFS.length;
+    onameEl.textContent = (loading ? '불러오는 중…' : o.name) + ' ' + (OFFS.indexOf(o) + 1) + '/' + OFFS.length;
   }
 
-  function applyOutfit(o){
-    attachOutfit(outfitCache[o.key]);
+  /* 견종과 같은 규칙: 실패하면 이전 의상으로 되돌리고 예외를 다시 던짐, 성공하면 이전 의상을 해제 */
+  function applyOutfit(t, gltf){
+    var o = OFFS[t];
     var k = curDef ? list.indexOf(curDef) : 0; if (k < 0) k = 0;
-    show(k);
-    computeFit();
-    show(k);
+    var prev = { idx: outfitIdx, gltf: outfitGltf, scene: outfitScene, mixer: mixer, bones: bones, actions: actions,
+                 fit: fit, humanFit: humanFit, holderY: holder.position.y };
+    if (mixer) mixer.stopAllAction();
+    current = null;
+    try {
+      outfitIdx = t;
+      attachOutfit(gltf);
+      computeFit();
+    } catch (e){
+      if (mixer !== prev.mixer) releaseMixer(mixer, actions);
+      if (gltf.scene.parent) gltf.scene.parent.remove(gltf.scene);
+      outfitIdx = prev.idx; outfitGltf = prev.gltf; outfitScene = prev.scene; mixer = prev.mixer; bones = prev.bones; actions = prev.actions;
+      fit = prev.fit; humanFit = prev.humanFit; holder.position.y = prev.holderY; frozen = false; current = null;
+      holder.add(outfitScene);
+      disposeGltf(gltf);
+      if (mode === 'human') show(k);
+      throw e;
+    }
+    outfitCache = {}; outfitCache[o.key] = gltf;
+    releaseMixer(prev.mixer, prev.actions);
+    var oldMats = releaseGltf(prev.gltf);
+    if (mode === 'dog'){                         /* 로드 중에 강아지 탭으로 넘어간 경우: 숨긴 채로 두고 강아지 화면 유지 */
+      outfitScene.visible = false;
+      fit = dogFit;
+      shadow.position.x = dogFit.cx; shadow.position.z = dogFit.cz;
+      shadow.scale.set(dogFit.w * 1.55, dogFit.w * 1.55, 1);
+      refitDist();
+    } else show(k);
+    paintOutfitUI(o, false);
+    updateQaUI();
     renderOnce();
+    freeMaterials(oldMats);
   }
 
-  function setOutfit(i){
-    outfitIdx = ((i % OFFS.length) + OFFS.length) % OFFS.length;
-    var o = OFFS[outfitIdx];
-    if (outfitCache[o.key]){ paintOutfitUI(o, false); applyOutfit(o); return; }
-    paintOutfitUI(o, true);
-    if (outfitLoading[o.key]) return;
+  function outfitStartLoad(t){
+    var o = OFFS[t];
+    outfitBusy = true;
     outfitLoading[o.key] = true;
-    loadGLB(OUTFIT_DIR + o.file + '?v=' + V).then(function(g){
-      outfitLoading[o.key] = false;
-      outfitCache[o.key] = g;
-      if (OFFS[outfitIdx] === o){ paintOutfitUI(o, false); applyOutfit(o); }
-    }, function(err){
-      outfitLoading[o.key] = false;
-      state.clipErrors.push('outfit ' + o.key + ': ' + ((err && err.message) || err));
-      paintOutfitUI(o, false);
+    paintOutfitUI(o, true);
+    loadWithTimeout(OUTFIT_DIR + o.file + '?v=' + V, BREED_TIMEOUT_MS, function(err, g){
+      outfitLoading[o.key] = false; outfitBusy = false;
+      try {
+        if (err) throw err;
+        if (t === outfitTarget && t !== outfitIdx) applyOutfit(t, g);
+        else disposeGltf(g);
+      } catch (e){
+        state.clipErrors.push('outfit ' + o.key + ': ' + ((e && e.message) || e));
+        if (t === outfitTarget){
+          outfitTarget = outfitIdx;
+          showToast('의상을 불러오지 못했어요 · 다시 눌러 주세요');
+        }
+      } finally {
+        outfitPump();
+      }
     });
   }
+  function outfitPump(){
+    if (outfitBusy || outfitDebounce) return;
+    if (outfitTarget === outfitIdx){ paintOutfitUI(OFFS[outfitIdx], false); return; }
+    outfitStartLoad(outfitTarget);
+  }
+  function setOutfit(i){
+    if (!state.ready) return;
+    outfitTarget = ((i % OFFS.length) + OFFS.length) % OFFS.length;
+    if (outfitDebounce){ clearTimeout(outfitDebounce); outfitDebounce = null; }
+    if (outfitTarget === outfitIdx){ paintOutfitUI(OFFS[outfitIdx], false); return; }
+    paintOutfitUI(OFFS[outfitTarget], true);
+    outfitDebounce = setTimeout(function(){
+      outfitDebounce = null;
+      outfitPump();
+    }, BREED_DEBOUNCE_MS);
+  }
 
-  /* ---------- 합격 / 불합격 체크 (localStorage w3d_run_qa_v2 · 사람 의상별 · 강아지 견종별 따로 저장) ---------- */
+  /* ---------- 합격 / 수정 / 삭제 체크 (localStorage w3d_run_qa_v2 · 사람 의상별 · 강아지 견종별 따로 저장) ---------- */
   var QA_KEY = 'w3d_run_qa_v2';
+  var QA_KINDS = [['fix', '수정'], ['del', '삭제'], ['pass', '합격']];   /* 복사 텍스트 순서 */
   var qa = { items: {}, seq: 0 };
-  var qaEl = $('qa'), qaPassBtn = $('qaPass'), qaFailBtn = $('qaFail'), qaCopyBtn = $('qaCopy');
+  var qaEl = $('qa'), qaPassBtn = $('qaPass'), qaFixBtn = $('qaFix'), qaDelBtn = $('qaDel'), qaCopyBtn = $('qaCopy');
   var qaSheet = $('qaSheet'), qaSheetText = $('qaSheetText'), qaSheetHint = $('qaSheetHint');
   var qaResetBtn = $('qaReset'), qaResetArmed = false, qaResetTimer = null;
   var toastEl = $('toast'), toastTimer = null, qaOpen = false;
@@ -1313,18 +1486,22 @@ var DEFS = [
       if (!raw) return;
       var o = JSON.parse(raw);
       if (!o || typeof o !== 'object' || !o.items || typeof o.items !== 'object') return;
-      var items = {}, maxSeq = 0;
+      var items = {}, maxSeq = 0, migrated = false;
       Object.keys(o.items).forEach(function(k){
         var x = o.items[k];
-        if (!x || (x.r !== 'pass' && x.r !== 'fail')) return;
+        if (!x) return;
+        var kind = x.r;
+        if (kind === 'fail'){ kind = 'fix'; migrated = true; }     /* 옛 불합격 → 수정 */
+        if (kind !== 'pass' && kind !== 'fix' && kind !== 'del') return;
         var m = (x.m === 'human' || x.m === 'dog') ? x.m : '';
         if (!m) return;
         if (!new RegExp('^' + m + '\\|[^|]+\\|').test(k)) return;   /* 대상(의상·견종) 키 없는 옛 항목은 버림 */
         var s = +x.s || 0; if (s > maxSeq) maxSeq = s;
-        items[k] = { r: x.r, m: m, k: String(x.k || ''), kn: String(x.kn || ''), c: String(x.c || ''), cn: String(x.cn || ''), s: s };
+        items[k] = { r: kind, m: m, k: String(x.k || ''), kn: String(x.kn || ''), c: String(x.c || ''), cn: String(x.cn || ''), s: s };
       });
       qa.items = items;
       qa.seq = Math.max(+o.seq || 0, maxSeq);
+      if (migrated) qaSave();
     } catch (e){}
   }
 
@@ -1343,7 +1520,7 @@ var DEFS = [
       .sort(function(a, b){ return (a.s || 0) - (b.s || 0); });
   }
 
-  /* 모드(사람/강아지) → 불합격 → 합격 순으로 한눈에 정리, 각 줄 "· 대상명 / 클립명" */
+  /* 모드(사람/강아지) → 수정 → 삭제 → 합격 순으로 한눈에 정리, 각 줄 "· 대상명 / 클립명" */
   function qaText(){
     var all = qaAll();
     var lines = ['[모션 검수 결과 · 총 ' + all.length + '건]'];
@@ -1352,7 +1529,7 @@ var DEFS = [
       var mine = all.filter(function(x){ return x.m === mm[0]; });
       if (!mine.length) return;
       lines.push('[' + mm[1] + ']');
-      [['fail', '불합격'], ['pass', '합격']].forEach(function(kk){
+      QA_KINDS.forEach(function(kk){
         var xs = mine.filter(function(x){ return x.r === kk[0]; });
         if (!xs.length) return;
         lines.push('- ' + kk[1] + ' (' + xs.length + '):');
@@ -1366,11 +1543,11 @@ var DEFS = [
     var ctx = qaCtx();
     var cur = ctx ? qa.items[ctx.key] : null;
     qaEl.className = (mode === 'dog') ? 'qa-dog' : '';
-    var isPass = !!(cur && cur.r === 'pass'), isFail = !!(cur && cur.r === 'fail');
-    qaPassBtn.className = isPass ? 'on' : '';
-    qaFailBtn.className = isFail ? 'on' : '';
-    qaPassBtn.setAttribute('aria-pressed', isPass ? 'true' : 'false');
-    qaFailBtn.setAttribute('aria-pressed', isFail ? 'true' : 'false');
+    [['pass', qaPassBtn], ['fix', qaFixBtn], ['del', qaDelBtn]].forEach(function(p){
+      var on = !!(cur && cur.r === p[0]);
+      p[1].className = on ? 'on' : '';
+      p[1].setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
     var n = qaCount();
     qaCopyBtn.textContent = '체크 ' + n + '개 복사';
     qaCopyBtn.disabled = (n === 0);
@@ -1454,7 +1631,8 @@ var DEFS = [
   function qaInit(){
     qaLoad();
     qaPassBtn.addEventListener('click', function(){ qaToggle('pass'); });
-    qaFailBtn.addEventListener('click', function(){ qaToggle('fail'); });
+    qaFixBtn.addEventListener('click', function(){ qaToggle('fix'); });
+    qaDelBtn.addEventListener('click', function(){ qaToggle('del'); });
     qaCopyBtn.addEventListener('click', qaCopy);
     $('qaSheetCopy').addEventListener('click', qaSheetCopyClick);
     $('qaSheetClose').addEventListener('click', closeQaSheet);
@@ -1466,7 +1644,18 @@ var DEFS = [
 
   /* ---------- 초기화 ---------- */
   function init(){
-    setupStage();
+    $('load').addEventListener('click', function(){ if (tapReload) location.reload(); });
+    try { setupStage(); }
+    catch (e){                                   /* WebGL 을 못 만들면 '불러오는 중…' 으로 굳지 않게 */
+      fail((e && e.message) || e);
+      window.__runTest.error = state.error;
+      return;
+    }
+    setTimeout(function(){
+      if (state.ready || state.error || state.contextLost) return;
+      tapReload = true;
+      showLoadMsg('불러오는 데 오래 걸리고 있어요 · 화면을 누르면 다시 불러와요');
+    }, 20000);
     _v1 = new THREE.Vector3(); _v2 = new THREE.Vector3(); _v3 = new THREE.Vector3();
     var t0 = performance.now();
 
@@ -1485,16 +1674,17 @@ var DEFS = [
       /* 강아지 탭 준비(사람 탭으로 시작 — 화면에는 숨김) */
       dogCache[DOG_BREEDS[0].key] = res[3];
       setupDog(res[3]);
+      keepRefTimes(res[3]);
       mountBreed(res[3]);
       computeDogFit();
       dList = DOG_DEFS.filter(function(d){ return !d.hide; });
       dCurDef = dList[0];
       breedIdx = 0; breedTarget = 0;
       paintBreedUI(DOG_BREEDS[0], false);
-      $('load').className = 'off';
+      if (!state.contextLost) $('load').className = 'off';
       window.__runTest.ready = true;
       updateQaUI();
-      loop();
+      startLoop();
     }).catch(function(err){
       fail((err && err.message) || err);
       window.__runTest.error = state.error;
@@ -1504,8 +1694,8 @@ var DEFS = [
   /* ---------- 이벤트 ---------- */
   btnPrev.addEventListener('click', function(){ prev(); });
   btnNext.addEventListener('click', function(){ next(); });
-  btnOPrev.addEventListener('click', function(){ setOutfit(outfitIdx - 1); });
-  btnONext.addEventListener('click', function(){ setOutfit(outfitIdx + 1); });
+  btnOPrev.addEventListener('click', function(){ setOutfit(outfitTarget - 1); });
+  btnONext.addEventListener('click', function(){ setOutfit(outfitTarget + 1); });
   filterBtns.forEach(function(b){ b.addEventListener('click', function(){ setFilter(b.getAttribute('data-f')); }); });
   viewBtns.forEach(function(b){ b.addEventListener('click', function(){ setView(b.getAttribute('data-v')); }); });
   modeBtns.forEach(function(b){ b.addEventListener('click', function(){ setMode(b.getAttribute('data-m')); }); });
@@ -1534,7 +1724,8 @@ var DEFS = [
   window.__runTest = {
     ready: false, error: null,
     defs: DEFS,
-    get state(){ return { ready: state.ready, error: state.error, missing: state.missing.slice(), clipErrors: state.clipErrors.slice(), loadMs: state.loadMs, outfitsCached: Object.keys(outfitCache) }; },
+    get state(){ return { ready: state.ready, error: state.error, missing: state.missing.slice(), clipErrors: state.clipErrors.slice(), loadMs: state.loadMs, outfitsCached: Object.keys(outfitCache), contextLost: state.contextLost, outfitBusy: outfitBusy, breedBusy: breedBusy }; },
+    gpu: function(){ var i = renderer.info; return { geometries: i.memory.geometries, textures: i.memory.textures, programs: i.programs ? i.programs.length : 0 }; },
     get list(){ return list.map(function(d){ return d.key; }); },
     get idx(){ return idx; },
     get view(){ return view; },
@@ -1542,9 +1733,10 @@ var DEFS = [
     outfits: OFFS.map(function(o){ return { key: o.key, file: o.file, name: o.name }; }),
     get outfitIdx(){ return outfitIdx; },
     get outfit(){ return OFFS[outfitIdx].key; },
+    get outfitTarget(){ return outfitTarget; },
     setOutfit: setOutfit,
-    nextOutfit: function(){ setOutfit(outfitIdx + 1); },
-    prevOutfit: function(){ setOutfit(outfitIdx - 1); },
+    nextOutfit: function(){ setOutfit(outfitTarget + 1); },
+    prevOutfit: function(){ setOutfit(outfitTarget - 1); },
     get cur(){ return curDef ? { key: curDef.key, name: curDef.name, kind: curDef.kind } : null; },
     get mode(){ return mode; },
     setMode: setMode,
@@ -1563,6 +1755,7 @@ var DEFS = [
       get loaded(){ return Object.keys(dogCache); },
       get bbox(){ return state.breedBbox || null; },
       get actions(){ return Object.keys(dogActions); },
+      get repaired(){ return JSON.parse(JSON.stringify(state.repaired || {})); },   /* 이번 견종에서 시간을 복원한 클립: 트랙 수 */
       setBreed: setBreed,
       nextBreed: function(){ setBreed(breedTarget + 1); },
       prevBreed: function(){ setBreed(breedTarget - 1); },
@@ -1605,6 +1798,7 @@ var DEFS = [
         outfit: OFFS[outfitIdx].key, outfitName: OFFS[outfitIdx].name, outfitIdx: outfitIdx,
         running: !!(a && a.isRunning()), time: a ? +a.time.toFixed(3) : null, duration: a ? +a.getClip().duration.toFixed(3) : null,
         weight: a ? +a.getEffectiveWeight().toFixed(3) : null,
+        activeActions: (isDog ? dogMixer : mixer) ? (isDog ? dogMixer : mixer).stats.actions.inUse : 0,
         frozen: frozen,
         measure: m ? { kneeL: +m.kneeL.toFixed(4), kneeR: +m.kneeR.toFixed(4), footL: +m.footL.toFixed(4), footR: +m.footR.toFixed(4), kneeGap: +m.kneeGap.toFixed(4), footGap: +m.footGap.toFixed(4), cross: m.cross } : null,
         cam: camera ? { pos: camera.position.toArray().map(function(x){ return +x.toFixed(3); }), dist: +camDist.toFixed(3), fov: camera.fov } : null,
