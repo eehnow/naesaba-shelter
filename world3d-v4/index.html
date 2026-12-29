@@ -7053,6 +7053,7 @@ cat:[
   function v36StartPoopClean(po){
     if (!po || !po.alive) return;
     if (!v4PoopCleanOk(po)) return;   // 6차 패치: 울타리 밖·견사 밖에서는 치울 수 없다
+    v4EscortCancelEarly('poop');   // 14차 ①
     if (!S._arriving && v4ActionBusy()) return;   // v4.16 (48번): 산책·동행·이동 중 똥 치우기 진입 금지 (목줄 고아 원인 차단)
     if (MOVE_ON && !v4WorkBegin('poop:' + po.id, 1.5, function(){ if (po.alive) cleanPoop(po); })) return;   // 3차 모션: 1.5초 동작이 끝난 뒤 1회 지급 · 이미 작업 중이면 무시
     if (S.human){ mvFaceTo(po.x, po.z); }   // 1단계 코어: Movement 작업 응시(즉시 반전 0)
@@ -7195,6 +7196,7 @@ cat:[
     return { x: px, z: pz };
   }
   function walkToPlot(slot){
+    v4EscortCancelEarly('plot');   // 14차 ①: 하단 바 [심기]·[물 주기]
     if (typeof v4ActionBusy === 'function' && !S._arriving && v4ActionBusy()) return;
     var sp = v4NearestPlotStand(slot);
     if (S.human && (S._arriving || !(typeof v4HardBusy === 'function' && v4HardBusy()))) startTapWalk(sp.x, sp.z, true);
@@ -8095,6 +8097,7 @@ cat:[
       if (P2.ready && pickInteractive(e.clientX, e.clientY)) return;   // v3.1: 밭·똥·강아지 탭 상호작용
       try { v37CloseTransient(); } catch (eTr) {}   // v3.8 (#71/#70): 빈 땅 탭 → ↻·통합바·팝업 즉시 숨김
       var gp = screenToGround(e.clientX, e.clientY);
+      if (gp) v4EscortCancelEarly('tap');   // 14차 ①
       if (gp){ var tw = startTapWalk(gp.x, gp.z); if (tw){ try { v4TapFxAt(isFinite(tw.x) ? tw.x : gp.x, isFinite(tw.z) ? tw.z : gp.z); } catch (eTfx) {} } }   // 9차 ⑤: 실제로 걸어가기 시작했을 때만
     }
     el.addEventListener('pointerup', endPointer);
@@ -9930,6 +9933,7 @@ cat:[
       }
     } catch (e) {}
     if (tx == null || tz == null || !S.human) return false;
+    v4EscortCancelEarly('visit');   // 14차 ①
     var gi = NAV.ready ? navNearestFree(tx, tz, 28, true) : -1;
     if (gi >= 0){ var gc = navCellXZ(gi); tx = gc.x; tz = gc.z; }
     startTapWalk(tx, tz);
@@ -10996,7 +11000,7 @@ cat:[
     return pts;
   }
   function v49WalkToKennel(k){   // 견사 탭 → 통로 코스로 걸어간다 (산책 시작 아님)
-    if (!k) return null; if (v52EscWaiting()) v52EscCancel(); v49StartRoute(v49RouteToKennel(k), true); return v49KennelStand(k);
+    if (!k) return null; v4EscortCancelEarly('visit'); if (v52EscWaiting()) v52EscCancel(); v49StartRoute(v49RouteToKennel(k), true); return v49KennelStand(k);
   }
   var V4WALK = { lastReward: null, rewarded: 0 };
   function v4WalkRewardFinish(k, guestName, walkId){   // v4.9: 산책 완료 보상 — v3 doWalk 와 같은 규칙(1시간 쿨타임 · +1 코인/+2 경험치 · 50/100/200/300회 마일스톤)
@@ -11127,7 +11131,7 @@ cat:[
     guestName = _gName;
     ESCORT.phase = 'go'; ESCORT.k = k; ESCORT.t = 0; ESCORT.guestName = guestName; ESCORT.waitOut = 0;
     /* ② 대기열 등록은 아이 ID 기준(견사 k.id 금지) · walkId 를 ESCORT 에 보관해 완료·보상·낮잠 권한을 한 이벤트로 묶는다 */
-    if (k.room52) V52ESC.queued = !!v4CareFindDog((_gItem && _gItem.id) || '', _gName);   // 12차 ①: 원래 대기열에 있던 아이면 취소해도 남긴다
+    ESCORT.queued = V52ESC.queued = !!v4CareFindDog((_gItem && _gItem.id) || '', _gName);   // 12차 ① · 14차 ①(모든 견사): 원래 대기열에 있던 아이면 취소해도 남긴다
     try { var _ce = v4CareAdd('walk', { dogId: v4CareDogKey((_gItem && _gItem.id) || '', _gName), name: _gName, room: k.id }); ESCORT.walkId = (_ce && (_ce.walkId || _ce.id)) || ''; } catch (eCa0) { ESCORT.walkId = ''; }
     try { v37BarkFor(_gItem); } catch (eBk) {}   // 로우파이 울음 — 산책 시작 1회
     ROSTER.pinKey = null; ROSTER.pinUntil = 0; ROSTER.muteUntil = 0;
@@ -11157,6 +11161,45 @@ cat:[
     ESCORT.greet = MOVE_ON ? { t: 0, on: false, route: outRoute } : null;
     if (!MOVE_ON) v49StartRoute(outRoute, false);
     showBubble('human', '같이 나가자!', 1600, 'happy');   // v4.16 (47번): '나와~' 교정
+  }
+  /* 14차 ①: 산책 호출 취소 — 아이를 만나 목줄을 잡기 전(go · out)에 새 동작을 시키면 산책을 접고 그 동작을 한다.
+     · 만난 뒤(stroll · back · in)에는 아무것도 하지 않고 false
+     · 프레임마다 불리는 v4HardBusy 에는 넣지 않는다 — 사람이 새로 시키는 동작의 진입점에서만 부른다
+     · 도착 처리 중(S._arriving)에는 사람이 새로 시킨 일이 아니므로 취소하지 않는다 */
+  var V4ESC_C = { n: 0, last: '', at: 0 };
+  function v4EscortPreMeet(){ return !S.strolling && (ESCORT.phase === 'go' || ESCORT.phase === 'out'); }
+  function v4EscortMate(d){   // 지금 데리러 가는(데리고 나오는) 바로 그 아이 — 쓰다듬기·꼬리 흔들기는 취소 사유가 아니다
+    return !!(d && ESCORT.k && (d === ESCORT.guest || (d.name === ESCORT.guestName && (ESCORT.k.items || []).indexOf(d) >= 0)));
+  }
+  function v4EscortCancelEarly(why){
+    if (S._arriving || !v4EscortPreMeet()) return false;
+    var k = ESCORT.k, g = ESCORT.guest, wid = ESCORT.walkId, queued = ESCORT.queued;
+    if (g){
+      g.dead = true;   // 늦게 로드되는 모델 빌드 차단
+      try { if (g.root && g.root.parent) g.root.parent.remove(g.root); v4AORemove(g.root); } catch (e0) {}
+    }
+    if (k){ (k.items || []).forEach(function(it){ it.root.visible = true; }); k.guestOut = false; }
+    ESCORT.phase = 'idle'; ESCORT.k = null; ESCORT.guest = null; ESCORT.path = null; ESCORT.guestName = null; ESCORT.greet = null; ESCORT.walkId = ''; ESCORT.queued = false;
+    ESCORT.t = 0; ESCORT.waitOut = 0; ESCORT.bubOut = 0; ESCORT.bubT = 0; ESCORT.bubBackT = 0;
+    ROSTER.guest = null; S.edgeDog = null; S.strollGuest = null; V52ESC.goal = null;
+    LEASH.visible = false; if (LEASH.mesh) LEASH.mesh.visible = false; V37LEASH.d = 0; V37LEASH.target = null;
+    S.tapActive = false; S.tapTarget = null; S.tapRoute = null; S.tapGoal = null; S.stuck = null; S.escape = null; S.unstuck = null; S.blockT = 0; S.tapHumanSpd = 0;
+    if (MOVE_ON){ try { Movement.unbindDog(); Movement.clearHuman(); v4RouteBase(); } catch (e1) {} }
+    S.mode = 'Idle'; applyMode(); updateUI();
+    if (wid && !queued){   // 이번에 새로 넣은 산책 대기열만 지운다 (원래 있던 아이는 그대로)
+      var q = v4CareQueue();
+      for (var i = q.length - 1; i >= 0; i--) if (q[i] && (q[i].walkId === wid || q[i].id === wid)) q.splice(i, 1);
+      v4CareSave();
+    }
+    V4ESC_C.n++; V4ESC_C.last = String(why || ''); V4ESC_C.at = Date.now();
+    v4SyncWalkBtn();
+    /* 접은 산책의 안내는 내리고, 새 동작이 아무 안내도 띄우지 않을 때만 취소 안내를 보여 준다 */
+    var old = function(key, text){ return /^(?:careadd:|vcwalk$)/.test(key) || /(?:견사 안쪽 통로로|데리러 .*) 들어가는 중/.test(text); }, tEl = v4Dom('v4toast');
+    V4TQ.list = V4TQ.list.filter(function(t){ return !old(t.key, t.text); });
+    if (V4.toastKey && old(V4.toastKey, tEl ? tEl.textContent : '')) v4HideToast();
+    var seen = function(){ var m = window.Map2dLive; return V4.toastKey + '|' + V4TQ.list.length + '|' + (m && m.isOpen() ? m.probe().toast : ''); }, seen0 = seen();
+    setTimeout(function(){ if (seen() === seen0) v4Toast('산책은 다음에 가요', null, 1600, 'escpre'); }, 0);
+    return true;
   }
   function v35EscortReturn(){
     if (ESCORT.phase === 'idle' || !ESCORT.k) return false;
@@ -14037,6 +14080,7 @@ cat:[
   }
   function v37TapWeed(w){
     if (!w || w.pulled || !S.human) return;
+    v4EscortCancelEarly('weed');   // 14차 ①
     var H = S.human.root.position;
     if (Math.hypot(H.x - w.x, H.z - w.z) > 0.5){ S.pendingWeed = w; startTapWalk(w.x, w.z, true); toast('잡초한테 걸어가는 중...'); return; }
     v37PullWeed(w, false);
@@ -14078,6 +14122,7 @@ cat:[
   }
   function v37TapMouse(m){
     if (!m || !m.alive || !S.human) return;
+    v4EscortCancelEarly('mouse');   // 14차 ①
     var H = S.human.root.position;
     if (Math.hypot(H.x - m.x, H.z - m.z) > 0.55){ S.pendingMouse = m; startTapWalk(m.x, m.z, true); toast('들쥐를 쫓아가는 중...'); return; }
     v37CatchMouse(m, false);
@@ -15608,6 +15653,7 @@ cat:[
     var sl = v4GardenNearest(act);
     if (!sl){ v4Toast(act === 'plant' ? '빈 화단이 없어요' : '아직 다 자란 식물이 없어요', null, 1800, 'gdnone'); return false; }
     if (S.strolling){ v4PlotAct(sl, act); return true; }   // 산책 중: 기존처럼 같이 가서 한 칸 하고 다시 산책
+    v4EscortCancelEarly('garden');   // 14차 ①: 할 일이 있을 때만(씨앗·빈 화단 확인 뒤) 산책을 접는다
     if (v4HardBusy()){ v4Toast('지금은 다른 동작 중이에요 — 잠시 뒤 다시 눌러 주세요', null, 1800, 'gdbusy'); return false; }
     if (S.tapActive || S.tapTarget || S.mode === 'Walk'){ S.tapActive = false; S.tapTarget = null; S.tapRoute = null; S.mode = 'Idle'; applyMode(); }   // 걷던 중이면 목적지를 화단으로 바꾼다
     v4PlotAct(sl, act);
@@ -16291,11 +16337,13 @@ cat:[
   }
   function v4VcWalkTo(x, z){   // A* 로 닿는 가장 가까운 자리까지
     if (!S.human) return false;
+    v4EscortCancelEarly('place');   // 14차 ①
     if (NAV.ready && !navReachable(x, z)){ var g = v4InFence(x, z) ? v4FenceNearest(x, z, 140) : null, i = g ? -1 : navNearestFree(x, z, 140, true); if (g || i >= 0){ g = g || navCellXZ(i); x = g.x; z = g.z; } }
     return !!startTapWalk(x, z);
   }
   function v4VcRoom(id){   // 방 4곳: 문으로 들어가기 · 산책 중이면 산책을 끊지 않고 같이 들렀다 온다
     var rm = V52.rooms[id]; if (!rm) return false;
+    v4EscortCancelEarly('room');   // 14차 ①
     if (S.strolling) return !!gotoKennelDog({ cell: id });
     if (!V52.active || V52.active === id) return v52GoEnter(id);
     if (v4HardBusy() || !startTapWalk(rm.inSpot.x, rm.inSpot.z)) return false;   // 다른 방 안에서 출발
@@ -16304,6 +16352,7 @@ cat:[
   function v4VcCorridor(cellId){   // 견사 안 통로 가운데
     var c = L.cells.filter(function(q){ return q.id === cellId; })[0]; if (!c) return false;
     var x = wx(c.center[0]), z = v49CorrZ(x);
+    v4EscortCancelEarly('place');   // 14차 ①
     return (S.strolling || v4EscortActive()) ? v4VcWalkTo(x, z) : !!startTapWalk(x, z);
   }
   function v4VcNearCell(ids){
@@ -16323,8 +16372,9 @@ cat:[
     var sl = v4NearestOf((P2.slots || []).filter(function(q){ return q.bed && (id === 'garden' || q.bed.garden === 'F'); })); if (!sl) return false;   // 텃밭 · 화단
     var sp = v4NearestPlotStand(sl); return v4VcWalkTo(sp.x, sp.z);
   }
-  function v4VcPlaceGo(id, label){ v4GardenRunStop(); return v4VcGo(function(){ return v4VcPlace(id); }, v4Ro(label) + ' 가요'); }
+  function v4VcPlaceGo(id, label){ v4EscortCancelEarly('place'); v4GardenRunStop(); return v4VcGo(function(){ return v4VcPlace(id); }, v4Ro(label) + ' 가요'); }
   function v4VcVisit(r, text){   // 아이가 사는 곳으로
+    v4EscortCancelEarly('visit');   // 14차 ①
     if (v4WalkActive() || v4HardBusy()){ v4WalkToggle(); return false; }   // 기존 '산책 중이에요' · '다른 동작 중' 안내
     v4GardenRunStop();
     var k = ROSTER.kennels && ROSTER.kennels[r.room], rm = V52.rooms[r.room];
@@ -16336,6 +16386,7 @@ cat:[
   }
   function v4VcRoomName(room){ return (ROSTER.kennels && ROSTER.kennels[room]) ? '견사' : (V4_ROOM_LABEL[room] || V4_ROOM_SUB[room] || '운동장'); }
   function v4VcHome(r){   // 지금 같이 걷는 아이면 데려다주기 · 아니면 그 아이 집으로 보러 가기
+    v4EscortCancelEarly('gohome');   // 14차 ①: 만나기 전이면 산책을 접는다 (아이는 이미 집)
     var on = [ESCORT.guestName, ESCORT.guest && ESCORT.guest.name, S.strollGuest && S.strollGuest.name, S.edgeDog && S.edgeDog.name].indexOf(r.name) >= 0;
     if (on && v4WalkActive()){
       if (ESCORT.phase === 'back' || ESCORT.phase === 'in'){ v4Toast(v4NameSay(r.name) + ' 집에 데려다주는 중이에요', null, 2200, 'vchome'); return true; }
@@ -16439,6 +16490,7 @@ cat:[
   function v4TreatGo(d, again){
     var H = S.human && S.human.root.position; if (!H) return false;
     var dx = d.root.position.x - H.x, dz = d.root.position.z - H.z, dd = Math.hypot(dx, dz) || 1;
+    if (!v4EscortMate(d)) v4EscortCancelEarly('treat');   // 14차 ①
     if (dd <= 0.62 || v4HardBusy()) return v4TreatDog(d);   // 산책 중에는 걸음을 끊지 않고 그 자리에서
     v4GardenRunStop();
     S.pendingTreat = { dog: d, until: performance.now() + 9000, again: !!again };
@@ -16488,6 +16540,7 @@ cat:[
     }
     if (r.kind === 'poop'){
       var ps = (P2.poops || []).filter(function(p){ return p.alive; }), yard = ps.filter(function(p){ return !v4KenAt(p.x, p.z, 0); });
+      if (ps.length && v4EscortCancelEarly('poop')) busyWalk = v4WalkActive() || v4HardBusy();   // 14차 ①
       var po = v4NearestOf(busyWalk && yard.length ? yard : ps);   // 산책 중에는 견사 안 똥을 못 치우니 밖의 것부터
       if (!po){ v4Toast('치울 똥이 없어요', null, 2000, 'vcnone'); return false; }
       v4TapPoop(po); return true;
@@ -16719,6 +16772,7 @@ cat:[
     var nick = pr.nickname || '봉사자';
     v4Toast(nick + ' 님 · 인사하기 ›', function(){ v4ChatToggle(true); }, 2800, 'peertap:' + (pr.uid || nick), true);
     if (dd > 0.5){
+      v4EscortCancelEarly('peer');   // 14차 ①
       var tx = px - dx / dd * 0.46, tz = pz - dz / dd * 0.46;
       try {
         if (NAV.ready && !(navFree(tx, tz) && navReachable(tx, tz))){
@@ -16735,6 +16789,7 @@ cat:[
   function v4TapDog(d){
     if (!d || !d.root) return;
     if (v4FeedIsOpen()) return;
+    if (!v4EscortMate(d)) v4EscortCancelEarly('pet');   // 14차 ①: 데리러 가는 그 아이가 아니면
     var _escG = (typeof ESCORT !== 'undefined' && ESCORT.guest) ? ESCORT.guest : null;
     if (v4HardBusy() || d === _escG || d === S.dog){   // v4.20: 산책 중에는 동작(Trick) 대신 가벼운 꼬리 흔들기로 — 목줄 유지
       if (S.strolling || _escG || v4EscortActive()){ try { v37BarkFor(d); } catch (eB0) {} try { v4ReactPlay(d, 'wag', 1.6); } catch (eR0) {} try { showBubble(d === _escG ? 'guest' : d.key, '기분 좋아!', 1500, 'happy'); } catch (eB1) {} v4Toast((d.name || '아이') + ' 쓰다듬었어요', null, 1800, 'petstroll'); }
@@ -16758,6 +16813,7 @@ cat:[
   function v4TapPoop(po){
     if (!po || !po.alive || !S.human) return;
     if (v4FeedIsOpen()) return;
+    v4EscortCancelEarly('poop');   // 14차 ①
     var ken = v4KenAt(po.x, po.z, 0);
     if (ken){   // 6차 패치: 견사 안 똥 = 그 견사 안으로 들어가서 치운다
       if (S.strolling || v4EscortActive()) v4Toast('견사 안 똥은 산책이 끝나면 들어가서 치워요', null, 2200, 'poopskip', true);   // 산책·동행 중에는 건너뛰기 (다른 아이를 데리고 남의 견사에 들어가지 않는다)
@@ -16797,6 +16853,7 @@ cat:[
       if (sp0){ try { v4StrollDetourGo('plot', { slot: slot, act: act }, sp0.x, sp0.z); v4Toast('같이 가서 할게요', null, 1600, 'plotgo', true); } catch (eP1) {} }
       return;
     }
+    v4EscortCancelEarly('plot');   // 14차 ①
     if (!v4EscortActive() && (v4ActionBusy() || v4HardBusy())) return;   // 다른 동작 중에는 농사 진입 금지 (에스코트 중에는 허용)
     if (v4EscortActive() && S.tapActive) return;
     S.pendingPlot = { slot: slot, act: act, until: performance.now() + 90000 };
@@ -16876,8 +16933,8 @@ cat:[
     /* 잡초 · 들쥐 */
     for (var i1 = 0; i1 < hits0.length; i1++){
       var pk1 = hits0[i1].object.userData.pick; if (!pk1) continue;
-      if (pk1.type === 'weed'){ var w = pk1.ref; if (!v4FeedIsOpen()) v4Toast('잡초 뽑기 ›', function(){ if (S.strolling){ v4StrollDetourGo('weed', w, w.x, w.z); return; } if (!v4EscortActive() && v4HardBusy()) return; S.pendingWeed = w; startTapWalk(w.x, w.z, true); }, 2600, 'weed:' + w.id); return true; }
-      if (pk1.type === 'mouse'){ var m = pk1.ref; if (!v4FeedIsOpen()) v4Toast('들쥐 쫓기 ›', function(){ if (S.strolling){ v4StrollDetourGo('mouse', m, m.x, m.z); return; } if (!v4EscortActive() && v4HardBusy()) return; S.pendingMouse = m; startTapWalk(m.x, m.z, true); }, 2600, 'mouse'); return true; }
+      if (pk1.type === 'weed'){ var w = pk1.ref; if (!v4FeedIsOpen()) v4Toast('잡초 뽑기 ›', function(){ if (S.strolling){ v4StrollDetourGo('weed', w, w.x, w.z); return; } v4EscortCancelEarly('weed'); if (!v4EscortActive() && v4HardBusy()) return; S.pendingWeed = w; startTapWalk(w.x, w.z, true); }, 2600, 'weed:' + w.id); return true; }
+      if (pk1.type === 'mouse'){ var m = pk1.ref; if (!v4FeedIsOpen()) v4Toast('들쥐 쫓기 ›', function(){ if (S.strolling){ v4StrollDetourGo('mouse', m, m.x, m.z); return; } v4EscortCancelEarly('mouse'); if (!v4EscortActive() && v4HardBusy()) return; S.pendingMouse = m; startTapWalk(m.x, m.z, true); }, 2600, 'mouse'); return true; }
     }
 
     /* 밭 · 견사 · 전설 식물 · 정문 · 파란 창고 */
@@ -16931,12 +16988,12 @@ cat:[
         for (var wi = 0; wi < V37CRIT.weeds.length; wi++){
           var w = V37CRIT.weeds[wi]; if (!w || w.pulled) continue;
           var dw = Math.hypot(H.x - w.x, H.z - w.z);
-          if (dw < 0.62 && dw < bd){ bd = dw; best = { key: 'weed:' + w.id, text: '잡초 뽑기 ›', fn: (function(w2){ return function(){ if (v4HardBusy()) return; S.pendingWeed = w2; startTapWalk(w2.x, w2.z, true); }; })(w) }; }
+          if (dw < 0.62 && dw < bd){ bd = dw; best = { key: 'weed:' + w.id, text: '잡초 뽑기 ›', fn: (function(w2){ return function(){ v4EscortCancelEarly('weed'); if (v4HardBusy()) return; S.pendingWeed = w2; startTapWalk(w2.x, w2.z, true); }; })(w) }; }
         }
         for (var mi = 0; mi < V37CRIT.mice.length; mi++){
           var mo = V37CRIT.mice[mi]; if (!mo || !mo.alive) continue;
           var dm = Math.hypot(H.x - mo.x, H.z - mo.z);
-          if (dm < 0.72 && dm < bd){ bd = dm; best = { key: 'mouse', text: '들쥐 쫓기 ›', fn: (function(m2){ return function(){ if (v4HardBusy()) return; S.pendingMouse = m2; startTapWalk(m2.x, m2.z, true); }; })(mo) }; }
+          if (dm < 0.72 && dm < bd){ bd = dm; best = { key: 'mouse', text: '들쥐 쫓기 ›', fn: (function(m2){ return function(){ v4EscortCancelEarly('mouse'); if (v4HardBusy()) return; S.pendingMouse = m2; startTapWalk(m2.x, m2.z, true); }; })(mo) }; }
         }
       }
     } catch (eC) {}
@@ -17792,6 +17849,7 @@ cat:[
         for (var i = 0; i < ROSTER.npcs.length; i++){
           var n = ROSTER.npcs[i];
           if (n.name === d.name && n.root){
+            v4EscortCancelEarly('visit');   // 14차 ①
             var px = n.root.position.x, pz = n.root.position.z + 0.55;
             var si = NAV.ready ? navNearestFree(px, pz, 26, true) : -1;
             if (si >= 0){ var sc = navCellXZ(si); px = sc.x; pz = sc.z; }
@@ -17869,6 +17927,7 @@ cat:[
     try {
       (ROSTER.npcs || []).forEach(function(x){
         if (x && x.name === n && x.root && S.human){
+          v4EscortCancelEarly('visit');   // 14차 ①
           var px = x.root.position.x, pz = x.root.position.z + 0.55;
           var si = NAV.ready ? navNearestFree(px, pz, 26, true) : -1;
           if (si >= 0){ var sc = navCellXZ(si); px = sc.x; pz = sc.z; }
@@ -18026,6 +18085,7 @@ cat:[
     try { v4CloseV3Sheets(''); v4CloseDrawer(); } catch (e) {}
     v4Toast((p.name || key) + ' ›', null, 2600, 'dn:' + key);
     if (S.human){
+      v4EscortCancelEarly('prop');   // 14차 ①
       var tx = p.x, tz = p.z, ni = NAV.ready ? navNearestFree(p.x, p.z + 0.6, 30, true) : -1;
       if (ni >= 0){ var c = navCellXZ(ni); tx = c.x; tz = c.z; }
       startTapWalk(tx, tz, true); S.pendingPropAct = { key: key, until: performance.now() + 9000 };
@@ -18438,6 +18498,7 @@ cat:[
   function v4GiftTap(){
     if (V4GIFT.anim) return true;
     if (!V4GIFT.shown && !v4GiftPending()) return false;
+    v4EscortCancelEarly('gift');   // 14차 ①: 받을 선물이 있을 때만
     if (!V4GIFT.shown || !S.human || V52.active) return v4GiftTapNow();   // 상자가 아직 안 보이거나 방 안이면 12차 그대로 바로 받는다
     var dist = v4GiftDist();
     if (dist <= 1.05){ S.pendingGift = null; return v4GiftTapNow(); }
@@ -18697,6 +18758,7 @@ cat:[
   function v4PropInteractive(key){ return !!(V4_PROP_ACT[key] && OP.props[key] && !OP.props[key].stored && !OP.props[key].deleted); }
   function v4PropWalkTo(key){
     var pr = OP.props[key]; if (!pr || !S.human) return false;
+    v4EscortCancelEarly('prop');   // 14차 ①
     var tx = pr.x, tz = pr.z + 0.52, ni = NAV.ready ? navNearestFree(tx, tz, 30, true) : -1;
     if (ni >= 0){ var c = navCellXZ(ni); tx = c.x; tz = c.z; }
     S.pendingPropAct = { key: key, until: performance.now() + 9000 };
@@ -18792,6 +18854,7 @@ cat:[
   function v4PropInteract(key, silent){
     var pr = OP.props[key]; if (!pr || pr.stored || pr.deleted) return false;
     var act = V4_PROP_ACT[key]; if (!act) return false;
+    v4EscortCancelEarly('prop');   // 14차 ①
     var x = pr.x, z = pr.z;
     var nm = (v37PropName ? v37PropName(key) : key);
     if (act.kind === 'sit'){
@@ -19915,6 +19978,7 @@ cat:[
     if (tag ? !(f && f.tag === tag) : f) V4DOORF.force = tag ? { tag: tag, until: Infinity } : null;
   }
   function v4PkGo(po, k){
+    v4EscortCancelEarly('poop');   // 14차 ①
     if (v4HardBusy()) return false;
     if (V4PK.po === po && (V4PK.phase === 'clean' || (V4PK.phase === 'go' && S.tapActive))) return true;   // 같은 똥 연타 = 하던 일 계속
     v4PkEnd();
@@ -20028,6 +20092,7 @@ cat:[
     if (V4MAP.open) return false;
     var k = v4KenAt(gp.x, gp.z, 0);
     if (k && V52.kennel && V52.kennel.id === k.id) return false;
+    if (k || v49InCorridor(gp.x, gp.z)) v4EscortCancelEarly('tap');   // 14차 ①: 견사 칸·복도 바닥 톡도 바닥 탭 이동
     var g = v4KwGo(gp.x, gp.z);
     if (g === null) return false;
     if (g){
@@ -20080,6 +20145,7 @@ cat:[
     var rm = V52.rooms[V52.active]; if (!rm || !S.human) return false;
     if (V52.exiting) return true;
     if (v52EscWaiting() && ESCORT.phase === 'out') return true;   // 12차 ①: 아이와 이미 나가는 중
+    v4EscortCancelEarly('exit');   // 14차 ①: 데리러 가던 중에 [나가기] → 산책 접고 나간다
     V52.exiting = true;
     var ok = null;
     try { ok = startTapWalk(rm.exitSpot.x, rm.exitSpot.z); } catch (e) {}
@@ -20093,6 +20159,7 @@ cat:[
   function v52GoEnter(id){
     var rm = V52.rooms[id]; if (!rm || !S.human) return false;
     if (V52.active) return V52.active === id;
+    v4EscortCancelEarly('room');   // 14차 ①
     if (typeof v4HardBusy === 'function' && v4HardBusy()) return false;
     if (S.strolling) stopStroll(true);
     var r = startTapWalk(rm.inSpot.x, rm.inSpot.z);
@@ -20513,7 +20580,7 @@ cat:[
   /* 4차: 2D 배치도 라이브 플레이 — 읽을 상태와 3D 탭 핸들러만 넘긴다 */
   try { if (window.Map2dLive) Map2dLive.init({
     S: S, P2: P2, ROSTER: ROSTER, ESCORT: ESCORT, V4GIFT: V4GIFT, V52: V52, V37: V37, V4MAP: V4MAP, V4DETOUR: V4DETOUR, co: function(){ return CO; }, dom: v4Dom, mapApply: v4MapApply,
-    walk: function(x, z){ return startTapWalk(x, z, true); }, beforeTap: function(){ v4GardenRunStop(); v37CloseTransient(); }, tapDog: v4TapDog, tapPoop: v4TapPoop, tapKennel: v4TapKennel, tapRoom: v52DoorTap, pickRoom: function(id, mx, my){ v4MapPick(id || v4MapCellAt(mx, my)); }, mapNear: v4MapNearTick, giftTap: v4GiftTap,
+    walk: function(x, z){ v4EscortCancelEarly('tap2d'); return startTapWalk(x, z, true); }, beforeTap: function(){ v4GardenRunStop(); v37CloseTransient(); }, tapDog: v4TapDog, tapPoop: v4TapPoop, tapKennel: v4TapKennel, tapRoom: v52DoorTap, pickRoom: function(id, mx, my){ v4MapPick(id || v4MapCellAt(mx, my)); }, mapNear: v4MapNearTick, giftTap: v4GiftTap,
     plotAct: v4PlotAct, plotInfo: v4PlotInfo, plotPlanted: v4PlotPlanted, recOf: v36RecOf, dayKey: dayKey }); } catch (eM2) {}
 
   // ============================================================
@@ -21045,6 +21112,8 @@ cat:[
           v4Nav: function(x, z){ var k = navIdx(x, z); return { k: k, free: k >= 0 ? !NAV.blk[k] : false, reach: (k >= 0 && NAV.reach) ? !!NAV.reach[k] : null, cell: k >= 0 ? navCellXZ(k) : null, hw: NAV.hw, hd: NAV.hd }; },
           v4Beds: function(){ return (typeof P2 !== 'undefined' && P2.beds) ? P2.beds.map(function(b){ return { id: b.id, center: b.center, rot: b.rot, w: b.w, d: b.d, slots: (b.slots || []).map(function(s){ return s.id; }) }; }) : []; },
           v4esc: {
+            cancelCount: function(){ return { n: V4ESC_C.n, last: V4ESC_C.last, at: V4ESC_C.at }; },   // 14차 ①
+            cancelEarly: function(){ return v4EscortCancelEarly('qa'); },
             guest: function(){
               var g = (typeof ESCORT !== 'undefined') ? ESCORT.guest : null;
               if (!g) return null;
@@ -21140,13 +21209,13 @@ cat:[
             var ok = v35EscortStart(id || null); if (!ok) return { ok: false, phase: ESCORT.phase };
             if (ESCORT.phase === 'go') v35EscortBringOut();
             var path = ESCORT.path || []; var total = 0; for (var i = 0; i < path.length - 1; i++) total += Math.hypot(path[i + 1].x - path[i].x, path[i + 1].z - path[i].z);
-            ESCORT.t = total + 0.01; ESCORT.waitOut = 0; try { S.tapActive = false; S.tapTarget = null; } catch (e0) {}
+            ESCORT.greet = null; ESCORT.t = total + 0.01; ESCORT.waitOut = 0; try { S.tapActive = false; S.tapTarget = null; } catch (e0) {}
             try { v35UpdateEscort(0.001); } catch (e1) {}
             if (MOVE_ON && ESCORT.guest && path.length){ try { var ge = path[path.length - 1]; Movement.heel(ESCORT.guest); Movement.teleport('dog', ge.x, ge.z, ESCORT.guest.root.rotation.y); } catch (eMvLg) {} }   // 1단계 코어: 건너뛰는 테스트 지름길도 같은 끝 자리로
             return { ok: true, phase: ESCORT.phase, guest: ESCORT.guest ? (ESCORT.guest.name || ESCORT.guest.key) : null, guestKey: ESCORT.guest ? ESCORT.guest.key : null, pathLen: path.length, total: +total.toFixed(2), height: ESCORT.guest ? ESCORT.guest.height : null };
           },
           stopEscortWalk: function(){ return v35EscortReturn(); },
-          escortState: function(){ return { phase: ESCORT.phase, kennel: ESCORT.k ? ESCORT.k.id : null, guest: ESCORT.guest ? ESCORT.guest.name : null, strolling: !!S.strolling, pathLen: ESCORT.path ? ESCORT.path.length : 0, t: ESCORT.t || 0, waitOut: ESCORT.waitOut || 0, stand: ESCORT.k ? v49KennelStand(ESCORT.k) : null, guestPos: ESCORT.guest && ESCORT.guest.root ? [+ESCORT.guest.root.position.x.toFixed(2), +ESCORT.guest.root.position.z.toFixed(2)] : null }; },
+          escortState: function(){ var _pm = v4EscortPreMeet(); return { phase: ESCORT.phase, preMeet: _pm, canCancel: _pm, queued: !!ESCORT.queued,   /* 14차 ① */ kennel: ESCORT.k ? ESCORT.k.id : null, guest: ESCORT.guest ? ESCORT.guest.name : null, strolling: !!S.strolling, pathLen: ESCORT.path ? ESCORT.path.length : 0, t: ESCORT.t || 0, waitOut: ESCORT.waitOut || 0, stand: ESCORT.k ? v49KennelStand(ESCORT.k) : null, guestPos: ESCORT.guest && ESCORT.guest.root ? [+ESCORT.guest.root.position.x.toFixed(2), +ESCORT.guest.root.position.z.toFixed(2)] : null }; },
           leashState: function(){ return { visible: !!LEASH.visible, meshVisible: !!(LEASH.mesh && LEASH.mesh.visible), frames: LEASH.visibleFrames, points: LEASH.mesh ? LEASH.mesh.geometry.attributes.position.count : 0 }; },
           legendList: function(){ return PLANTS.legends.map(function(r){ return { key: r.key, x: r.x, z: r.z, rot: r.rotDeg, label: v35PlantLabel(r.key) }; }); },
           addLegend: function(key, x, z){ return v35AddLegend(key || 'ult_phoenix_peony', x || 1.2, z || 1.2, 0, true); },
