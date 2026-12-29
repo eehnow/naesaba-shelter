@@ -4858,7 +4858,7 @@
   }
   function fitDistRaw(target, theta, phi, pad){
     var cam = S.camera;
-    var aspect = window.innerWidth / window.innerHeight;
+    var ls = v4LayoutSize(), aspect = (ls.w || 1) / (ls.h || 1);   // 13차 ③: CSS 가로/세로 회전(v4-land · v4-port)이면 실제 그리는 비율로
     var vHalf = THREE.MathUtils.degToRad(cam.fov) / 2;
     var hHalf = Math.atan(Math.tan(vHalf) * aspect);
     var tv = Math.tan(vHalf), th = Math.tan(hHalf);
@@ -4884,7 +4884,7 @@
     var d = fitDistRaw(c.target, c.theta, c.phi, c.pad);
     /* v4: 세로(좁은 폭) 화면에서 운동장·건물·길·아이들이 여유 있게 보이도록 기본 거리를 1.3~1.4배로 */
     try {
-      var asp = (window.innerWidth || 1) / (window.innerHeight || 1);
+      var ls = v4LayoutSize(), asp = (ls.w || 1) / (ls.h || 1);   // 13차 ③
       if (asp < 0.9) d *= 1.02 + Math.min(0.16, (0.9 - asp) * 0.16);   // v4.11: 세로 390×844 → 약 1.09배 넓게 (여유 있는 기본 뷰 · 과한 크롭 0)
     } catch (e0) {}
     return d;
@@ -17006,7 +17006,7 @@ cat:[
        · 돌아오면 그대로 이어서 · 안드로이드가 탭을 새로고침해도 세션 저장소의 같은 상태로 복원
        · 저장: 사람 자리·방향 · 카메라 각도/거리/타깃 · 시간대 · 산책/에스코트 단계 · 열려 있던 상점·내 정보·도감·옷장·명단·메뉴·채팅·♪팝
      ============================================================ */
-  var V4RES = { key: 'naesaba_v4_w3d_state', v: 50, ttl: 30 * 60 * 1000, lastSaved: null, lastRestored: null };
+  var V4RES = { key: 'naesaba_v4_w3d_state', v: 51, ttl: 30 * 60 * 1000, lastSaved: null, lastRestored: null };
   function v4ReadOpen(){
     try {
       var ids = ['shop', 'acct', 'codex', 'wardrobe'];
@@ -17025,7 +17025,7 @@ cat:[
       var st = {
         v: V4RES.v, ts: Date.now(),
         hx: +H.position.x.toFixed(2), hz: +H.position.z.toFixed(2), hy: +H.rotation.y.toFixed(3),
-        cam: (c && t) ? { th: +(th * 180 / Math.PI).toFixed(1), ph: +(ph * 180 / Math.PI).toFixed(1), d: +dist.toFixed(2), tx: +t.x.toFixed(2), ty: +t.y.toFixed(2), tz: +t.z.toFixed(2) } : null,
+        cam: (c && t) ? { th: +(th * 180 / Math.PI).toFixed(1), ph: +(ph * 180 / Math.PI).toFixed(1), d: +dist.toFixed(2), k: +(dist / ((sv ? sv.view : fitDist(S.viewKey || 'home')) || 1)).toFixed(3), tx: +t.x.toFixed(2), ty: +t.y.toFixed(2), tz: +t.z.toFixed(2) } : null,
         time: S.time || 'day',
         stroll: !!S.strolling,
         esc: (typeof ESCORT !== 'undefined' && ESCORT && ESCORT.phase && ESCORT.phase !== 'idle') ? { ph: ESCORT.phase, k: ESCORT.k ? ESCORT.k.id : null, g: ESCORT.guestName || null } : null,
@@ -17052,14 +17052,16 @@ cat:[
       if (MOVE_ON){ try { Movement.teleport('human', S.human.root.position.x, S.human.root.position.z, S.human.root.rotation.y); Movement.unbindDog(); } catch (eMvR) {} }   // 1단계 코어: 복원 순간이동 기준선 동기화
       // 2) 시간대
       if (st.time && st.time !== S.time){ try { applyTime(st.time); syncTimeBtn(); } catch (eT) {} }
-      // 3) 카메라 (각도 · 거리 · 타깃)
+      // 3) 카메라 — 13차 ③: 절대 거리 대신 '기본 거리 × 배율'로, 각도는 기본, 타깃은 사람 발밑 (다른 방향·해상도로 열어도 안 꼬인다)
       if (st.cam && S.camera && S.controls){
-        var th = st.cam.th * Math.PI / 180, ph = st.cam.ph * Math.PI / 180, d = st.cam.d || 8;
-        var tg = new THREE.Vector3(st.cam.tx, st.cam.ty, st.cam.tz);
+        var th = camHomeTheta(), ph = deg(CAM_VIEW_PHI), fit = fitDist(S.viewKey || 'home');
+        var k0 = (typeof st.cam.k === 'number' && isFinite(st.cam.k)) ? Math.max(0.14, Math.min(1.25, st.cam.k)) : 1, d = fit * k0;
+        var tg = new THREE.Vector3(S.human.root.position.x, 0.26, S.human.root.position.z);
+        S.cameraTween = null; S.fitRef = fit; updateCameraLimits(fit);
         S.camera.position.set(tg.x + Math.sin(th) * Math.sin(ph) * d, tg.y + Math.cos(ph) * d, tg.z + Math.cos(th) * Math.sin(ph) * d);
         S.controls.target.copy(tg);
         S.followActive = true;   // 13차 ①: 복원 뒤에도 캐릭터를 따라간다
-        CAMROT.delta = Math.atan2(Math.sin(th - camHomeTheta()), Math.cos(th - camHomeTheta())); CAMROT.dphi = ph - deg(CAM_VIEW_PHI);   // 복원한 각도에서 이어 돌리기
+        CAMROT.delta = 0; CAMROT.dphi = 0;
         try { S.controls.update(); } catch (eC) {}
       }
       // 4) 백구 — 사람 뒤 가까운 열린 자리로 (순간이동 0)
