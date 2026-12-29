@@ -76,11 +76,14 @@
   #qaSheet.show{display:flex;}
   .qa-card{width:100%; max-width:360px; background:#fff; border-radius:16px; box-shadow:0 12px 36px rgba(15,30,20,.28); padding:16px 14px 12px;}
   .qa-card h2{margin:0 0 10px; font-size:15px; font-weight:800; color:var(--ink);}
-  #qaSheetText{width:100%; height:172px; resize:none; border:1px solid var(--line); border-radius:10px; padding:10px; font-family:inherit; font-size:12.5px; line-height:1.5; color:var(--ink); background:#f6f8f4; user-select:text; -webkit-user-select:text;}
+  #qaSheetText{width:100%; height:232px; resize:none; border:1px solid var(--line); border-radius:10px; padding:10px; font-family:inherit; font-size:12.5px; line-height:1.5; color:var(--ink); background:#f6f8f4; user-select:text; -webkit-user-select:text;}
   #qaSheetHint{margin:8px 2px 10px; font-size:11.5px; color:var(--muted); line-height:1.35;}
   .qa-sheet-btns{display:flex; gap:8px;}
   .qa-sheet-btns button{flex:1 1 0; appearance:none; font-family:inherit; font-weight:800; font-size:13.5px; height:44px; border-radius:999px; border:1px solid var(--line); background:#fff; color:var(--ink); cursor:pointer;}
   .qa-sheet-btns button.primary{background:var(--accent); border-color:var(--accent); color:#fff;}
+  .qa-sheet-foot{display:flex; justify-content:center; margin-top:6px;}
+  #qaReset{appearance:none; border:0; background:transparent; font-family:inherit; font-weight:700; font-size:11.5px; color:var(--muted); text-decoration:underline; text-underline-offset:2px; padding:8px 12px; cursor:pointer;}
+  #qaReset.armed{color:#b3362e; text-decoration:none;}
 </style>
 </head>
 <body>
@@ -153,6 +156,9 @@
     <div class="qa-sheet-btns">
       <button type="button" id="qaSheetCopy" class="primary">복사</button>
       <button type="button" id="qaSheetClose">닫기</button>
+    </div>
+    <div class="qa-sheet-foot">
+      <button type="button" id="qaReset">전체 초기화</button>
     </div>
   </div>
 </div>
@@ -381,11 +387,11 @@ var DEFS = [
   "gap": 9.11
  },
  {
-  "key": "__run_now",
+  "key": "Running_4",
   "kind": "run",
-  "src": "pack",
-  "name": "현재 Run (문제)",
-  "sub": "게임 달리기 · anim_pack.glb Run"
+  "src": "cand",
+  "name": "현재 Run · 7차 Running_4",
+  "sub": "게임 기본 달리기 · 7차 본 게임 수정본 (Mixamo Running With Intention)"
  },
  {
   "key": "Jogging",
@@ -487,13 +493,6 @@ var DEFS = [
   "sub": "Mixamo · Running Forward In A Sad Disposition"
  },
  {
-  "key": "Running_4",
-  "kind": "run",
-  "src": "cand",
-  "name": "Running With Intention",
-  "sub": "Mixamo · Running With Intention"
- },
- {
   "key": "Running_6",
   "kind": "run",
   "src": "cand",
@@ -536,6 +535,13 @@ var DEFS = [
   "name": "Injured Run",
   "sub": "Mixamo · Injured Running",
   "gap": 5.23
+ },
+ {
+  "key": "__run_now",
+  "kind": "run",
+  "src": "pack",
+  "name": "구 Run (X자·제외됨)",
+  "sub": "anim_pack.glb Run · 비교 참고용 (본 게임 제외)"
  }
 ];
 (function(){
@@ -859,7 +865,7 @@ var DEFS = [
   /* ---------- 카메라 자동 맞춤 (뼈 위치 기준) ---------- */
   function computeFit(){
     var box = new THREE.Box3(); var v = new THREE.Vector3();
-    var probeActions = [actions['__walk_now'], actions['__run_now']].filter(Boolean);
+    var probeActions = [actions['__walk_now'], actions['Running_4'] || actions['__run_now']].filter(Boolean);
     var wasFrozen = frozen, wasCur = current;
     frozen = true;
     probeActions.forEach(function(a){
@@ -1266,11 +1272,12 @@ var DEFS = [
     });
   }
 
-  /* ---------- 합격 / 불합격 체크 (localStorage w3d_run_qa_v1 유지) ---------- */
-  var QA_KEY = 'w3d_run_qa_v1';
+  /* ---------- 합격 / 불합격 체크 (localStorage w3d_run_qa_v2 · 사람 의상별 · 강아지 견종별 따로 저장) ---------- */
+  var QA_KEY = 'w3d_run_qa_v2';
   var qa = { items: {}, seq: 0 };
   var qaEl = $('qa'), qaPassBtn = $('qaPass'), qaFailBtn = $('qaFail'), qaCopyBtn = $('qaCopy');
   var qaSheet = $('qaSheet'), qaSheetText = $('qaSheetText'), qaSheetHint = $('qaSheetHint');
+  var qaResetBtn = $('qaReset'), qaResetArmed = false, qaResetTimer = null;
   var toastEl = $('toast'), toastTimer = null, qaOpen = false;
 
   function showToast(msg){
@@ -1292,11 +1299,12 @@ var DEFS = [
       if (!dCurDef) return null;
       var b = DOG_BREEDS[breedIdx];
       var cn = qaClipName(dCurDef);
-      return { key: 'dog|' + b.key + '|' + dCurDef.key, mode: 'dog', b: b.key, bn: b.name, c: dCurDef.key, cn: cn, label: b.name + ' / ' + cn };
+      return { key: 'dog|' + b.key + '|' + dCurDef.key, mode: 'dog', k: b.key, kn: b.name, c: dCurDef.key, cn: cn, label: b.name + ' / ' + cn };
     }
     if (!curDef) return null;
+    var o = OFFS[outfitIdx];
     var hn = qaClipName(curDef);
-    return { key: 'human||' + curDef.key, mode: 'human', b: '', bn: '', c: curDef.key, cn: hn, label: '사람 / ' + hn };
+    return { key: 'human|' + o.key + '|' + curDef.key, mode: 'human', k: o.key, kn: o.name, c: curDef.key, cn: hn, label: o.name + ' / ' + hn };
   }
 
   function qaLoad(){
@@ -1309,8 +1317,11 @@ var DEFS = [
       Object.keys(o.items).forEach(function(k){
         var x = o.items[k];
         if (!x || (x.r !== 'pass' && x.r !== 'fail')) return;
+        var m = (x.m === 'human' || x.m === 'dog') ? x.m : '';
+        if (!m) return;
+        if (!new RegExp('^' + m + '\\|[^|]+\\|').test(k)) return;   /* 대상(의상·견종) 키 없는 옛 항목은 버림 */
         var s = +x.s || 0; if (s > maxSeq) maxSeq = s;
-        items[k] = { r: x.r, m: x.m === 'human' ? 'human' : 'dog', b: String(x.b || ''), bn: String(x.bn || ''), c: String(x.c || ''), cn: String(x.cn || ''), s: s };
+        items[k] = { r: x.r, m: m, k: String(x.k || ''), kn: String(x.kn || ''), c: String(x.c || ''), cn: String(x.cn || ''), s: s };
       });
       qa.items = items;
       qa.seq = Math.max(+o.seq || 0, maxSeq);
@@ -1319,7 +1330,7 @@ var DEFS = [
 
   function qaSave(){
     try {
-      localStorage.setItem(QA_KEY, JSON.stringify({ v: 1, seq: qa.seq, items: qa.items }));
+      localStorage.setItem(QA_KEY, JSON.stringify({ v: 2, seq: qa.seq, items: qa.items }));
     } catch (e){
       showToast('저장하지 못했어요 · 저장 공간을 확인해 주세요');
     }
@@ -1327,18 +1338,27 @@ var DEFS = [
 
   function qaCount(){ return Object.keys(qa.items).length; }
 
-  function qaList(kind){
+  function qaAll(){
     return Object.keys(qa.items).map(function(k){ return qa.items[k]; })
-      .filter(function(x){ return x.r === kind; })
       .sort(function(a, b){ return (a.s || 0) - (b.s || 0); });
   }
 
+  /* 모드(사람/강아지) → 불합격 → 합격 순으로 한눈에 정리, 각 줄 "· 대상명 / 클립명" */
   function qaText(){
-    var fails = qaList('fail'), passes = qaList('pass');
-    var lines = ['[모션 검수 결과]'];
-    function line(x){ return '  · ' + (x.m === 'human' ? ('사람 / ' + x.cn) : (x.bn + ' / ' + x.cn)); }
-    if (fails.length){ lines.push('- 불합격 (' + fails.length + '):'); fails.forEach(function(x){ lines.push(line(x)); }); }
-    if (passes.length){ lines.push('- 합격 (' + passes.length + '):'); passes.forEach(function(x){ lines.push(line(x)); }); }
+    var all = qaAll();
+    var lines = ['[모션 검수 결과 · 총 ' + all.length + '건]'];
+    function line(x){ return '  · ' + (x.kn || (x.m === 'dog' ? '강아지' : '사람')) + ' / ' + x.cn; }
+    [['human', '사람'], ['dog', '강아지']].forEach(function(mm){
+      var mine = all.filter(function(x){ return x.m === mm[0]; });
+      if (!mine.length) return;
+      lines.push('[' + mm[1] + ']');
+      [['fail', '불합격'], ['pass', '합격']].forEach(function(kk){
+        var xs = mine.filter(function(x){ return x.r === kk[0]; });
+        if (!xs.length) return;
+        lines.push('- ' + kk[1] + ' (' + xs.length + '):');
+        xs.forEach(function(x){ lines.push(line(x)); });
+      });
+    });
     return lines.join('\n');
   }
 
@@ -1363,13 +1383,14 @@ var DEFS = [
     if (cur && cur.r === kind){
       delete qa.items[ctx.key];                  /* 같은 걸 다시 누르면 해제 */
     } else {
-      qa.items[ctx.key] = { r: kind, m: ctx.mode, b: ctx.b, bn: ctx.bn, c: ctx.c, cn: ctx.cn, s: ++qa.seq };
+      qa.items[ctx.key] = { r: kind, m: ctx.mode, k: ctx.k, kn: ctx.kn, c: ctx.c, cn: ctx.cn, s: ++qa.seq };
     }
     qaSave();
     updateQaUI();
   }
 
   function openQaSheet(text){
+    disarmQaReset();
     qaSheetText.value = text;
     qaSheetHint.textContent = '텍스트를 길게 눌러 복사해 주세요';
     qaSheet.className = 'show';
@@ -1379,8 +1400,32 @@ var DEFS = [
     }, 30);
   }
   function closeQaSheet(){
+    disarmQaReset();
     qaSheet.className = '';
     qaOpen = false;
+  }
+  /* 복사 시트 안의 전체 초기화 — 첫 탭은 확인, 3초 안에 한 번 더 누르면 모두 삭제 */
+  function disarmQaReset(){
+    qaResetArmed = false;
+    if (qaResetTimer){ clearTimeout(qaResetTimer); qaResetTimer = null; }
+    if (qaResetBtn){ qaResetBtn.className = ''; qaResetBtn.textContent = '전체 초기화'; }
+  }
+  function qaResetClick(){
+    if (!qaCount()){ disarmQaReset(); showToast('초기화할 체크가 없어요'); return; }
+    if (!qaResetArmed){
+      qaResetArmed = true;
+      qaResetBtn.className = 'armed';
+      qaResetBtn.textContent = '한 번 더 누르면 모두 지워요';
+      qaResetTimer = setTimeout(disarmQaReset, 3000);
+      return;
+    }
+    disarmQaReset();
+    qa.items = {};
+    qa.seq = 0;
+    qaSave();
+    updateQaUI();
+    closeQaSheet();
+    showToast('검수 체크를 모두 지웠어요');
   }
   function qaCopy(){
     var n = qaCount();
@@ -1413,6 +1458,7 @@ var DEFS = [
     qaCopyBtn.addEventListener('click', qaCopy);
     $('qaSheetCopy').addEventListener('click', qaSheetCopyClick);
     $('qaSheetClose').addEventListener('click', closeQaSheet);
+    if (qaResetBtn) qaResetBtn.addEventListener('click', qaResetClick);
     qaSheet.addEventListener('click', function(e){ if (e.target === qaSheet) closeQaSheet(); });
     window.addEventListener('keydown', function(e){ if (e.key === 'Escape' && qaOpen) closeQaSheet(); });
     updateQaUI();
