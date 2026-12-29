@@ -50,38 +50,40 @@ let pendingReopen = null;
 let pendingWatch = null;
 let subOverride = null;
 
-/* ---------- 안드로이드·제스처 뒤로가기 (v4.11: 화면 한 겹 = history 엔트리 하나) ----------
-   history 스택:  [base(p=0, 앱을 처음 연 자리)] → [홈 가드(p=1)] → [탭(p=2)] → [팝업·게시글 상세(p=3)] → [영상·사진 보기(p=4)]
-   - 화면이 한 겹 열릴 때마다 그 탭(사용자 입력) 안에서 history.pushState 로 엔트리를 한 칸 민다.
-     popstate 처리 중에는 다시 밀지 않는다 — 크롬은 사용자 입력 없이 pushState 로 만든 엔트리를 뒤로가기에서 건너뛸 수 있고,
-     그 순간 가드가 사라져 앱이 바로 닫혀 버린다(틱톡·유튜브 영상글 뒤로가기 앱 종료의 원인).
-   - 뒤로가기(popstate)가 오면 그 엔트리의 깊이(ev.state.p)에 맞춰 화면을 한 겹 닫는다.
-     순서 고정: 영상·사진 보기 → 게시글 상세·팝업 → 탭(게시판 등) → 홈.
-   - 홈에서 뒤로가기 (v4.23b — 보통 앱처럼 두 번 누르면 닫기 · 확인 시트 없음):
-       · 1번째 → 아래 한 줄 스낵바 '종료하려면 다시 누르세요' 만 띄우고 머문다(홈 가드를 history.forward() 로 다시 세운다)
+/* ---------- 안드로이드·제스처 뒤로가기 (v4.24: 가드 엔트리 하나 + forward 로 다시 세우기) ----------
+   왜 바꿨나: v4.11 방식은 화면이 한 겹 열릴 때마다 history.pushState 로 엔트리를 하나씩 밀었다.
+   크롬은 '사용자 입력 한 번에 엔트리 하나'만 정상으로 보고, 그 밖에 민 엔트리(한 번의 탭에 두 칸,
+   popstate 처리 중에 다시 민 칸, 앱을 열자마자 민 칸)는 뒤로가기에서 건너뛴다(history manipulation intervention).
+   그렇게 건너뛰다 맨 앞 엔트리까지 넘어가면 확인 없이 앱이 바로 꺼졌다 — 게시판·아이 피드에서 사진을 보다
+   뒤로가기를 여러 번 누를 때 '가끔 앱이 그냥 꺼지는' 원인.
+   지금 방식:
+   - history 는 늘 [base(p=0)] + [가드(p=1)] 두 칸뿐이다. 화면을 열고 닫아도 history 는 건드리지 않는다.
+   - 가드는 사용자 탭(click) 안에서만, 그리고 가드가 없을 때만 딱 한 번 민다.
+   - 뒤로가기 → 가드에서 base 로 내려온다(popstate) → 화면을 한 겹 닫는다
+     (순서 고정: 영상·사진 보기 → 게시글 상세·팝업 → 탭(게시판 등) → 홈) →
+     바로 앞에 남아 있는 가드로 history.forward() — 새 엔트리를 밀지 않으니 크롬이 건너뛸 칸이 생기지 않는다.
+   - 홈에서 뒤로가기 (v4.23b 그대로 — 보통 앱처럼 두 번 누르면 닫기 · 확인 시트 없음):
+       · 1번째 → 아래 한 줄 스낵바 '종료하려면 다시 누르세요' 만 띄우고 머문다(가드를 forward 로 다시 세운다)
        · 2초 안에 2번째 → 바로 나간다 (standalone/PWA·opener 창은 window.close() 먼저 → 아니면 history.back())
        · 2초가 지나면 타이머가 풀려 다음 뒤로가기에 토스트가 다시 뜬다
        · 카카오톡 인앱 브라우저는 뒤로가기로 못 나가니 → '왼쪽 위 × 버튼으로 닫아 주세요' 한 줄만 한 번
-   - 화면의 X·뒤로 버튼·탭 이동처럼 직접 닫은 경우에는 syncNavHistory 가 history.go(-n) 로 엔트리를 걷어 낸다. */
-let navPos = 0;             /* 지금 서 있는 history 엔트리: 0 = base, 1 = 홈 가드, 2+ = 레이어(깊이 = p-1) */
+   - 예전 버전이 남긴 더 깊은 엔트리(p=2+)에 서 있어도 그대로 한 겹씩 닫는다. */
+let navPos = 0;             /* 지금 서 있는 history 엔트리: 0 = base, 1+ = 가드 */
 let retapCount = 0;         /* v4.12: 같은 탭을 한 번 더 누른 횟수(맨 위 스크롤 + 경량 재조회) */
 let navSeq = 0;
-let ignorePop = 0;          /* 우리가 history.go 로 걷어 낸 직후에 오는 popstate 는 우리 것 */
 let reconciling = false;    /* popstate 에서 화면을 닫는 중 — syncNavHistory 가 history 를 건드리지 않게 */
 let navSyncQueued = false;
-let homeGuardReady = false; /* 첫 사용자 입력(click) 뒤에만 홈 가드를 민다 */
+let guardAhead = false;     /* base 에 서 있고, 바로 앞(forward)에 우리 가드가 남아 있다 */
+let rearmPending = false;   /* history.forward() 로 가드에 돌아가는 중 — 그 popstate 는 우리 것 */
+let rearmTimer = null;
 /* v4.23b: 뒤로가기 두 번으로 앱 닫기 — 확인 시트·안내 상자 없음(팝업 0개) */
 const EXIT_ARM_MS = 2000;     /* 1번 뒤로가기 뒤 이 시간(2초) 안에 한 번 더 → 나간다 */
 let exitArmedUntil = 0;
-let exitBusy = false;         /* 나가는 중 — 가드를 다시 밀거나 토스트를 또 띄우지 않는다 */
+let exitBusy = false;         /* 나가는 중 — 가드를 다시 세우거나 토스트를 또 띄우지 않는다 */
 let exitLeft = false;         /* pagehide 가 떴다 = 실제로 화면을 떠났다 */
 let kakaoGuideShown = false;
-/* v4.18(91번): 탭 → 홈 전환이 깜빡이며 아이들 탭으로 되돌아가던 버그 수정
-   - 원인: 탭마다 history 엔트리가 URL 해시(#dogs …)를 물고 있는데, 홈으로 갈 때 history.go(-1) 로
-     앞 엔트리(홈 가드, URL 은 #dogs)로 돌아가면 브라우저가 hashchange(#home→#dogs)를 쏘고,
-     그 리스너가 다시 setTab('dogs') 를 불러 홈 → 아이들 → 홈 … 핑퐁(깜빡임)이 되었다.
-   - 수정: 우리가 history.go 로 걷어 낸 직후(그리고 popstate 처리 직후) 잠깐 hashchange 탭 전환을 막고,
-     현재 탭 해시로 replaceState 로 맞춘다. 엔트리를 밀 때도 현재 탭 해시를 URL 에 적어 둔다. */
+/* v4.18(91번): 엔트리마다 URL 해시(#dogs …)를 물고 있어서, 뒤로가기·forward 로 엔트리를 오갈 때
+   브라우저가 hashchange 를 쏜다. 그 hashchange 가 탭을 되돌리지 않게 잠깐 막고, 현재 탭 해시로 replaceState 로 맞춘다. */
 let hashSuppressUntil = 0;
 
 function navLayerDepth() {
@@ -90,11 +92,6 @@ function navLayerDepth() {
   try { d += overlayManager.getStack().length; } catch (e0) { /* 무시 */ }
   try { if (mediaViewer.isOpen()) d += 1; } catch (e1) { /* 무시 */ }
   return d;
-}
-
-function navStateFor(p) {
-  if (p <= 1) return { v4: 1, k: 'g', p: 1, s: ++navSeq };
-  return { v4: 1, k: 'L', p: p, s: ++navSeq };
 }
 
 function navPosOf(state) {
@@ -111,37 +108,42 @@ function navUrlForTab() {
   } catch (e) { return undefined; }
 }
 
-function navPushTo(p) {
+/* 가드 엔트리를 새로 민다 — 사용자 탭(click) 안에서만 부른다 */
+function navPushGuard() {
   try {
+    const st = { v4: 1, k: 'g', p: 1, s: ++navSeq };
     const u = navUrlForTab();
-    if (u) history.pushState(navStateFor(p), '', u);
-    else history.pushState(navStateFor(p), '');
-    navPos = p;
+    if (u) history.pushState(st, '', u);
+    else history.pushState(st, '');
+    navPos = 1;
+    guardAhead = false;
   } catch (e) { /* 무시 */ }
+}
+
+/* base 에 내려왔을 때 바로 앞에 남아 있는 가드로 forward — 새 엔트리를 밀지 않는다.
+   forward 할 가드가 없으면(또는 forward 가 먹히지 않으면) 다음 사용자 탭에서 새로 민다. */
+function rearmGuard() {
+  if (exitBusy || navPos >= 1 || rearmPending || !guardAhead) return;
+  rearmPending = true;
+  hashSuppressUntil = Math.max(hashSuppressUntil, Date.now() + 800);   /* forward 가 부르는 hashchange 는 탭 전환이 아니다 */
+  try { history.forward(); } catch (e) { rearmPending = false; guardAhead = false; return; }
+  if (rearmTimer) clearTimeout(rearmTimer);
+  rearmTimer = setTimeout(function () {
+    rearmTimer = null;
+    if (!rearmPending) return;
+    rearmPending = false;
+    guardAhead = false;   /* 앞에 가드가 없었다 — 다음 탭에서 새로 민다 */
+  }, 900);
 }
 
 function navFlush() {
   if (reconciling || exitBusy || !refs) return;
-  const want = navLayerDepth() + 1;   /* 1 = 홈 가드 */
-  if (want > navPos) {
-    if (!homeGuardReady && want === 1) return;   /* 첫 사용자 입력(탭) 전에는 가드를 밀지 않는다 */
-    homeGuardReady = true;
-    for (let p = navPos + 1; p <= want; p++) navPushTo(p);
-    return;
-  }
-  if (want < navPos) {
-    const steps = navPos - want;
-    ignorePop += 1;
-    navPos = want;
-    hashSuppressUntil = Date.now() + 800;   /* 이 go(-n) 이 부르는 hashchange 는 탭 전환이 아니다 */
-    try { history.go(-steps); } catch (e) { ignorePop -= 1; hashSuppressUntil = 0; }
-  }
+  if (navPos === 0) rearmGuard();
 }
 
 export function syncNavHistory() {
   if (reconciling || navSyncQueued) return;
   navSyncQueued = true;
-  /* 한 번의 탭 안에서 연달아 일어난 열기/닫기(예: 게시글 위에 로그인 열기)를 한 번에 정리한다 */
   Promise.resolve().then(function () { navSyncQueued = false; navFlush(); });
 }
 
@@ -152,19 +154,6 @@ function navCloseOneLayer() {
   } catch (e0) { /* 무시 */ }
   if (currentTab !== 'home') { setTab('home'); return true; }
   return false;
-}
-
-function navReconcileToDepth(targetDepth) {
-  if (navLayerDepth() <= targetDepth) return;
-  reconciling = true;
-  try {
-    let guard = 0;
-    while (navLayerDepth() > targetDepth && guard++ < 8) {
-      if (!navCloseOneLayer()) break;
-    }
-  } finally {
-    reconciling = false;
-  }
 }
 
 /* ---------- v4.23b: 홈에서 뒤로가기 = 두 번 누르면 앱 닫기 (보통 앱·쿠팡처럼) · 확인 시트 없음 ----------
@@ -182,13 +171,6 @@ function isStandalonePwa() {
     )) return true;
   } catch (e0) { /* 무시 */ }
   return false;
-}
-
-/* 1번 뒤로가기에서 홈 가드를 다시 세운다 — 뒤로 가며 비워 둔 가드 엔트리로 forward (새 엔트리 push 없음) */
-function rearmHomeGuard() {
-  try { history.forward(); } catch (e0) {
-    try { navFlush(); } catch (e1) { /* 무시 */ }
-  }
 }
 
 /* 앱 밖으로 나가는 길 — standalone/PWA·opener 창은 window.close() 먼저, 아니면(안 닫히면) history.back() */
@@ -218,7 +200,7 @@ function onHomeBack() {
   /* 카카오톡 인앱 브라우저 — 뒤로가기로는 못 나간다: 한 줄 안내만 한 번, 가드는 다시 세워 앱은 그대로 쓴다 */
   if (isKakaoInApp()) {
     if (!kakaoGuideShown) { kakaoGuideShown = true; showShellToast('왼쪽 위 × 버튼으로 닫아 주세요', 2000); }
-    rearmHomeGuard();
+    rearmGuard();
     return;
   }
   const now = Date.now();
@@ -228,7 +210,7 @@ function onHomeBack() {
   }
   exitArmedUntil = now + EXIT_ARM_MS;
   showShellToast('종료하려면 다시 누르세요', EXIT_ARM_MS);
-  rearmHomeGuard();
+  rearmGuard();
 }
 
 /* ---------- v4.23b: 카카오톡 인앱 브라우저 → 외부 브라우저로 자동 이동 (한 세션에 한 번) ----------
@@ -264,7 +246,7 @@ export function kakaoAutoOpenExternal() {
 }
 
 function onNavPopState(ev) {
-  if (exitBusy || exitLeft) return;   /* v4.22: 종료 시도(history.back) 중 도착한 popstate 로 시트를 다시 열지 않는다 */
+  if (exitBusy || exitLeft) return;   /* v4.22: 종료 시도(history.back) 중 도착한 popstate 로 화면을 다시 열지 않는다 */
   const st = (ev && ev.state !== undefined) ? ev.state : history.state;
   hashSuppressUntil = Math.max(hashSuppressUntil, Date.now() + 400);   /* popstate 뒤따라오는 내부 hashchange 는 무시 */
   /* v4.15(38번): 브라우저가 주소 해시(#dogs …)로 새 엔트리를 만든 외부 이동 — 뒤로가기로 닫지 않고 그 탭으로 간다 */
@@ -273,46 +255,53 @@ function onNavPopState(ev) {
     if (ht) {
       if (currentTab !== ht) setTab(ht);
       navPos = 0;
-      navFlush();
+      guardAhead = false;   /* 가드는 다음 탭에서 새로 민다 */
+      rearmPending = false;
       return;
     }
   }
   const targetP = navPosOf(st);
-  const mine = ignorePop > 0;
-  if (mine) ignorePop -= 1;
+
+  /* 우리 forward() 가 가드로 돌아왔다 — 화면은 그대로, 가드 URL 만 지금 탭에 맞춘다 */
+  if (rearmPending && targetP >= 1) {
+    rearmPending = false;
+    if (rearmTimer) { clearTimeout(rearmTimer); rearmTimer = null; }
+    navPos = targetP;
+    guardAhead = false;
+    try { syncTabUrl(currentTab); } catch (e0) { /* 무시 */ }
+    return;
+  }
+  /* 앞으로 가기(사용자) — 화면은 그대로 두고 자리만 기록한다 */
+  if (targetP >= navPos) {
+    navPos = targetP;
+    if (targetP >= 1) guardAhead = false;
+    try { syncTabUrl(currentTab); } catch (e1) { /* 무시 */ }
+    return;
+  }
+
+  /* 뒤로 한 칸 */
+  const from = navPos;
   navPos = targetP;
-
-  if (targetP >= 1) {
-    /* 홈 가드(p=1) = 홈 / 레이어(p>=2) = 그 깊이까지 한 겹 닫는다 */
-    const targetDepth = targetP - 1;
-    navReconcileToDepth(targetDepth);
-    try { syncTabUrl(currentTab); } catch (e2) { /* 무시 */ }   /* 엔트리 URL 해시를 지금 탭에 맞춘다(replaceState · hashchange 없음) */
-    if (navLayerDepth() !== targetDepth) syncNavHistory();
+  if (targetP === 0) guardAhead = from >= 1;   /* 방금 서 있던 가드가 바로 앞에 남아 있다 */
+  let closed = false;
+  reconciling = true;
+  try { closed = navCloseOneLayer(); } finally { reconciling = false; }
+  if (closed) {
+    try { syncTabUrl(currentTab); } catch (e2) { /* 무시 */ }
+    rearmGuard();
     return;
   }
-
-  /* 여기부터는 base(p=0) — 우리가 민 엔트리가 아니다 */
-  if (mine) {
-    /* 우리가 걷어 낸 결과 base 까지 온 특수한 경우 — 화면을 홈으로 정리하고 가드를 다시 민다 */
-    navReconcileToDepth(0);
-    navFlush();
-    return;
-  }
-  if (navLayerDepth() > 0) {
-    /* 기대하던 가드·레이어 엔트리를 건너뛰고 base 까지 왔다 — 앱을 바로 나가지 않고 한 겹만 닫은 뒤 자리를 다시 민다 */
-    navReconcileToDepth(navLayerDepth() - 1);
-    navFlush();
-    return;
-  }
+  if (targetP >= 1) return;   /* 예전 버전이 남긴 깊은 엔트리 — 아직 뒤에 가드가 있다 */
   /* 홈 + 열린 화면 없음 → 뒤로가기 두 번으로 앱 닫기 (확인 시트 없음) */
   onHomeBack();
 }
 
-/* 브라우저 정책상 history 가드는 사용자 입력 뒤에만 밀 수 있다 — 첫 사용자 탭(click)에서 한 번 민다 */
-function armHomeExitGuard() {
-  if (homeGuardReady) return;
-  homeGuardReady = true;
-  navFlush();
+/* 사용자 탭(click)마다: 가드가 없으면 그 탭 안에서 딱 한 칸 민다(입력이 있는 엔트리 — 크롬이 건너뛰지 않는다).
+   capture 로 먼저 받아 손가락 탭(touch)에서도 사용자 입력으로 인정된다(pointerdown 은 터치에서 입력 인정이 안 됨). */
+function onUserTapForGuard() {
+  if (exitBusy || !refs || navPos >= 1) return;
+  if (guardAhead || rearmPending) { rearmGuard(); return; }
+  navPushGuard();
 }
 
 function skeleton() {
@@ -435,7 +424,7 @@ export function initShell() {
   window.addEventListener('v4:avatar', function () { syncBrandAvatar(); });
   /* v4.15(38번): 주소 해시가 바뀌면(뒤로가기·직접 입력) 그 탭으로 */
   window.addEventListener('hashchange', function () {
-    if (Date.now() < hashSuppressUntil) return;   /* v4.18(91번): 우리 history.go(-n) 이 부른 hashchange — 탭을 되돌리지 않는다 */
+    if (Date.now() < hashSuppressUntil) return;   /* v4.18(91번): 우리 뒤로가기·forward 가 부른 hashchange — 탭을 되돌리지 않는다 */
     const h = readHashTab();
     if (h && h !== currentTab) setTab(h);
   });
@@ -473,15 +462,19 @@ export function initShell() {
   window.addEventListener('popstate', onNavPopState);
   /* v4.22: 종료 시도 중 앱 밖으로 나가는 순간(pagehide) / bfcache 로 되돌아온 순간(pageshow) 정리 */
   window.addEventListener('pagehide', function () { exitLeft = true; });
-  window.addEventListener('pageshow', function () {
+  window.addEventListener('pageshow', function (ev) {
+    if (ev && ev.persisted) {   /* bfcache 로 되돌아옴 — 지금 서 있는 자리를 다시 읽는다 */
+      navPos = navPosOf(history.state);
+      guardAhead = false;
+      rearmPending = false;
+    }
     if (!exitLeft) return;
     exitLeft = false;
     exitBusy = false;
     exitArmedUntil = 0;
   });
-  /* 홈 종료 확인 가드는 첫 사용자 입력 뒤에만 민다 — capture 로 먼저 받아
-     손가락 탭(touch)에서도 '사용자 입력이 있는 엔트리'로 기록되게 한다(pointerdown 은 터치에서 입력 인정이 안 됨) */
-  window.addEventListener('click', armHomeExitGuard, { capture: true, passive: true });
+  /* 뒤로가기 가드는 사용자 탭(click) 안에서만 민다 */
+  window.addEventListener('click', onUserTapForGuard, { capture: true, passive: true });
 
   link.bindHandlers({
     setTab: setTab,
@@ -836,8 +829,8 @@ export function debugState() {
     online: currentCtx ? currentCtx.online : null,
     navPos: navPos,
     navDepth: navLayerDepth(),
-    ignorePop: ignorePop,
-    homeGuardReady: homeGuardReady,
+    guardAhead: guardAhead,
+    rearmPending: rearmPending,
     exitBusy: exitBusy,
     exitLeft: exitLeft,
     exitArmedUntil: exitArmedUntil,
