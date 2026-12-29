@@ -1495,6 +1495,17 @@
   /* 상태별로 보이는 것만 */
   #v4bar.idle #v4-bar-close, #v4bar.idle #v4-bar-send, #v4bar:not(.listening) #v4-bar-stop, #v4bar:not(.listening) #v4-bar-wave, #v4bar:not(.hastext) #v4-bar-live, #v4bar:not(.listening) #v4-bar-live,
   #v4bar.listening #v4-chat-input, #v4bar:not(.idle) #v4-garden-btn, #v4bar:not(.idle) #v4-walk-btn, #v4bar:not(.idle) #v4-mic-btn { display: none; }
+  /* 11차 ③: 박스 없는 글씨 토스트 — 입력·듣기 중에만 바 바로 위에서 할 말을 하나씩 보여 준다 (톡 = 바로 실행) */
+  #v4hint {
+    position: fixed; left: 16px; right: 16px; bottom: calc(66px + env(safe-area-inset-bottom) + var(--v4kb)); z-index: 36;
+    appearance: none; -webkit-appearance: none; margin: 0 auto; width: max-content; max-width: calc(100% - 32px); box-sizing: border-box; padding: 14px 20px;
+    border: 0; background: none; color: #fff; font: inherit; font-size: 15px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.25; text-align: center;
+    text-shadow: 0 1px 3px rgba(16,30,20,.65), 0 0 8px rgba(16,30,20,.35); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    opacity: 0; transition: opacity .18s ease; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  }
+  #v4hint.on { opacity: 1; }
+  #v4hint[hidden] { display: none; }
+  #v4hint:focus-visible { outline: 2px solid rgba(255,255,255,.9); outline-offset: -6px; border-radius: 14px; }
   #v4hud-mid #v4-rot i, #v4hud-mid svg, #v4hud #v4-exit svg { filter: var(--p1-ico-sh); }
   #v4hud button:focus-visible { outline: 2px solid rgba(255,255,255,0.9) !important; outline-offset: -4px; }
   @media (max-width: 370px){
@@ -1698,6 +1709,7 @@
     <button type="submit" id="v4-bar-send" aria-label="보내기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
   </form>
 </div>
+<button type="button" id="v4hint" aria-live="polite" hidden></button>
 <div id="v4scrim" hidden></div>
 <nav id="v4drawer" aria-label="메뉴" aria-hidden="true" hidden>
   <div class="v4d-list" role="menu" aria-label="메뉴 4칸">
@@ -15863,6 +15875,7 @@ cat:[
     if (open && !was) v4OvlAdd('chat');
     if (!open && was) v4OvlDrop('chat');
     try { v4ChatViewportFix(); } catch (eCv0) {}
+    v4HintSync();
     if (open){ setTimeout(v4ChatViewportFix, 80); setTimeout(v4ChatViewportFix, 280); setTimeout(v4ChatViewportFix, 520); }
   }
   function v4BarType(text){   // B: 글씨 입력 — text 가 있으면 채워 넣고, 없으면 바깥을 톡 해서 닫혔을 때 쓰던 글을 되살린다
@@ -15888,6 +15901,52 @@ cat:[
     if (ok) v4BarClose(false);
     return ok;
   }
+  /* 11차 ③: 글씨 토스트 — 3.5~4초마다 섞어 가며 한 줄씩. 직전 3개와 같은 말(이름 문장은 같은 이름)은 피한다 */
+  var V4HINT = { timer: 0, fade: 0, text: '', deck: [], recent: [], names: [], log: [],
+    POOL: ['', '', '', '똥 치워줘', '잡초 뽑아', '농사하자', '씨앗 심어', '사무실 가자', '묘사로 가자', '노래 꺼줘', '지도 열어줘'] };   // '' = {이름}아/야 산책하자 (고를 때마다 다른 아이)
+  function v4HasBatchim(w){ var c = String(w || '').charCodeAt(String(w || '').length - 1) - 0xAC00; return c >= 0 && c < 11172 && c % 28 > 0; }
+  function v4HintName(){
+    var nm = '';
+    for (var i = 0; i < 8; i++){
+      var d = null; try { d = v4CareRandPick(); } catch (e) {}
+      nm = d ? v4NameSay(d.name) : ''; if (!nm) return '';
+      if (V4HINT.names.indexOf(nm) < 0) break;
+    }
+    V4HINT.names.push(nm); if (V4HINT.names.length > 6) V4HINT.names.shift();
+    return nm + (v4HasBatchim(nm) ? '아' : '야') + ' 산책하자';
+  }
+  function v4NameSay(n){ return String(n || '').replace(/\/.*$/, '').replace(/\(.*$/, '').trim(); }   // '라떼/수' → '라떼'
+  function v4HintPick(){
+    for (var guard = 0; guard < 40; guard++){
+      if (!V4HINT.deck.length){
+        V4HINT.deck = V4HINT.POOL.slice();
+        for (var i = V4HINT.deck.length - 1; i > 0; i--){ var j = (Math.random() * (i + 1)) | 0, t = V4HINT.deck[i]; V4HINT.deck[i] = V4HINT.deck[j]; V4HINT.deck[j] = t; }
+      }
+      var raw = V4HINT.deck.pop(), tx = raw || v4HintName();
+      if (!tx || V4HINT.recent.indexOf(tx) >= 0) continue;   // 이름을 못 골랐거나 방금 나온 말이면 건너뛴다
+      V4HINT.recent.push(tx); if (V4HINT.recent.length > 3) V4HINT.recent.shift();
+      return tx;
+    }
+    return '산책하자';
+  }
+  function v4HintShow(){
+    var h = v4Dom('v4hint'); if (!h || !V4.chatOpen) return;
+    V4HINT.text = v4HintPick(); h.textContent = V4HINT.text; h.hidden = false;
+    V4HINT.log.push({ t: Math.round(performance.now()), text: V4HINT.text }); if (V4HINT.log.length > 30) V4HINT.log.shift();
+    void h.offsetWidth; h.classList.add('on');
+    V4HINT.timer = setTimeout(v4HintNext, 3330 + Math.random() * 400);   // + 사라지는 0.18초 = 3.5~3.9초 간격
+  }
+  function v4HintNext(){
+    var h = v4Dom('v4hint'); if (h) h.classList.remove('on');
+    V4HINT.fade = setTimeout(v4HintShow, 180);
+  }
+  function v4HintSync(){   // 입력·듣기 중이면 돌리고, 평소로 돌아오면 숨긴다
+    var h = v4Dom('v4hint'); if (!h) return;
+    if (V4.chatOpen){ if (!V4HINT.timer) v4HintShow(); return; }
+    clearTimeout(V4HINT.timer); clearTimeout(V4HINT.fade); V4HINT.timer = 0; V4HINT.fade = 0; V4HINT.text = '';
+    h.classList.remove('on'); h.hidden = true;
+  }
+  function v4HintTap(){ var tx = V4HINT.text; if (tx && V4.chatOpen && typeof v4VoiceRun === 'function') v4VoiceRun(tx); }   // 실행해도 글씨는 계속 돈다
   function v4BarInit(){
     var f = v4Dom('v4bar'), i = v4Dom('v4-chat-input'); if (!f || !i) return;
     /* 바 안 버튼을 누를 때 입력 포커스가 먼저 풀려 버튼이 바뀌는 것을 막는다 */
@@ -15896,6 +15955,7 @@ cat:[
     v4Dom('v4-garden-btn').addEventListener('click', function(){ try { v4OpenGardenMini(); } catch (eGd0) {} });
     v4Dom('v4-walk-btn').addEventListener('click', function(){ v4WalkToggle(); v4SyncWalkBtn(); });
     v4Dom('v4-mic-btn').addEventListener('click', function(){ v4BarType(); });
+    var hb = v4Dom('v4hint'); if (hb){ hb.addEventListener('mousedown', function(e){ e.preventDefault(); }); hb.addEventListener('click', v4HintTap); }
     i.addEventListener('focus', function(){ if (V4BAR.mode !== 'typing') v4BarType(); setTimeout(v4ChatViewportFix, 60); setTimeout(v4ChatViewportFix, 300); });
     i.addEventListener('blur', function(){
       setTimeout(v4ChatViewportFix, 100);
@@ -15903,7 +15963,7 @@ cat:[
       V4BAR.blurT = setTimeout(function(){   // 빈 칸이면 평소로 · 글씨가 있으면 그대로 둔다
         V4BAR.blurT = 0;
         if (V4BAR.mode !== 'typing' || String(i.value || '').trim()) return;
-        var a = document.activeElement; if (a && a.closest && a.closest('#v4bar')) return;
+        var a = document.activeElement; if (a && a.closest && a.closest('#v4bar, #v4hint')) return;
         v4BarClose(false);
       }, 120);
     });
@@ -19993,6 +20053,7 @@ cat:[
             var f = v4Dom('v4bar'), i = v4Dom('v4-chat-input');
             function rc(id){ var el = v4Dom(id); if (!el) return null; var b = el.getBoundingClientRect(); return (b.width > 0 && b.height > 0) ? { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height) } : null; }
             return { mode: V4BAR.mode, placeholder: i ? i.placeholder : '', value: i ? i.value : '', draft: V4BAR.draft, kb: V4BAR.kb,
+              hint: { text: V4HINT.text, visible: !!(v4Dom('v4hint') && !v4Dom('v4hint').hidden && v4Dom('v4hint').classList.contains('on')), rect: rc('v4hint') }, hintLog: V4HINT.log.slice(),
               rects: { bar: rc('v4bar'), close: rc('v4-bar-close'), send: rc('v4-bar-send'), mic: rc('v4-mic-btn'), sprout: rc('v4-garden-btn'), paw: rc('v4-walk-btn'), stop: rc('v4-bar-stop'), input: rc('v4-chat-input') } };
           },
           v4BgmPopState: function(){ return { open: !!V4.bgmOpen, on: !!(P2 && P2.bgm && P2.bgm.on), vol: P2 && P2.bgm ? P2.bgm.vol : null }; },
