@@ -392,7 +392,7 @@
   .v4-bgm.is-off .v4-bgm-ico { color: rgba(255, 255, 255, 0.78); }
   .v4-bgm.is-off .v4-bgm-ico .v4-bgm-on { display: none; }
   .v4-bgm.is-off .v4-bgm-ico .v4-bgm-off { display: block; }
-  /* v4.19 (60번): ♪ 피클 플레이어 방식 — 드래그하는 동안만 ♪ 바로 위에 슬림 세로 슬라이더 + % */
+  /* v4.19 (60번): 슬림 세로 슬라이더 + % · 2026-12-30: 탭하면 열리고 막대를 직접 누르고 끌 수 있음 (v4BgmBindDrag 설명 참고) */
   .v4-bgm-pop {
     position: absolute; top: calc(100% + 6px); left: 50%; width: 36px; padding: 8px 0 7px;
     display: flex; flex-direction: column; align-items: center; gap: 5px;
@@ -402,9 +402,9 @@
     transform: translate(-50%, -6px); opacity: 0; pointer-events: none;
     transition: opacity 0.12s ease, transform 0.12s ease;
   }
-  .v4-bgm-pop.on { transform: translate(-50%, 0); opacity: 1; pointer-events: none; }
+  .v4-bgm-pop.on { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; touch-action: none; -webkit-user-select: none; user-select: none; }   /* 2026-12-30: 열린 막대를 직접 누르고 끌 수 있게 (예전엔 none 이라 터치가 안 됐음) */
   .v4-bgm-pop[hidden] { display: none !important; }
-  .v4-bgm-pct { font-size: 10px; font-weight: 800; line-height: 1; color: #fff; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(18, 28, 20, 0.55); white-space: nowrap; }
+  .v4-bgm-pct { padding: 4px 4px; margin: -4px 0; cursor: pointer; font-size: 10px; font-weight: 800; line-height: 1; color: #fff; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(18, 28, 20, 0.55); white-space: nowrap; }
   .v4-bgm-track { position: relative; width: 6px; height: 120px; border-radius: 3px; background: rgba(255, 255, 255, 0.32); flex: none; }
   .v4-bgm-fill { position: absolute; left: 0; right: 0; bottom: 0; height: 40%; border-radius: 3px; background: #fff; }
   .v4-bgm-thumb { position: absolute; left: 50%; bottom: 40%; width: 14px; height: 14px; margin-left: -7px; margin-bottom: -7px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
@@ -1697,7 +1697,7 @@
     <button type="button" id="v4-2d-btn" aria-label="2D 배치도 열기">2D</button>
     <button type="button" id="v4-rot" aria-label="가로 세로 전환"><i aria-hidden="true"></i></button>
     <div class="v4-bgm" id="v4-bgm-pill" role="group" aria-label="배경 음악">
-      <button type="button" id="v4-bgm-toggle" class="v4-bgm-ico" aria-pressed="true" aria-label="배경 음악 — 탭: 음소거, 누른 채 위아래로 끌기: 볼륨">
+      <button type="button" id="v4-bgm-toggle" class="v4-bgm-ico" aria-pressed="true" aria-label="소리 — 탭: 볼륨 막대 열기">
         <svg class="v4-bgm-on" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>
         <svg class="v4-bgm-off" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/><path d="M4 4l16 16"/></svg>
       </button>
@@ -15738,7 +15738,7 @@ cat:[
   /* ---------- v4.19 (60번): ♪ 피클 플레이어 방식 ----------
      · [♪] 짧게 탭 = 즉시 음소거 ON/OFF (음소거 시 사선 아이콘)
      · [♪] 누른 채 위아래로 드래그 = 손 떼지 않고 볼륨 조절 · 드래그하는 동안만 ♪ 바로 위에 슬림 세로 슬라이더 + % 표시 · 떼면 즉시 숨김 */
-  var V4BGM = { id: null, y0: 0, pct0: 0, moved: false, H_PX: 120 };   /* 2026-12-30: 막대 높이와 같게 (120px) → 손가락과 동그라미가 1:1 로 같이 움직인다. 소리 곡선(위치²)이 낮은 쪽을 부드럽게 해 줘서 짧아도 괜찮다 */
+  var V4BGM = { id: null, pid: null, y0: 0, pct0: 0, moved: false, H_PX: 120 };   /* 2026-12-30: 막대 높이와 같게 (120px) → 손가락과 동그라미가 1:1 로 같이 움직인다. 소리 곡선(위치²)이 낮은 쪽을 부드럽게 해 줘서 짧아도 괜찮다 */
   function v4BgmPct(){
     var pct = Math.round(((P2 && P2.bgm && P2.bgm.vol) || 0.40) * 100);
     try { if (typeof v37ReadVolPct === 'function') pct = v37ReadVolPct(); } catch (e0) {}
@@ -15752,7 +15752,7 @@ cat:[
     var tg = v4Dom('v4-bgm-toggle');
     if (tg){
       tg.setAttribute('aria-pressed', on ? 'true' : 'false');
-      tg.setAttribute('aria-label', on ? '배경 음악 켜짐 — 탭: 음소거, 누른 채 위아래로 끌기: 볼륨' : '배경 음악 꺼짐 — 탭: 켜기, 누른 채 위아래로 끌기: 볼륨');
+      tg.setAttribute('aria-label', on ? '소리 켜짐 — 탭: 볼륨 막대 열기 (막대를 누르거나 끌어서 조절 · 숫자를 누르면 음소거)' : '소리 꺼짐 — 탭: 볼륨 막대 열기 (숫자를 누르면 다시 켜기)');
     }
     var pc = v4Dom('v4-bgm-pct'); if (pc) pc.textContent = (on ? '' : 'OFF ') + pct + '%';
     var fl = v4Dom('v4-bgm-fill'); if (fl) fl.style.height = pct + '%';
@@ -15780,6 +15780,20 @@ cat:[
     v4SyncBgmPill();
     return pct;
   }
+  /* 2026-12-30 터치 볼륨 다시 짬: ♪ 가 화면 맨 위에 있어서 '누른 채 위로 끌기'는 손가락이 화면 밖으로 나가야 했고(올릴 수 없음),
+     막대는 끄는 동안에만 보이고 눌러지지도 않았다(pointer-events: none).
+     · ♪ 탭 = 볼륨 막대 열기/닫기 (예전 v4.9 방식) · 막대 아무 데나 누르거나 끌면 그 높이가 곧 볼륨 (위 100% · 아래 0%)
+     · 막대 위 숫자 탭 = 음소거/켜기 · 바깥을 누르거나 3.5초 동안 안 만지면 접힘
+     · ♪ 를 누른 채 위아래로 끌기도 그대로 됨 (위 = 크게) */
+  function v4BgmIdle(){
+    if (V4.bgmT){ clearTimeout(V4.bgmT); V4.bgmT = 0; }
+    V4.bgmT = setTimeout(function(){ V4.bgmT = 0; if (V4.bgmOpen && V4BGM.id == null && V4BGM.pid == null) v4BgmPopOpen(false); }, 3500);
+  }
+  function v4BgmPctAt(y){
+    var tr = v4Dom('v4-bgm-track'); if (!tr) return null;
+    var r = tr.getBoundingClientRect(); if (!r.height) return null;
+    return (r.bottom - y) / r.height * 100;
+  }
   function v4BgmBindDrag(){
     var tg = v4Dom('v4-bgm-toggle'); if (!tg || tg.__v4b) return; tg.__v4b = true;
     tg.addEventListener('pointerdown', function(e){
@@ -15798,13 +15812,39 @@ cat:[
       if (V4BGM.id !== e.pointerId) return;
       var wasMove = V4BGM.moved;
       V4BGM.id = null; V4BGM.moved = false;
-      if (wasMove){ if (V4.bgmOpen) v4BgmPopOpen(false); }   // 손 떼면 슬라이더 즉시 숨김
-      else { v4BgmToggle(); }                                 // 짧게 탭 = 음소거 ON/OFF
+      if (wasMove){ v4BgmIdle(); }                                  // 끌고 나서도 막대는 잠깐 보인다 (결과 확인 · 이어서 조절)
+      else { v4BgmPopOpen(!V4.bgmOpen); if (V4.bgmOpen) v4BgmIdle(); }   // 짧게 탭 = 막대 열기/닫기
     }
     tg.addEventListener('pointerup', end);
-    tg.addEventListener('pointercancel', function(e){ if (V4BGM.id === e.pointerId){ V4BGM.id = null; V4BGM.moved = false; if (V4.bgmOpen) v4BgmPopOpen(false); } });
-    tg.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); if (e.detail === 0) v4BgmToggle(); });   // 키보드(Enter/Space) 전용
+    tg.addEventListener('pointercancel', function(e){ if (V4BGM.id === e.pointerId){ V4BGM.id = null; V4BGM.moved = false; if (V4.bgmOpen) v4BgmIdle(); } });
+    tg.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); if (e.detail === 0) v4BgmToggle(); });   // 키보드(Enter/Space) 전용 = 음소거
+    var pop = v4Dom('v4-bgm-pop');
+    if (pop){
+      pop.addEventListener('pointerdown', function(e){
+        e.preventDefault(); e.stopPropagation();
+        if (V4.bgmT){ clearTimeout(V4.bgmT); V4.bgmT = 0; }
+        if (e.target && e.target.id === 'v4-bgm-pct'){ v4BgmToggle(); v4BgmIdle(); return; }   // 숫자 탭 = 음소거/켜기
+        V4BGM.pid = e.pointerId;
+        try { pop.setPointerCapture(e.pointerId); } catch (er) {}
+        var v = v4BgmPctAt(e.clientY); if (v != null) v4BgmSetPct(v);
+      });
+      pop.addEventListener('pointermove', function(e){
+        if (V4BGM.pid !== e.pointerId) return;
+        e.preventDefault();
+        var v = v4BgmPctAt(e.clientY); if (v != null) v4BgmSetPct(v);
+      });
+      var popEnd = function(e){ if (V4BGM.pid !== e.pointerId) return; V4BGM.pid = null; v4BgmIdle(); };
+      pop.addEventListener('pointerup', popEnd);
+      pop.addEventListener('pointercancel', popEnd);
+      pop.addEventListener('click', function(e){ e.stopPropagation(); });
+    }
+    document.addEventListener('pointerdown', function(e){   // 바깥을 누르면 접힘 (누른 동작은 그대로 지나간다)
+      if (!V4.bgmOpen) return;
+      var w = v4Dom('v4-bgm-pill'); if (w && e.target && w.contains(e.target)) return;
+      v4BgmPopOpen(false);
+    }, true);
   }
+
 
   /* v4.10: 닉네임 한 곳에서 — v4 세션이 있으면 무조건 계정 닉네임(손님 금지) */
   function v4NickOf(){
