@@ -7302,10 +7302,10 @@ cat:[
     }
   }
   function petDog(dog){
-    if (!dog || dog.trick) return;
+    if (!dog || (dog.trick && (!dog.npc || performance.now() < dog.trick.until))) return;
     P2.dogSeq = (P2.dogSeq + 1) % DOG_TRICKS.length;
     var name = DOG_TRICKS[P2.dogSeq];
-    if (!playDogTrick(dog, name)) return;
+    if (!((dog.npc || dog.inside) ? v4NpcTrick(dog, name) : playDogTrick(dog, name)) && !v4ReactPlay(dog, 'wag', 1.6)) return;   // 13차 ⑤: 동작 클립이 없는 아이는 꼬리 흔들기로 (예전엔 반응이 없었다)
     var lines = ['멍! 기분 좋아!', '왈왈!', '같이 놀자!', '끼잉~ 좋아!', '한 번 더!'];
     P2.petLines = (P2.petLines + 1) % lines.length;
     var warmTx = ''; try { warmTx = v4BubPoolLine(dog); } catch (eBub) {}
@@ -14166,6 +14166,13 @@ cat:[
     if (S.pendingWeed){ var w = S.pendingWeed; S.pendingWeed = null; if (w && !w.pulled) v37PullWeed(w, true); }
     if (S.pendingMouse){ var m = S.pendingMouse; S.pendingMouse = null; if (m && m.alive) v37CatchMouse(m, true); }
     if (S.pendingDog){ var d = S.pendingDog.dog; S.pendingDog = null; if (d && d.root && Math.hypot(H.x - d.root.position.x, H.z - d.root.position.z) < 1.3) petDog(d); }
+    if (S.pendingTreat){   // 13차 ⑤: 간식 — 그새 아이가 자리를 옮겼으면 한 번만 더 따라간다
+      var tr = S.pendingTreat, td = tr.dog; S.pendingTreat = null;
+      if (td && td.root && td.root.parent){
+        if (Math.hypot(H.x - td.root.position.x, H.z - td.root.position.z) < 1.3) v4TreatDog(td);
+        else if (!tr.again && performance.now() < tr.until) v4TreatGo(td, true);
+      }
+    }
     if (S.pendingPlot){ var p = S.pendingPlot; S.pendingPlot = null; if (p && p.slot) v37DoPlotAct(p.slot, p.act); }
     if (S.pendingPropAct){ try { v4PropActOnArrive(); } catch (ePa) {} }
   }
@@ -14620,6 +14627,7 @@ cat:[
       if (S.pendingWeed && S.pendingWeed.pulled) S.pendingWeed = null;
       if (S.pendingMouse && !S.pendingMouse.alive) S.pendingMouse = null;
       if (S.pendingDog && (!S.pendingDog.dog || !S.pendingDog.dog.root)) S.pendingDog = null;
+      if (S.pendingTreat && now > S.pendingTreat.until && !S.tapActive) S.pendingTreat = null;
     } catch (e4) {}
   }
 
@@ -16076,7 +16084,7 @@ cat:[
   function v4HintTap(){ var tx = V4HINT.text; if (tx && V4.chatOpen) v4VoiceRun(tx); }   // 실행해도 글씨는 계속 돈다
   /* ============ 11차 ④: 말·글로 시키기 — 명령 파서 + Web Speech ============ */
   var V4VC = {
-    NEG: /하지\s*마|가지\s*마|열지\s*마|끄지\s*마|켜지\s*마|뽑지\s*마|심지\s*마|치우지\s*마|줄이지\s*마|키우지\s*마|보지\s*마|주지\s*마|말자|말고|싫어|안\s*(?:가|해|할|갈)/,
+    NEG: /하지\s*마|가지\s*마|열지\s*마|끄지\s*마|켜지\s*마|뽑지\s*마|심지\s*마|치우지\s*마|줄이지\s*마|키우지\s*마|보지\s*마|주지\s*마|쓰다듬지\s*마|만지지\s*마|뛰지\s*마|앉지\s*마|달리지\s*마|말자|말고|싫어|안\s*(?:가|해|할|갈)/,
     WALK: /(?:같이\s*)?산책\s*(?:을|를|이나|좀)?\s*(?:하러|나|시작)?\s*(?:하자|가자|나가자|해\s*줘|해\s*줄래|하러|시켜\s*줘|시키자|시작|할까|할래|갈까|갈래|가고\s*싶어|하고\s*싶어)|같이\s*산책|놀자|놀러\s*가자/,
     CMD: [   // [종류, 문장 어디에 있어도 되는 말, 문장 맨 앞에서 짧게 말했을 때만 되는 낱말]
       ['bgmoff', /(?:노래|음악|브금)\s*(?:를|을|좀)?\s*(?:꺼|끄자|꺼라|정지|멈춰|그만)/, null],
@@ -16097,8 +16105,16 @@ cat:[
       ['codex', /도감\s*(?:을|좀)?\s*(?:열|보여|보자|볼래)/, /^도감$/],
       ['attend', /출석\s*(?:부|체크|도장)?\s*(?:를|을|좀)?\s*(?:열|보여|보자|하자|할래|해\s*줘|찍)/, /^출석\s*(?:부|체크|도장)?$/],
       ['lottery', /복권\s*(?:을|좀)?\s*(?:열|보여|보자|긁|하자|할래|뽑)/, /^복권$/],
-      ['roster', /명단\s*(?:을|좀)?\s*(?:열|보여|보자|볼래)/, /^명단$/]
+      ['roster', /명단\s*(?:을|좀)?\s*(?:열|보여|보자|볼래)/, /^명단$/],
+      /* 13차 ⑤: 아이에게 시키기 — 이름을 같이 말하면 그 아이, 아니면 가까운 아이 */
+      ['runhappy', /신나게\s*(?:달려|뛰어|뛰어봐|달려봐)/, null],
+      ['run', /달려\s*(?:봐|줘|라|볼까|가)?(?=\s|$)|달려줘|뛰어\s*(?:봐|줘|라)?(?=\s|$)|뛰어줘/, null],
+      ['sit', /(?:^|\s)앉아\s*(?:줘|봐|라)?(?=\s|$)/, /^앉아/],
+      ['pet', /쓰다듬|만져\s*줘|토닥/, null],
+      ['treat', /간식/, /^간식/]
     ],
+    DOGCMD: /^(?:runhappy|run|sit|pet|treat)$/,
+    DOGREST: /(?:신나게|달려|뛰어|앉아|쓰다듬|만져|토닥|간식)\S*|(?:^|\s)(?:주기|주자|주라|줄까|줄래|주세요|먹자|먹어|먹여|맛있는|머리|봐|해|해줘|줘|라)(?=\s|$)/g,   // 이름을 뽑기 전에 지울 말
     /* 12차 ⑤: 아이 찾아가기 · 집에 데려다주기 · 장소로 가기 (위 명령이 아닐 때만 본다) */
     HOME: /(?:(?:견사|집)|(?:^|\s)방)\s*(?:으로|로|에)(?:\s*(?:가자|가\s*줘|가|들어가|돌아가|데려다|보내)(?:자|줘|\s+줘|\s+주자)?)?(?=\s|$)|(?:^|\s)(?:들어가|돌아가)(?:자|\s*줘)?(?=\s|$)|데려다\s*(?:줘|주자|줄래|주세요|주라)/,
     VISIT: /(?:(?:보러|만나러|찾으러|찾아|(?:한테|에게|애게)(?:로)?)\s*(?:가자|가\s*줘|가요|가\s*보자|가|갈까|갈래|나가자|이동)|보여\s*(?:줘|줄래|주세요|주라)|찾아\s*(?:줘|줄래|주세요|보자)|만나(?:자|고\s*싶어|게\s*해\s*줘|볼까|볼래)|보고\s*싶어)(?=\s|$)|(?:보러|만나러|찾으러|보여|찾아|만나|한테|에게|애게)$/,
@@ -16191,8 +16207,12 @@ cat:[
       var n0 = v4VoiceName(t.replace(/산책$/, ' '));
       if (n0 || t === '산책') return hit('walk', n0);
     }
-    for (var i = 0; i < V4VC.CMD.length; i++) if (V4VC.CMD[i][1].test(t)) return hit(V4VC.CMD[i][0]);
-    if (!/닫|꺼|끄/.test(t)) for (i = 0; i < V4VC.CMD.length; i++) if (V4VC.CMD[i][2] && t.length <= 6 && V4VC.CMD[i][2].test(t)) return hit(V4VC.CMD[i][0]);
+    function dogHit(kind){   // 13차 ⑤: 아이에게 시키는 말이면 이름도 같이
+      var n = V4VC.DOGCMD.test(kind) ? v4VoiceName(t.replace(V4VC.DOGREST, ' ')) : null;
+      return hit(kind, n && n.sim >= 0.6 ? n : null);
+    }
+    for (var i = 0; i < V4VC.CMD.length; i++) if (V4VC.CMD[i][1].test(t)) return dogHit(V4VC.CMD[i][0]);
+    if (!/닫|꺼|끄/.test(t)) for (i = 0; i < V4VC.CMD.length; i++) if (V4VC.CMD[i][2] && t.length <= 6 && V4VC.CMD[i][2].test(t)) return dogHit(V4VC.CMD[i][0]);
     /* 12차 ⑤: {이름} 집으로 · {이름} 보러 · {장소}로 — 장소 이름이 섞여 있으면 아이 이름은 정확히 같을 때만 */
     var pl = v4VoicePlace(t), nm = null;
     function who(re){ var n = re.test(t) ? v4VoiceName(t.replace(re, ' ')) : null; return n && (n.sim >= 1 || (!pl && n.sim >= 0.6)) ? n : null; }
@@ -16297,9 +16317,75 @@ cat:[
     else if (kind === 'roster') v4OpenRoster(); else v4LotteryOpen(kind === 'attend' ? 'cal' : 'pocket');
     return true;
   }
+  /* ---------- 13차 ⑤: 달려 · 신나게 달려 · 앉아 · 쓰다듬기 · 간식 주기 ---------- */
+  function v4VcDogFor(name){   // 이름 → 운동장 아이·지금 산책 손님·보이는 견사 아이 · 없으면 가장 가까운 아이 (방 안이면 그 방 아이들)
+    var g = ESCORT.guest, list = (V52.active ? (V52.dogs[V52.active] || []) : (ROSTER.npcs || [])).concat(g ? [g] : []);
+    function here(d){ return !!(d && d.root && d.root.parent && d.root.visible !== false); }
+    if (name){
+      var pool = list.concat(V52.active ? [] : (ROSTER.dogs || []).filter(function(d){ return !d.room52; }));
+      for (var i = 0; i < pool.length; i++) if (pool[i].name === name && here(pool[i])) return pool[i];
+    }
+    var o = v4NearestOf(list.filter(here).map(function(d){ return { d: d, x: d.root.position.x, z: d.root.position.z }; }));
+    return o ? o.d : null;
+  }
+  function v4ReactSeq(d, seq){   // 리액션을 차례로 (v4ReactPlay 는 한 아이에 한 번에 1개) — 새로 시키면 앞의 것은 그만
+    var tk = d._v4seq = {}, at = performance.now(), sum = 0;
+    seq.forEach(function(q){
+      if (!sum) v4ReactPlay(d, q[0], q[1]);
+      else P2.timers.push({ t: at + sum, fn: function(){ if (d._v4seq === tk && d.root && d.root.parent) v4ReactPlay(d, q[0], q[1]); } });
+      sum += q[1] * 1000 + 40;
+    });
+    if (d.npc){ d.tgt = null; d.waitU = Math.max(d.waitU || 0, sum); }   // 반응하는 동안 제자리
+  }
+  function v4NpcTrick(d, name, hold){   // 전용 동작 클립이 있는 아이 — 끝나면 대기 동작으로 되돌린다
+    if (!playDogTrick(d, name)) return false;
+    var act = d.current, tk = d.trick, ms = tk.until - performance.now() + (hold || 0);
+    if (d.cur && d.cur !== act) d.cur.fadeOut(0.22);
+    d.tgt = null; d.waitU = Math.max(d.waitU || 0, ms + 400);
+    P2.timers.push({ t: performance.now() + ms, fn: function(){
+      if (d.trick !== tk) return;
+      d.trick = null; d.current = null; act.fadeOut(0.25);
+      if (d.cur) d.cur.reset().fadeIn(0.25).play();
+    } });
+    return true;
+  }
+  function v4TreatDog(d){   // 표시만 — 동전·DB·가방 변화 없음
+    var nm = v4NameSay(d.name) || '아이';
+    v4ReactSeq(d, [['hop', 0.9]]);
+    showBubble(d.key, '냠냠! 고마워요', 1700, 'happy'); v37BarkFor(d);
+    v4Toast(nm + '에게 간식 줬어요', null, 2000, 'vctreat');
+    return true;
+  }
+  function v4TreatGo(d, again){
+    var H = S.human && S.human.root.position; if (!H) return false;
+    var dx = d.root.position.x - H.x, dz = d.root.position.z - H.z, dd = Math.hypot(dx, dz) || 1;
+    if (dd <= 0.62 || v4HardBusy()) return v4TreatDog(d);   // 산책 중에는 걸음을 끊지 않고 그 자리에서
+    v4GardenRunStop();
+    S.pendingTreat = { dog: d, until: performance.now() + 9000, again: !!again };
+    if (!startTapWalk(d.root.position.x - dx / dd * 0.42, d.root.position.z - dz / dd * 0.42, true)){ S.pendingTreat = null; return false; }
+    return true;
+  }
+  function v4VcDogDo(r){
+    var d = v4VcDogFor(r.name); if (!d){ v4Toast('근처에 아이가 없어요', null, 2000, 'vcnone'); return false; }
+    var nm = v4NameSay(d.name) || '아이', ga = nm + (v4HasBatchim(nm) ? '이' : '가');
+    if (r.kind === 'pet'){ v4GardenRunStop(); v4TapDog(d); return true; }
+    if (r.kind === 'treat') return v4TreatGo(d);
+    if (r.kind === 'sit'){
+      if (d === ESCORT.guest || !v4NpcTrick(d, 'Sit', 1200)) v4ReactSeq(d, [['squat', 1.5]]);
+      showBubble(d.key, '앉았어요!', 1600, 'happy'); v4Toast(nm + ' 앉아!', null, 2000, 'vcdog');
+      return true;
+    }
+    var happy = r.kind === 'runhappy';
+    v4ReactSeq(d, happy ? [['spin', 1.4], ['hop', 0.9], ['wag', 1.6]] : [['pounce', 1.1], ['hop', 0.9]]);
+    v37BarkFor(d);
+    showBubble(d.key, happy ? '신나게 달려 볼까요!' : '달려 달려!', 1600, 'happy');
+    v4Toast(ga + (happy ? ' 신나게 달려요!' : ' 달려요!'), null, 2000, 'vcdog');
+    return true;
+  }
   function v4VoiceAct(r){   // 알아들은 명령 실행 — 이미 있는 기능만 부른다
     var busyWalk = v4WalkActive() || v4HardBusy(), ok = false;
     if (r.gone){ v4Toast(v4NameSay(r.name) + (v4HasBatchim(v4NameSay(r.name)) ? '은' : '는') + ' 지금 보호소에 없어요', null, 2400, 'vcgone'); return false; }
+    if (V4VC.DOGCMD.test(r.kind)) return v4VcDogDo(r);
     if (r.kind === 'visit') return v4VcVisit(r, v4NameSay(r.name) + ' 보러 가는 중...');
     if (r.kind === 'gohome') return v4VcHome(r);
     if (r.kind === 'place') return v4VcPlaceGo(r.place, r.label);
