@@ -4196,6 +4196,7 @@
     return d;
   }
   function setCamera(key, instant){
+    if (typeof CV !== 'undefined' && CV.on && CV.ready && !CV._bypass){ cvSet(CV.idx, instant === true, true); return; }   /* world3d-test (2026-12-29): 카메라 뷰 8종이 있으면 뷰 유지·재정렬 */
     var c = getCamAngles(key);
     var d = fitDist(key);
     S.followActive = false;   // v3.1: 시점 초기화·검수용 카메라는 캐릭터 추적 해제
@@ -4324,8 +4325,9 @@
     var t = ctl.target;
     var dx = cam.position.x - t.x, dy = cam.position.y - t.y, dz = cam.position.z - t.z;
     var r = Math.sqrt(dx * dx + dy * dy + dz * dz); if (r < 1e-5) return;
-    var th = camHomeTheta() + delta;
-    var ph = ((typeof V52 !== 'undefined' && V52 && V52.active) ? deg(V52.camPhi) : deg(CAM_VIEW_PHI)) + (dphi || 0);   // v52: 방 안 시점은 살짝 더 위에서 내려다봄
+    var _cvA = (typeof CV !== 'undefined' && CV.on && typeof cvBaseAngles === 'function') ? cvBaseAngles() : null;   /* world3d-test: 카메라 뷰 8종이면 그 뷰 기준 각도 */
+    var th = (_cvA ? _cvA.theta : camHomeTheta()) + delta;
+    var ph = ((typeof V52 !== 'undefined' && V52 && V52.active) ? deg(V52.camPhi) : (_cvA ? _cvA.phi : deg(CAM_VIEW_PHI))) + (dphi || 0);   // v52: 방 안 시점은 살짝 더 위에서 내려다봄
 
     var sp = Math.sin(ph);
     cam.position.x = t.x + r * sp * Math.sin(th);
@@ -4361,9 +4363,10 @@
       if (FREE.on){
         // v3.7 (#59): 모든 방향 동시 자유 — 좌우 yaw ±∞(360°) · 위아래 pitch 4°~88° · 손 떼도 그 각도 그대로
         var ndF = CAMROT.baseDelta - dx * CAM_ROT_K;
-        var nphAbs = deg(CAM_VIEW_PHI) + (CAMROT.baseDphi - dy * CAM_TILT_K);
+        var _cvBph = (typeof CV !== 'undefined' && CV.on && typeof cvBaseAngles === 'function') ? cvBaseAngles().phi : deg(CAM_VIEW_PHI);   /* world3d-test: 뷰 기준 틸트 */
+        var nphAbs = _cvBph + (CAMROT.baseDphi - dy * CAM_TILT_K);
         nphAbs = Math.max(deg(FREE_PITCH_MIN), Math.min(deg(FREE_PITCH_MAX), nphAbs));
-        CAMROT.delta = ndF; CAMROT.dphi = nphAbs - deg(CAM_VIEW_PHI);
+        CAMROT.delta = ndF; CAMROT.dphi = nphAbs - _cvBph;
         applyCamRot(CAMROT.delta, CAMROT.dphi);
       } else if (CAMROT.axis === 'y'){
         var nph = Math.max(-CAM_TILT_LIM, Math.min(CAM_TILT_LIM, CAMROT.baseDphi - dy * CAM_TILT_K));   // v3.6 (14:20 지시): 위로 슬라이드 → 위(하늘/멀리) 보기 · 아래로 → 아래(내려다보기)
@@ -4427,6 +4430,7 @@
     applyCamRot(CAMROT.delta, CAMROT.dphi);
   }
   function updateCameraLimits(fit){
+    if (typeof CV !== 'undefined' && CV.on && CV.ready && cvApplyLimits()) return;   /* world3d-test: 카메라 뷰 8종 거리 한계 */
     var full = fullFitDist();
     if (FREE.on){
       S.controls.minDistance = FREE_MIN_DIST;                 // v3.7 (#59): 초근접 얼굴 클로즈업까지
@@ -4457,6 +4461,7 @@
     S.camera.updateProjectionMatrix();
     if (S.controls && S.camera && S.camerasReady) {
       if (typeof v52OnResize === 'function' && v52OnResize()){ S.controls.update(); return; }   // v52: 방 안에서는 방 시점 거리를 화면 비율에 맞춰 다시
+      if (typeof CV !== 'undefined' && CV.on && CV.ready){ updateCameraLimits(S.fitRef); S.controls.update(); return; }   // world3d-test: 카메라 뷰 8종은 뷰 거리 유지(비율 보정은 cvFrame)
       if (typeof v4KbLocked === 'function' && v4KbLocked()){
         updateCameraLimits(S.fitRef || fitDist(S.viewKey));   // v4.16 (35번): 채팅 키보드 중에는 cam.dist 고정 — 줌 순간이동 0
       } else {
@@ -15440,6 +15445,7 @@ cat:[
     } else if (S.followOn !== false) {
       updateCamFollow(dt);   // v3.1: 캐릭터 이동 추적 (target + 카메라 같은 델타 lerp — 각도·거리 유지)
     }
+    if (typeof cvFrame === 'function'){ try { cvFrame(dt); } catch (eCv) { if (!window.__cvErr) window.__cvErr = String((eCv && eCv.stack) || eCv); } }   // world3d-test (2026-12-29): 카메라 뷰 8종 추적
     S.controls.update();
     updateBubbles(now);
     if (typeof updateNet === 'function') updateNet(dt);   // v3.3: 다른 접속자 아바타·펫·이름표
@@ -16195,7 +16201,20 @@ cat:[
         + '#w3tDogModeSeg button{font-size:10.5px;letter-spacing:-.045em;padding:0 2px}'
         + '#w3tThunderNext{font-size:10px;font-weight:900;opacity:.9}'
         + 'body.v4-sheet-open #w3tHud, body.v4-v3sheet #w3tHud{display:none !important}'
-        + 'body.w3t-open #v4toast{bottom:calc(382px + env(safe-area-inset-bottom)) !important}'
+        + 'body.w3t-open #v4toast{bottom:calc(422px + env(safe-area-inset-bottom)) !important}'
+        + '#w3tCamWrap{display:flex;justify-content:center;pointer-events:none}'
+        + '#w3tCamBar{display:flex;align-items:center;gap:2px;height:32px;width:100%;padding:0 4px;border-radius:999px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.32);box-shadow:0 2px 10px rgba(10,18,14,.08);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);pointer-events:auto}'
+        + '#w3tCamBar[hidden]{display:none !important}'
+        + '#w3tCamBar .w3t-camarr{flex:0 0 30px;width:30px;height:26px;padding:0;border:0;border-radius:10px;background:rgba(255,255,255,.10);color:#fff;font-size:12px;font-weight:900;line-height:1;display:flex;align-items:center;justify-content:center;text-shadow:0 1px 2px rgba(0,0,0,.45)}'
+        + '#w3tCamBar .w3t-camarr:active{transform:scale(.93);background:rgba(255,255,255,.28)}'
+        + '#w3tCamMid{flex:1 1 0;min-width:0;display:flex;align-items:baseline;justify-content:center;gap:4px;line-height:1;white-space:nowrap;overflow:hidden}'
+        + '#w3tCamName{min-width:0;flex:0 1 auto;font-size:12px;font-weight:900;letter-spacing:-.03em;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.55);overflow:hidden;text-overflow:ellipsis}'
+        + '#w3tCamIdx{flex:0 0 auto;font-size:10px;font-weight:800;color:rgba(255,255,255,.92);font-variant-numeric:tabular-nums;text-shadow:0 1px 2px rgba(0,0,0,.5)}'
+        + '#w3tCamHide{flex:0 0 26px;width:26px;height:26px;padding:0;border:0;border-radius:999px;background:transparent;color:rgba(255,255,255,.9);font-size:10px;font-weight:900;display:flex;align-items:center;justify-content:center;text-shadow:0 1px 2px rgba(0,0,0,.45)}'
+        + '#w3tCamHide:active{transform:scale(.93)}'
+        + '#w3tCamShow{display:flex;align-items:center;justify-content:center;height:28px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.32);background:rgba(255,255,255,.09);color:#fff;font-size:10.5px;font-weight:900;letter-spacing:-.02em;text-shadow:0 1px 2px rgba(0,0,0,.45);pointer-events:auto;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}'
+        + '#w3tCamShow[hidden]{display:none !important}'
+        + '#w3tCamShow:active{transform:scale(.95)}'
         + '@media (orientation:landscape) and (max-height:520px){#w3tHud{width:min(560px,calc(100vw - 16px))}}';
       document.head.appendChild(css);
     }
@@ -16270,6 +16289,15 @@ cat:[
       +   '</div>'
       +   '<button type="button" id="w3tFree" aria-pressed="false">자유</button>'
       +   '<button type="button" id="w3tExp" aria-label="테스트 도구 펼치기" aria-expanded="false" aria-controls="w3tDraw">▲</button>'
+      + '</div>'
+      + '<div id="w3tCamWrap">'
+      +   '<div id="w3tCamBar" role="group" aria-label="카메라 뷰 8종 전환">'
+      +     '<button type="button" id="w3tCamPrev" class="w3t-camarr" aria-label="이전 카메라 뷰">◀</button>'
+      +     '<div id="w3tCamMid" aria-live="polite"><b id="w3tCamName">—</b><span id="w3tCamIdx">—</span></div>'
+      +     '<button type="button" id="w3tCamNext" class="w3t-camarr" aria-label="다음 카메라 뷰">▶</button>'
+      +     '<button type="button" id="w3tCamHide" aria-label="카메라 뷰 바 숨기기" aria-pressed="false">▾</button>'
+      +   '</div>'
+      +   '<button type="button" id="w3tCamShow" hidden aria-label="카메라 뷰 바 보이기">뷰 바 보기</button>'
       + '</div>';
     el.addEventListener('click', function(e){
       e.stopPropagation();
@@ -16283,6 +16311,10 @@ cat:[
       if (b.id === 'w3tCompPrev'){ w3tCompStep(-1); return; }
       if (b.id === 'w3tCompNext'){ w3tCompStep(1); return; }
       if (b.id === 'w3tFree'){ toggleFreeCam(); return; }
+      if (b.id === 'w3tCamPrev'){ cvStep(-1); return; }
+      if (b.id === 'w3tCamNext'){ cvStep(1); return; }
+      if (b.id === 'w3tCamHide'){ cvSetHidden(true); return; }
+      if (b.id === 'w3tCamShow'){ cvSetHidden(false); return; }
       if (b.id === 'w3tWxPrev'){ w3tWxStep(-1); return; }
       if (b.id === 'w3tWxNext'){ w3tWxStep(1); return; }
       var v = b.getAttribute('data-w3t-mode'); if (v){ w3tSetMode(v); return; }
@@ -16363,6 +16395,16 @@ cat:[
     for (i = 0; i < tBtns.length; i++){ b = tBtns[i]; var onT = b.getAttribute('data-w3t-time') === tNow; b.classList.toggle('on', onT); b.setAttribute('aria-pressed', onT ? 'true' : 'false'); }
     var tn = document.getElementById('w3tThunderNext');
     if (tn) tn.textContent = (W3T.thunderAlt % 2 === 0) ? '①' : '③';
+    /* 카메라 뷰 8종 바 */
+    if (typeof CV !== 'undefined'){
+      var cvP = CV_PRESETS[CV.idx] || CV_PRESETS[0];
+      var cvN = document.getElementById('w3tCamName'), cvI = document.getElementById('w3tCamIdx');
+      if (cvN) cvN.textContent = cvP.label;
+      if (cvI) cvI.textContent = (CV.idx + 1) + '/' + CV_PRESETS.length;
+      var cvBar = document.getElementById('w3tCamBar'), cvSh = document.getElementById('w3tCamShow');
+      if (cvBar) cvBar.hidden = !!CV.hidden;
+      if (cvSh) cvSh.hidden = !CV.hidden;
+    }
   }
 
   /* ---------- 사람 옷 24벌 넘기기 · 성별 토글 ---------- */
@@ -16932,6 +16974,7 @@ cat:[
   }
   function w3tInit(){
     w3tBuildHud();
+    try { cvInit(); } catch (eCvI) {}
     window.addEventListener('keydown', w3tKeydown);
     var prevU = v37Update;
     v37Update = function(dt, now){ prevU(dt, now); try { w3tTick(dt, now); } catch (e) {} };
@@ -17545,6 +17588,349 @@ cat:[
       };
     }
   };
+  /* ============================================================
+     world3d-test (2026-12-29) — 명작 게임 8종 카메라 뷰 ◀ 뷰명 ▶
+       · 최하단 1줄 초투명 바(#w3tCamBar): ◀ 뷰명 ▶ 순환 · ▾ 숨기기(뷰 바 보기로 복원)
+       · 시안(downloads/cam_views_8_1228): ① 35°·FOV 38 · ② 12°·FOV 56 · ③ 0°·FOV 68 · ④ 8°·FOV 50 ·
+         ⑤ 20°·FOV 60 · ⑥ 45°·FOV 35 · ⑦ 앞쪽 15° · ⑧ 85° 탑다운
+       · 모든 뷰가 사람 · 동행견(④⑦)을 부드럽게 추적 — 이동·산책·자유 모드 공통
+       · OrbitControls 는 핀치/휠 줌만(enableRotate=false) · 드래그 회전은 기존 CAMROT 그대로
+         cvFrame 이 매 프레임 자세를 다시 계산하므로 드래그·줌과 충돌하지 않는다
+     ============================================================ */
+  var CV_PRESETS = [
+    { id: 'acnh',    label: '① 동물의 숲 뷰',  kind: 'abs',    theta: -8, pitch: 35, fov: 38, dist: 5.0,  tgtY: 0.32, zoomMin: 0.35, zoomMax: 16, kT: 5.0, centerPull: true },
+    { id: 'gta',     label: '② GTA 어깨 너머', kind: 'behind', side: 0.30, pitch: 12, fov: 56, dist: 2.35, tgtY: 0.40, tgtFwd: 0.80, tgtSide: 0.20, zoomMin: 0.55, zoomMax: 2.2, kT: 6.0, kA: 2.6, obst: true, azCands: [0.30, 0.05, 0.55, -0.20, 0.85, -0.50, 1.20, 1.70, -0.90] },
+    { id: 'fp',      label: '③ 1인칭 시점',    kind: 'fp',     pitch: 0,  fov: 68, dist: 2.0,  eyeY: 0.59, eyeFwd: 0.13, zoomMin: 1, zoomMax: 1, kT: 14, kA: 14 },
+    { id: 'dog',     label: '④ 강아지 눈높이', kind: 'dog',    side: -0.40, pitch: 8,  fov: 50, dist: 1.15, zoomMin: 0.6, zoomMax: 2.4, kT: 4.5, kA: 2.8, obst: true },
+    { id: 'zelda',   label: '⑤ 젤다 광각 뷰',  kind: 'behind', side: 0.0,  pitch: 20, fov: 60, dist: 4.2,  tgtY: 0.52, tgtFwd: 0.60, zoomMin: 0.5, zoomMax: 3.0, kT: 5.0, kA: 2.4, obst: true },
+    { id: 'stardew', label: '⑥ 스타듀 45° 뷰', kind: 'abs',    theta: -8, pitch: 45, fov: 35, dist: 8.0,  tgtY: 0.30, zoomMin: 0.4, zoomMax: 8, kT: 5.0, centerPull: true },
+    { id: 'selfie',  label: '⑦ 셀카 시네마틱', kind: 'front',  side: 0.18, pitch: 15, fov: 48, dist: 2.70, tgtY: 0.46, zoomMin: 0.55, zoomMax: 2.0, kT: 5.0, kA: 3.0, obst: true, azCands: [0.18, -0.18, 0.50, -0.50, 0.90, -0.90, 1.30, -1.30, 1.80, -1.80, 2.50, -2.50, 3.14] },
+    { id: 'drone',   label: '⑧ 드론 탑다운',   kind: 'abs',    theta: 0,   pitch: 85, fov: 35, dist: 10.5, tgtY: 0.25, zoomMin: 0.4, zoomMax: 8, kT: 5.0, centerPull: true }
+  ];
+  var CV = { on: false, ready: false, idx: 0, hidden: false, hasTgt: false, curTheta: 0, curPhi: 0, curDist: 0, zoom: 1, appliedDist: 0, tr: null, distNow: null, azSide: [], tgt: new THREE.Vector3() };
+  var _cvTgt = new THREE.Vector3(), _cvPos = new THREE.Vector3();
+
+  function cvAspect(){
+    var w = window.innerWidth || 1, h = window.innerHeight || 1;
+    if (document.body && (document.body.classList.contains('v4-land') || document.body.classList.contains('v4-port'))){ var t = w; w = h; h = t; }
+    return w / Math.max(1, h);
+  }
+  function cvAspectK(p){
+    if (p && p.kind === 'fp') return 1;
+    var a = cvAspect();
+    if (a >= 0.95) return 1;
+    return Math.min(1.42, Math.pow(0.95 / a, 0.36));   /* 390×844(0.462) → 1.36배 — 세로 화면에서도 사람·강아지가 프레임 여유 있게 */
+  }
+  function cvDog(){
+    try {
+      if (typeof ESCORT !== 'undefined' && ESCORT && ESCORT.guest && ESCORT.guest.root && (ESCORT.phase === 'stroll' || ESCORT.phase === 'out' || ESCORT.phase === 'back')) return { root: ESCORT.guest.root, h: ESCORT.guest.height || 0.45, kind: 'guest' };
+      if (W3T && W3T.petRoot && W3T.petRoot.parent) return { root: W3T.petRoot, h: (W3T.pet && W3T.pet.h) || 0.42, kind: 'pet' };
+    } catch (e) {}
+    return null;
+  }
+  function cvBaseAngles(){
+    var p = CV_PRESETS[CV.idx];
+    var H = S.human, yaw = H ? H.root.rotation.y : 0;
+    var th;
+    if (p.kind === 'abs') th = deg(p.theta);
+    else if (p.kind === 'behind') th = yaw + Math.PI + (p.side || 0);
+    else if (p.kind === 'front') th = yaw + (p.side || 0);
+    else if (p.kind === 'dog'){ var d = cvDog(); th = (d ? d.root.rotation.y : yaw) + (p.side || 0); }
+    else th = yaw + Math.PI;   /* fp */
+    return { theta: th, phi: deg(90 - p.pitch) };
+  }
+  function cvFullFit(p){
+    try {
+      var th = p.kind === 'abs' ? deg(p.theta) : camHomeTheta();
+      return fitDistRaw(new THREE.Vector3(0, 0.25, 0.20), th, deg(90 - p.pitch), 1.06);
+    } catch (e) { return 0; }
+  }
+  function cvApplyLimits(){
+    if (!CV.on || !S.controls || !S.camera) return false;
+    var p = CV_PRESETS[CV.idx]; if (!p) return false;
+    var baseD = p.dist * cvAspectK(p);
+    if (p.kind === 'fp'){
+      S.controls.minDistance = p.dist * 0.999; S.controls.maxDistance = p.dist * 1.001;
+    } else {
+      S.controls.minDistance = Math.max(0.25, baseD * p.zoomMin);
+      S.controls.maxDistance = Math.max(baseD * p.zoomMax, S.controls.minDistance + 0.1);
+    }
+    return true;
+  }
+  /* ---------- 근접 뷰 카메라 가림 회피 — 소품(원+높이)·울타리·벽(선분, 높이 0.70) ---------- */
+  var CV_OBS = { props: null, t: 0 };
+  function cvBuildObs(){
+    try {
+      var arr = [];
+      if (typeof OP !== 'undefined' && OP && OP.props){
+        Object.keys(OP.props).forEach(function(k){
+          var pr = OP.props[k]; if (!pr || !pr.mesh || pr.legend || pr.stored || pr.deleted) return;
+          var r = 0.16, h = 0.4;
+          if (pr.hit && pr.hit.geometry && pr.hit.geometry.parameters){ var q = pr.hit.geometry.parameters; r = Math.max(0.12, Math.min(0.5, Math.max(q.width || 0.2, q.depth || 0.2) * 0.42)); h = q.height || h; }
+          arr.push({ key: k, x: pr.mesh.position.x, z: pr.mesh.position.z, r: r + 0.10, h: h + 0.22, hh: h });
+        });
+      }
+      CV_OBS.props = arr; CV_OBS.t = performance.now();
+    } catch (e) { CV_OBS.props = []; }
+  }
+  function cvLos(tx, ty, tz, px, py, pz){
+    /* 타깃 → 카메라 3D 선분이 소품·울타리에 닿으면 처음 닿는 t(0..1), 없으면 0 */
+    var dx = px - tx, dy = py - ty, dz = pz - tz;
+    if (Math.abs(dx) + Math.abs(dz) < 1e-5) return 0;
+    var a = dx * dx + dz * dz;
+    if (!CV_OBS.props || performance.now() - CV_OBS.t > 1200) cvBuildObs();
+    var obs = CV_OBS.props || [], best = 0, i;
+    for (i = 0; i < obs.length; i++){
+      var o = obs[i];
+      var fx = tx - o.x, fz = tz - o.z;
+      var c = fx * fx + fz * fz - o.r * o.r;
+      if (c < 0) continue;                       /* 타깃이 이미 그 원 안(소품에 붙어 있음) — 무시 */
+      var b = 2 * (fx * dx + fz * dz);
+      var disc = b * b - 4 * a * c; if (disc <= 0) continue;
+      var t1 = (-b - Math.sqrt(disc)) / (2 * a);
+      if (t1 > 0.03 && t1 <= 1 && (best === 0 || t1 < best) && (ty + dy * t1) < o.h) best = t1;
+    }
+    if (typeof COLL !== 'undefined' && COLL && COLL.segs){
+      var segs = COLL.segs, SEGH = 0.70;
+      for (var s = 0; s < segs.length; s++){
+        var g = segs[s];
+        var ex = g.bx - g.ax, ez = g.bz - g.az;
+        var den = dx * ez - dz * ex; if (Math.abs(den) < 1e-9) continue;
+        var qx = g.ax - tx, qz = g.az - tz;
+        var t = (qx * ez - qz * ex) / den, u = (qx * dz - qz * dx) / den;
+        if (t > 0.03 && t <= 1 && u >= 0 && u <= 1 && (best === 0 || t < best) && (ty + dy * t) < SEGH) best = t;
+      }
+    }
+    return best;
+  }
+  function cvFrustumClear(tx, ty, tz, px, py, pz, fovDeg, asp){
+    /* 카메라 → 타깃 화면 안(좌우 시야각 ±)에 타깃보다 가까운 소품이 걸리면 false */
+    var vx = tx - px, vz = tz - pz;
+    var D = Math.hypot(vx, vz); if (D < 0.05) return true;
+    var bearing = Math.atan2(vx, vz);
+    var hHalf = Math.atan(Math.tan(deg(fovDeg) * 0.5) * Math.max(0.2, asp));
+    var obs = CV_OBS.props || [], i;
+    for (i = 0; i < obs.length; i++){
+      var o = obs[i];
+      if (o.hh != null && o.hh < 0.30) continue;                  /* 낮은 눈더미·도구·그릇은 시야를 가리지 않음 */
+      var dx = o.x - px, dz = o.z - pz;
+      var d = Math.hypot(dx, dz);
+      if (d < 0.05) continue;
+      if (d > D + o.r) continue;                                  /* 타깃보다 먼 소품은 가리지 않음 */
+      var ang = Math.atan2(dx, dz) - bearing;
+      ang = Math.abs(Math.atan2(Math.sin(ang), Math.cos(ang)));
+      if (ang > hHalf + Math.atan(o.r / d) + 0.05) continue;
+      var f = Math.max(0, Math.min(1, (d - o.r) / D));
+      var yRay = py + (ty - py) * f;
+      if (yRay < o.h - 0.06) return false;
+    }
+    return true;
+  }
+  function cvPickAz(p, tx, ty, tz, azBase, phi, dist, curSide){
+    /* 지금 방향이 막히면 후보 각도 중 가림 없는 첫 각도로 (기본값 우선 · curSide 유지) */
+    var cands = p.azCands || [0];
+    var n = cands.length, start = 0, i;
+    if (curSide != null){ for (i = 0; i < n; i++) if (cands[i] === curSide){ start = i; break; } }
+    var sp = Math.sin(phi), cp = Math.cos(phi), asp = cvAspect();
+    for (var k = 0; k < n; k++){
+      var c = cands[(start + k) % n], th = azBase + c;
+      var px = tx + Math.sin(th) * sp * dist, pz = tz + Math.cos(th) * sp * dist, py = ty + cp * dist;
+      if (cvLos(tx, ty, tz, px, py, pz)) continue;
+      if (!cvFrustumClear(tx, ty, tz, px, py, pz, p.fov, asp)) continue;
+      return c;
+    }
+    return (curSide != null) ? curSide : cands[0];
+    return (curSide != null) ? curSide : cands[0];
+  }
+  function cvFrame(dt){
+    if (!CV.on || !S.camera || !S.controls || !S.human || !S.human.root) return;
+    if (S.followOn === false) return;                                             /* 검수용 placeCamera 등 */
+    if (typeof V52 !== 'undefined' && V52 && V52.active) return;                  /* 방 안 시점은 기존 V52 그대로 */
+    var p = CV_PRESETS[CV.idx]; if (!p) return;
+    var cam = S.camera, ctl = S.controls, H = S.human.root;
+    var dtc = Math.min(0.08, Math.max(0.001, dt || 0.033));
+    var yaw = H.rotation.y, hx = H.position.x, hz = H.position.z;
+    var fx = Math.sin(yaw), fz = Math.cos(yaw);          /* 캐릭터 정면 */
+    var rx = -Math.cos(yaw), rz = Math.sin(yaw);         /* 캐릭터 오른쪽 */
+    var b = cvBaseAngles();
+    var thetaBase = b.theta, phiBase = b.phi;
+
+    /* ---- 뷰별 목표점 ---- */
+    var tx = hx, ty = (p.tgtY != null ? p.tgtY : 0.32), tz = hz;
+    var dog = (p.kind === 'dog' || p.kind === 'front') ? cvDog() : null;
+    if (p.kind === 'behind'){
+      tx += fx * (p.tgtFwd || 0) + rx * (p.tgtSide || 0);
+      tz += fz * (p.tgtFwd || 0) + rz * (p.tgtSide || 0);
+    } else if (p.kind === 'front'){
+      if (dog){ tx = hx * 0.58 + dog.root.position.x * 0.42; tz = hz * 0.58 + dog.root.position.z * 0.42; }
+    } else if (p.kind === 'dog'){
+      if (dog){ tx = dog.root.position.x; tz = dog.root.position.z; ty = Math.max(0.17, (dog.h || 0.42) * 0.58); }
+      else { ty = 0.42; }
+    }
+
+    /* ---- 거리(줌) — 핀치/휠로 OrbitControls 가 바꾼 거리를 다음 프레임에 흡수 ---- */
+    var baseD = p.dist * cvAspectK(p);
+    if (p.kind !== 'fp' && !CV.tr && CV.appliedDist > 0){
+      var liveD = cam.position.distanceTo(ctl.target);
+      if (Math.abs(liveD - CV.appliedDist) > Math.max(0.004, CV.appliedDist * 0.012)){
+        CV.zoom = Math.max(p.zoomMin, Math.min(p.zoomMax, liveD / baseD));
+      }
+    }
+    var wantDist = p.kind === 'fp' ? p.dist : baseD * CV.zoom;
+
+    /* ---- 멀리 줌아웃하면 타깃을 보호소 중앙으로 (기존 home 줌아웃 규칙) ---- */
+    if (p.centerPull && !CV.tr){
+      var full = cvFullFit(p);
+      if (full > 0 && wantDist > full * 0.42){
+        var kw = Math.max(0, Math.min(1, (wantDist - full * 0.42) / (full * 0.52)));
+        kw = kw * kw * (3 - 2 * kw) * 0.92;
+        tx += (0 - tx) * kw; tz += (0.20 - tz) * kw;
+      }
+    }
+
+    /* ---- 타깃 추적 스무딩 ---- */
+    if (!CV.hasTgt){ CV.tgt.set(tx, ty, tz); CV.hasTgt = true; }
+    else {
+      var kT = 1 - Math.exp(-dtc * (p.kT || 5.0));
+      CV.tgt.x += (tx - CV.tgt.x) * kT; CV.tgt.y += (ty - CV.tgt.y) * kT; CV.tgt.z += (tz - CV.tgt.z) * kT;
+    }
+
+    /* ---- 드래그 틸트(dphi) ---- */
+    var dph = CAMROT.dphi || 0;
+    if (p.kind === 'fp') dph = Math.max(-0.45, Math.min(0.45, dph));
+    else if (FREE.on) dph = Math.max(deg(FREE_PITCH_MIN) - phiBase, Math.min(deg(FREE_PITCH_MAX) - phiBase, dph));
+    else dph = Math.max(-CAM_TILT_LIM, Math.min(CAM_TILT_LIM, dph));
+    var wantPhi = phiBase + dph;
+    CV.curPhi = wantPhi;
+
+    /* ---- 근접 뷰(②④⑦): 소품·울타리에 가리지 않는 방향 고르기 (0.45초마다 또는 새 뷰 진입 시) ---- */
+    var azBase = thetaBase - (p.side || 0);
+    if (p.azCands && p.kind !== 'fp' && !CV.tr){
+      var nowP = performance.now();
+      var prevPick = (CV.azSide && CV.azSide[CV.idx] != null) ? CV.azSide[CV.idx] : null;
+      if (prevPick == null || !CV.pickT || (nowP - CV.pickT) > 450){
+        var pick = cvPickAz(p, CV.tgt.x, CV.tgt.y, CV.tgt.z, azBase, wantPhi, wantDist, prevPick);
+        if (!CV.azSide) CV.azSide = [];
+        CV.azSide[CV.idx] = pick; CV.pickT = nowP;
+      }
+      thetaBase = azBase + (CV.azSide[CV.idx] != null ? CV.azSide[CV.idx] : (p.side || 0));
+    }
+
+    /* ---- 회전(드래그 delta) 반영 ---- */
+    var wantTheta = thetaBase + CAMROT.delta;
+    if (p.kind === 'abs' || p.kind === 'fp' || FREE.on){
+      CV.curTheta = wantTheta;
+    } else {
+      var dth = wantTheta - CV.curTheta; dth = Math.atan2(Math.sin(dth), Math.cos(dth));
+      CV.curTheta += dth * (1 - Math.exp(-dtc * (p.kA || 4.0)));
+    }
+
+    /* ---- 1인칭(③): 눈 위치 고정 + 시선 방향만 회전 ---- */
+    if (p.kind === 'fp'){
+      var ey = (p.eyeY != null ? p.eyeY : 0.59);
+      var ex = hx + fx * (p.eyeFwd || 0.13), ez = hz + fz * (p.eyeFwd || 0.13);
+      var lookYaw = yaw + CAMROT.delta;
+      var cp = Math.cos(dph);
+      _cvPos.set(ex, ey, ez);
+      _cvTgt.set(ex + Math.sin(lookYaw) * cp * p.dist, ey - Math.sin(dph) * p.dist, ez + Math.cos(lookYaw) * cp * p.dist);
+      CV.tgt.copy(_cvTgt);
+      CV.curTheta = lookYaw + Math.PI; CV.curPhi = Math.PI * 0.5 - dph;
+      CV.distNow = p.dist;
+    } else {
+      var sp = Math.sin(CV.curPhi), cph = Math.cos(CV.curPhi);
+      var dx = sp * Math.sin(CV.curTheta), dy = cph, dz = sp * Math.cos(CV.curTheta);
+      _cvTgt.copy(CV.tgt);
+      CV.distNow = wantDist;   /* 가림 회피는 방향(azCands)으로만 — 거리 당김은 줌(OrbitControls)과 섞이지 않게 하지 않는다 */
+      _cvPos.set(_cvTgt.x + dx * wantDist, _cvTgt.y + dy * wantDist, _cvTgt.z + dz * wantDist);
+    }
+
+    /* ---- 사람 가리기(1인칭만) ---- */
+    var hideH = (p.kind === 'fp');
+    try { if (S.human.root.visible === hideH) S.human.root.visible = !hideH; } catch (eVis) {}
+
+    /* ---- 카메라 적용 (전환 중이면 부드럽게 보간) ---- */
+    var nearWant = (p.kind === 'fp') ? 0.05 : 0.08;
+    var tr = CV.tr;
+    if (tr){
+      tr.t = Math.min(1, tr.t + dtc / tr.dur);
+      var e = 1 - Math.pow(1 - tr.t, 3);
+      cam.position.lerpVectors(tr.fromPos, _cvPos, e);
+      ctl.target.lerpVectors(tr.fromTgt, _cvTgt, e);
+      cam.fov = tr.fromFov + (p.fov - tr.fromFov) * e;
+      cam.near = tr.fromNear + (nearWant - tr.fromNear) * e;
+      cam.updateProjectionMatrix();
+      cam.lookAt(_cvTgt);
+      ctl.minDistance = 0.05; ctl.maxDistance = 500;                 /* 전환 중 클램프 해제 */
+      ctl.minPolarAngle = 0.02; ctl.maxPolarAngle = Math.PI - 0.02;
+      if (tr.t >= 1){ CV.tr = null; CV.appliedDist = CV.distNow; }
+    } else {
+      ctl.target.copy(_cvTgt);
+      cam.position.copy(_cvPos);
+      var dirty = false;
+      if (Math.abs(cam.fov - p.fov) > 0.01){ cam.fov = p.fov; dirty = true; }
+      if (Math.abs(cam.near - nearWant) > 0.0005){ cam.near = nearWant; dirty = true; }
+      if (dirty) cam.updateProjectionMatrix();
+      cam.lookAt(_cvTgt);
+      cvApplyLimits();
+      ctl.minPolarAngle = Math.max(0.02, CV.curPhi - 0.002);
+      ctl.maxPolarAngle = Math.min(Math.PI - 0.02, CV.curPhi + 0.002);
+      CV.appliedDist = CV.distNow;
+    }
+    CV.ready = true;
+  }
+  function cvSet(idx, instant, silent){
+    var n = CV_PRESETS.length;
+    idx = ((idx % n) + n) % n;
+    var prev = CV.idx;
+    CV.idx = idx;
+    var p = CV_PRESETS[idx];
+    CAMROT.delta = 0; CAMROT.dphi = 0; CAMROT.vel = 0; CAMROT.tSince = 0; CAMROT.dragging = false;
+    S.camDragging = false;
+    CV.zoom = 1; CV.hasTgt = false; CV.appliedDist = 0; CV.distNow = null; CV.azSide = []; CV.pickT = 0;
+    var b = cvBaseAngles();
+    CV.curTheta = b.theta; CV.curPhi = b.phi;
+    var can = !!(S.camera && S.controls && S.camerasReady && S.human);
+    if (can && CV.ready && !instant && idx !== prev){
+      CV.tr = { t: 0, dur: 0.62, fromPos: S.camera.position.clone(), fromTgt: S.controls.target.clone(), fromFov: S.camera.fov, fromNear: S.camera.near };
+    } else CV.tr = null;
+    try { w3tSyncHud(); } catch (e0) {}
+    if (!silent){ try { toast('카메라 뷰 — ' + p.label); } catch (e1) {} }
+    return CV.idx;
+  }
+  function cvStep(dir){ return cvSet(CV.idx + (dir < 0 ? -1 : 1), false, false); }
+  function cvSetHidden(h){ CV.hidden = !!h; try { w3tSyncHud(); } catch (e) {} return CV.hidden; }
+  function cvInit(){
+    var start = parseInt(Q.get('cv') || '0', 10);
+    if (!(start >= 0 && start < CV_PRESETS.length)) start = 0;
+    CV.idx = start;
+    if (!(Q.get('cam') && CAMS[Q.get('cam')])) CV.on = true;   /* ?cam= 검수용 URL 은 기존 카메라 유지 */
+    try { w3tSyncHud(); } catch (e) {}
+  }
+  function cvState(){
+    var p = CV_PRESETS[CV.idx] || CV_PRESETS[0];
+    var cam = S.camera, c = S.controls ? S.controls.target : null;
+    var barEl = document.getElementById('w3tCamBar');
+    var barR = barEl ? barEl.getBoundingClientRect() : null;
+    var d = cvDog();
+    return {
+      on: CV.on, ready: CV.ready, idx: CV.idx, n: CV_PRESETS.length, id: p.id, label: p.label, fov: p.fov,
+      hidden: CV.hidden, transitioning: !!CV.tr, zoom: +CV.zoom.toFixed(3),
+      camFov: cam ? +cam.fov.toFixed(2) : null, camNear: cam ? +cam.near.toFixed(3) : null,
+      pos: cam ? [+cam.position.x.toFixed(2), +cam.position.y.toFixed(2), +cam.position.z.toFixed(2)] : null,
+      target: c ? [+c.x.toFixed(2), +c.y.toFixed(2), +c.z.toFixed(2)] : null,
+      dist: cam && c ? +cam.position.distanceTo(c).toFixed(2) : null,
+      thetaDeg: +(CV.curTheta * 180 / Math.PI).toFixed(1), phiDeg: +(CV.curPhi * 180 / Math.PI).toFixed(1),
+      delta: +(CAMROT.delta || 0).toFixed(3), dphi: +(CAMROT.dphi || 0).toFixed(3),
+      humanPos: S.human ? [+S.human.root.position.x.toFixed(2), +S.human.root.position.z.toFixed(2)] : null,
+      humanYaw: S.human ? +S.human.root.rotation.y.toFixed(2) : null,
+      humanVisible: S.human ? !!S.human.root.visible : null,
+      dog: d ? { kind: d.kind, pos: [+d.root.position.x.toFixed(2), +d.root.position.z.toFixed(2)], yaw: +d.root.rotation.y.toFixed(2), h: +((d.h) || 0).toFixed(2) } : null,
+      bar: barR ? { hidden: !!barEl.hidden, x: +barR.x.toFixed(1), y: +barR.y.toFixed(1), w: +barR.width.toFixed(1), h: +barR.height.toFixed(1), bottom: +barR.bottom.toFixed(1) } : null,
+      labelText: (document.getElementById('w3tCamName') || {}).textContent || '',
+      idxText: (document.getElementById('w3tCamIdx') || {}).textContent || ''
+    };
+  }
+  window.__W3T.camViews = { count: CV_PRESETS.length, labels: CV_PRESETS.map(function(p){ return p.label; }), set: cvSet, step: cvStep, hide: cvSetHidden, state: cvState };
   w3tInit();
 
   try { vTryInitUI(); } catch (eTry0) {}
