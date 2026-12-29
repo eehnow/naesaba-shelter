@@ -481,7 +481,7 @@
   var SHED_H = 0.70;                    // 파란 지붕 창고 벽
   var SHED_RISE = 0.62;                 // 배럴 지붕 — 정점 1.32 wu (2.64 m) = 도면 실루엣 36 px
   var WC_STALL_H = 0.85;                // 화장실 칸막이
-  var LAMP_SCALE = 1.0;                 // 마당 가로등은 도면 그대로(전구 1.91 wu)
+  var LAMP_SCALE = 1.0;                 // 운동장 가로등은 도면 그대로(전구 1.91 wu)
   var DOOR_H = DOOR_ROOM;               // (호환용 별칭 — 새 기준 doorH, 강제 고정 1.08 해제)
 
   // ============================================================
@@ -970,7 +970,7 @@
       ],
     ],
   };
-  // v3.0 (item4): 실측 9661 서쪽 안쪽 마당 모래(서쪽 박공 앞 삼각 마당) — yardSand(중앙 마당)와 같은 모래 톤으로
+  // v3.0 (item4): 실측 9661 서쪽 안쪽 운동장 모래(서쪽 박공 앞 삼각 운동장) — yardSand(중앙 운동장)와 같은 모래 톤으로
   var YARD_WEST_PATCH = [[129.4,193.3],[127.7,179.7],[128.8,170.5],[126.1,166.7],[122.9,168.3],[102.8,170.5],[83.4,175.9],[83.9,177.6],[123.4,197.1],[126.7,197.1],[126.7,195.5]];
   function paintGround(layout){
     var CW = 1752, CH = 1344;
@@ -1063,7 +1063,7 @@
       pathPoly(rp); g.strokeStyle = PAL.riverEdge; g.lineWidth = 7; g.stroke();
     }
 
-    // 4) 마당 모래바닥 — 9661처럼 밝은 크림-모래빛 (중앙 마당 yardSand + 서쪽 삼각 마당 YARD_WEST_PATCH)
+    // 4) 운동장 모래바닥 — 9661처럼 밝은 크림-모래빛 (중앙 운동장 yardSand + 서쪽 삼각 운동장 YARD_WEST_PATCH)
     var sandPolys = [];
     if (layout.yardSand && layout.yardSand.polygon) sandPolys.push(layout.yardSand.polygon);
     sandPolys.push(YARD_WEST_PATCH);
@@ -1297,7 +1297,7 @@
       var dd = registerAutoDoor(g, leaf, { r: 1.75, closePad: 0.7, openDeg: 94, autoDir: false, dir: dirSign, openRate: 4.2, closeRate: 1.9, gate: true });
       return leaf;
     }
-    // 닫힘 위치: gateA → 가운데 / gateB → 가운데. dirSign 은 바깥(마당 바깥쪽)으로 스윙하도록 부호를 준다
+    // 닫힘 위치: gateA → 가운데 / gateB → 가운데. dirSign 은 바깥(운동장 바깥쪽)으로 스윙하도록 부호를 준다
     addGateLeaf(gaX, gaZ, gmx, gmz, 1, true);
     addGateLeaf(gbX, gbZ, gmx, gmz, -1, false);
     GATE.segs = [{ ax: gaX, az: gaZ, bx: gmx, bz: gmz }, { ax: gbX, az: gbZ, bx: gmx, bz: gmz }];
@@ -1643,7 +1643,7 @@
     addMeshPanel(g, 0, 0.05 + curb, (d / 2 - 0.03), w - 0.06, H - curb - 0.08, 0, gridMat, 0.1);
     addMeshPanel(g, -(w / 2 - 0.03), 0.05 + curb, 0, d - 0.06, H - curb - 0.08, Math.PI / 2, gridMat, 0.1);
     addMeshPanel(g, (w / 2 - 0.03), 0.05 + curb, 0, d - 0.06, H - curb - 0.08, Math.PI / 2, gridMat, 0.1);
-    // 검정(진한) 메시 펜스 문 — 닫힌 상태 (벽면: 'n' 북쪽 -v / 'w' 서쪽(마당 쪽) -u)
+    // 검정(진한) 메시 펜스 문 — 닫힌 상태 (벽면: 'n' 북쪽 -v / 'w' 서쪽(운동장 쪽) -u)
     var door = opts.door || { wall: 'n', pos: 0, w: Math.min(0.30, w * 0.5) };
     var dh = H - 0.13, dw = door.w;
     var dopt = { frame: '#3e4856', rail: '#48535f', mesh: '#3f4a58', hi: '#8ea0b4', knob: '#c9ced4' };
@@ -2168,7 +2168,7 @@
   // ============================================================
   // small structures: 간이견사 1·2 · 외부 2·3칸 (유지) · 뭉크방 · 파란 지붕 창고
   // ============================================================
-  // 외부견사 2·3칸 · 메시 문 방향 (첨부 도면 보라색 표시 실측 — wall:'n' 북쪽 / 'w' 서쪽(마당 쪽))
+  // 외부견사 2·3칸 · 메시 문 방향 (첨부 도면 보라색 표시 실측 — wall:'n' 북쪽 / 'w' 서쪽(운동장 쪽))
   var EXT_DOOR = {
     '2-1': { wall: 'n', pos: -0.27, w: 0.34 },
     '2-2': { wall: 'w', pos: 0.16, w: 0.40 },
@@ -2419,7 +2419,7 @@
   // ============================================================
   // ============================================================
   // v3.4 (2026-12-25 · #9) 겨울 눈 — 가벼운 절차적 눈 토핑 + 눈 입자
-  //   · 나무·관목 위 흰 눈 캡 / 울타리 상단 / 비닐하우스 아치 능선 / 파란 지붕 통 / 뭉크 집 지붕 / 마당 드문드문 눈 패치
+  //   · 나무·관목 위 흰 눈 캡 / 울타리 상단 / 비닐하우스 아치 능선 / 파란 지붕 통 / 뭉크 집 지붕 / 운동장 드문드문 눈 패치
   //   · 공유 재질·저폴리 지오 + THREE.Points 입자 1개(드로우콜 1) → 구형 폰 프레임 저하 없음
   // ============================================================
   var WINTER = true;
@@ -2507,7 +2507,7 @@
     return light;
   }
 
-  // ① 마당 가로등 — _check_real_streetlamp.png 그대로:
+  // ① 운동장 가로등 — _check_real_streetlamp.png 그대로:
   //    은색(회백색) 일자 기둥 + 둥근 받침 + 꼭대기 곡선 암 + 도톰한 반구 에나멜 갓 + 옆 스위치 박스 + 전선
   function buildStreetlamp(lt){
     var bx = wx(lt.base[0]), bz = wz(lt.base[1]);
@@ -2595,7 +2595,7 @@
   // ② 아치 최상단 등 (hoodL · hoodR) — v2.1
   //    클램프가 비닐하우스 박공 아치 프레임 꼭대기에 딱 고정, 짧은 전봇대식 브래킷이 냄비(갓)의 가장 봉긋한 꼭대기에 연결.
   //    v2.7 (2026-12-24 사용자 `[#70768]` "방향이 아니라 위치만 바꾸면 된다는거자나"):
-  //      각 램프의 방향·기울기(side)는 그대로 두고, 앉는 아치 위치만 서로 맞바꿈! → 각 램프가 바깥(박공·마당 쪽)을 비추게 됨.
+  //      각 램프의 방향·기울기(side)는 그대로 두고, 앉는 아치 위치만 서로 맞바꿈! → 각 램프가 바깥(박공·운동장 쪽)을 비추게 됨.
   //      · hoodL(archL, 갓 열림 +U) → 오른쪽(+U) 끝 아치 u=+2.45
   //      · hoodR(archR, 갓 열림 −U) → 왼쪽(−U) 끝 아치 u=−2.70
   function buildArchHood(lt, key){
@@ -2783,7 +2783,7 @@
       var wzg = wz(sc.center[1]) + unit.position.x * Math.sin(deg(sc.axisU_deg)) + (unit.position.z - 0.34) * Math.cos(deg(sc.axisU_deg));
       addPool(wxg, wzg, 0.5, 'win');
     })();
-    // ── 밤 바닥 불빛 웅덩이 (마당 쪽 북벽 큰창 3곳) ──
+    // ── 밤 바닥 불빛 웅덩이 (운동장 쪽 북벽 큰창 3곳) ──
     [[-1.827, KK_N - 0.36], [-0.096, CT_N - 0.36], [1.1575, OF_N - 0.36]].forEach(function(p){
       var px = wx(GW.cx) + p[0] * GW.ux + p[1] * GW.vx;
       var pz = wz(GW.cy) + p[0] * GW.uy + p[1] * GW.vy;
@@ -2866,7 +2866,7 @@
       regEmis(m[0], m[2]);
     });
   }
-  // v3.4 (#9): 마당 드문드문 눈 패치 + 아주 가벼운 눈 입자(Points 1개)
+  // v3.4 (#9): 운동장 드문드문 눈 패치 + 아주 가벼운 눈 입자(Points 1개)
   function buildWinterSnow(layout){
     if (!WINTER || !L || !CO) return;
     var grp = new THREE.Group(); grp.name = 'winterSnow';
@@ -2990,7 +2990,7 @@
     S.scene.add(sun);
     S.scene.add(sun.target);
     sun.target.position.set(0, 0, 0);
-    // 부드러운 전면 필 (카메라 쪽 +Z, 그림자 없음) — 얼굴·옷·백구·마당 화사하게
+    // 부드러운 전면 필 (카메라 쪽 +Z, 그림자 없음) — 얼굴·옷·백구·운동장 화사하게
     var fill = new THREE.DirectionalLight(0xffe9cc, 0.44);
     fill.position.set(2.5, 6, 15);
     S.scene.add(fill);
@@ -3550,7 +3550,7 @@
     ['food_bowl', 'assets/props/food_bowl.glb', 366, 268, 20, 1.25],
     ['water_bowl', 'assets/props/water_bowl.glb', 357, 275, 0, 1.25],
     ['rope_toy', 'assets/props/rope_toy.glb', 374, 246, 40, 1.15],
-    ['snowman', 'assets/props/snowman.glb', 317, 205, 11.5, 1.1],   // 2026-12-25: 눈사람만 견사 벽에서 마당 쪽 11 px(0.55 wu≈1칸) 이동 — 사람+강아지가 사이로 지나갈 간격 · 우체통 그대로
+    ['snowman', 'assets/props/snowman.glb', 317, 205, 11.5, 1.1],   // 2026-12-25: 눈사람만 견사 벽에서 운동장 쪽 11 px(0.55 wu≈1칸) 이동 — 사람+강아지가 사이로 지나갈 간격 · 우체통 그대로
     ['watering_can_static', 'assets/props_core/watering_can.glb', 64, 141, 100, 0.62],
     // v3.5: 보호소 청소 도구 4종 (시그니처 주황 #E86A24 쓰레받기 · 파란 자루 빗자루 · 호미 · 삽) — 밭 가장자리
     ['tool_dustpan_orange', 'assets/tools/tool_dustpan_orange.glb', 245, 159.5, 15, 0.52],
@@ -3558,7 +3558,7 @@
     ['tool_homi', 'assets/tools/tool_homi.glb', 235, 160.0, 25, 0.50],
     ['tool_shovel', 'assets/tools/tool_shovel.glb', 266, 158.4, -6, 0.52]
   ];
-  var OP_PROPS = ['snowman', 'food_bowl', 'water_bowl', 'rope_toy', 'tool_dustpan_orange', 'tool_broom', 'tool_homi', 'tool_shovel'];   // 운영자 모드에서 이동·회전 가능한 마당 소품 (+ v3.5 도구 4종)
+  var OP_PROPS = ['snowman', 'food_bowl', 'water_bowl', 'rope_toy', 'tool_dustpan_orange', 'tool_broom', 'tool_homi', 'tool_shovel'];   // 운영자 모드에서 이동·회전 가능한 운동장 소품 (+ v3.5 도구 4종)
   var PET_ITEMS = [
     { id: 'collar_red_bell', title: '빨간 목걸이·방울', slot: 'neck', bone: 'Neck', mode: 'skinned', off: [0.01428, -0.16257, -0.2149] },
     { id: 'collar_ribbon_mint', title: '민트 리본', slot: 'neck', bone: 'Neck', mode: 'skinned', off: [0.01428, -0.16257, -0.2149] },
@@ -3875,7 +3875,7 @@
     NAV.blk = blk; NAV.ready = true;
     navFlood();
   }
-  // 시작 위치(마당)에서 8방향으로 닿는 셀 = 도달 가능(reach) — 닫힌 방(뭉크 집 등) 안쪽은 제외
+  // 시작 위치(운동장)에서 8방향으로 닿는 셀 = 도달 가능(reach) — 닫힌 방(뭉크 집 등) 안쪽은 제외
   function navFlood(){
     if (!NAV.ready) return;
     var N = NAV.nx * NAV.nz, reach = new Uint8Array(N), q = new Int32Array(N), h = 0, t = 0;
@@ -4268,7 +4268,7 @@
   function setupPhase2(){
     P2.hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
 
-    // ① 마당 소품 6종 + 물뿌리개(정적 데코) — 1 wu = 2 m 규칙 · y=0 접지
+    // ① 운동장 소품 6종 + 물뿌리개(정적 데코) — 1 wu = 2 m 규칙 · y=0 접지
     YARD_PROPS.forEach(function(pd){
       var tpl = pd[0] === 'watering_can_static' ? P2.glb['watering_can'] : P2.glb[pd[0]];
       if (!tpl) return;
@@ -6389,7 +6389,7 @@
   //   · 보호소 실제 명단(2D v25.20)과 1:1 — 테스트용 백구·황구·흑구 야외 고정 배치 제거
   // ============================================================
   var KENNEL_ROSTER = {"L-T1":["벅스","바니","엘머","프레드"],"L-T2":["오스카","몽룡이"],"L-T3":["포돌"],"L-T4":["백설"],"L-T5":["진이","하트"],"L-T6":["순정"],"L-T7":["봉이"],"L-T8":["태산"],"L-T9":["시월","애교"],"L-T10":["수","꼬미"],"L-T11":["사탕","여우"],"L-T12":["꽃님"],"L-T13":["구름"],"L-B1":["장군"],"L-B2":["하늘이"],"L-B3":["라떼/수","풍선/암","금란/암"],"L-B4":["반달","푸른"],"L-B5":["따봉","다롱"],"L-B6":["로마","황비"],"L-B7":["오둥"],"L-B8":["태백"],"L-B9":["순돌","솔"],"L-B10":["순이","홍실"],"L-B11":["지섭"],"L-B12":["참깨","콩이"],"L-B13":["샤샤","바바"],"L-B14":["보라","짱이","조이"],"R-T1":["보배"],"R-T2":["진순","아롱","한모","두모","네모"],"R-T3":["사월","까망","깜순"],"R-T4":["왕국","제로"],"R-T5":["꽃순","영준"],"R-T6":["설탕","뽀또"],"R-T7":["갑순","보물"],"R-T8":["파","레"],"R-T9":["은순","동순","감자"],"R-T10":["동","서","남","북"],"R-T11":["쥬니","쥬시"],"R-T12":["왕관","복덩이","폴","행운이"],"R-W":["화이트","덕배"],"R-B1":["당근","가지"],"R-B2":["순돌2"],"R-B3":["은경","왕두"],"R-B4":["로키","초롱","쿠쿠","팡팡","달콤"],"R-B5":["갑돌","진돌","꼬맹"],"R-B6":["콩이","달마"],"R-B7":["순희","만세"],"R-B8":["석탄","호피","새봄","마송","은하"],"R-B9":["현경이"],"R-B10":["캔디","깜순2"],"R-B11":["봄이","연이","햇살","기쁨","쥬쥬","탱고"],"R-B12":[]};
-  // 2026-12-25 원희 님 지적 — 마당 야외 아이들 (2D v25.20 NPCS 그대로 + 브리프의 '네오')
+  // 2026-12-25 원희 님 지적 — 운동장 야외 아이들 (2D v25.20 NPCS 그대로 + 브리프의 '네오')
   var OUTDOOR_NPCS = [
     { key: 'lucky', name: '럭키', kind: 'dog', type: 'rigged', model: 'baekgu', mx: 374, my: 232, scale: 1.00, tint: null },
     { key: 'semo', name: '세모', kind: 'dog', type: 'pets16', model: 'golden_retriever', mx: 332, my: 262, scale: 0.96, tint: null },
@@ -6448,7 +6448,7 @@
   }
   function v35SetupRoster(){
     if (ROSTER.dogs.length) return;
-    // ① 마당 야외 아이들
+    // ① 운동장 야외 아이들
     OUTDOOR_NPCS.forEach(function(n){
       var item = { key: n.key, name: n.name, kind: n.kind, npc: true, root: new THREE.Group(), home: { x: wx(n.mx), z: wz(n.my) }, tgt: null, waitU: 1500 + Math.random() * 2500, model: null, mixer: null, actions: null, cur: null, static: false, height: DOG_H * (n.scale || 1), scaleK: n.scale || 1, type: n.type, modelKey: n.model, tint: n.tint, bob: Math.random() * 10 };
       item.root.position.set(item.home.x, 0.03, item.home.z);
@@ -6904,7 +6904,7 @@
     v35LoadPlant(key, place);
   }
   function v35Harvest(slot){
-    // 전설 씨앗 0.05% (천장 없음) → 전설 식물은 마당에 영구 보존 + 운영자 길게 눌러 이동
+    // 전설 씨앗 0.05% (천장 없음) → 전설 식물은 운동장에 영구 보존 + 운영자 길게 눌러 이동
     if (Math.random() < LEGEND_SEED_P){
       var key = PLANT_SETS.ult[(Math.random() * PLANT_SETS.ult.length) | 0];
       var spot = v35FreeLegendSpot(slot);
@@ -6923,7 +6923,7 @@
     return false;
   }
   function v35FreeLegendSpot(slot){
-    // 밭 앞쪽(마당 쪽) 빈 자리 — 슬롯에서 남쪽으로 0.55 wu
+    // 밭 앞쪽(운동장 쪽) 빈 자리 — 슬롯에서 남쪽으로 0.55 wu
     var a = deg(slot.bed.rot || 0);
     var Vx = -Math.sin(a), Vz = Math.cos(a);
     var x = slot.x + Vx * 0.55, z = slot.z + Vz * 0.55;
@@ -7430,7 +7430,7 @@
   }
   function v35Update(dt, now){
     v35UpdateNature(dt, now);
-    // NPC (마당 야외 아이들) — 자기 자리 주변을 천천히 어슬렁
+    // NPC (운동장 야외 아이들) — 자기 자리 주변을 천천히 어슬렁
     ROSTER.npcs.forEach(function(n){
       if (!n.model) return;
       if (n.static) n.bob += dt;
