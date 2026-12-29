@@ -1475,6 +1475,8 @@
   #v4bar #v4-bar-close svg, #v4bar #v4-bar-stop svg, #v4bar #v4-bar-send svg { width: 20px; height: 20px; }
   #v4bar #v4-walk-btn.on { background: rgba(53,211,154,0.55); }
   #v4bar .v4mic-x { display: none; }
+  #v4bar #v4-mic-btn.off .v4mic-x { display: inline; }   /* 11차 ④: 마이크를 못 쓰는 브라우저 = 흐린 빗금 마이크 */
+  #v4bar #v4-mic-btn.off svg { opacity: .55; }
   #v4bar #v4-bar-send { background: #2b8f74; }
   #v4bar #v4-bar-send:active { background: #23775f; }
   #v4bar #v4-chat-input {
@@ -15880,15 +15882,17 @@ cat:[
   }
   function v4BarType(text){   // B: 글씨 입력 — text 가 있으면 채워 넣고, 없으면 바깥을 톡 해서 닫혔을 때 쓰던 글을 되살린다
     var i = v4Dom('v4-chat-input'); if (!i) return;
+    if (V4BAR.mode === 'listening' && V4MIC.rec) v4MicDrop(true);
     v4BarMode('typing');
     if (text !== undefined) i.value = String(text).slice(0, 120);
     else if (!i.value && V4BAR.draft) i.value = V4BAR.draft;
     V4BAR.draft = '';
     if (document.activeElement !== i){ try { i.focus({ preventScroll: true }); } catch (e) {} }
   }
-  function v4BarClose(keepDraft){   // A: 평소 — keepDraft 면 쓰던 글을 기억해 뒀다가 다시 열 때 채운다
+  function v4BarClose(keepDraft){   // A: 평소 (듣는 중이었으면 인식도 끊는다) — keepDraft 면 쓰던 글을 기억해 뒀다가 다시 열 때 채운다
     var i = v4Dom('v4-chat-input'), val = i ? String(i.value || '') : '';
     if (V4BAR.blurT){ clearTimeout(V4BAR.blurT); V4BAR.blurT = 0; }
+    if (V4BAR.mode === 'listening') v4MicDrop(true);
     v4BarMode('idle');
     if (i){ try { i.blur(); } catch (eBl) {} i.value = ''; }
     V4BAR.draft = (keepDraft && val.trim()) ? val : '';
@@ -15896,8 +15900,9 @@ cat:[
   function v4ChatToggle(open){
     if ((open === undefined) ? !V4.chatOpen : !!open) v4BarType(); else v4BarClose(false);
   }
-  function v4BarSend(txt){   // 전송 성공이면 비우고 평소로 · 실패(로그아웃·너무 빠름)면 글씨를 남겨 둔다
-    var ok = false; try { ok = w3dChatSend(txt); } catch (eCh) {}
+  function v4BarSend(txt){   // 명령이면 바로 실행하고 평소로 · 채팅은 보내졌을 때만 비운다 (로그아웃·너무 빠르면 글씨를 남겨 둔다)
+    if (v4VoiceParse(txt).ok){ v4BarClose(false); return v4VoiceRun(txt).ok; }
+    var ok = v4VoiceRun(txt).sent;
     if (ok) v4BarClose(false);
     return ok;
   }
@@ -15907,10 +15912,11 @@ cat:[
   function v4HasBatchim(w){ var c = String(w || '').charCodeAt(String(w || '').length - 1) - 0xAC00; return c >= 0 && c < 11172 && c % 28 > 0; }
   function v4HintName(){
     var nm = '';
-    for (var i = 0; i < 8; i++){
-      var d = null; try { d = v4CareRandPick(); } catch (e) {}
+    for (var i = 0; i < 24; i++){
+      var d = null, k = null; try { d = v4CareRandPick(); k = d && ROSTER.kennels[d.room]; } catch (e) {}
       nm = d ? v4NameSay(d.name) : ''; if (!nm) return '';
-      if (V4HINT.names.indexOf(nm) < 0) break;
+      if (V4HINT.names.indexOf(nm) >= 0) continue;
+      if (i > 15 || (k && k.items && k.items.some(function(x){ return x.name === d.name; }))) break;   // 견사 앞에 나와 있어 바로 같이 나갈 수 있는 아이 먼저
     }
     V4HINT.names.push(nm); if (V4HINT.names.length > 6) V4HINT.names.shift();
     return nm + (v4HasBatchim(nm) ? '아' : '야') + ' 산책하자';
@@ -15946,7 +15952,237 @@ cat:[
     clearTimeout(V4HINT.timer); clearTimeout(V4HINT.fade); V4HINT.timer = 0; V4HINT.fade = 0; V4HINT.text = '';
     h.classList.remove('on'); h.hidden = true;
   }
-  function v4HintTap(){ var tx = V4HINT.text; if (tx && V4.chatOpen && typeof v4VoiceRun === 'function') v4VoiceRun(tx); }   // 실행해도 글씨는 계속 돈다
+  function v4HintTap(){ var tx = V4HINT.text; if (tx && V4.chatOpen) v4VoiceRun(tx); }   // 실행해도 글씨는 계속 돈다
+  /* ============ 11차 ④: 말·글로 시키기 — 명령 파서 + Web Speech ============ */
+  var V4VC = {
+    NEG: /하지\s*마|가지\s*마|열지\s*마|끄지\s*마|켜지\s*마|뽑지\s*마|심지\s*마|치우지\s*마|말자|말고|싫어|안\s*(?:가|해|할|갈)/,
+    WALK: /(?:같이\s*)?산책\s*(?:을|를|이나|좀)?\s*(?:하러|나|시작)?\s*(?:하자|가자|나가자|해\s*줘|해\s*줄래|하러|시켜\s*줘|시키자|시작|할까|할래|갈까|갈래|가고\s*싶어|하고\s*싶어)|같이\s*산책|놀자|놀러\s*가자/,
+    CMD: [   // [종류, 문장 어디에 있어도 되는 말, 문장 맨 앞에서 짧게 말했을 때만 되는 낱말]
+      ['bgmoff', /(?:노래|음악|브금)\s*(?:를|을|좀)?\s*(?:꺼|끄자|꺼라|정지|멈춰|그만)/, null],
+      ['bgmon', /(?:노래|음악|브금)\s*(?:를|을|좀)?\s*(?:켜|틀어|재생)/, null],
+      ['poop', /똥\s*(?:을|를|좀)?\s*(?:치워|치우|청소)/, null],
+      ['weed', /잡초\s*(?:를|을|좀)?\s*(?:뽑|제거)/, /^잡초/],
+      ['plant', /씨(?:앗|를)?\s*(?:을|를|좀)?\s*(?:심|뿌)/, /^심(?:어|자)/],
+      ['farm', /농사\s*(?:를|좀)?\s*(?:하자|짓|하러|시작|할까|해)|(?:텃밭|밭)\s*(?:으로|에|로)?\s*(?:가자|갈까|가\s*줘)/, /^(?:농사|텃밭)/],
+      ['office', /사무실\s*(?:으로|로|에)?\s*(?:가자|갈까|가\s*줘|이동)/, /^사무실/],
+      ['cat', /(?:묘사|고양이\s*방)\s*(?:으로|로|에)?\s*(?:가자|갈까|가\s*줘|이동)/, /^(?:고양이방|묘사$)/],
+      ['map', /(?:지도|배치도)\s*(?:를|좀)?\s*(?:열|보여|켜|보자)/, /^(?:지도|배치도|2d)/i]
+    ],
+    /* 이름으로 보지 않을 말 */
+    STOP: ['우리', '오늘', '지금', '이제', '빨리', '나랑', '나하고', '너랑', '같이', '함께', '강아지', '강쥐', '댕댕이', '아이', '애들', '얼른', '어서', '그냥', '좀', '한번', '한', '번', '다시', '또', '자', '야', '음', '어', '그럼', '그러면', '내일', '바로', '잠깐', '아무나', '아무', '하자', '가자', '해줘', '시작', '밖에', '운동장', '운동장에서', '이따', '다같이', '모두', '저기', '여기', '안녕'],
+    TAIL: /(?:이하고|하고|이랑|랑|이와|이야|한테|에게|아|야|이|와|과|을|를|은|는|도|님)$/
+  };
+  var V4JAMO = { V: 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ', C: 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ',
+    T: ['', 'ㄱ', 'ㄲ', 'ㄳ', 'ㄴ', 'ㄵ', 'ㄶ', 'ㄷ', 'ㄹ', 'ㄺ', 'ㄻ', 'ㄼ', 'ㄽ', 'ㄾ', 'ㄿ', 'ㅀ', 'ㅁ', 'ㅂ', 'ㅄ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ'],
+    NEAR: ['ㅏㅓㅑ', 'ㅗㅜㅓ', 'ㅜㅡㅠ', 'ㅐㅔㅒㅖ', 'ㅚㅙㅞㅟ', 'ㄱㄲㅋ', 'ㄷㄸㅌ', 'ㅂㅃㅍ', 'ㅅㅆ', 'ㅈㅉㅊ', 'ㄴㅁㅇ'] };
+  function v4Jamo(w){   // '벅스' → ㅂㅓㄱㅅㅡ
+    var o = [];
+    for (var i = 0; i < w.length; i++){
+      var c = w.charCodeAt(i) - 0xAC00;
+      if (c < 0 || c >= 11172){ o.push(w.charAt(i)); continue; }
+      o.push(V4JAMO.C.charAt((c / 588) | 0), V4JAMO.V.charAt(((c % 588) / 28) | 0));
+      if (c % 28) o.push(V4JAMO.T[c % 28]);
+    }
+    return o;
+  }
+  function v4JamoDist(a, b, soft){   // 자모 편집거리 · soft = 순위용: 비슷한 소리(ㅏ/ㅓ, ㅜ/ㅡ …) 0.6 · 다른 모음 0.9 · 다른 자음 1.1
+    var p = [], i, j;
+    for (j = 0; j <= b.length; j++) p[j] = j;
+    for (i = 1; i <= a.length; i++){
+      var q = [i];
+      for (j = 1; j <= b.length; j++){
+        var c = a[i - 1] === b[j - 1] ? 0 : 1;
+        if (c && soft){ c = (V4JAMO.V.indexOf(a[i - 1]) >= 0 && V4JAMO.V.indexOf(b[j - 1]) >= 0) ? 0.9 : 1.1; for (var n = 0; n < V4JAMO.NEAR.length; n++) if (V4JAMO.NEAR[n].indexOf(a[i - 1]) >= 0 && V4JAMO.NEAR[n].indexOf(b[j - 1]) >= 0){ c = 0.6; break; } }
+        q[j] = Math.min(p[j] + 1, q[j - 1] + 1, p[j - 1] + c);
+      }
+      p = q;
+    }
+    return p[b.length];
+  }
+  function v4VoiceDogs(){   // 부를 수 있는 아이들 (입양·별이·외출 제외) · 명단을 못 받았으면 화면에 있는 견사 이름으로
+    var on = [], off = [];
+    (V4DOGS.rows || []).forEach(function(d){
+      if (!d || !d.name) return;
+      var gone = d.absent || !d.room || d.room === 'adopted' || d.room === 'star' || /^away-/.test(String(d.room));
+      (gone ? off : on).push({ id: d.id, name: d.name, room: d.room, say: v4NameSay(d.name) });
+    });
+    try {
+      if (!on.length) Object.keys(ROSTER.kennels || {}).forEach(function(id){ (ROSTER.kennels[id].names || []).forEach(function(nm){ on.push({ id: '', name: nm, room: id, say: v4NameSay(nm) }); }); });
+      (ROSTER.npcs || []).forEach(function(n){ if (n && n.name && !on.some(function(o){ return o.name === n.name; })) on.push({ id: '', name: n.name, room: '', say: v4NameSay(n.name), exact: true }); });
+    } catch (e) {}
+    return { on: on, off: off };
+  }
+  function v4VoiceName(rest){   // 남은 말에서 아이 이름 1마리 — 정확히 같은 이름 먼저, 없으면 자모가 가장 비슷한 1등만
+    var words = [], i, j;
+    rest.split(/\s+/).forEach(function(w){
+      if (!w || V4VC.STOP.indexOf(w) >= 0) return;
+      var t = w; words.push(t);
+      for (var g = 0; g < 2; g++){ var u = t.replace(V4VC.TAIL, ''); if (!u || u === t) break; t = u; if (V4VC.STOP.indexOf(t) >= 0){ if (g === 0) words.pop(); break; } words.push(t); }
+    });
+    if (!words.length) return null;
+    var L0 = v4VoiceDogs(), all = L0.on.concat(L0.off);
+    for (var pass = 0; pass < 2; pass++) for (i = 0; i < words.length; i++) for (j = 0; j < all.length; j++)   // 두 번째 바퀴: '콩이야 · 행운이랑' 처럼 조사와 같이 떨어져 나간 '이' 되살리기
+      if (all[j].say === words[i] + (pass ? '이' : '') || (!pass && all[j].name === words[i])) return { dog: all[j], sim: 1, gone: j >= L0.on.length };
+    var best = null, tie = false;
+    words.forEach(function(w){
+      if (w.length < 2) return;
+      var a = v4Jamo(w);
+      L0.on.forEach(function(o){
+        if (o.exact || o.say.length < 2 || Math.abs(o.say.length - w.length) > 1) return;
+        var b = v4Jamo(o.say), d = v4JamoDist(a, b), lim = Math.min(o.say.length, w.length) <= 2 ? 2 : 3;
+        if (d > lim) return;
+        var sc = v4JamoDist(a, b, true) + d * 0.001;
+        if (!best || sc < best.sc - 1e-6){ best = { dog: o, sc: sc, sim: +(1 - d / Math.max(a.length, b.length)).toFixed(2), gone: false }; tie = false; }
+        else if (Math.abs(sc - best.sc) <= 1e-6 && best.dog.say !== o.say) tie = true;
+      });
+    });
+    return tie ? null : best;   // 1등이 둘이면 이름 없는 것으로
+  }
+  function v4VoiceParse(text){
+    var t = String(text == null ? '' : text).replace(/[.,!?~…·"'“”‘’()\[\]:;^*]+/g, ' ').replace(/\s+/g, ' ').trim();
+    var no = { ok: false, kind: '', dogId: '', name: '', sim: 0 }; if (!t || V4VC.NEG.test(t)) return no;
+    function hit(kind, n){ return { ok: true, kind: kind, dogId: n ? n.dog.id : '', name: n ? n.dog.name : '', sim: n ? n.sim : 0, room: n ? n.dog.room : '', gone: !!(n && n.gone) }; }
+    if (V4VC.WALK.test(t)) return hit('walk', v4VoiceName(t.replace(V4VC.WALK, ' ')));
+    if (/산책$/.test(t) && t.length <= 8){   // '산책' · '벅스 산책'
+      var n0 = v4VoiceName(t.replace(/산책$/, ' '));
+      if (n0 || t === '산책') return hit('walk', n0);
+    }
+    for (var i = 0; i < V4VC.CMD.length; i++) if (V4VC.CMD[i][1].test(t)) return hit(V4VC.CMD[i][0]);
+    if (!/닫|꺼|끄/.test(t)) for (i = 0; i < V4VC.CMD.length; i++) if (V4VC.CMD[i][2] && t.length <= 6 && V4VC.CMD[i][2].test(t)) return hit(V4VC.CMD[i][0]);
+    return no;
+  }
+  function v4NearestOf(list){
+    var H = S.human && S.human.root.position, best = null, bd = 1e9; if (!H) return null;
+    list.forEach(function(o){ var d = Math.hypot(o.x - H.x, o.z - H.z); if (d < bd){ bd = d; best = o; } });
+    return best;
+  }
+  function v4ToastDropTips(){   // 지나가다 뜬 '○○ · 피드 보기 ›' 같은 안내는 비켜 준다 (보상·진행 안내는 그대로)
+    V4TQ.list = V4TQ.list.filter(function(q){ return !q.fn || q.key.indexOf('dragdonor:') === 0; });
+    var t = v4Dom('v4toast'); if (t && t.__fn && V4.toastKey.indexOf('dragdonor:') !== 0) v4HideToast();
+  }
+  function v4ToastFirst(text, ms, key){   // 방금 시킨 일의 안내를 대기열 맨 앞에 (같은 산책의 대기열·통로 안내는 덮는다)
+    V4TQ.list = V4TQ.list.filter(function(q){ return q.key.indexOf('careadd:') !== 0 && !/견사 안쪽 통로로/.test(q.text); });
+    if (V4.toastKey.indexOf('careadd:') === 0) v4ToastOff();
+    if (V4.toastKey) V4TQ.list.unshift({ text: text, fn: null, ms: ms, key: key, ng: false }); else v4Toast(text, null, ms, key);
+  }
+  function v4VoiceAct(r){   // 알아들은 명령 실행 — 이미 있는 기능만 부른다
+    var busyWalk = v4WalkActive() || v4HardBusy(), ok = false;
+    if (r.kind === 'walk'){
+      if (r.gone){ v4Toast(v4NameSay(r.name) + (v4HasBatchim(v4NameSay(r.name)) ? '은' : '는') + ' 지금 보호소에 없어요', null, 2400, 'vcgone'); return false; }
+      if (busyWalk) return v4WalkToggle();   // 산책 중·바쁨 안내는 기존 문구 그대로
+      v4GardenRunStop();
+      if (r.name){
+        ok = v4CareEscort({ id: '', dogId: r.dogId, name: r.name, room: r.room }); v4SyncWalkBtn();
+        var gn = ok && ESCORT.phase && ESCORT.phase !== 'idle' ? ESCORT.guestName : '';   // 견사 앞에 나와 있지 않은 아이면 기존 규칙대로 같은 방 아이가 나온다 — 누구인지 알려 준다
+        if (gn && gn !== r.name) v4ToastFirst(v4NameSay(r.name) + ' 대신 같은 방 ' + v4NameSay(gn) + (v4HasBatchim(v4NameSay(gn)) ? '이랑' : '랑') + ' 나가요', 3000, 'vcwalk');
+        return ok;
+      }
+      ok = v4CareRandomWalk(); v4SyncWalkBtn();
+      if (ok){ var nm = v4NameSay(ESCORT.guestName || v4CareWalkingName() || '아이'); v4ToastFirst('오래 못 나간 ' + nm + (v4HasBatchim(nm) ? '이랑' : '랑') + ' 산책 출발!', 3200, 'vcwalk'); }
+      return ok;
+    }
+    if (r.kind === 'poop'){
+      var ps = (P2.poops || []).filter(function(p){ return p.alive; }), yard = ps.filter(function(p){ return !v4KenAt(p.x, p.z, 0); });
+      var po = v4NearestOf(busyWalk && yard.length ? yard : ps);   // 산책 중에는 견사 안 똥을 못 치우니 밖의 것부터
+      if (!po){ v4Toast('치울 똥이 없어요', null, 2000, 'vcnone'); return false; }
+      v4TapPoop(po); return true;
+    }
+    if (r.kind === 'weed'){
+      var w = v4NearestOf((V37CRIT.weeds || []).filter(function(x){ return !x.pulled; }));
+      if (!w){ v4Toast('뽑을 잡초가 없어요', null, 2000, 'vcnone'); return false; }
+      v37TapWeed(w); return true;
+    }
+    if (r.kind === 'plant') return v4GardenGo('plant');
+    if (r.kind === 'farm') return v4GardenGo(v4GardenCounts().ripe > 0 ? 'harvest' : 'plant');   // 씨앗도 없으면 '씨앗이 없어요'(기존 안내)
+    if (r.kind === 'office' || r.kind === 'cat'){
+      ok = gotoKennelDog({ cell: r.kind });
+      if (ok) v4Toast(r.kind === 'cat' ? '묘사로 가요' : '사무실로 가요', null, 2200, 'msg:기다리는 아이 견사 쪽으로 이동할게요');   // 기존 견사용 문구 자리를 바꿔 쓴다
+      return ok;
+    }
+    if (r.kind === 'bgmoff' || r.kind === 'bgmon'){
+      var want = r.kind === 'bgmon';
+      if (!!P2.bgm.on === want){ v4Toast(want ? '이미 노래가 켜져 있어요' : '이미 노래가 꺼져 있어요', null, 2000, 'vcbgm'); return true; }
+      setBgm(want); try { v4SyncBgmPill(); } catch (eB) {} return true;
+    }
+    if (r.kind === 'map'){ if (V4.chatOpen) v4BarClose(false); v4Open2D(); return true; }
+    return false;
+  }
+  function v4VoiceRun(text){   // 명령이면 바로 실행(로그인했으면 말풍선·채팅도) · 아니면 채팅만
+    var txt = String(text == null ? '' : text).trim().slice(0, 120), r = v4VoiceParse(txt), o = { ok: r.ok, kind: r.kind, dogId: r.dogId, name: r.name, sim: r.sim, done: false, sent: false };
+    if (!txt) return o;
+    if (r.ok){
+      try { v4ToastDropTips(); } catch (e0) {}
+      try { o.done = !!v4VoiceAct(r); } catch (e) {}
+      if (NET.loggedIn && NET.user && Date.now() - NET.lastSend >= 1400){ try { o.sent = !!w3dChatSend(txt); } catch (e2) {} }   // 비로그인·연속 실행이면 조용히 행동만
+    } else { try { o.sent = !!w3dChatSend(txt); } catch (e3) {} }
+    return o;
+  }
+  /* --- 마이크(Web Speech) --- */
+  var V4MIC = { rec: null, token: 0, interim: '', final: '', denied: false, sim: false };
+  function v4MicEnv(){
+    var ua = navigator.userAgent || '';
+    var ios = /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), kakao = /KAKAOTALK/i.test(ua);
+    var api = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+    return { ios: ios, kakao: kakao, api: api, supported: !!api && !ios && !kakao };
+  }
+  function v4MicFallback(){ return V4MIC.denied || !v4MicEnv().supported; }
+  function v4MicSync(){
+    var b = v4Dom('v4-mic-btn'); if (!b) return;
+    var off = v4MicFallback(); b.classList.toggle('off', off); b.setAttribute('aria-label', off ? '마이크를 쓸 수 없어요 · 글로 시키기' : '말로 시키기');
+  }
+  function v4MicNoToast(){ var e = v4MicEnv(); v4Toast((e.ios || e.kakao) ? '아이폰·카톡에서는 마이크가 안 돼요' : '이 브라우저에선 마이크가 안 돼요', null, 2800, 'micno'); }
+  function v4MicText(){ return (V4MIC.final || V4MIC.interim || '').trim(); }
+  function v4MicLive(){   // 바 가운데 실시간 글씨
+    var f = v4Dom('v4bar'), l = document.querySelector('#v4-bar-live b'), t = v4MicText();
+    if (l) l.textContent = t; if (f) f.classList.toggle('hastext', !!t);
+  }
+  function v4MicDrop(abort){   // 지금 인식을 끊는다 — 이후 오는 이벤트는 token 이 달라 무시
+    var r = V4MIC.rec; V4MIC.token++; V4MIC.rec = null; V4MIC.sim = false;
+    if (r){ try { if (abort) r.abort(); else r.stop(); } catch (e) {} }
+  }
+  function v4MicOpen(){ V4MIC.interim = ''; V4MIC.final = ''; v4MicLive(); v4BarMode('listening'); }
+  function v4MicFinal(text){   // 말이 끝났다 → 평소 바로 돌아가고 바로 실행
+    v4MicDrop(true); v4BarClose(false);
+    if (String(text || '').trim()) v4VoiceRun(text);
+  }
+  function v4MicStart(){
+    if (V4BAR.mode === 'listening') return;
+    if (v4MicFallback()){ v4BarType(); v4MicNoToast(); return; }
+    v4MicDrop(true);
+    var R = v4MicEnv().api, r = null, tk = V4MIC.token;
+    try { r = new R(); r.lang = 'ko-KR'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 3; } catch (e) { v4MicNoToast(); return; }
+    r.onresult = function(ev){
+      var fin = '', mid = '', alts = [], i, k;
+      for (i = 0; i < ev.results.length; i++){ var x = ev.results[i]; if (x.isFinal){ fin += x[0].transcript; for (k = 0; k < x.length; k++) alts.push(x[k].transcript); } else mid += x[0].transcript; }
+      if (V4MIC.token !== tk){   // [■] 뒤에 늦게 온 최종 글씨 — 아직 손대지 않았으면 고쳐 준다
+        var inp = v4Dom('v4-chat-input'); if (fin && V4MIC.late === tk && V4BAR.mode === 'typing' && inp && inp.value === V4MIC.lateText){ inp.value = fin.trim().slice(0, 120); V4MIC.lateText = inp.value; }
+        return;
+      }
+      V4MIC.interim = (fin + mid).trim(); V4MIC.final = mid ? '' : fin.trim(); v4MicLive();
+      if (!V4MIC.final) return;
+      var best = V4MIC.final; if (ev.results.length === 1 && !v4VoiceParse(best).ok) for (k = 1; k < alts.length; k++) if (v4VoiceParse(alts[k]).ok){ best = alts[k].trim(); break; }   // 후보 3개 중 알아들은 말
+      v4MicFinal(best);
+    };
+    r.onerror = function(ev){
+      if (V4MIC.token !== tk) return;
+      var k = String((ev && ev.error) || '');
+      if (k === 'no-speech' || k === 'aborted'){ v4MicDrop(true); v4BarClose(false); return; }
+      if (k === 'not-allowed' || k === 'service-not-allowed'){ V4MIC.denied = true; v4MicSync(); }
+      v4MicDrop(true); v4BarClose(false); v4MicNoToast();
+    };
+    r.onend = function(){   // 최종 결과 없이 끝남 — 들은 글씨가 있으면 입력칸으로, 없으면 조용히 평소로
+      if (V4MIC.token !== tk) return;
+      var t = v4MicText(); V4MIC.rec = null; V4MIC.token++;
+      if (t) v4BarType(t); else v4BarClose(false);
+    };
+    V4MIC.rec = r; v4MicOpen();
+    try { r.start(); } catch (e2) { v4MicDrop(true); v4BarClose(false); v4MicNoToast(); }
+  }
+  function v4MicStop(){   // [■] 멈추고 글씨로
+    var t = v4MicText(), tk = V4MIC.token; v4MicDrop(false);
+    V4MIC.late = tk; V4MIC.lateText = t.slice(0, 120); v4BarType(t);
+  }
+  function v4MicSend(){ var t = v4MicText(); v4MicDrop(false); v4BarClose(false); if (t) v4VoiceRun(t); }   // [↑] 지금까지 들은 말로 바로
   function v4BarInit(){
     var f = v4Dom('v4bar'), i = v4Dom('v4-chat-input'); if (!f || !i) return;
     /* 바 안 버튼을 누를 때 입력 포커스가 먼저 풀려 버튼이 바뀌는 것을 막는다 */
@@ -15954,7 +16190,10 @@ cat:[
     v4Dom('v4-bar-close').addEventListener('click', function(){ v4ChatToggle(false); });
     v4Dom('v4-garden-btn').addEventListener('click', function(){ try { v4OpenGardenMini(); } catch (eGd0) {} });
     v4Dom('v4-walk-btn').addEventListener('click', function(){ v4WalkToggle(); v4SyncWalkBtn(); });
-    v4Dom('v4-mic-btn').addEventListener('click', function(){ v4BarType(); });
+    v4Dom('v4-mic-btn').addEventListener('click', v4MicStart);
+    v4Dom('v4-bar-stop').addEventListener('click', v4MicStop);
+    document.addEventListener('visibilitychange', function(){ if (document.hidden && V4BAR.mode === 'listening') v4BarClose(false); });   // 화면을 벗어나면 듣기 중단
+    v4MicSync();
     var hb = v4Dom('v4hint'); if (hb){ hb.addEventListener('mousedown', function(e){ e.preventDefault(); }); hb.addEventListener('click', v4HintTap); }
     i.addEventListener('focus', function(){ if (V4BAR.mode !== 'typing') v4BarType(); setTimeout(v4ChatViewportFix, 60); setTimeout(v4ChatViewportFix, 300); });
     i.addEventListener('blur', function(){
@@ -15969,6 +16208,7 @@ cat:[
     });
     f.addEventListener('submit', function(e){
       e.preventDefault();
+      if (V4BAR.mode === 'listening'){ v4MicSend(); return; }
       var txt = String(i.value || '').trim(); if (!txt) return;
       v4BarSend(txt);
     });
@@ -20053,8 +20293,16 @@ cat:[
             var f = v4Dom('v4bar'), i = v4Dom('v4-chat-input');
             function rc(id){ var el = v4Dom(id); if (!el) return null; var b = el.getBoundingClientRect(); return (b.width > 0 && b.height > 0) ? { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height) } : null; }
             return { mode: V4BAR.mode, placeholder: i ? i.placeholder : '', value: i ? i.value : '', draft: V4BAR.draft, kb: V4BAR.kb,
-              hint: { text: V4HINT.text, visible: !!(v4Dom('v4hint') && !v4Dom('v4hint').hidden && v4Dom('v4hint').classList.contains('on')), rect: rc('v4hint') }, hintLog: V4HINT.log.slice(),
+              hint: { text: V4HINT.text, visible: !!(v4Dom('v4hint') && !v4Dom('v4hint').hidden && v4Dom('v4hint').classList.contains('on')), rect: rc('v4hint') }, hintLog: V4HINT.log.slice(), micFallback: v4MicFallback(), supported: v4MicEnv().supported,
               rects: { bar: rc('v4bar'), close: rc('v4-bar-close'), send: rc('v4-bar-send'), mic: rc('v4-mic-btn'), sprout: rc('v4-garden-btn'), paw: rc('v4-walk-btn'), stop: rc('v4-bar-stop'), input: rc('v4-chat-input') } };
+          },
+          v4voice: {   // 11차 ④ 검수용 — 파서 · 실행 · 듣기 화면 시뮬레이션
+            parse: function(t){ var r = v4VoiceParse(t); return { ok: r.ok, kind: r.kind, dogId: r.dogId, name: r.name, sim: r.sim }; }, run: v4VoiceRun,
+            simulateListening: function(t){ v4MicDrop(true); v4MicOpen(); V4MIC.sim = true; V4MIC.interim = String(t || ''); v4MicLive(); return window.__world.v4voice.state(); },
+            simulateInterim: function(t){ V4MIC.interim = String(t || ''); v4MicLive(); return window.__world.v4voice.state(); },
+            simulateFinal: function(t){ v4MicFinal(t); return window.__world.v4voice.state(); },
+            stopSim: function(){ v4BarClose(false); return window.__world.v4voice.state(); },
+            state: function(){ return { listening: V4BAR.mode === 'listening', mode: V4BAR.mode, interim: V4MIC.interim, final: V4MIC.final, supported: v4MicEnv().supported, fallback: v4MicFallback(), denied: V4MIC.denied, sim: V4MIC.sim }; }
           },
           v4BgmPopState: function(){ return { open: !!V4.bgmOpen, on: !!(P2 && P2.bgm && P2.bgm.on), vol: P2 && P2.bgm ? P2.bgm.vol : null }; },
           v4OpenMe: v4OpenMe, v4OpenShop: v4OpenShop, v4OpenCodex: v4OpenCodex, v4OpenGardenMini: v4OpenGardenMini, v4OpenWardrobe: v4OpenWardrobe, v4Open2D: v4Open2D,
