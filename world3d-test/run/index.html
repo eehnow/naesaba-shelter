@@ -24,7 +24,7 @@
   #dfilters{pointer-events:auto; display:none; background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:3px; gap:2px; box-shadow:var(--shadow); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);}
   #dfilters button{appearance:none; border:0; background:transparent; color:var(--muted); font-family:inherit; font-weight:700; font-size:12.5px; line-height:1; padding:9px 13px; border-radius:999px; letter-spacing:.01em; cursor:pointer; white-space:nowrap;}
   #dfilters button.on{background:var(--accent); color:var(--accent-ink);}
-  #dclip{position:fixed; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom,0px) + 146px); display:none; align-items:center; gap:4px; background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:3px; box-shadow:var(--shadow); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); z-index:2; max-width:calc(100vw - 16px);}
+  #dclip{position:fixed; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom,0px) + 204px); display:none; align-items:center; gap:4px; background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:3px; box-shadow:var(--shadow); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); z-index:2; max-width:calc(100vw - 16px);}
   #dclip button{appearance:none; width:40px; height:40px; flex:0 0 40px; border:0; border-radius:999px; background:transparent; color:var(--ink); font-size:15px; line-height:1; display:flex; align-items:center; justify-content:center; cursor:pointer; padding:0;}
   #dclip button:active{transform:scale(.93);}
   #dtext{display:flex; align-items:baseline; gap:6px; text-align:center; font-size:12.5px; font-weight:700; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:250px; padding:0 2px;}
@@ -38,6 +38,12 @@
   #otext{display:flex; align-items:baseline; gap:6px; text-align:center; font-size:12.5px; font-weight:700; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:236px; padding:0 2px;}
   #otext small{font-weight:700; color:var(--muted); font-size:11px; letter-spacing:.02em;}
   #otext span{overflow:hidden; text-overflow:ellipsis;}
+  #breeds{position:fixed; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom,0px) + 146px); display:none; align-items:center; gap:4px; background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:3px; box-shadow:var(--shadow); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); z-index:2; max-width:calc(100vw - 16px);}
+  #breeds button{appearance:none; width:40px; height:40px; flex:0 0 40px; border:0; border-radius:999px; background:transparent; color:var(--ink); font-size:15px; line-height:1; display:flex; align-items:center; justify-content:center; cursor:pointer; padding:0;}
+  #breeds button:active{transform:scale(.93);}
+  #btext{display:flex; align-items:baseline; gap:6px; text-align:center; font-size:12.5px; font-weight:700; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:236px; padding:0 2px;}
+  #btext small{font-weight:700; color:var(--muted); font-size:11px; letter-spacing:.02em;}
+  #btext span{overflow:hidden; text-overflow:ellipsis;}
   #views{position:fixed; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom,0px) + 88px); display:flex; background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:4px; gap:2px; box-shadow:var(--shadow); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); z-index:2;}
   #views button{appearance:none; border:0; background:transparent; color:var(--muted); font-family:inherit; font-weight:700; font-size:14px; line-height:1; width:64px; height:40px; border-radius:999px; cursor:pointer;}
   #views button.on{background:var(--accent); color:var(--accent-ink);}
@@ -85,6 +91,12 @@
   <button type="button" id="oprev" aria-label="이전 의상">◀</button>
   <div id="otext"><small>의상</small><span id="oname">–</span></div>
   <button type="button" id="onext" aria-label="다음 의상">▶</button>
+</div>
+
+<div id="breeds" aria-label="견종 선택">
+  <button type="button" id="bprev" aria-label="이전 견종">◀</button>
+  <div id="btext"><small>견종</small><span id="bname">–</span></div>
+  <button type="button" id="bnext" aria-label="다음 견종">▶</button>
 </div>
 
 <div id="dclip" aria-label="강아지 클립 선택">
@@ -505,40 +517,61 @@ var DEFS = [
   ];
   var outfitIdx = 0, outfitCache = {}, outfitLoading = {};
 
-  /* ---------- 강아지: FeralMotion Labrador 19동작 → 백구 리타게팅(RT_*) + 기존 백구 v5 클립 9 ---------- */
-  var DOG_URL = 'dogs/baekgu_rt19.glb?v=' + V;
-  var RT_SUB = '래브라도 → 백구 리타게팅';
-  var ORG_SUB = '기존 백구 v5 클립';
-  var DOG_DEFS = [
-    { key: 'RT_Walk', g: 'move', name: 'Walk · 래브라도 RT', sub: RT_SUB + ' (FeralMotion Labrador)' },
-    { key: 'Walk', g: 'move', name: 'Walk · 백구 원본', sub: ORG_SUB },
-    { key: 'RT_Trot', g: 'move', name: 'Trot · 래브라도 RT', sub: RT_SUB },
-    { key: 'Trot', g: 'move', name: 'Trot · 백구 원본', sub: ORG_SUB },
-    { key: 'RT_Gallop', g: 'move', name: 'Gallop · 래브라도 RT', sub: RT_SUB },
-    { key: 'Gallop', g: 'move', name: 'Gallop · 백구 원본', sub: ORG_SUB },
-    { key: 'RT_Sniff', g: 'move', name: 'Sniff · 래브라도 RT', sub: RT_SUB },
-    { key: 'Sniff', g: 'move', name: 'Sniff · 백구 원본', sub: ORG_SUB },
-    { key: 'RT_Idle', g: 'act', name: 'Idle · 래브라도 RT', sub: RT_SUB },
-    { key: 'Idle', g: 'act', name: 'Idle · 백구 원본', sub: ORG_SUB },
-    { key: 'RT_Sit', g: 'rest', name: 'Sit · 래브라도 RT', sub: RT_SUB + ' · 선 자세에서 앉기' },
-    { key: 'Sit', g: 'rest', name: 'Sit · 백구 원본', sub: ORG_SUB },
-    { key: 'RT_Jump', g: 'act', name: 'Jump · 래브라도 RT', sub: RT_SUB + ' · 제자리(루트 무빙 제거)' },
-    { key: 'Jump', g: 'act', name: 'Jump · 백구 원본', sub: ORG_SUB },
-    { key: 'RT_Sit_Idle', g: 'rest', name: 'Sit Idle · 래브라도 RT', sub: RT_SUB + ' · 앉아서 대기' },
-    { key: 'RT_Lie', g: 'rest', name: 'Lie Down · 래브라도 RT', sub: RT_SUB + ' · Sit 끝 자세에서 엎드리기' },
-    { key: 'RT_Lie_Idle', g: 'rest', name: 'Lie Idle · 래브라도 RT', sub: RT_SUB + ' · 엎드려 대기' },
-    { key: 'RT_Play_Bow', g: 'act', name: 'Play Bow · 래브라도 RT', sub: RT_SUB + ' · 놀이 청하기' },
-    { key: 'RT_Shake', g: 'act', name: 'Shake · 래브라도 RT', sub: RT_SUB + ' · 몸 털기' },
-    { key: 'RT_Bark', g: 'act', name: 'Bark · 래브라도 RT', sub: RT_SUB + ' · 머리·목 위주(백구 리그에 턱뼈 없음)' },
-    { key: 'RT_Attack', g: 'act', name: 'Attack · 래브라도 RT', sub: RT_SUB + ' · 공격' },
-    { key: 'RT_Bite', g: 'act', name: 'Bite · 래브라도 RT', sub: RT_SUB + ' · 물기' },
-    { key: 'RT_Bite_Up', g: 'act', name: 'Bite Up · 래브라도 RT', sub: RT_SUB + ' · 위로 물기' },
-    { key: 'RT_Jump_Running', g: 'act', name: 'Jump Running · 래브라도 RT', sub: RT_SUB + ' · 제자리(루트 무빙 제거)' },
-    { key: 'RT_Death_Slow', g: 'act', name: 'Death Slow · 래브라도 RT', sub: RT_SUB + ' · 천천히 쓰러짐' },
-    { key: 'RT_Death_Fast', g: 'act', name: 'Death Fast · 래브라도 RT', sub: RT_SUB + ' · 빠르게 쓰러짐' },
-    { key: 'Sleep', g: 'rest', name: 'Sleep · 백구 원본', sub: ORG_SUB },
-    { key: 'Belly', g: 'rest', name: 'Belly · 백구 원본', sub: ORG_SUB }
+  /* ---------- 강아지: FeralMotion Labrador 19동작 → 견종별 리타게팅(RT_*) + 견종 원본 9클립 = 28클립 · ◀ 견종 ▶ 7종 ---------- */
+  var DOG_DIR = 'dogs/';
+  var DOG_V = 'sf2';
+  var DOG_BREEDS = [
+    { key: 'baekgu', name: '백구', file: 'baekgu_rt19.glb', rebased: false },
+    { key: 'hwanggu', name: '황구', file: 'hwanggu_rt19.glb', rebased: false },
+    { key: 'dachshund', name: '닥스훈트', file: 'dachshund_rt19.glb', rebased: true },
+    { key: 'welsh_corgi', name: '웰시코기', file: 'welsh_corgi_rt19.glb', rebased: true },
+    { key: 'bichon', name: '비숑', file: 'bichon_rt19.glb', rebased: true },
+    { key: 'cat_cheese', name: '치즈냥', file: 'cat_cheese_rt19.glb', rebased: true },
+    { key: 'husky_malamute', name: '허스키·말라뮤트', file: 'husky_malamute_rt19.glb', rebased: true }
   ];
+  var DOG_URL = DOG_DIR + DOG_BREEDS[0].file + '?v=' + DOG_V;
+  var DOG_DEFS = [
+    { key: 'RT_Walk', g: 'move', rt: true, name: 'Walk · 래브라도 RT' },
+    { key: 'Walk', g: 'move', name: 'Walk · 원본' },
+    { key: 'RT_Trot', g: 'move', rt: true, name: 'Trot · 래브라도 RT' },
+    { key: 'Trot', g: 'move', name: 'Trot · 원본' },
+    { key: 'RT_Gallop', g: 'move', rt: true, name: 'Gallop · 래브라도 RT' },
+    { key: 'Gallop', g: 'move', name: 'Gallop · 원본' },
+    { key: 'RT_Sniff', g: 'move', rt: true, name: 'Sniff · 래브라도 RT' },
+    { key: 'Sniff', g: 'move', name: 'Sniff · 원본' },
+    { key: 'RT_Idle', g: 'act', rt: true, name: 'Idle · 래브라도 RT' },
+    { key: 'Idle', g: 'act', name: 'Idle · 원본' },
+    { key: 'RT_Sit', g: 'rest', rt: true, name: 'Sit · 래브라도 RT' },
+    { key: 'Sit', g: 'rest', name: 'Sit · 원본' },
+    { key: 'RT_Jump', g: 'act', rt: true, name: 'Jump · 래브라도 RT' },
+    { key: 'Jump', g: 'act', name: 'Jump · 원본' },
+    { key: 'RT_Sit_Idle', g: 'rest', rt: true, name: 'Sit Idle · 래브라도 RT' },
+    { key: 'RT_Lie', g: 'rest', rt: true, name: 'Lie Down · 래브라도 RT' },
+    { key: 'RT_Lie_Idle', g: 'rest', rt: true, name: 'Lie Idle · 래브라도 RT' },
+    { key: 'RT_Play_Bow', g: 'act', rt: true, name: 'Play Bow · 래브라도 RT' },
+    { key: 'RT_Shake', g: 'act', rt: true, name: 'Shake · 래브라도 RT' },
+    { key: 'RT_Bark', g: 'act', rt: true, name: 'Bark · 래브라도 RT' },
+    { key: 'RT_Attack', g: 'act', rt: true, name: 'Attack · 래브라도 RT' },
+    { key: 'RT_Bite', g: 'act', rt: true, name: 'Bite · 래브라도 RT' },
+    { key: 'RT_Bite_Up', g: 'act', rt: true, name: 'Bite Up · 래브라도 RT' },
+    { key: 'RT_Jump_Running', g: 'act', rt: true, name: 'Jump Running · 래브라도 RT' },
+    { key: 'RT_Death_Slow', g: 'act', rt: true, name: 'Death Slow · 래브라도 RT' },
+    { key: 'RT_Death_Fast', g: 'act', rt: true, name: 'Death Fast · 래브라도 RT' },
+    { key: 'Sleep', g: 'rest', name: 'Sleep · 원본' },
+    { key: 'Belly', g: 'rest', name: 'Belly · 원본' }
+  ];
+  var DOG_SUB_DETAIL = {
+    RT_Walk: ' (FeralMotion Labrador)', RT_Sit: ' · 선 자세에서 앉기', RT_Jump: ' · 제자리(루트 무빙 제거)',
+    RT_Sit_Idle: ' · 앉아서 대기', RT_Lie: ' · Sit 끝 자세에서 엎드리기', RT_Lie_Idle: ' · 엎드려 대기',
+    RT_Play_Bow: ' · 놀이 청하기', RT_Shake: ' · 몸 털기', RT_Bark: ' · 머리·목 위주(리그에 턱뼈 없음)',
+    RT_Jump_Running: ' · 제자리(루트 무빙 제거)', RT_Death_Slow: ' · 천천히 쓰러짐', RT_Death_Fast: ' · 빠르게 쓰러짐'
+  };
+  function dogSub(def){
+    var b = DOG_BREEDS[breedIdx];
+    if (def.rt) return '래브라도 → ' + b.name + ' 리타게팅' + (DOG_SUB_DETAIL[def.key] || '');
+    if (b.rebased && !(def.key === 'Walk' || def.key === 'Trot' || def.key === 'Gallop' || def.key === 'Idle')) return '백구 원본 → ' + b.name + ' 체형 비율 보정';
+    return b.name + ' 원본 클립';
+  }
 
   var $ = function(id){ return document.getElementById(id); };
   var cname = $('cname'), cmeta = $('cmeta'), cidx = $('cidx'), ctot = $('ctot'), clabel = $('clabel');
@@ -549,6 +582,7 @@ var DEFS = [
   var modeBtns = Array.prototype.slice.call(document.querySelectorAll('#modes button'));
   var dfilterBtns = Array.prototype.slice.call(document.querySelectorAll('#dfilters button'));
   var btnDPrev = $('dprev'), btnDNext = $('dnext'), dnameEl = $('dname');
+  var btnBPrev = $('bprev'), btnBNext = $('bnext'), bnameEl = $('bname');
 
   /* 카메라 시점: dir = 캐릭터 중심 → 카메라 방향 (모델 정면이 +Z 기준) */
   var VIEWS = {
@@ -558,6 +592,7 @@ var DEFS = [
     q34:   { dir: [0.70, 0, 0.72], elev: 0.09 }
   };
   var TOP_PAD = 168, BOT_PAD = 246;   /* 상·하단 UI에 캐릭터가 가리지 않도록 비워 둘 px */
+  var DOG_TOP_PAD = 168, DOG_BOT_PAD = 302;   /* 강아지 탭: 견종·클립 알약 두 줄 */
 
   var renderer = null, scene = null, camera = null;
   var holder = null, outfitGltf = null, outfitScene = null, mixer = null;
@@ -579,6 +614,7 @@ var DEFS = [
   var dogGltf = null, dogRoot = null, dogMixer = null, dogActions = {}, dogBones = {};
   var dogFit = null, humanFit = null;
   var dList = [], dIdx = 0, dogFilter = 'all', dCurDef = null, dCurrent = null;
+  var breedIdx = 0, dogCache = {}, dogLoading = {};
 
   var state = { ready: false, error: null, missing: [], clipErrors: [], loadMs: 0 };
 
@@ -817,7 +853,8 @@ var DEFS = [
 
   function refitDist(){
     var W = window.innerWidth, H = window.innerHeight;
-    var availH = Math.max(180, H - TOP_PAD - BOT_PAD);
+    var tp = (fit === dogFit) ? DOG_TOP_PAD : TOP_PAD, bp = (fit === dogFit) ? DOG_BOT_PAD : BOT_PAD;
+    var availH = Math.max(180, H - tp - bp);
     var fV = availH / H;
     var vf = THREE.MathUtils.degToRad(camera.fov);
     var tv = Math.tan(vf / 2), th = tv * camera.aspect;
@@ -826,7 +863,7 @@ var DEFS = [
     var dh = (fit.w * 1.06 / fH) / (2 * th);
     camDist = Math.max(dv, dh);
     fit.upp = (2 * camDist * tv) / H;
-    fit.shiftPx = H / 2 - (TOP_PAD + availH / 2);
+    fit.shiftPx = H / 2 - (tp + availH / 2);
     applyView();
   }
 
@@ -863,18 +900,23 @@ var DEFS = [
     return bb;
   }
 
-  /* 백구 GLB: 키 0.60m 로 정규화 · 가운데 정렬 · 발바닥 y=0 */
-  function setupDog(gltf){
+  /* 견종 GLB 장착: 키 0.60m 로 정규화 · 가운데 정렬 · 발바닥 y=0 (견종 전환 때마다 다시 장착) */
+  function ensureDogRoot(){
+    if (!dogRoot){ var root = new THREE.Group(); root.name = 'DOG'; root.visible = (mode === 'dog'); dogRoot = root; scene.add(root); }
+    return dogRoot;
+  }
+  function setupDog(gltf){ ensureDogRoot(); }
+  function mountBreed(gltf){
+    var root = ensureDogRoot();
+    while (root.children.length) root.remove(root.children[0]);
     dogGltf = gltf;
-    var root = new THREE.Group(); root.name = 'DOG';
+    dogActions = {}; dogBones = {};
     root.add(gltf.scene);
-    dogRoot = root; scene.add(root);
     gltf.scene.traverse(function(o){
-      if (o.isMesh){ o.frustumCulled = false; }
-      if (o.isSkinnedMesh){ o.frustumCulled = false; }
+      if (o.isMesh || o.isSkinnedMesh) o.frustumCulled = false;
       if (o.isBone) dogBones[String(o.name)] = o;
     });
-    root.updateMatrixWorld(true);
+    root.scale.setScalar(1); root.position.set(0, 0, 0); root.updateMatrixWorld(true);
     var bb = visibleBounds(root);
     var h0 = bb.max.y - bb.min.y; if (!(h0 > 0)) h0 = 1;
     var s = 0.60 / h0;
@@ -882,13 +924,16 @@ var DEFS = [
     root.position.x = -((bb.min.x + bb.max.x) / 2) * s;
     root.position.z = -((bb.min.z + bb.max.z) / 2) * s;
     root.position.y = -bb.min.y * s;
-    root.visible = (mode === 'dog');
+    root.updateMatrixWorld(true);
     dogMixer = new THREE.AnimationMixer(gltf.scene);
     (gltf.animations || []).forEach(function(c){
       try { dogActions[c.name] = dogMixer.clipAction(c); }
       catch (e){ state.clipErrors.push('dog ' + c.name + ': ' + (e && e.message || e)); }
     });
-    DOG_DEFS.forEach(function(d){ if (!dogActions[d.key] && state.missing.indexOf('dog:' + d.key) < 0) state.missing.push('dog:' + d.key); });
+    var bIdx = breedIdx;
+    DOG_DEFS.forEach(function(d){ if (!dogActions[d.key] && state.missing.indexOf('dog:' + bIdx + ':' + d.key) < 0) state.missing.push('dog:' + bIdx + ':' + d.key); });
+    state.breedBbox = { h0: +h0.toFixed(4), scale: +s.toFixed(4), min: [bb.min.x, bb.min.y, bb.min.z].map(function(x){ return +x.toFixed(4); }), max: [bb.max.x, bb.max.y, bb.max.z].map(function(x){ return +x.toFixed(4); }), clips: (gltf.animations || []).map(function(c){ return c.name; }) };
+    return state.breedBbox;
   }
 
   function computeDogFit(){
@@ -939,7 +984,7 @@ var DEFS = [
     cname.textContent = def.name;
     var clip = a ? a.getClip() : null;
     var dur = clip ? clip.duration : 0;
-    cmeta.textContent = def.sub + (dur ? ' · ' + dur.toFixed(2) + 's' : '');
+    cmeta.textContent = dogSub(def) + (dur ? ' · ' + dur.toFixed(2) + 's' : '');
     cidx.textContent = String(dIdx + 1);
     ctot.textContent = '/ ' + dList.length;
     clabel.textContent = '강아지 ' + (dogFilter === 'all' ? '클립' : (dogFilter === 'move' ? '이동' : (dogFilter === 'rest' ? '앉기·눕기' : '행동')));
@@ -956,6 +1001,51 @@ var DEFS = [
     showDog(keep >= 0 ? keep : 0);
   }
 
+  /* ---------- 견종 전환 (◀ 견종 ▶) ---------- */
+  function paintBreedUI(b, loading){
+    bnameEl.textContent = (loading ? '불러오는 중…' : b.name + ' ' + (breedIdx + 1) + '/' + DOG_BREEDS.length);
+  }
+  function applyBreed(b){
+    var key = dCurDef ? dCurDef.key : dList[0].key;
+    var wasTime = dCurrent ? dCurrent.time : 0;
+    if (dCurrent) dCurrent.stop();
+    mountBreed(dogCache[b.key]);
+    computeDogFit();
+    dList = DOG_DEFS.filter(function(d){ return dogFilter === 'all' || d.g === dogFilter; });
+    var k = 0; for (var i = 0; i < dList.length; i++) if (dList[i].key === key) k = i;
+    if (mode === 'dog'){
+      fit = dogFit;
+      shadow.position.x = dogFit.cx; shadow.position.z = dogFit.cz;
+      shadow.scale.set(dogFit.w * 1.55, dogFit.w * 1.55, 1);
+      refitDist();
+      showDog(k);
+      if (dCurrent){ var cd = dCurrent.getClip().duration || 1; dCurrent.time = wasTime % cd; dogMixer.update(0); }
+    } else {
+      dIdx = k; dCurDef = dList[k];
+    }
+    paintBreedUI(b, false);
+    renderOnce();
+  }
+  function setBreed(i){
+    var n = DOG_BREEDS.length;
+    var t = ((i % n) + n) % n;
+    var b = DOG_BREEDS[t];
+    if (t === breedIdx && dogCache[b.key]) return;
+    breedIdx = t;
+    if (dogCache[b.key]){ applyBreed(b); return; }
+    if (dogLoading[b.key]){ paintBreedUI(b, true); return; }
+    dogLoading[b.key] = true;
+    paintBreedUI(b, true);
+    loadGLB(DOG_DIR + b.file + '?v=' + DOG_V).then(function(g){
+      dogLoading[b.key] = false; dogCache[b.key] = g;
+      if (breedIdx === t) applyBreed(b);
+    }, function(err){
+      dogLoading[b.key] = false;
+      state.clipErrors.push('breed ' + b.key + ': ' + ((err && err.message) || err));
+      paintBreedUI(DOG_BREEDS[breedIdx], false);
+    });
+  }
+
   function setMode(m){
     if (m !== 'human' && m !== 'dog') return;
     if (m === mode) return;
@@ -967,6 +1057,7 @@ var DEFS = [
       $('filters').style.display = 'none';
       $('dfilters').style.display = 'inline-flex';
       $('outfits').style.display = 'none';
+      $('breeds').style.display = 'flex';
       $('dclip').style.display = 'flex';
       modeBtns.forEach(function(b){ b.className = (b.getAttribute('data-m') === 'dog') ? 'on' : ''; });
       if (dogReady()){
@@ -985,6 +1076,7 @@ var DEFS = [
       $('filters').style.display = 'inline-flex';
       $('dfilters').style.display = 'none';
       $('outfits').style.display = 'flex';
+      $('breeds').style.display = 'none';
       $('dclip').style.display = 'none';
       modeBtns.forEach(function(b){ b.className = (b.getAttribute('data-m') === 'human') ? 'on' : ''; });
       if (humanFit){
@@ -1090,10 +1182,13 @@ var DEFS = [
       show(0); /* computeFit 후 첫 후보 다시 재생 */
       paintOutfitUI(OFFS[0], false);
       /* 강아지 탭 준비(사람 탭으로 시작 — 화면에는 숨김) */
+      dogCache[DOG_BREEDS[0].key] = res[3];
       setupDog(res[3]);
+      mountBreed(res[3]);
       computeDogFit();
       dList = DOG_DEFS.slice();
       dCurDef = dList[0];
+      paintBreedUI(DOG_BREEDS[0], false);
       $('load').className = 'off';
       window.__runTest.ready = true;
       loop();
@@ -1113,6 +1208,8 @@ var DEFS = [
   modeBtns.forEach(function(b){ b.addEventListener('click', function(){ setMode(b.getAttribute('data-m')); }); });
   dfilterBtns.forEach(function(b){ b.addEventListener('click', function(){ setDogFilter(b.getAttribute('data-g')); }); });
   btnDPrev.addEventListener('click', function(){ showDog(dIdx - 1); });
+  btnBPrev.addEventListener('click', function(){ setBreed(breedIdx - 1); });
+  btnBNext.addEventListener('click', function(){ setBreed(breedIdx + 1); });
   btnDNext.addEventListener('click', function(){ showDog(dIdx + 1); });
   window.addEventListener('keydown', function(e){
     if (e.key === 'ArrowLeft') prev();
@@ -1150,10 +1247,19 @@ var DEFS = [
     setMode: setMode,
     dog: {
       defs: DOG_DEFS,
+      breeds: DOG_BREEDS,
       get list(){ return dList.map(function(d){ return d.key; }); },
       get idx(){ return dIdx; },
       get filter(){ return dogFilter; },
       get cur(){ return dCurDef ? { key: dCurDef.key, name: dCurDef.name, g: dCurDef.g } : null; },
+      get breedIdx(){ return breedIdx; },
+      get breed(){ return DOG_BREEDS[breedIdx].key; },
+      get loaded(){ return Object.keys(dogCache); },
+      get bbox(){ return state.breedBbox || null; },
+      get actions(){ return Object.keys(dogActions); },
+      setBreed: setBreed,
+      nextBreed: function(){ setBreed(breedIdx + 1); },
+      prevBreed: function(){ setBreed(breedIdx - 1); },
       setFilter: setDogFilter,
       setIdx: function(i){ showDog(i); },
       next: function(){ showDog(dIdx + 1); },
