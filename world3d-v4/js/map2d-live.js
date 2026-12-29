@@ -11,7 +11,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = 'm2l1.0';
+  var VERSION = 'm2l1.1';
   var MW = 584, MH = 442.5;
   var CFG = {
     tapPx: 6, hit: 22,                       // 탭 판정 이동 거리 · 터치 반지름(44px)
@@ -321,9 +321,11 @@
   function tapAt(cx, cy) {
     var r = C.dom('v42d-world').getBoundingClientRect();
     if (cx < r.left || cy < r.top || cx > r.right || cy > r.bottom) return;   // 지도 밖 여백
-    var px = cx - r.left, py = cy - r.top, hit = pick(px, py);
+    var px = cx - r.left, py = cy - r.top, hit = pick(px, py), mx = px / r.width * MW, my = py / r.height * MH;
+    var room = hit && (hit.kind === 'kennel' || hit.kind === 'room') ? hit.id.split(':')[1] : '';
+    if (!hit || room) C.pickRoom(room, mx, my);   // 톡 한 방만 아이들 이름을 편다 (빈 땅이면 접음)
     if (hit) { fire(hit); return; }
-    var w = toWorld(px / r.width * MW, py / r.height * MH), g = null;
+    var w = toWorld(mx, my), g = null;
     try { C.beforeTap(); } catch (e0) {}
     g = C.walk(w.x, w.z);
     lastTap = { kind: 'ground', x: w.x, z: w.z, ok: !!g };
@@ -392,7 +394,7 @@
   function update(dt, t) {
     measure();
     if (!world.w) return;
-    if (t - lastScan >= CFG.scanMs || C.V4GIFT.shown !== wasGift) { lastScan = t; wasGift = C.V4GIFT.shown; scan(); }
+    if (t - lastScan >= CFG.scanMs || C.V4GIFT.shown !== wasGift) { lastScan = t; wasGift = C.V4GIFT.shown; scan(); C.mapNear(); }
     var r = readActors(), id, a;
     if (r.human) {
       a = actors.human || makeActor('human', 'm2h', '');
