@@ -6353,18 +6353,23 @@
     try { if (localStorage.getItem('naesaba-v4-world-bgm') === '0') P2.bgm.on = false; } catch (e) {}
     // v3.4 (#16): OST 알약 볼륨(% · naesaba_bgm_vol)을 게임 내 `<audio>.volume` 에 그대로 연결
     try { P2.bgm.vol = v4VolLoad() / 100; } catch (e) {}   // 2026-12-29 소리 다듬기: 화면 % = 슬라이더 위치 (기본 40%) · 실제 크기는 v4VolGain 곡선
-    var a = new Audio('bgm.mp3');
-    a.loop = true; a.preload = 'auto'; a.volume = 0; a.muted = false;   // v4.16 (41번): 0 에서 부드럽게 페이드인
+    /* 2026-12-29 v2: 음악을 <audio> 가 아니라 미리 풀어 둔 버퍼로 오디오 엔진에서 직접 튼다.
+       <audio> 를 엔진에 꽂는 방식(createMediaElementSource)은 폰(특히 아이폰)에서 지직거림이 알려진 문제라 뺐다.
+       Web Audio 가 없는 옛 브라우저만 예전 <audio> 로 */
+    var hasWA = !!(window.AudioContext || window.webkitAudioContext);
+    var a = hasWA ? v4BgmPlayer('bgm.mp3') : new Audio('bgm.mp3');
+    if (hasWA) P2.bgm.routed = true;
+    a.loop = true; a.preload = 'auto'; a.volume = hasWA ? 1 : 0; a.muted = false;   // v4.16 (41번): 0 에서 부드럽게 페이드인
     try { a.setAttribute('playsinline', ''); } catch (e) {}
     P2.bgm.audio = a;
     a.addEventListener('error', function(){ P2.bgm.error = true; });
     var unlock = function(){
       if (!P2.bgm.on) return;
-      try { v4AudioCtx(); v4BgmRoute(); } catch (eR0) {}   // 터치 안에서 오디오 엔진 깨우기 (폰이 멈춰 둔 경우 포함)
+      try { v4AudioCtx(); } catch (eR0) {}   // 터치 안에서 오디오 엔진 깨우기 (폰이 멈춰 둔 경우 포함)
       if (a.paused){
         try { _bgmZero(); } catch (eU0) {}
         try { v4ApplyMaster(0.7); } catch (eM0) {}
-        _bgmPlayGuarded(a, P2.bgm.vol * (V4SOUND.duck == null ? 1 : V4SOUND.duck), 700);   // 1단계 대개편: bgGen 토큰 가드 (0.7초 실크 페이드인)
+        _bgmPlayGuarded(a, v4BgmDuck(), 700);   // 0.7초 페이드인 (v2: 크기는 마스터가 맡으니 여기선 음악 줄 1.0 — v1 은 볼륨을 두 번 곱하던 실수)
       }
     };
     ['pointerdown', 'touchstart', 'keydown'].forEach(function(ev){
@@ -6390,7 +6395,7 @@
       try { if (a){ if (!P2.bgm.routed){ try { a.volume = 0; } catch (eV) {} } if (!a.paused) a.pause(); } } catch (e1) {}
       try { var c = V4SFX.ctx; if (c && c.state === 'running' && document.hidden){ var sp = c.suspend(); if (sp && sp.catch) sp.catch(function(){}); } } catch (e2) {}
     };
-    if (P2.bgm && P2.bgm.routed){ setTimeout(stop, 90); } else { stop(); }   // 옛 경로(<audio>.volume)는 숨김 상태에서 페이드가 안 돌아서 바로 멈춘다
+    if (P2.bgm && P2.bgm.routed){ setTimeout(stop, 110); } else { stop(); }   // 옛 경로(<audio>.volume)는 숨김 상태에서 페이드가 안 돌아서 바로 멈춘다
   }
   function bgmVisibilitySync(){
     try {
@@ -6447,7 +6452,7 @@
     target = Math.max(0, Math.min(1, Number(target) || 0)); dur = dur || 200;
     if (P2.bgm.routed && V4SFX.bgmBus && V4SFX.ctx){
       v4Ramp(V4SFX.bgmBus.gain, target, dur / 1000, V4SFX.ctx);
-      if (stopAfter){ var tk = ++BGM_FADE.tok; BGM_FADE.tm = setTimeout(function(){ BGM_FADE.tm = 0; if (tk === BGM_FADE.tok){ try { a.pause(); } catch (eP) {} } }, dur + 40); }
+      if (stopAfter){ var tk = ++BGM_FADE.tok; BGM_FADE.tm = setTimeout(function(){ BGM_FADE.tm = 0; if (tk === BGM_FADE.tok){ try { a.pause(); } catch (eP) {} } }, dur + 80); }
       return;
     }
     target = target * v4Master();   // 옛 경로: <audio>.volume 하나에 크기까지 담는다
@@ -6471,7 +6476,7 @@
     try { localStorage.setItem('naesaba-v4-world-bgm', P2.bgm.on ? '1' : '0'); } catch (e) {}
     var a = P2.bgm.audio;
     if (P2.bgm.on){
-      try { v4AudioCtx(); v4BgmRoute(); } catch (eR) {}
+      try { v4AudioCtx(); } catch (eR) {}
       if (a){ a.muted = false; try { _bgmZero(); } catch (e) {} _bgmPlayGuarded(a, v4BgmDuck(), 650); }   // 0.65초 페이드인 (bgGen 토큰 가드)
       toast('소리를 켰어요');
     } else {
@@ -12066,18 +12071,18 @@ cat:[
       if (on){
         if (!WX.audio){
           var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-          WX.audio = new AC();
+          WX.audio = v4AudioCtx() || new AC();   // 2026-12-29 v2: 오디오 엔진 하나만 (따로 두 개면 폰에서 더 불안정)
+          WX.shared = (WX.audio === V4SFX.ctx);
           var len = WX.audio.sampleRate * 2, buf = WX.audio.createBuffer(1, len, WX.audio.sampleRate), d = buf.getChannelData(0);
           for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
           var src = WX.audio.createBufferSource(); src.buffer = buf; src.loop = true;
           var f = WX.audio.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1400; f.Q.value = 0.55;
           var g = WX.audio.createGain(); g.gain.value = 0;
-          src.connect(f); f.connect(g); g.connect(WX.audio.destination); src.start();
+          src.connect(f); f.connect(g); g.connect(WX.shared ? V4SFX.master : WX.audio.destination); src.start();
           WX.rainSrc = src; WX.rainGain = g;
         }
         if (WX.audio.state === 'suspended'){ var pr0 = WX.audio.resume(); if (pr0 && pr0.catch) pr0.catch(function(){}); }
         if (WX.rainGain){
-          try { WX.rainGain.gain.cancelScheduledValues(WX.audio.currentTime); WX.rainGain.gain.setValueAtTime(0, WX.audio.currentTime); } catch (e0) {}
           if (typeof v4SyncRainGain === 'function') v4SyncRainGain(700);   // v4.20 (86번): 0.09 → 0.03 × 마스터 볼륨
           else WX.rainGain.gain.setTargetAtTime(0.03, WX.audio.currentTime, 0.3);
         }
@@ -13829,13 +13834,14 @@ cat:[
       if (!force && now - V37BARK.last < V37BARK.cool) return false;
       V37BARK.last = now;
       var f = v37BarkFile(kind || 'dog_medium');
+      if (v4Master() <= 0.0001 || document.hidden) return false;   // 음소거면 아예 안 튼다
+      var ctxB = v4AudioCtx();
+      if (ctxB){ v4BarkBuf(ctxB, f); return true; }   // 2026-12-29 v2: 엔진에서 버퍼로 (볼륨 하나 · 크기 맞춤 · 앞 소리는 0.03초 페이드로 끊기)
       var a = V37BARK.sounds[f];
       if (!a){ a = new Audio('assets/sounds/' + f + '.mp3'); a.preload = 'auto'; V37BARK.sounds[f] = a; }
-      try { v4RouteEl(a, (V4VOL.TRIM_FILE[f] == null ? 1 : V4VOL.TRIM_FILE[f])); } catch (eRt) {}   // 2026-12-29: 같은 볼륨 하나로
       Object.keys(V37BARK.sounds).forEach(function(k){ var s = V37BARK.sounds[k]; if (s !== a){ try { s.pause(); s.currentTime = 0; } catch (e1) {} } });
       try { a.pause(); a.currentTime = 0; } catch (e2) {}
-      if (v4Master() <= 0.0001 || document.hidden) return false;   // 음소거면 아예 안 튼다
-      a.volume = a.__v4src ? 1 : Math.max(0, Math.min(1, v4Master() * (V4VOL.TRIM_FILE[f] == null ? 1 : V4VOL.TRIM_FILE[f])));   // 새 경로: 크기는 엔진이 / 옛 경로: <audio>.volume
+      a.volume = Math.max(0, Math.min(1, v4Master() * (V4VOL.TRIM_FILE[f] == null ? 1 : V4VOL.TRIM_FILE[f])));   // 옛 브라우저: <audio>.volume
       var p = a.play(); if (p && p.catch) p.catch(function(){});
       return true;
     } catch (e) { return false; }
@@ -18193,27 +18199,34 @@ cat:[
      · 파일마다 크기가 달라서(고양이·상자 멜로디가 강아지보다 10dB 이상 큼) TRIM_FILE 로 맞춘다 (음악보다 살짝 작게)
      · 저장 키는 테스트 전용(naesaba-w3d-vol-pos) — 같은 주소의 진짜 게임 볼륨 값(naesaba-v4-world-bgm-vol)은 읽기만 */
   var V4VOL = {
-    KEY: 'naesaba-w3d-vol-pos', OLD: 'naesaba-v4-world-bgm-vol', DEF: 40, TRIM: 0.35, bgTok: 0, rainTok: 0, hideN: 0, resumedN: -1,
+    KEY: 'naesaba-w3d-vol-pos', OLD: 'naesaba-v4-world-bgm-vol', DEF: 40, TRIM: 0.175, MIG: 0.35, bgTok: 0, rainTok: 0, hideN: 0, resumedN: -1, saveT: 0,
     TRIM_FILE: { g23_var3_cozy: 0.53, lofi_cat_1_normal: 0.63, lofi_cat_2_chubby: 0.56, lofi_dog_1_small: 2.3, lofi_dog_2_medium: 2.15, lofi_dog_3_large: 2.0 }
   };
+  /* v2 (2026-12-29 저녁): 100% 가 v1 의 절반 크기 (0.35 → 0.175, 약 -6dB). 기본 40% 는 예전 10% 의 약 1/4 */
   function v4VolGain(pos){ pos = Math.max(0, Math.min(1, Number(pos) || 0)); return pos * pos * V4VOL.TRIM; }
   function v4VolLoad(){
     try {
       var s = localStorage.getItem(V4VOL.KEY);
       if (s !== null && s !== ''){ var n = parseInt(s, 10); if (isFinite(n)) return Math.max(0, Math.min(100, n)); }
-      var o = localStorage.getItem(V4VOL.OLD);   // 예전 값이 있으면 같은 크기로 옮긴다 (기본값 10 은 새 기본 40 으로)
-      if (o !== null && o !== ''){ var on = parseInt(o, 10); if (isFinite(on) && on !== 10) return Math.max(0, Math.min(100, Math.round(Math.sqrt(Math.max(0, on) / 100 / V4VOL.TRIM) * 100))); }
+      var o = localStorage.getItem(V4VOL.OLD);   // 진짜 게임의 예전 값 → 위치로 옮김 (기본값 10 은 새 기본 40)
+      if (o !== null && o !== ''){ var on = parseInt(o, 10); if (isFinite(on) && on !== 10) return Math.max(0, Math.min(100, Math.round(Math.sqrt(Math.max(0, on) / 100 / V4VOL.MIG) * 100))); }
     } catch (e) {}
     return V4VOL.DEF;
   }
-  function v4VolSave(pct){ try { localStorage.setItem(V4VOL.KEY, String(Math.max(0, Math.min(100, Math.round(pct))))); } catch (e) {} }
+  function v4VolSave(pct){   // 끄는 동안 매번 쓰지 않고 0.3초 뒤 한 번만
+    V4VOL.savePct = Math.max(0, Math.min(100, Math.round(pct)));
+    if (V4VOL.saveT) return;
+    V4VOL.saveT = setTimeout(function(){ V4VOL.saveT = 0; try { localStorage.setItem(V4VOL.KEY, String(V4VOL.savePct)); } catch (e) {} }, 300);
+  }
   function v4Master(){ try { return (P2 && P2.bgm && P2.bgm.on) ? v4VolGain(P2.bgm.vol) : 0; } catch (e) { return 0; } }
+  /* 소리 크기 바꾸기는 전부 이 함수 하나로: setTargetAtTime (지금 값에서 부드럽게 따라감).
+     · 지금 값을 읽어서 다시 쓰지 않는다 (아이폰은 읽은 값이 실제와 달라 '뚝' 튐 → 지직)
+     · 직선 램프를 중간에 취소하지 않는다 (취소 순간 값이 튐) */
   function v4Ramp(param, target, sec, ctx){
     try {
-      var t = ctx.currentTime, d = Math.max(0.015, sec || 0.05);
-      if (param.cancelAndHoldAtTime){ param.cancelAndHoldAtTime(t); }
-      else { var cur = param.value; param.cancelScheduledValues(t); param.setValueAtTime(cur, t); }
-      param.linearRampToValueAtTime(Math.max(0, target), t + d);
+      var t = ctx.currentTime;
+      param.cancelScheduledValues(t);
+      param.setTargetAtTime(Math.max(0, target), t, Math.max(0.004, (sec || 0.05) / 4));   // sec 뒤 약 98% 도달
     } catch (e) { try { param.value = Math.max(0, target); } catch (e2) {} }
   }
   function v4OutFade(target, sec){ try { if (V4SFX.out && V4SFX.ctx) v4Ramp(V4SFX.out.gain, target, sec, V4SFX.ctx); } catch (e) {} }
@@ -18221,8 +18234,10 @@ cat:[
     try {
       if (!V4SFX.ctx){
         var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
-        var ctx = new AC(); V4SFX.ctx = ctx;
-        var out = ctx.createGain(); out.gain.value = document.hidden ? 0 : v4Master(); out.connect(ctx.destination); V4SFX.out = out;      // 마스터 (볼륨·음소거·나갈 때 램프)
+        var ctx = null;
+        try { ctx = new AC({ latencyHint: 'balanced' }); } catch (eL) { ctx = new AC(); }   // 버퍼를 조금 넉넉히 → 폰이 바쁠 때 끊김(지직) 줄이기
+        V4SFX.ctx = ctx;
+        var out = ctx.createGain(); out.gain.value = document.hidden ? 0 : v4Master(); out.connect(ctx.destination); V4SFX.out = out;      // 마스터 (볼륨·음소거·나갈 때 페이드)
         var g = ctx.createGain(); g.gain.value = (V4SOUND.sfxScale || 1); g.connect(out); V4SFX.master = g;                                 // 효과음 줄 (예전 이름 그대로)
         var b = ctx.createGain(); b.gain.value = 0; b.connect(out); V4SFX.bgmBus = b;                                                       // 음악 줄 (페이드·덕킹)
       }
@@ -18230,28 +18245,60 @@ cat:[
       return V4SFX.ctx;
     } catch (e) { return null; }
   }
-  /* <audio> 하나를 엔진에 붙인다 (한 번만). 실패하면 옛 방식(<audio>.volume)으로 남는다 */
-  function v4RouteEl(a, trim){
-    if (!a || a.__v4src) return !!(a && a.__v4src);
-    var ctx = v4AudioCtx(); if (!ctx) return false;
-    try {
-      var src = ctx.createMediaElementSource(a), tg = ctx.createGain();
-      tg.gain.value = (trim == null ? 1 : trim); src.connect(tg); tg.connect(V4SFX.master);
-      a.__v4src = src; a.volume = 1; return true;
-    } catch (e) { return false; }
+  /* 버퍼 하나 받아 풀기 (한 번만, 실패하면 1분 뒤 다시) */
+  var V4BUF = {};
+  function v4LoadBuf(ctx, url){
+    var e = V4BUF[url];
+    if (e && (e.p || (e.badAt && Date.now() - e.badAt < 60000))) return e.p || Promise.reject(new Error('recent fail'));
+    e = V4BUF[url] = { p: null, buf: null, badAt: 0 };
+    e.p = fetch(url).then(function(r){ if (!r.ok) throw new Error('audio ' + r.status); return r.arrayBuffer(); })
+      .then(function(ab){ return new Promise(function(ok, no){ ctx.decodeAudioData(ab, ok, no); }); })
+      .then(function(buf){ e.buf = buf; return buf; });
+    e.p.catch(function(){ e.p = null; e.badAt = Date.now(); });
+    return e.p;
   }
-  function v4BgmRoute(){
-    var a = P2.bgm && P2.bgm.audio; if (!a || P2.bgm.routed) return !!P2.bgm.routed;
-    var ctx = v4AudioCtx(); if (!ctx || !V4SFX.bgmBus) return false;
-    try {
-      var lvl = a.paused ? 0 : (v4Master() > 0 ? Math.min(1, a.volume / v4Master()) : 0);   // 이미 울리는 중이면 같은 크기에서 이어받기
-      var src = ctx.createMediaElementSource(a); src.connect(V4SFX.bgmBus);
-      V4SFX.bgmBus.gain.value = lvl; a.volume = 1; a.__v4src = src; P2.bgm.routed = true;
-      if (BGM_FADE.raf){ cancelAnimationFrame(BGM_FADE.raf); BGM_FADE.raf = 0; }
-      if (!a.paused) _bgmFadeTo(v4BgmDuck(), false, 300);
-      return true;
-    } catch (e) { return false; }
+  /* 배경음악 플레이어 — <audio> 와 같은 모양(play·pause·paused)이라 나머지 코드는 그대로 */
+  function v4BgmPlayer(url){
+    var P = { paused: true, muted: false, loop: true, preload: 'auto', volume: 1, currentTime: 0, _src: null, _buf: null, _t0: 0, _off: 0, _ls: {} };
+    P.setAttribute = function(){};
+    P.addEventListener = function(t, f){ (P._ls[t] = P._ls[t] || []).push(f); };
+    P._start = function(){
+      var ctx = V4SFX.ctx; if (!ctx || !P._buf || P._src || P.paused) return;
+      var s = ctx.createBufferSource(); s.buffer = P._buf; s.loop = true; s.connect(V4SFX.bgmBus);
+      var off = (P._off || 0) % P._buf.duration; s.start(0, off);
+      P._src = s; P._t0 = ctx.currentTime - off;
+    };
+    P.play = function(){
+      var ctx = v4AudioCtx(); if (!ctx) return Promise.reject(new Error('no audio'));
+      P.paused = false;
+      if (P._buf){ P._start(); return Promise.resolve(); }
+      return v4LoadBuf(ctx, url).then(function(buf){ P._buf = buf; P._start(); }, function(err){ P.error = err; (P._ls.error || []).forEach(function(f){ try { f(); } catch (e) {} }); throw err; });
+    };
+    P.pause = function(){   // 부르는 쪽이 먼저 음악 줄을 0 으로 내려 둔다 (그래서 여기서 끊어도 소리 없음)
+      if (P._src){
+        try { var ctx = V4SFX.ctx; P._off = (ctx.currentTime - P._t0) % P._buf.duration; } catch (e0) {}
+        var old = P._src; P._src = null;
+        try { old.stop(); } catch (e1) {} try { old.disconnect(); } catch (e2) {}
+      }
+      P.paused = true;
+    };
+    try { fetch(url, { cache: 'force-cache' }).catch(function(){}); } catch (eF) {}   // 미리 받아 두기 (풀기는 첫 터치 때)
+    return P;
   }
+  /* 짖는 소리: 버퍼로 · 앞 소리는 0.03초 만에 줄여서 끊는다 */
+  var V4BARK = { cur: null };
+  function v4BarkBuf(ctx, f){
+    var url = 'assets/sounds/' + f + '.mp3', trim = (V4VOL.TRIM_FILE[f] == null ? 1 : V4VOL.TRIM_FILE[f]);
+    v4LoadBuf(ctx, url).then(function(buf){
+      if (v4Master() <= 0.0001 || document.hidden) return;
+      var prev = V4BARK.cur;
+      if (prev){ try { v4Ramp(prev.g.gain, 0, 0.03, ctx); prev.s.stop(ctx.currentTime + 0.05); } catch (eP) {} }
+      var s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buf; g.gain.value = trim; s.connect(g); g.connect(V4SFX.master); s.start();
+      V4BARK.cur = { s: s, g: g };
+      s.onended = function(){ if (V4BARK.cur && V4BARK.cur.s === s) V4BARK.cur = null; };
+    }, function(){});
+  }
+  function v4BgmRoute(){ return !!(P2.bgm && P2.bgm.routed); }   // v2: <audio> 를 엔진에 꽂지 않는다 (호환용으로만 남김)
   /* ===== 1단계 대개편 · 0KB 로우파이 Web Audio (파일 0개) =====
      · 똥·잡초 퐁! = 09_lofi_pop #1 : triangle 260→560Hz exp · 0.09s · atk 0.005 · rel 0.04 · lowpass 1800 · tanh 1.15
      · 선물상자 오르골 = 10_lofi_gift #1 : sine 523·659·784·1046Hz · 0.10s 간격 · lowpass 1250 · tanh 1.22
@@ -18387,7 +18434,7 @@ cat:[
     } catch (e) { alt(); }
   }
   /* 첫 터치 때 미리 받아 둔다 (첫 소리 지연 0) */
-  window.addEventListener('pointerup', function(){ try { v4SfxFileRaw(V4SFX_FILES.pop); v4SfxFileRaw(V4SFX_FILES.cozy); } catch (e) {} }, { once: true, capture: true });
+  window.addEventListener('pointerup', function(){ try { v4SfxFileRaw(V4SFX_FILES.pop); v4SfxFileRaw(V4SFX_FILES.cozy); } catch (e) {} try { var c = v4AudioCtx(); if (c) ['lofi_dog_1_small', 'lofi_dog_2_medium', 'lofi_dog_3_large', 'lofi_cat_1_normal', 'lofi_cat_2_chubby'].forEach(function(f){ v4LoadBuf(c, 'assets/sounds/' + f + '.mp3').catch(function(){}); }); } catch (eB) {} }, { once: true, capture: true });
   function v4Sfx(kind){
     try {
       var m = v4Master(); if (m <= 0.0001 || document.hidden) return false;
@@ -18418,9 +18465,8 @@ cat:[
     try {
       if (typeof WX === 'undefined' || !WX || !WX.audio || !WX.rainGain) return;
       var isRain = (WX.kind === 'rain' || WX.kind === 'thunder');
-      var want = (isRain && WX.sound && !document.hidden) ? (0.03 * v4Master() * (V4SOUND.duck == null ? 1 : V4SOUND.duck)) : 0;
-      var g = WX.rainGain.gain, now = WX.audio.currentTime, dur = Math.max(0.03, (ms == null ? 700 : ms) / 1000);
-      try { g.cancelScheduledValues(now); g.setValueAtTime(g.value || 0, now); g.linearRampToValueAtTime(want, now + dur); } catch (e0) { try { g.value = want; } catch (e00) {} }
+      var want = (isRain && WX.sound && !document.hidden) ? (0.03 * (WX.shared ? 1 : v4Master()) * (V4SOUND.duck == null ? 1 : V4SOUND.duck)) : 0;   // 같은 엔진이면 크기는 마스터가
+      v4Ramp(WX.rainGain.gain, want, Math.max(0.03, (ms == null ? 700 : ms) / 1000), WX.audio);
     } catch (e) {}
   }
   function v4RainPause(now){
@@ -18428,7 +18474,8 @@ cat:[
       if (typeof WX === 'undefined' || !WX || !WX.rainGain) return;
       if (WX.audio){
         var tok = ++V4VOL.rainTok;
-        v4Ramp(WX.rainGain.gain, 0, 0.06, WX.audio);   // 2026-12-29: 0 으로 뚝 → 0.06초 램프 후 엔진 쉬기 (팝 줄이기)
+        v4Ramp(WX.rainGain.gain, 0, 0.06, WX.audio);   // 2026-12-29: 0 으로 뚝 → 0.06초 페이드 후 엔진 쉬기 (팝 줄이기)
+        if (WX.shared) return;   // 같은 엔진이면 쉬기는 bgmPauseForBg 가 맡는다
         setTimeout(function(){ try { if (tok === V4VOL.rainTok && WX.audio.state === 'running'){ var p = WX.audio.suspend(); if (p && p.catch) p.catch(function(){}); } } catch (e1) {} }, 90);
       }
     } catch (e) {}
