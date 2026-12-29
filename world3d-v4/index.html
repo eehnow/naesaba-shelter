@@ -1975,7 +1975,7 @@
 <script src="js/activity/care-adapter.js?v=p1c"></script>
 <!-- 1단계 코어(2026-12-29): 이동·회전 단일 기록자 movement.js · 기본 ON · ?move=0 이면 구코드로 즉시 롤백(?move=1 도 ON) -->
 <script>window.MOVEMENT_ON = (new URLSearchParams(location.search).get('move') !== '0');</script>
-<script src="js/movement.js?v=mv3"></script>
+<script src="js/movement.js?v=mv4"></script>
 <!-- 4차(2026-12-29): 2D 배치도 라이브 플레이 map2d-live.js · 기본 ON · ?map2d=0 이면 기존 정적 배치도 그대로 -->
 <script>window.MAP2D_ON = (new URLSearchParams(location.search).get('map2d') !== '0');</script>
 <script src="js/map2d-live.js?v=m2l3"></script>
@@ -4595,7 +4595,7 @@
        · 수동 품질(localStorage 'naesaba-v4-world-quality' = low|mid|high)이 있으면 그 값을 존중
      ============================================================ */
   var V4Q_KEY = 'naesaba-v4-world-quality';
-  var V4Q = { tier: 'mid', manual: false, src: 'auto', mem: null, cores: null, rawDpr: 1, dpr: 1.5, applied: false, shadow: true, particle: 1 };
+  var V4Q = { tier: 'mid', manual: false, src: 'auto', mem: null, cores: null, rawDpr: 1, dpr: 1.5, applied: false, shadow: true, shadowEvery: 2, shadowUpdates: 0, particle: 1 };
   function v4QualityDetect(){
     var raw = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
     var mem = (typeof navigator !== 'undefined' && navigator.deviceMemory != null) ? Number(navigator.deviceMemory) : null;
@@ -4610,6 +4610,7 @@
     V4Q.tier = tier; V4Q.manual = !!manual; V4Q.src = src; V4Q.mem = mem; V4Q.cores = cores; V4Q.rawDpr = raw;
     V4Q.particle = (tier === 'low') ? 0.25 : 1;
     V4Q.shadow = (tier !== 'low');
+    V4Q.shadowEvery = (tier === 'high') ? 1 : ((tier === 'mid') ? 2 : 0);   // 8차: 그림자 맵 갱신 간격(프레임) — 고 매 프레임 · 중 2프레임 · 저 갱신 없음
     return V4Q;
   }
   function v4QualityDpr(){
@@ -4628,7 +4629,12 @@
       try { S.renderer.setPixelRatio(v4QualityDpr()); } catch (e1) {}
       try { S.renderer.shadowMap.enabled = !!V4Q.shadow; S.renderer.shadowMap.needsUpdate = true; } catch (e2) {}
     }
-    try { if (!V4Q.shadow && S.scene) S.scene.traverse(function(o){ if (o.isLight && o.shadow) o.castShadow = false; }); } catch (e3) {}
+    /* 8차: 저사양에서 끈 빛만 표시해 두었다가 중·고로 돌아오면 되살린다 (원래 그림자가 없던 빛은 그대로) */
+    try { if (S.scene) S.scene.traverse(function(o){
+      if (!o.isLight || !o.shadow) return;
+      if (!V4Q.shadow){ if (o.castShadow){ o.userData.v4qCast = true; o.castShadow = false; } }
+      else if (o.userData.v4qCast){ o.userData.v4qCast = false; o.castShadow = true; }
+    }); } catch (e3) {}
     V4Q.applied = true;
     return V4Q;
   }
@@ -4657,7 +4663,7 @@
     S.renderer.toneMappingExposure = 1.0;
     S.renderer.shadowMap.enabled = !!V4Q.shadow;   /* 2026-12-28 최종: 저사양 그림자 OFF */
     S.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    S.renderer.shadowMap.autoUpdate = false;   // v3.7 (#46): 정적 그림자 — animate 에서 4프레임에 1번만 needsUpdate
+    S.renderer.shadowMap.autoUpdate = false;   // v3.7 (#46): 수동 갱신 — animate 에서 V4Q.shadowEvery 프레임마다 needsUpdate (8차)
     S.renderer.shadowMap.needsUpdate = true;
 
     S.scene = new THREE.Scene();
@@ -4672,6 +4678,7 @@
     var sun = new THREE.DirectionalLight(0xfff6e2, 0.95);   /* 1단계 대개편 ① 동숲: 진한 방향 햇살 */
     sun.position.set(-8, 16, 11);
     sun.castShadow = true;
+    if (!V4Q.shadow){ sun.userData.v4qCast = true; sun.castShadow = false; }   // 8차: 저사양 시작 → 중·고로 바꾸면 v4QualityApply 가 되살린다 (빛 상태가 바뀌어야 재질도 그림자용으로 다시 준비됨)
     sun.shadow.mapSize.set(1024, 1024);   // v3.7 (#46): 2048→1024 (1/4 비용) — 맥북 M4 Pro 팬 발열 P0 해결
     sun.shadow.camera.left = -13; sun.shadow.camera.right = 13;
     sun.shadow.camera.top = 11; sun.shadow.camera.bottom = -11;
@@ -19441,7 +19448,7 @@ cat:[
     updateBubbles(now);
     if (typeof updateNet === 'function') updateNet(dt);   // v3.3: 다른 접속자 아바타·펫·이름표
     V36LOOP.frame++;
-    if ((V36LOOP.frame & 3) === 1) S.renderer.shadowMap.needsUpdate = true;   // v3.7 (#46): 4프레임에 1번만 그림자 맵 갱신
+    if (V4Q.shadowEvery > 0 && (V36LOOP.frame % V4Q.shadowEvery) === 0){ S.renderer.shadowMap.needsUpdate = true; V4Q.shadowUpdates++; }   // 8차: 기기 등급별 그림자 갱신 주기
     S.renderer.render(S.scene, S.camera);
   }
   try {
@@ -19581,7 +19588,7 @@ cat:[
           v4animEnd: function(){ v4AnimEndOneShot(true); return !V4ANIM.oneshot; },
           v4animLoad: function(){ return v4AnimPackKick(); },
           v4wr: v4WrInfo,
-          v4quality: function(){ return { tier: V4Q.tier, manual: V4Q.manual, src: V4Q.src, mem: V4Q.mem, cores: V4Q.cores, rawDpr: V4Q.rawDpr, dpr: V4Q.dpr, applied: V4Q.applied, shadow: V4Q.shadow, particle: V4Q.particle, rendererPR: S.renderer ? S.renderer.getPixelRatio() : null, shadowEnabled: S.renderer ? !!S.renderer.shadowMap.enabled : null, key: V4Q_KEY }; },
+          v4quality: function(){ return { tier: V4Q.tier, manual: V4Q.manual, src: V4Q.src, mem: V4Q.mem, cores: V4Q.cores, rawDpr: V4Q.rawDpr, dpr: V4Q.dpr, applied: V4Q.applied, shadow: V4Q.shadow, shadowEvery: V4Q.shadowEvery, shadowUpdates: V4Q.shadowUpdates, particle: V4Q.particle, rendererPR: S.renderer ? S.renderer.getPixelRatio() : null, shadowEnabled: S.renderer ? !!S.renderer.shadowMap.enabled : null, key: V4Q_KEY }; },
           v4qualitySet: function(tier){ return v4QualityApply(tier); },
           v4open: function(){ return { last: V4Q_OPEN.last, at: V4Q_OPEN.at, search: location.search, href: location.href, sheetOpen: !!V4.sheetOpen, sheetKind: V4.sheetKind, shop: !!(v4Dom('shop') && v4Dom('shop').classList.contains('open')), wardrobe: !!(v4Dom('wardrobe') && v4Dom('wardrobe').classList.contains('open')), codex: !!(v4Dom('codex') && v4Dom('codex').classList.contains('open')) }; },
           v4state: function(){ return { avatar: (ST.data && ST.data.avatar) || null, gender: V37.gender, outfit: V37.outfit, v: ST.data ? ST.data.v : null }; },
