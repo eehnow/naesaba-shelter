@@ -519,7 +519,7 @@ var DEFS = [
 
   /* ---------- 강아지: FeralMotion Labrador 19동작 → 견종별 리타게팅(RT_*) + 견종 원본 9클립 = 28클립 · ◀ 견종 ▶ 7종 ---------- */
   var DOG_DIR = 'dogs/';
-  var DOG_V = 'sf3';
+  var DOG_V = 'sf4';
   var DOG_BREEDS = [
     { key: 'baekgu', name: '백구', file: 'baekgu_rt19.glb', rebased: false },
     { key: 'hwanggu', name: '황구', file: 'hwanggu_rt19.glb', rebased: false },
@@ -530,13 +530,14 @@ var DEFS = [
     { key: 'husky_malamute', name: '허스키·말라뮤트', file: 'husky_malamute_rt19.glb', rebased: true }
   ];
   var DOG_URL = DOG_DIR + DOG_BREEDS[0].file + '?v=' + DOG_V;
+  /* 황금 레시피: Walk = 원본 Walk(기본), RT_Walk 비권장·숨김 / Gallop = 황구 RT_Gallop 기준(황금), 원본 Gallop 숨김 */
   var DOG_DEFS = [
-    { key: 'RT_Walk', g: 'move', rt: true, name: 'Walk · 래브라도 RT' },
-    { key: 'Walk', g: 'move', name: 'Walk · 원본' },
+    { key: 'Walk', g: 'move', golden: true, name: 'Walk · 원본 (기본)' },
+    { key: 'RT_Walk', g: 'move', rt: true, hide: true, name: 'Walk · 래브라도 RT (비권장)' },
     { key: 'RT_Trot', g: 'move', rt: true, name: 'Trot · 래브라도 RT' },
     { key: 'Trot', g: 'move', name: 'Trot · 원본' },
-    { key: 'RT_Gallop', g: 'move', rt: true, name: 'Gallop · 래브라도 RT' },
-    { key: 'Gallop', g: 'move', name: 'Gallop · 원본' },
+    { key: 'RT_Gallop', g: 'move', rt: true, golden: true, name: 'Gallop · 황금 (황구 RT)' },
+    { key: 'Gallop', g: 'move', hide: true, name: 'Gallop · 원본 (제외)' },
     { key: 'RT_Sniff', g: 'move', rt: true, name: 'Sniff · 래브라도 RT' },
     { key: 'Sniff', g: 'move', name: 'Sniff · 원본' },
     { key: 'RT_Idle', g: 'act', rt: true, name: 'Idle · 래브라도 RT' },
@@ -568,6 +569,8 @@ var DEFS = [
   };
   function dogSub(def){
     var b = DOG_BREEDS[breedIdx];
+    if (def.key === 'Walk') return '황금 레시피 · 원본 걷기 (기본) · ' + b.name + ' 원본 클립';
+    if (def.key === 'RT_Gallop') return '황금 레시피 · 황구 RT_Gallop → ' + b.name + ' 지면 접지';
     if (def.rt) return '래브라도 → ' + b.name + ' 리타게팅' + (DOG_SUB_DETAIL[def.key] || '');
     if (b.rebased && !(def.key === 'Walk' || def.key === 'Trot' || def.key === 'Gallop' || def.key === 'Idle')) return '백구 원본 → ' + b.name + ' 체형 비율 보정';
     return b.name + ' 원본 클립';
@@ -996,7 +999,7 @@ var DEFS = [
     if (g !== 'all' && g !== 'move' && g !== 'rest' && g !== 'act') return;
     dogFilter = g;
     dfilterBtns.forEach(function(b){ b.className = (b.getAttribute('data-g') === g) ? 'on' : ''; });
-    dList = DOG_DEFS.filter(function(d){ return g === 'all' || d.g === g; });
+    dList = DOG_DEFS.filter(function(d){ return !d.hide && (g === 'all' || d.g === g); });
     var keep = dCurDef ? dList.indexOf(dCurDef) : -1;
     showDog(keep >= 0 ? keep : 0);
   }
@@ -1011,7 +1014,7 @@ var DEFS = [
     if (dCurrent) dCurrent.stop();
     mountBreed(dogCache[b.key]);
     computeDogFit();
-    dList = DOG_DEFS.filter(function(d){ return dogFilter === 'all' || d.g === dogFilter; });
+    dList = DOG_DEFS.filter(function(d){ return !d.hide && (dogFilter === 'all' || d.g === dogFilter); });
     var k = 0; for (var i = 0; i < dList.length; i++) if (dList[i].key === key) k = i;
     if (mode === 'dog'){
       fit = dogFit;
@@ -1064,7 +1067,7 @@ var DEFS = [
         fit = dogFit;
         shadow.position.x = dogFit.cx; shadow.position.z = dogFit.cz;
         shadow.scale.set(dogFit.w * 1.55, dogFit.w * 1.55, 1);
-        dList = DOG_DEFS.filter(function(d){ return dogFilter === 'all' || d.g === dogFilter; });
+        dList = DOG_DEFS.filter(function(d){ return !d.hide && (dogFilter === 'all' || d.g === dogFilter); });
         refitDist();
         showDog(Math.min(dIdx, dList.length - 1));
       }
@@ -1186,7 +1189,7 @@ var DEFS = [
       setupDog(res[3]);
       mountBreed(res[3]);
       computeDogFit();
-      dList = DOG_DEFS.slice();
+      dList = DOG_DEFS.filter(function(d){ return !d.hide; });
       dCurDef = dList[0];
       paintBreedUI(DOG_BREEDS[0], false);
       $('load').className = 'off';
