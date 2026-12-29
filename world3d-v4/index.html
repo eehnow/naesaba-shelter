@@ -5581,6 +5581,7 @@
     var H = S.human, a = Movement.get('human');
     if (!H || !a || V4ANIM.oneshot || V36_TOOL.anim) return;
     var walk = a.gait !== 'idle';
+    if (walk && v4WrGait(H, 'walk', a.frameSpd, 0.2)) return;   // 7차: 랜덤 풀 (없으면 아래 기존 걸음)
     crossFadeTo(H, walk ? 'Walk' : 'Idle', 0.25, false);
     if (walk && H.actions['Walk']) H.actions['Walk'].setEffectiveTimeScale(Math.max(0.6, Math.min(2.2, a.frameSpd * 2.04)));
   }
@@ -8235,7 +8236,7 @@ cat:[
       } else {
         Movement.setTap({ tx: es.tx, tz: es.tz, want: 0.95, free: true, R: COLL.R, underStroll: underStroll });
         S.tapHumanSpd = 0.95; moving = true;
-        crossFadeTo(H, 'Walk', 0.15, false);
+        if (!v4WrGait(H, 'walk', MVH ? MVH.frameSpd : 0.95, 0.15)) crossFadeTo(H, 'Walk', 0.15, false);
       }
     } else if (S.tapActive && S.tapTarget){
       var dx = S.tapTarget.x - H.root.position.x, dz = S.tapTarget.z - H.root.position.z;
@@ -8320,7 +8321,8 @@ cat:[
     var hMoved = (MVH && S.tapTarget) ? (MVH.frameSpd > 0.03) : false;   // 도착한 프레임부터 Idle (제자리걸음 0)
     if (!window.__v36barPose && !(V4ANIM.oneshot && !S.tapTarget)){      // 도착해서 막 시작한 작업 모션은 덮지 않는다
       var _runC = (jogging && hMoved && !V4ANIM.oneshot) ? v4AnimRunClipName() : null;
-      crossFadeTo(H, hMoved ? (_runC || ((jogging && H.actions['Jog']) ? 'Jog' : 'Walk')) : 'Idle', 0.2, false);
+      if (!(hMoved && v4WrGait(H, jogging ? 'run' : 'walk', MVH.frameSpd, 0.2)))   // 7차: 랜덤 풀 (없으면 기존 걸음)
+        crossFadeTo(H, hMoved ? (_runC || ((jogging && H.actions['Jog']) ? 'Jog' : 'Walk')) : 'Idle', 0.2, false);
       V4ANIM.runOn = !!_runC;
     }
     if (H.actions['Walk'] && !H.actions['Jog'] && !S.strolling && !V4ANIM.runOn){ var _ts = Math.max(0.85, Math.min(2.4, (S.tapHumanSpd || 0.64) / 0.50)); H.actions['Walk'].setEffectiveTimeScale(_ts); }
@@ -9112,8 +9114,9 @@ cat:[
     cat_legend_starlight: ['pet_01_cat_chubby', 'grayscale(1) brightness(1.22)']
   };
   var V4IMG_BLANK = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><g fill="#b9c6c0"><ellipse cx="20" cy="26" rx="8" ry="6.500"/><circle cx="10" cy="18" r="3.500"/><circle cx="16" cy="12" r="3.500"/><circle cx="24" cy="12" r="3.500"/><circle cx="30" cy="18" r="3.500"/></g></svg>');
+  function v4Pet2dOf(it){ return V4PET2D[it.id] || (it.kind === 'dog' ? ['pet_04_mix_med_semiprick'] : it.kind === 'cat' ? ['pet_01_cat_chubby'] : null); }
   function v4PetImgHtml(it){
-    var id = String(it.id), m = V4PET2D[id] || (it.kind === 'dog' ? ['pet_04_mix_med_semiprick'] : it.kind === 'cat' ? ['pet_01_cat_chubby'] : null);
+    var id = String(it.id), m = v4Pet2dOf(it);
     if (!m) return '<img src="' + escAttr(v4ArtUrl(id)) + '" data-fb="" alt="" loading="lazy">';
     return '<img src="../v4/assets/pets2d/' + m[0] + '.webp" data-fb="' + escAttr(v4ArtUrl(id)) + '" alt="" loading="lazy" decoding="async"' + (m[1] ? ' style="filter:' + m[1] + '"' : '') + '>';
   }
@@ -9251,8 +9254,7 @@ cat:[
   function v4scOpen(tab){
     var el = v4Dom('v4sc'), w = v4scWorn(); if (!el) return;
     if (tab) V4SHOP.tab = tab;
-    var dog = v4Dom('v4sc-dog'); if (!dog.getAttribute('src')) dog.src = dog.getAttribute('data-src');   // 처음 열 때만 받는다
-    V4SC.open = true; V4SC.g = w.g; V4SC.oid = w.oid; V4SC.key = '';
+    V4SC.open = true; V4SC.g = w.g; V4SC.oid = w.oid; V4SC.key = ''; V4SC.pet = null;   // 7차: 새로 열면 미리보기 동물은 기본 백구
     v4scExpand(false);
     el.hidden = false; el.offsetWidth; el.classList.add('open'); el.setAttribute('aria-hidden', 'false');
     v4OvlAdd('sc');
@@ -9312,8 +9314,19 @@ cat:[
     }
     return own.concat(not, lock).join('');
   }
+  /* 7차 패치 ②: 미리보기 동물 — 펫 탭에서 고른 동물(V4SC.pet)의 2D 스티커. 바뀔 때만 그린다(실패 폴백 그림을 다시 덮지 않게) */
+  function v4scPetSync(){
+    var im = v4Dom('v4sc-dog'), it = V4SC.pet || { id: 'pet_baekgu', name: '흰 강아지' }, m = v4Pet2dOf(it);
+    if (im.getAttribute('data-pet') === it.id) return;
+    im.setAttribute('data-pet', it.id);
+    im.setAttribute('data-fb', v4ArtUrl(it.id));
+    im.style.filter = m[1] ? m[1] + ' drop-shadow(0 3px 4px rgba(40,70,55,.18))' : '';   // 색 보정이 없으면 CSS 그림자 그대로
+    im.alt = it.name || it.id;
+    im.src = '../v4/assets/pets2d/' + m[0] + '.webp';
+  }
   function v4scRender(){
     if (!V4SC.open) return;
+    v4scPetSync();
     var box = v4Dom('v4sc-cards'), key = V4SHOP.tab + (V4SHOP.tab === 'cloth' ? V4SC.g : ''), n = v4ShopTotal();
     v4Dom('v4sc-coin').textContent = String(P2.coin || 0);
     v4Dom('v4sc-total').textContent = n ? '아이템 ' + n + '종' : '';
@@ -9361,7 +9374,7 @@ cat:[
       else if ((v = t.getAttribute('data-shop-tab'))){ V4SHOP.tab = v; v4scRender(); }
       else if ((v = t.getAttribute('data-outfit'))){ var o = v4OutfitById(v); if (o){ V4SC.oid = o.oid; v37ApplyHero(o.g, o.oid); v4scRender(); } }
       else if ((v = t.getAttribute('data-donate'))) v4DonateTap(v);
-      else if ((v = t.getAttribute('data-shop'))){ shopClick(v); setTimeout(v4scRender, 40); }
+      else if ((v = t.getAttribute('data-shop'))){ (NET.catalog || []).forEach(function(c){ if (c.id === v && (c.kind === 'dog' || c.kind === 'cat')) V4SC.pet = c; }); v4scPetSync(); shopClick(v); setTimeout(v4scRender, 40); }
     });
     grip.addEventListener('pointerdown', function(e){
       var y = v4LocalPt(e.clientX, e.clientY).y;   // 가로 전체화면(CSS 회전)에서도 화면 기준 위아래
@@ -12473,6 +12486,7 @@ cat:[
     try { if (typeof V36_TOOL !== 'undefined'){ V36_TOOL.hand = {}; V36_TOOL.tpl = {}; V36_TOOL.anim = null; } } catch (eHT0) {}
     if (!ch) return null;
     if (gltf) ch.gltf = gltf;
+    v4WrOnHuman(ch);   // 7차: 걷기·달리기 풀도 새 의상에 다시 붙인다
     if (V4ANIM.state === 'ready') return v4AnimAttach(ch, gltf || ch.gltf);
     return null;
   }
@@ -12569,6 +12583,144 @@ cat:[
     if (!S.human || !S.human.actions || !S.human.actions['Run']) return null;
     var c = v4AnimCheck('Run'); return c.ok ? 'Run' : null;
   }
+  /* ============================================================
+     7차 패치 ① — 사람 걷기·달리기 랜덤 풀(walkrun_pack.glb 14클립) + 동행견 걸음 배속 실측 보정
+       · 액션 이름은 WR_<key> — 기존 Walk·Idle·Run 은 그대로 두고, 풀에 쓸 것이 없으면 기존 걸음(폴백)
+       · knee = [무릎 간격 최소, 좌우 무릎 최소, 교차 프레임] (30프레임 · m_puffer/f_leggings 중 나쁜 값)
+       · v = 발이 땅에 붙은 동안 뒤로 밀리는 속도(wu/s · ts=1 · 남/여) → 배속 = 실제 속도 / v
+       · slip = 보정 후 풋 슬립(m/주기 · 양발 합). spec = 스탠스 여유 0.02 wu(지시서) · contact = 여유를 발목 상승폭의 10%로
+         이 캐릭터는 발목이 0.015~0.06 wu 만 올라가 spec 여유값이 걷기 한 주기를 거의 전부 덮는다 → spec 으로는 14개 모두 탈락
+       · V4WR.gate = 'contact' (합격 스탠스 여유 = 발목 상승폭의 10% — 0.02 wu 고정 여유는 2.7등신 다리에서 스윙까지 땅으로 오측정) · 'spec' 으로 바꾸면 0.02 wu 기준(전 클립 탈락)으로 되돌아간다
+     ============================================================ */
+  var V4WR_CLIPS = {
+    Unarmed_Walk_Forward: { name: 'Unarmed Walk Forward', kind: 'walk', g: 'a', dur: 1.367, knee: [0.1532, 0.0655, 0], v: { m: 0.213, f: 0.167 }, slip: { spec: 0.663, contact: 0.128 } },
+    Walking_21: { name: 'Male Standard Walk', kind: 'walk', g: 'm', dur: 1.233, knee: [0.1255, 0.0530, 0], v: { m: 0.244, f: 0.239 }, slip: { spec: 1.007, contact: 0.095 } },
+    Standard_Walk: { name: 'Standard Walk', kind: 'walk', g: 'a', dur: 1.167, knee: [0.1117, 0.0514, 0], v: { m: 0.319, f: 0.307 }, slip: { spec: 1.220, contact: 0.040 } },
+    Walking: { name: 'Male Happy Walk', kind: 'walk', g: 'm', dur: 1.400, knee: [0.1083, 0.0405, 0], v: { m: 0.191, f: 0.173 }, slip: { spec: 1.113, contact: 0.085 } },
+    Happy_Walk: { name: 'Happy Walk', kind: 'walk', g: 'a', dur: 1.100, knee: [0.1173, 0.0486, 0], v: { m: 0.105, f: 0.081 }, slip: { spec: 0.794, contact: 0.121 } },
+    Walk: { name: 'Female Walk', kind: 'walk', g: 'f', dur: 1.000, knee: [0.1183, 0.0480, 0], v: { m: 0.315, f: 0.297 }, slip: { spec: 1.182, contact: 0.061 } },
+    Female_Walk: { name: 'Female Normal Walk', kind: 'walk', g: 'f', dur: 1.167, knee: [0.1136, 0.0536, 0], v: { m: 0.233, f: 0.238 }, slip: { spec: 1.078, contact: 0.033 } },
+    Walking_6: { name: 'Feminine Walk Forward', kind: 'walk', g: 'f', dur: 0.967, knee: [0.1111, 0.0464, 0], v: { m: 0.310, f: 0.293 }, slip: { spec: 1.178, contact: 0.028 } },
+    Texting_And_Walking: { name: 'Texting And Walking', kind: 'walk', g: 'f', dur: 3.300, knee: [0.1042, 0.0459, 0], v: { m: 0.270, f: 0.262 }, slip: { spec: 2.926, contact: 0.084 } },
+    Running_4: { name: 'Running With Intention', kind: 'run', g: 'a', dur: 0.700, knee: [0.1134, 0.0485, 0], v: { m: 0.924, f: 0.908 }, slip: { spec: 0.210, contact: 0.060 } },
+    Jogging: { name: 'Jogging', kind: 'run', g: 'a', dur: 2.567, knee: [0.1076, 0.0410, 0], v: { m: 0.380, f: 0.378 }, slip: { spec: 1.528, contact: 0.034 } },
+    Jog_Forward: { name: 'Jog Forward', kind: 'run', g: 'a', dur: 0.833, knee: [0.1093, 0.0513, 0], v: { m: 0.533, f: 0.517 }, slip: { spec: 0.241, contact: 0.046 } },
+    Slow_Run: { name: 'Slow Run', kind: 'run', g: 'a', dur: 0.733, knee: [0.1088, 0.0471, 0], v: { m: 0.654, f: 0.646 }, slip: { spec: 0.232, contact: 0.033 } },
+    Fast_Run: { name: 'Fast Run', kind: 'run', g: 'a', dur: 0.533, knee: [0.0796, 0.0246, 0], v: { m: 1.147, f: 1.106 }, slip: { spec: 0.225, contact: 0.124 } }
+  };
+  /* 동행견 type별 [v, 풋 슬립] — 네 발끝 · 여유 = 발 상승폭의 10% · 슬립은 양발 기준(네 발 합의 절반) */
+  var V4WR_DOG = {
+    baekgu: { Walk: [0.103, 0.146], Trot: [0.213, 0.172] },
+    baekgu_vest: { Walk: [0.129, 0.135], Trot: [0.280, 0.028] },
+    baekgu_puffer: { Walk: [0.124, 0.113], Trot: [0.256, 0.018] },
+    baekgu_raincoat: { Walk: [0.119, 0.127], Trot: [0.257, 0.024] },
+    hwanggu: { Walk: [0.101, 0.142], Trot: [0.208, 0.168] },
+    heukgu: { Walk: [0.101, 0.142], Trot: [0.208, 0.168] },
+    bichon: { Walk: [0.039, 0.009], Trot: [0.067, 0.008] },
+    maltese: { Walk: [0.036, 0.006], Trot: [0.064, 0.002] },
+    cat_cheese: { Walk: [0.049, 0.006], Trot: [0.088, 0.005] },
+    cat_chubby: { Walk: [0.052, 0.005], Trot: [0.091, 0.004] },
+    dachshund: { Walk: [0.042, 0.005], Trot: [0.075, 0.003] },
+    golden_retriever: { Walk: [0.085, 0.009], Trot: [0.151, 0.008] },
+    husky_malamute: { Walk: [0.082, 0.012], Trot: [0.145, 0.010] },
+    mix_large_floppy: { Walk: [0.090, 0.010], Trot: [0.159, 0.010] },
+    mix_med_floppy: { Walk: [0.075, 0.007], Trot: [0.135, 0.007] },
+    mix_med_prick: { Walk: [0.073, 0.010], Trot: [0.130, 0.008] },
+    mix_med_semiprick: { Walk: [0.069, 0.007], Trot: [0.122, 0.005] },
+    mix_small: { Walk: [0.050, 0.005], Trot: [0.088, 0.004] },
+    mix_small_prick: { Walk: [0.048, 0.005], Trot: [0.086, 0.004] },
+    papillon: { Walk: [0.040, 0.007], Trot: [0.074, 0.009] },
+    pome_spitz: { Walk: [0.041, 0.005], Trot: [0.072, 0.004] },
+    poodle: { Walk: [0.046, 0.004], Trot: [0.081, 0.004] },
+    pyrenees_chow: { Walk: [0.099, 0.011], Trot: [0.173, 0.009] },
+    welsh_corgi: { Walk: [0.044, 0.005], Trot: [0.078, 0.005] }
+  };
+  var V4WR_TS = { walk: [0.55, 1.9], run: [0.6, 1.7] };
+  var V4WR = { gate: 'contact', state: 'idle', pack: null, errors: [], sel: null,
+    fix: { walk: Q.get('walkclip') || '', run: Q.get('runclip') || '', idle: Q.get('idleclip') || '' } };   // fix = 검수용 고정 옵션(임시)
+  function v4WrPass(key){
+    var c = V4WR_CLIPS[key];
+    return c.knee[0] >= 0.110 && c.knee[1] >= 0.045 && c.knee[2] === 0 && c.slip[V4WR.gate] <= 0.08;
+  }
+  function v4WrTs(v, spd, kind){ var L = V4WR_TS[kind]; return Math.max(L[0], Math.min(L[1], spd / v)); }
+  /* 동행 짝: 두 클립 다 통과 · 산책 속도에서 배속이 범위 안 · 보폭 비 0.70~1.40 → 강아지 클립 이름 (없으면 null) */
+  function v4WrPair(key, type, g){
+    var c = V4WR_CLIPS[key], d = V4WR_DOG[type], names = ['Walk', 'Trot'], spd = 0.55, L = V4WR_TS.walk, i, nm, ts, r;
+    if (!d || !v4WrPass(key)) return null;
+    ts = spd / c.v[g]; if (ts < L[0] || ts > L[1]) return null;
+    for (i = 0; i < 2; i++){
+      nm = names[i]; ts = spd / d[nm][0]; r = (c.v[g] * c.dur) / (d[nm][0] * (nm === 'Walk' ? 1.25 : 0.8));
+      if (d[nm][1] <= 0.08 && ts >= L[0] && ts <= L[1] && r >= 0.70 && r <= 1.40) return nm;
+    }
+    return null;
+  }
+  function v4WrPool(kind, g, dogType){   // dogType 이 있으면 짝이 있는 클립만
+    return Object.keys(V4WR_CLIPS).filter(function(k){
+      var c = V4WR_CLIPS[k];
+      return c.kind === kind && (c.g === 'a' || c.g === g) && v4WrPass(k) && (!dogType || !!v4WrPair(k, dogType, g));
+    });
+  }
+  function v4WrAttach(ch, gltf){
+    if (!V4WR.pack || !ch || !gltf || ch.__wr) return;
+    ch.__wr = 'rig_mismatch';
+    var ob = {}, hips = null, ok = true;
+    gltf.scene.traverse(function(o){ if (o.isBone){ ob[o.name] = 1; if (!hips && /hips$/i.test(o.name || '')) hips = o; } });
+    V4WR.pack.scene.traverse(function(o){ if (o.isBone && !ob[o.name]) ok = false; });
+    if (!ok || !hips) return;   // 비-mixamorig 의상은 기존 걸음 그대로
+    var saved = hips.position.clone(), clips;
+    if (ch.hipsRest) hips.position.fromArray(ch.hipsRest);   // 리타겟은 rest Hips 기준 (v4AnimAttach 와 같은 규칙)
+    try { clips = retargetAnimPack(V4WR.pack, gltf); } finally { hips.position.copy(saved); }
+    Object.keys(V4WR_CLIPS).forEach(function(k){ if (clips[k]){ clips[k].name = 'WR_' + k; ch.actions['WR_' + k] = ch.mixer.clipAction(clips[k]); } });
+    ch.__wr = 'ok';
+  }
+  function v4WrOnHuman(ch){ V4WR.sel = null; try { v4WrAttach(ch, ch.gltf); } catch (e) { V4WR.errors.push('attach:' + (e && e.message || e)); } }
+  function v4WrKick(){   // lazy load 1회 — 쓸 클립이 하나도 없으면 받지 않는다
+    if (!MOVE_ON || V4WR.state !== 'idle') return;
+    if (!V4WR.fix.walk && !V4WR.fix.run && !Object.keys(V4WR_CLIPS).some(v4WrPass)) return;
+    V4WR.state = 'loading';
+    loadGLB('assets/anim/walkrun_pack.glb', 'p7').then(function(g){ V4WR.pack = g; V4WR.state = 'ready'; if (S.human) v4WrOnHuman(S.human); },
+      function(e){ V4WR.state = 'error'; V4WR.errors.push('load:' + (e && (e.message || e.type) || 'error')); });
+  }
+  /* 사람 걸음 1프레임: 섰다가 새로 움직일 때만 걷기·달리기를 1개씩 뽑고, 배속은 매 프레임 실제 속도로. false = 기존 걸음을 쓰라는 뜻 */
+  function v4WrGait(H, kind, spd, fade){
+    if (H.__wr !== 'ok') return false;
+    var duo = (S.strolling && ESCORT.guest) ? ESCORT.guest.type : '', s = V4WR.sel, pool, c;
+    if (!s || s.duo !== duo || H.current === H.actions['Idle']) s = V4WR.sel = { duo: duo };
+    if (s[kind] == null){
+      pool = V4WR_CLIPS[V4WR.fix[kind]] ? [V4WR.fix[kind]] : v4WrPool(kind, V37.gender, duo);
+      s[kind] = pool.length ? pool[(Math.random() * pool.length) | 0] : '';
+    }
+    if (!s[kind]) return false;
+    c = V4WR_CLIPS[s[kind]];
+    crossFadeTo(H, 'WR_' + s[kind], fade, false);
+    H.actions['WR_' + s[kind]].setEffectiveTimeScale(v4WrTs(c.v[V37.gender], spd, c.kind));
+    return true;
+  }
+  /* 동행견 보통 걸음 — 실측 v 로 배속. Walk 배속이 상한을 넘는(발이 끌리는) 속도면 보폭이 큰 Trot 으로 */
+  function v4WrGuest(g, dt){
+    var d = g && V4WR_DOG[g.type], a = Movement.get('dog'), A = g && g.actions, spd, nm, act;
+    if (!d || !a || !g.mixer || !A || !A['Walk']) return false;
+    spd = a.frameSpd || 0;
+    nm = (A['Trot'] && spd / d.Walk[0] > (g.cur === A['Trot'] ? 1.6 : 1.9)) ? 'Trot' : 'Walk';
+    act = A[nm];
+    if (g.cur !== act){
+      if (g.cur) g.cur.fadeOut(0.18);
+      act.reset().setLoop(THREE.LoopRepeat, Infinity).fadeIn(0.18).play();
+      g.cur = act;
+    }
+    act.setEffectiveTimeScale(v4WrTs(d[nm][0], spd, 'walk'));
+    g.mixer.update(dt);
+    return true;
+  }
+  function v4WrInfo(){
+    var H = S.human, o = { gate: V4WR.gate, state: V4WR.state, errors: V4WR.errors.slice(), rig: H ? H.__wr || '' : '', fix: V4WR.fix, sel: V4WR.sel,
+      cur: H && H.current ? H.current.getClip().name : null, ts: H && H.current ? +H.current.getEffectiveTimeScale().toFixed(3) : 0, pools: {}, pairs: [] };
+    ['m', 'f'].forEach(function(g){
+      ['walk', 'run'].forEach(function(k){ o.pools[g + '_' + k] = v4WrPool(k, g); });
+      Object.keys(V4WR_DOG).forEach(function(t){ v4WrPool('walk', g, t).forEach(function(k){ o.pairs.push([g, k, t, v4WrPair(k, t, g)]); }); });
+    });
+    return o;
+  }
   function v4AnimIdlePick(){
     if (!S.human || V4ANIM.state !== 'ready' || V4ANIM.oneshot) return false;
     var pool = [
@@ -12581,6 +12733,7 @@ cat:[
       ['Happy', 2200, null],
       ['Jump', 2100, null]
     ];
+    if (V4WR.fix.idle) pool = pool.filter(function(p){ return p[0] === V4WR.fix.idle; });   // 검수용 고정(임시)
     var ok = []; for (var i = 0; i < pool.length; i++){ if (v4AnimCheck(pool[i][0]).ok) ok.push(pool[i]); }
     if (!ok.length) return false;
     var p = ok[(Math.random() * ok.length) | 0];
@@ -19215,6 +19368,7 @@ cat:[
       },
       groundY: function(kind){ return kind === 'human' ? 0.03 : 0; },
       guestAnim: function(g, moving, dt, fast){
+        try { if (moving && !fast && v4WrGuest(g, dt)) return; } catch (eWg) {}   // 7차: type별 실측 배속
         try { v35GuestAnim(g, moving, dt, fast); } catch (eG) {}
         try {
           /* 산책·heel 걷기 재생속도를 실제 변위에 맞춘다(발 미끄럼 0) — 기존 updateStroll 규칙과 같은 값 */
@@ -19410,6 +19564,7 @@ cat:[
 
         S.ready = true;
         setTimeout(function(){ try { v4AnimPackKick(); } catch (eAp0) {} }, 1400);   /* 최종: anim_pack.glb lazy load 1회 — 초기 로딩 차단 0 */
+        setTimeout(function(){ try { v4WrKick(); } catch (eWk) {} }, 1800);   /* 7차: walkrun_pack.glb */
         S.clock.start();
         requestAnimationFrame(animate);
         S.renderer.render(S.scene, S.camera);
@@ -19425,6 +19580,7 @@ cat:[
           v4animPlay: function(name, ms, opts){ return v4AnimPlayOnce(name, ms, opts); },
           v4animEnd: function(){ v4AnimEndOneShot(true); return !V4ANIM.oneshot; },
           v4animLoad: function(){ return v4AnimPackKick(); },
+          v4wr: v4WrInfo,
           v4quality: function(){ return { tier: V4Q.tier, manual: V4Q.manual, src: V4Q.src, mem: V4Q.mem, cores: V4Q.cores, rawDpr: V4Q.rawDpr, dpr: V4Q.dpr, applied: V4Q.applied, shadow: V4Q.shadow, particle: V4Q.particle, rendererPR: S.renderer ? S.renderer.getPixelRatio() : null, shadowEnabled: S.renderer ? !!S.renderer.shadowMap.enabled : null, key: V4Q_KEY }; },
           v4qualitySet: function(tier){ return v4QualityApply(tier); },
           v4open: function(){ return { last: V4Q_OPEN.last, at: V4Q_OPEN.at, search: location.search, href: location.href, sheetOpen: !!V4.sheetOpen, sheetKind: V4.sheetKind, shop: !!(v4Dom('shop') && v4Dom('shop').classList.contains('open')), wardrobe: !!(v4Dom('wardrobe') && v4Dom('wardrobe').classList.contains('open')), codex: !!(v4Dom('codex') && v4Dom('codex').classList.contains('open')) }; },
