@@ -9808,31 +9808,50 @@ cat:[
     delete NET.peers[id];
   }
   var _netV = new THREE.Vector3();
+  /* 14차 ③: 원격 아바타·펫 걸음 — 서버 state 가 아니라 이번 프레임에 실제로 움직인 속도로만 클립을 고른다 (서 있는데 걷기 · 미끄러지는데 대기 0)
+     0.10 wu/s 이상 Walk · 0.04 미만 Idle · 그 사이는 유지 / Walk 재생속도 = 실제 속도 ÷ 그 클립의 제 속도 */
+  var PEER_GAIT = { on: 0.10, off: 0.04, ref: 0.55, refDog: 0.44, tsMin: 0.6, tsMax: 1.6 };
+  function peerGait(o, ch, spd, ref){
+    if (spd >= PEER_GAIT.on) o.walk = true; else if (spd < PEER_GAIT.off) o.walk = false;
+    crossFadeTo(ch, o.walk ? 'Walk' : 'Idle', 0.22, false);
+    if (ch.current) ch.current.setEffectiveTimeScale(o.walk ? Math.max(PEER_GAIT.tsMin, Math.min(PEER_GAIT.tsMax, spd / ref)) : 1);
+  }
+  function peerInfo(){   // 검수용(읽기 전용)
+    return Object.keys(NET.peers).map(function(id){
+      var p = NET.peers[id], ch = p.ch, c = ch && ch.current, idle = ch && ch.actions && ch.actions.Idle, pc = p.pet && p.pet.ch;
+      return { uid: id, nickname: p.nickname, x: p.x, z: p.z, tx: p.tx, tz: p.tz, spd: p.spd || 0, moved: p.moved || 0, cur: c ? c.getClip().name : null, curTs: c ? c.getEffectiveTimeScale() : 0,
+        curIdleWeight: idle ? idle.getEffectiveWeight() : 0, rotY: ch ? ch.root.rotation.y : null, yaw: p.yaw, state: p.state, snapped: p.snapped || 0, dist: Math.hypot(p.tx - p.x, p.tz - p.z),
+        pet: p.pet ? { kind: p.pet.kind, cur: pc && pc.current ? pc.current.getClip().name : null, spd: p.pet.spd || 0 } : null };
+    });
+  }
   function updateNet(dt){
-    var ids = Object.keys(NET.peers); if (!ids.length) return;
+    var ids = Object.keys(NET.peers); if (!ids.length || !(dt > 1e-4)) return;
     for (var i = 0; i < ids.length; i++){
       var p = NET.peers[ids[i]]; if (!p.ch) continue;
-      var dx = p.tx - p.x, dz = p.tz - p.z, d = Math.hypot(dx, dz), moving = false;
+      var dx = p.tx - p.x, dz = p.tz - p.z, d = Math.hypot(dx, dz), px0 = p.x, pz0 = p.z;
       if (d > 0.03){
         var step = Math.min(d, Math.max(0.35, d * 2.2) * dt * 1.25);
-        p.x += dx / d * step; p.z += dz / d * step; moving = true;
-        p.yaw = Math.atan2(dx, dz);
+        p.x += dx / d * step; p.z += dz / d * step;
       }
+      var mdx = p.x - px0, mdz = p.z - pz0;
+      p.moved = Math.hypot(mdx, mdz); p.spd = p.moved / dt;
+      if (p.moved > 1e-5) p.yaw = Math.atan2(mdx, mdz);   // 14차 ③: 실제로 움직인 쪽을 본다 · 멈추면 마지막 방향 유지
       p.ch.root.position.set(p.x, 0.03, p.z);
       var diff = p.yaw - p.ch.root.rotation.y; diff = ((diff + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
       p.ch.root.rotation.y += diff * Math.min(1, 8 * dt);
-      var want = (moving || p.state === 'walk' || p.state === 'stroll') ? 'Walk' : 'Idle';
-      crossFadeTo(p.ch, want, 0.22, false);
+      peerGait(p, p.ch, p.spd, PEER_GAIT.ref);
       if (p.ch.mixer) p.ch.mixer.update(dt);
       if (p.pet){
         if (p.pet.kind === '3d' && p.pet.ch){
           var ch = p.pet.ch;
           var tx = p.x - Math.sin(p.yaw) * 0.34 + Math.cos(p.yaw) * 0.16, tz = p.z - Math.cos(p.yaw) * 0.34 - Math.sin(p.yaw) * 0.16;
+          var qx0 = ch.root.position.x, qz0 = ch.root.position.z;
           ch.root.position.x += (tx - ch.root.position.x) * Math.min(1, 4 * dt);
           ch.root.position.z += (tz - ch.root.position.z) * Math.min(1, 4 * dt);
           ch.root.position.y = 0.03;
           ch.root.rotation.y = p.ch.root.rotation.y;
-          crossFadeTo(ch, (moving || p.state === 'walk' || p.state === 'stroll') ? 'Walk' : 'Idle', 0.22, false);
+          p.pet.spd = Math.hypot(ch.root.position.x - qx0, ch.root.position.z - qz0) / dt;
+          peerGait(p.pet, ch, p.pet.spd, PEER_GAIT.refDog);
           if (ch.mixer) ch.mixer.update(dt);
         } else if (p.pet.kind === 'bill' && p.pet.sp){
           p.pet.sp.position.set(p.x - 0.22, 0.40 + Math.sin(performance.now() / 600 + i) * 0.015, p.z + 0.16);
@@ -21378,7 +21397,7 @@ cat:[
             shopClick: shopClick, shopRender: shopRender, chatSend: chatSend, chatPoll: chatPoll,
             doWalk: doWalk, doNap: doNap, openAcct: openAcct, toggleShop: toggleShop, openShareCard: openShareCard,
             presSend: presSend, presPoll: presPoll, attMark: attMark,
-            renderChat: renderChat, peerApply: peerApply, dayKey: dayKey, stApplyAll: stApplyAll, renderAcct: renderAcct, renderMe: renderMe,
+            renderChat: renderChat, peerApply: peerApply, peers: peerInfo, dayKey: dayKey, stApplyAll: stApplyAll, renderAcct: renderAcct, renderMe: renderMe,
             syncSession: netSyncSession, refresh: netRefresh
           },
           phase2: P2, ward: WARD, coll: COLL,
