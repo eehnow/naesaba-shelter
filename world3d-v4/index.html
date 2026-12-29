@@ -10857,7 +10857,7 @@ cat:[
     if ((V4KW.k && v4InKennelNarrow(V4KW.k, x, z)) || (V4KW.from && v4InKennelNarrow(V4KW.from, x, z))) return Math.min(base, V49CORR.rIn);   // 11차 ⑥: 바닥을 톡 해서 들어간(나오는) 그 견사 안
     return v49InCorridor(x, z) ? Math.min(base, V49CORR.rIn) : base;
   }
-  function v49KennelStand(k){ return { x: k.cx, z: v49CorrZ(k.cx) }; }
+  function v49KennelStand(k){ return k.room52 ? { x: V52.rooms[k.room52].inSpot.x, z: V52.rooms[k.room52].inSpot.z } : { x: k.cx, z: v49CorrZ(k.cx) }; }   // 12차 ①: 실내 방은 방 안 도착 자리
   function v49MouthOut(){   // 복도 동쪽 출구 바깥 — 실제로 걸어 다닐 수 있는(도달 가능) 첫 자리
     for (var x = 6.95; x <= 8.4; x += 0.05){
       var z = v49CorrZ(x);
@@ -10955,6 +10955,7 @@ cat:[
   }
   /* 3차 모션: 구역 동선이 정해졌으면 통로 출구 바로 앞까지만 '나가기'로 걷고, 거기서부터 천천히 함께 산책한다 */
   function v4RouteOutTo(k){
+    if (k.room52) return v52EscOut(k);   // 12차 ①
     if (!V4ROUTE.on) return v49RouteFromKennel(k);
     var side = 'm', s0 = v49SideOf(k), g = V49_LOOP.pts[0];
     if (s0 !== 'm' && v49PathLen(v49BuildRouteFrom(k, s0, g)) + V49_END_WIN < v49PathLen(v49BuildRouteFrom(k, 'm', g))) side = s0;
@@ -10962,6 +10963,7 @@ cat:[
   }
   function v49RouteFromKennel(k, forceSide){
     var ys = v49YardStart();
+    if (k.room52) return v52EscLeg(S.human.root.position, ys);   // 12차 ①: 방에서 사람이 걸어 나오는 길
     if (forceSide) return v49BuildRouteFrom(k, forceSide, ys);
     var rm = v49BuildRouteFrom(k, 'm', ys), lm = v49PathLen(rm);
     var s0 = v49SideOf(k);
@@ -10983,7 +10985,7 @@ cat:[
     return pts;
   }
   function v49WalkToKennel(k){   // 견사 탭 → 통로 코스로 걸어간다 (산책 시작 아님)
-    if (!k) return null; v49StartRoute(v49RouteToKennel(k), true); return v49KennelStand(k);
+    if (!k) return null; if (v52EscWaiting()) v52EscCancel(); v49StartRoute(v49RouteToKennel(k), true); return v49KennelStand(k);
   }
   var V4WALK = { lastReward: null, rewarded: 0 };
   function v4WalkRewardFinish(k, guestName, walkId){   // v4.9: 산책 완료 보상 — v3 doWalk 와 같은 규칙(1시간 쿨타임 · +1 코인/+2 경험치 · 50/100/200/300회 마일스톤)
@@ -11097,7 +11099,9 @@ cat:[
     ESCORT.bubOut = 0; ESCORT.bubT = 0; ESCORT.bubBackT = 0;
     var k = null;
     if (kId && ROSTER.kennels[kId]) k = ROSTER.kennels[kId];
-    else {
+    else if (kId && V52.rooms[kId]){   // 12차 ①: 꼬물이방·쪼꼬미방·고양이방·사무실 — 그 아이가 있을 때만, 방 안으로 걸어 들어가기 시작
+      k = v52EscK(kId, guestName); if (!k || !v52EscWalkIn(k)) return false;
+    } else {
       // 가장 가까운 견사 (비어 있지 않은 곳)
       var H = S.human && S.human.root.position; var bd = 1e9;
       Object.keys(ROSTER.kennels).forEach(function(id){ var kk = ROSTER.kennels[id]; if (kk.guestOut || !kk.items.length) return; var d = H ? Math.hypot(H.x - kk.cx, H.z - kk.cz) : 0; if (d < bd){ bd = d; k = kk; } });
@@ -11112,10 +11116,12 @@ cat:[
     guestName = _gName;
     ESCORT.phase = 'go'; ESCORT.k = k; ESCORT.t = 0; ESCORT.guestName = guestName; ESCORT.waitOut = 0;
     /* ② 대기열 등록은 아이 ID 기준(견사 k.id 금지) · walkId 를 ESCORT 에 보관해 완료·보상·낮잠 권한을 한 이벤트로 묶는다 */
+    if (k.room52) V52ESC.queued = !!v4CareFindDog((_gItem && _gItem.id) || '', _gName);   // 12차 ①: 원래 대기열에 있던 아이면 취소해도 남긴다
     try { var _ce = v4CareAdd('walk', { dogId: v4CareDogKey((_gItem && _gItem.id) || '', _gName), name: _gName, room: k.id }); ESCORT.walkId = (_ce && (_ce.walkId || _ce.id)) || ''; } catch (eCa0) { ESCORT.walkId = ''; }
     try { v37BarkFor(_gItem); } catch (eBk) {}   // 로우파이 울음 — 산책 시작 1회
     ROSTER.pinKey = null; ROSTER.pinUntil = 0; ROSTER.muteUntil = 0;
     S.mode = 'Walk'; updateUI();
+    if (k.room52){ toast(guestName + ' 데리러 ' + v4Ro(k.full) + ' 들어가는 중...'); return true; }   // 12차 ①: 이미 걷기 시작했다
     v49StartRoute(v49RouteToKennel(k), true);   // v4.9: 보호소 안쪽 통로 → 견사 앞 (담 밖 직선 질주 0)
     toast((guestName || k.names[0]) + ' 견사 안쪽 통로로 들어가는 중...');
     return true;
@@ -11135,6 +11141,7 @@ cat:[
     ESCORT.path = [{ x: k.cx, z: k.cz }, { x: k.inX, z: k.inZ }, { x: k.doorX, z: k.doorZ }].concat(outRoute);
     ESCORT.t = 0; ESCORT.waitOut = 0; ESCORT.bubOut = 0; ESCORT.bubT = 0; ESCORT.bubBackT = 0;
     ESCORT.phase = 'out';
+    if (k.room52){ outRoute = v52EscLeg(S.human.root.position, v49YardStart()); V52ESC.goal = outRoute[outRoute.length - 1]; }   // 12차 ①: 사람은 방 안 선 자리에서 바로 문으로
     // 사람도 같은 통로로 함께 걸어 나온다 (3차 모션: 문 앞 마중 인사 → 함께 출발)
     ESCORT.greet = MOVE_ON ? { t: 0, on: false, route: outRoute } : null;
     if (!MOVE_ON) v49StartRoute(outRoute, false);
@@ -11143,6 +11150,7 @@ cat:[
   function v35EscortReturn(){
     if (ESCORT.phase === 'idle' || !ESCORT.k) return false;
     var k = ESCORT.k;
+    if (k.room52 && ESCORT.phase === 'go'){ v52EscCancel(); v4WalkStop(); return true; }   // 12차 ①
     if (S.strolling) stopStrollPlain();
     if (ESCORT.phase === 'go' && !ESCORT.guest){   // v3.8: 데리러 가는 중 취소 — 손님 없는 'in' 고착 방지
       ESCORT.phase = 'idle'; ESCORT.k = null; ESCORT.path = null; ESCORT.guestName = null; ESCORT.guest = null; ROSTER.guest = null; ESCORT.t = 0; ESCORT.waitOut = 0; ESCORT.walkId = '';
@@ -11166,6 +11174,11 @@ cat:[
     // v4.16 (48번): 순간이동 금지 — 지금 자리 → (복도· 가까운 입구·A*) → 문(door) → 안(in) → 칸 중심(cx)
     // v4 QA(12-28): 돌아갈 때도 대상 아의 방 기준 더 가까운 입구(좌·우)로
     var path = [{ x: sx, z: sz }];
+    if (k.room52){   // 12차 ①: 아직 방 밖이면 문으로 들어와서, 이미 들어왔으면 바로 제자리로
+      if (v52RoomAt(sx, sz) !== k.room52) path = path.concat(v52EscLeg({ x: sx, z: sz }, { x: k.doorX, z: k.doorZ }), [{ x: k.inX, z: k.inZ }]);
+      path.push({ x: k.cx, z: k.cz }); ESCORT.path = path; ESCORT.t = 0; ESCORT.phase = 'in'; ESCORT.bubT = 0;
+      return;
+    }
     path = path.concat(v49RouteToKennelFrom(k, sx, sz));
     path.push({ x: k.doorX, z: k.doorZ }); path.push({ x: k.inX, z: k.inZ }); path.push({ x: k.cx, z: k.cz });
     ESCORT.path = path;
@@ -16024,6 +16037,7 @@ cat:[
     V4HINT.names.push(nm); if (V4HINT.names.length > 6) V4HINT.names.shift();
     return nm + (v4HasBatchim(nm) ? '아' : '야') + ' 산책하자';
   }
+  function v4Ro(w){ var c = String(w || '').charCodeAt(String(w || '').length - 1) - 0xAC00, j = c >= 0 && c < 11172 ? c % 28 : 0; return w + (j && j !== 8 ? '으로' : '로'); }   // 꼬물이방으로 · 사무실로 · 창고로
   function v4NameSay(n){ return String(n || '').replace(/\/.*$/, '').replace(/\(.*$/, '').trim(); }   // '라떼/수' → '라떼'
   function v4HintPick(){
     for (var guard = 0; guard < 40; guard++){
@@ -16946,7 +16960,7 @@ cat:[
         }
       } catch (eD) {}
       // 5) 걷기 / 산책 / 에스코트 이어 가기
-      var k = (st.esc && st.esc.k) ? ROSTER.kennels[st.esc.k] : null;
+      var k = (st.esc && st.esc.k) ? (ROSTER.kennels[st.esc.k] || v52EscK(st.esc.k, st.esc.g)) : null;   // 12차 ①: 실내 방 아이 산책도 이어 간다
       if (st.esc && k && (st.esc.ph === 'stroll' || st.stroll)){
         try {
           ESCORT.guestName = st.esc.g || null;
@@ -17457,6 +17471,7 @@ cat:[
         // v4 QA Q7(12-28): v4CareAdd 중복 호출 제거 — v35EscortStart 안에서 한 번만 등록
         if (k.items && k.items.length && typeof v35EscortStart === 'function') return v35EscortStart(room, d.name);
       }
+      if (V52.rooms[room]) return v4CareEscort({ id: '', dogId: d.id, name: d.name, room: room });   // 12차 ①
     } catch (eSw) {}
     try { return v4WalkToDog(d); } catch (eSw2) { return false; }
   }
@@ -17978,6 +17993,15 @@ cat:[
       } catch (e1) {}
     }
     if (k){ v4CloseSheet(); var ok = false; try { ok = v35EscortStart(k.id, e.name); } catch (e2) {} return ok; }
+    /* 12차 ①: 실내 방 4곳 아이 → 방에 들어가 데리고 나온다 (보러 가기로 새지 않는다) */
+    var r52 = V52.rooms[e.room] ? e.room : '';
+    if (!r52){ try { var rw = v4DogByName(e.name); if (rw && V52.rooms[rw.room]) r52 = rw.room; } catch (eR5) {} }
+    if (r52){
+      v4CloseSheet();
+      if (v35EscortStart(r52, e.name)) return true;
+      v4Toast(v4NameSay(e.name) + ' 쪽으로 지금은 갈 수 없어요', null, 2000, 'careno');
+      return false;
+    }
     // 견사 밖 아이(운동장 NPC 등) → 그 아이 쪽으로 걸어가기
     v4CloseSheet();
     try { var d = (typeof v4DogByName === 'function') ? v4DogByName(e.name) : null; if (d && typeof v4WalkToDog === 'function'){ v4WalkToDog(d); return true; } } catch (e3) {}
@@ -19549,6 +19573,7 @@ cat:[
   /* 다른 견사 안에서 출발해도 벽을 뚫지 않고 그 문 → 복도로 나온 뒤 간다 */
   var _v6RouteToKennelFrom = v49RouteToKennelFrom;
   v49RouteToKennelFrom = function(k, fx, fz, forceSide){
+    if (k.room52) return v52EscLeg({ x: fx, z: fz }, v49KennelStand(k));   // 12차 ①
     var k0 = v49InCorridor(fx, fz) ? null : v4KenAt(fx, fz);
     return k0 ? v4KenOut(k0).concat(v49CorridorLeg(k0.cx, k.cx)) : _v6RouteToKennelFrom(k, fx, fz, forceSide);
   };
@@ -19711,6 +19736,7 @@ cat:[
   v52KennelTick = function(dt){ _v6KennelTick(dt); v4PkTick(dt); v4KwTick(); };
   var _v6StartTapWalk = startTapWalk;
   startTapWalk = function(x, z, noMode){
+    if (v52EscWaiting() && !v52EscSame(x, z)) v52EscCancel();   // 12차 ①: 방 아이와 만나 산책을 시작하기 전에 딴 곳을 톡 = 그만두기
     if (V4PK.phase === 'go' && S.escapeGoal === S.tapGoal && S.tapGoal && x === V4PK.po.x && z === V4PK.po.z){   // 끼임 탈출 뒤 이어 가기
       var p = v4PkRoute(); if (p){ v4PkWalk(p); return { x: x, z: z }; }
     }
@@ -19741,6 +19767,7 @@ cat:[
     if (!V52.active) return false;
     var rm = V52.rooms[V52.active]; if (!rm || !S.human) return false;
     if (V52.exiting) return true;
+    if (v52EscWaiting() && ESCORT.phase === 'out') return true;   // 12차 ①: 아이와 이미 나가는 중
     V52.exiting = true;
     var ok = null;
     try { ok = startTapWalk(rm.exitSpot.x, rm.exitSpot.z); } catch (e) {}
@@ -19761,6 +19788,56 @@ cat:[
     V52.wantRoom = id;
     try { v4Toast(rm.name + ' 들어가요', null, 1300, 'v52go:' + id); } catch (e) {}
     return true;
+  }
+  /* ---------- 12차 ①: 실내 방 4곳 아이 산책 ----------
+     그 아이 1마리짜리 '가상 견사'(k.room52)를 만들어 기존 에스코트(go → out → stroll → back → in)를 그대로 태운다.
+     견사와 다른 것은 길(방 문 ↔ 운동장)과, 산책 시작 전에 딴 곳을 톡 하면 그만두는 것뿐 */
+  var V52ESC = { goal: null, queued: false, last: null };
+  function v52EscK(id, name){
+    var rm = V52.rooms[id], it = null; if (!rm) return null;
+    try { if (!V52.dogsBuilt) v52BuildRoomDogs(); } catch (e) {}
+    (V52.dogs[id] || []).forEach(function(d){ if (d.name === name) it = d; });
+    if (!it) return null;
+    return V52ESC.last = { id: id, room52: id, full: rm.name, names: [it.name], items: [it], guestOut: false, cx: it.home.x, cz: it.home.z,
+      inX: rm.doorIn.x, inZ: rm.doorIn.z, doorX: rm.doorOut.x, doorZ: rm.doorOut.z };
+  }
+  function v52EscLeg(a, b){ var r = planRoute(a.x, a.z, b.x, b.z); return (r && r.length) ? r : [{ x: b.x, z: b.z }]; }
+  function v52EscOut(k){   // 문 밖 → 사무실동 출구 → 산책 시작 자리
+    var ex = V52.rooms[k.room52].exitSpot;
+    return v52EscLeg({ x: k.doorX, z: k.doorZ }, ex).concat(v52EscLeg(ex, v49YardStart()));
+  }
+  function v52EscWalkIn(k){   // 방 안 도착 자리까지 걷기 (견사 안에서 출발해도 문으로 나오는 기존 탭 이동 그대로)
+    var s = V52.rooms[k.room52].inSpot;
+    if (v4FeedIsOpen()) v4FeedClose();
+    if (!startTapWalk(s.x, s.z, true) || !S.tapActive) return false;
+    V52ESC.goal = { x: s.x, z: s.z };
+    return true;
+  }
+  function v52EscWaiting(){ return !!(ESCORT.k && ESCORT.k.room52 && (ESCORT.phase === 'go' || ESCORT.phase === 'out')); }   // 아직 산책 시작 전
+  function v52EscSame(x, z){   // 끼임에서 빠져나온 뒤 같은 목적지로 이어 걷는 것은 새 탭이 아니다
+    var g = V52ESC.goal; return !!(g && Math.hypot(g.x - x, g.z - z) < 0.02);
+  }
+  function v52EscCancel(){   // 손님 제거 · 원본 다시 보임 · 이번에 넣은 대기열만 삭제 · 보상 0
+    var k = ESCORT.k, g = ESCORT.guest, wid = ESCORT.walkId; if (!k || !k.room52) return false;
+    if (g){ g.dead = true; if (g.root && g.root.parent) g.root.parent.remove(g.root); v4AORemove(g.root); }
+    k.items.forEach(function(it){ it.root.visible = true; }); k.guestOut = false;
+    ESCORT.phase = 'idle'; ESCORT.k = null; ESCORT.guest = null; ESCORT.greet = null; ROSTER.guest = null; ESCORT.path = null; ESCORT.guestName = null; ESCORT.walkId = '';
+    ESCORT.t = 0; ESCORT.waitOut = 0; ESCORT.bubOut = 0; ESCORT.bubT = 0; ESCORT.bubBackT = 0; V52ESC.goal = null;
+    if (MOVE_ON){ Movement.unbindDog(); v4RouteBase(); }
+    S.edgeDog = null; S.strollGuest = null;
+    if (wid && !V52ESC.queued){
+      var q = v4CareQueue();
+      for (var i = q.length - 1; i >= 0; i--) if (q[i] && (q[i].walkId === wid || q[i].id === wid)) q.splice(i, 1);
+      v4CareSave();
+    }
+    v4Toast('산책은 다음에 가요', null, 1600, 'esc52no');
+    return true;
+  }
+  function v52EscInfo(){   // 검수용
+    var k = ESCORT.k && ESCORT.k.room52 ? ESCORT.k : null, g = k && ESCORT.guest, l = k || V52ESC.last, H = S.human.root.position;
+    return { active: !!k, room: l ? l.room52 : '', name: l ? l.names[0] : '', phase: ESCORT.phase, human: [+H.x.toFixed(3), +H.z.toFixed(3)],
+      guest: g ? { name: g.name, pos: [+g.root.position.x.toFixed(3), +g.root.position.z.toFixed(3)], ready: !!g.ready, leashOK: v4GuestLeashReady(g) } : null,
+      originalVisible: l ? !!l.items[0].root.visible : true };
   }
   function v52DoorTap(id){
     if (!V52.rooms[id]) return;
@@ -20485,6 +20562,7 @@ cat:[
             stopSim: function(){ v4BarClose(false); return window.__world.v4voice.state(); },
             state: function(){ return { listening: V4BAR.mode === 'listening', mode: V4BAR.mode, interim: V4MIC.interim, final: V4MIC.final, supported: v4MicEnv().supported, fallback: v4MicFallback(), denied: V4MIC.denied, sim: V4MIC.sim }; }
           },
+          v4roomEscort: function(){ return v52EscInfo(); },   // 12차 ① 검수용 — 실내 방 아이 산책
           v4horizon: function(){   // 11차 ⑤ 검수용 — near/far = 지금 화면에 쓰는 카메라 거리 · base = 판 끝 기준 원래 값
             var f = S.scene.fog; return { fog: !!f, fogColor: f ? '#' + f.color.getHexString() : '', near: f ? +f.near.toFixed(1) : 0, far: f ? +f.far.toFixed(1) : 0, base: { near: V4HZ.near, far: V4HZ.far }, skirt: !!(V4HZ.skirt && V4HZ.skirt.visible), hills: !!(V4HZ.hills && V4HZ.hills.visible), hillsN: V4HZ.hillsN };
           },
