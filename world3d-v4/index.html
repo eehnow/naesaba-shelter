@@ -1953,7 +1953,7 @@
 <script src="js/activity/care-adapter.js?v=p1c"></script>
 <!-- 1단계 코어(2026-12-29): 이동·회전 단일 기록자 movement.js · 기본 ON · ?move=0 이면 구코드로 즉시 롤백(?move=1 도 ON) -->
 <script>window.MOVEMENT_ON = (new URLSearchParams(location.search).get('move') !== '0');</script>
-<script src="js/movement.js?v=mv4"></script>
+<script src="js/movement.js?v=mv5"></script>
 <!-- 4차(2026-12-29): 2D 배치도 라이브 플레이 map2d-live.js · 기본 ON · ?map2d=0 이면 기존 정적 배치도 그대로 -->
 <script>window.MAP2D_ON = (new URLSearchParams(location.search).get('map2d') !== '0');</script>
 <script src="js/map2d-live.js?v=m2l3"></script>
@@ -5558,9 +5558,9 @@
        · 사람은 동선 위 '조금 앞 지점'만 따라간다 → 벽·탭 이동 뒤에도 끌려가거나 순간이동하지 않고 걸어서 다시 합류
      ============================================================ */
   var V4ROUTE = { zone: '', name: '', on: false, force: '', hist: { gate: 0, yard: 0, shelter: 0, field: 0 }, fail: [], ways: {
-    gate: [
-      { n: '정문 앞 논길(북)', p: [[6.9, 2.3], [7.9, 0.6], [8.9, -1.4], [9.9, -3.3], [10.4, -3.0], [9.4, -1.1], [8.4, 0.8], [7.3, 2.6]] },
-      { n: '정문 앞 논길(남)', p: [[6.8, 2.7], [6.1, 4.8], [5.1, 6.5], [3.8, 7.7], [3.4, 7.4], [4.7, 6.1], [5.9, 4.9], [6.4, 3.3]] },
+    gate: [   // 14차 ②: 열린 문짝 끝(7.58, 1.22 · 5.82, 4.08)을 0.27 · 0.33 으로 스치던 북 · 남 길을 0.38(사람 반지름 0.24 + 0.14) 이상으로 띄운다
+      { n: '정문 앞 논길(북)', p: [[6.9, 2.3], [7.7, 1.9], [8.15, 1.2], [8.1, 0.5], [8.9, -1.4], [9.9, -3.3], [10.4, -3.0], [9.4, -1.1], [8.4, 0.8], [7.3, 2.6]] },
+      { n: '정문 앞 논길(남)', p: [[6.8, 2.7], [6.1, 4.8], [5.1, 6.5], [3.8, 7.7], [3.4, 7.4], [4.7, 6.1], [6.05, 4.9], [6.55, 3.3]] },
       { n: '보호소 아래 논길', p: [[3.4, 7.5], [1.4, 6.4], [-1.2, 4.75], [-4.2, 2.85], [-4.4, 2.55], [-1.0, 4.4], [1.6, 5.95], [3.5, 7.0]] }
     ],
     yard: [
@@ -20570,7 +20570,11 @@ cat:[
         } catch (eTs) {}
       },
       inCorridor: function(x, z){ return v49InCorridor(x, z); },
-      corrZ: function(x){ return v49CorrZ(x); }
+      corrZ: function(x){ return v49CorrZ(x); },
+      dogRoute: function(px, pz, tx, tz){   // 14차 ②: 강아지가 울타리에 막혔을 때 쓸 경유점 — 기존 길찾기(A*) 그대로, 실패하면 정문 가운데
+        var r = null; try { r = planRoute(px, pz, tx, tz); } catch (eDr) { r = null; }
+        return (r && r.length) ? r.map(function(q){ return { x: q.x, z: q.z }; }) : (GATE_MID ? [{ x: GATE_MID.x, z: GATE_MID.z }, { x: tx, z: tz }] : null);
+      }
     });
     if (S.human && S.human.root) Movement.bindHuman(S.human.root);
     return true;
@@ -21103,7 +21107,9 @@ cat:[
               try { updateBubbles(now); } catch (e6) {}
               try { if (typeof updateNet === 'function') updateNet(dt); } catch (e7) {}
             }
-            return { esc: (typeof ESCORT !== 'undefined') ? ESCORT.phase : null, stroll: !!S.strolling, tap: !!S.tapActive, h: [+S.human.root.position.x.toFixed(2), +S.human.root.position.z.toFixed(2)] };
+            var _H = S.human.root.position, _md = MOVE_ON ? Movement.get('dog') : null, _gr = (typeof ESCORT !== 'undefined' && ESCORT.guest) ? ESCORT.guest.root : null, _D = _gr ? _gr.position : null;   // 14차 ②: 동행견 자리·속도·사람과 거리·걸음
+            return { esc: (typeof ESCORT !== 'undefined') ? ESCORT.phase : null, stroll: !!S.strolling, tap: !!S.tapActive, h: [+_H.x.toFixed(2), +_H.z.toFixed(2)],
+              dog: _D ? [+_D.x.toFixed(2), +_D.z.toFixed(2)] : null, dogSpd: _md ? +_md.frameSpd.toFixed(3) : null, dogDist: _D ? +Math.hypot(_D.x - _H.x, _D.z - _H.z).toFixed(3) : null, dogGait: _md ? _md.gait : null, dogStall: (_md && _md.stall && _md.stall.via) ? _md.stall.via.kind : null };
           },
           v4Peers: function(){
             var out = []; try { Object.keys(NET.peers).forEach(function(id){ var p = NET.peers[id]; if (!p || !p.ch || !p.root) return; var v = new THREE.Vector3(p.x, 0.03, p.z).project(S.camera); var ls = v4LayoutSize(); out.push({ uid: id, nick: p.nickname, x: p.x, z: p.z, sx: (v.x * 0.5 + 0.5) * ls.w, sy: (-v.y * 0.5 + 0.5) * ls.h }); }); } catch (e) {}
@@ -21215,7 +21221,8 @@ cat:[
             return { ok: true, phase: ESCORT.phase, guest: ESCORT.guest ? (ESCORT.guest.name || ESCORT.guest.key) : null, guestKey: ESCORT.guest ? ESCORT.guest.key : null, pathLen: path.length, total: +total.toFixed(2), height: ESCORT.guest ? ESCORT.guest.height : null };
           },
           stopEscortWalk: function(){ return v35EscortReturn(); },
-          escortState: function(){ var _pm = v4EscortPreMeet(); return { phase: ESCORT.phase, preMeet: _pm, canCancel: _pm, queued: !!ESCORT.queued,   /* 14차 ① */ kennel: ESCORT.k ? ESCORT.k.id : null, guest: ESCORT.guest ? ESCORT.guest.name : null, strolling: !!S.strolling, pathLen: ESCORT.path ? ESCORT.path.length : 0, t: ESCORT.t || 0, waitOut: ESCORT.waitOut || 0, stand: ESCORT.k ? v49KennelStand(ESCORT.k) : null, guestPos: ESCORT.guest && ESCORT.guest.root ? [+ESCORT.guest.root.position.x.toFixed(2), +ESCORT.guest.root.position.z.toFixed(2)] : null }; },
+          escortState: function(){ var _pm = v4EscortPreMeet(); return { phase: ESCORT.phase, preMeet: _pm, canCancel: _pm, queued: !!ESCORT.queued,   /* 14차 ① */ kennel: ESCORT.k ? ESCORT.k.id : null, guest: ESCORT.guest ? ESCORT.guest.name : null, strolling: !!S.strolling, pathLen: ESCORT.path ? ESCORT.path.length : 0, t: ESCORT.t || 0, waitOut: ESCORT.waitOut || 0, stand: ESCORT.k ? v49KennelStand(ESCORT.k) : null, guestPos: ESCORT.guest && ESCORT.guest.root ? [+ESCORT.guest.root.position.x.toFixed(2), +ESCORT.guest.root.position.z.toFixed(2)] : null,
+            dogState: (function(){ var a = MOVE_ON ? Movement.get('dog') : null, t = a && a.stack.length ? a.stack[a.stack.length - 1] : null; return a ? { state: t ? t.id : 'idle', gait: a.gait, frameSpd: +a.frameSpd.toFixed(3), speed: +a.speed.toFixed(3), stall: (a.stall && a.stall.via) ? a.stall.via.kind : null } : null; })() }; },
           leashState: function(){ return { visible: !!LEASH.visible, meshVisible: !!(LEASH.mesh && LEASH.mesh.visible), frames: LEASH.visibleFrames, points: LEASH.mesh ? LEASH.mesh.geometry.attributes.position.count : 0 }; },
           legendList: function(){ return PLANTS.legends.map(function(r){ return { key: r.key, x: r.x, z: r.z, rot: r.rotDeg, label: v35PlantLabel(r.key) }; }); },
           addLegend: function(key, x, z){ return v35AddLegend(key || 'ult_phoenix_peony', x || 1.2, z || 1.2, 0, true); },
