@@ -5622,7 +5622,7 @@
     crossFadeTo(H, walk ? 'Walk' : 'Idle', 0.25, false);
     if (walk && H.actions['Walk']) H.actions['Walk'].setEffectiveTimeScale(Math.max(0.6, Math.min(2.2, a.frameSpd * 2.04)));
   }
-  /* 개성 동작 — 냄새 맡기 · 휴식 · 눈맞춤(쓰다듬기). 사람도 함께 천천히 멈췄다가 같이 다시 걷는다 */
+  /* 개성 동작 — 냄새 맡기 · 휴식 · 눈맞춤. 사람도 함께 천천히 멈췄다가 같이 다시 걷는다 */
   var V4STR_ACTS = {
     sniff: { w: 0.50, dur: 2.8, react: 'sniff', clip: 'Sniff' },
     rest: { w: 0.25, dur: 4.2, react: 'loaf', clip: 'Sit' },
@@ -5653,7 +5653,6 @@
       if (!A.on && d && d.frameSpd < 0.05 && h.frameSpd < 0.05){   // 둘 다 멈춘 뒤에 동작 시작
         A.on = true; var def = V4STR_ACTS[A.name];
         if (!(def.clip && gd.actions && gd.actions[def.clip])){ try { v4ReactPlay(gd, def.react, def.dur - 0.7); } catch (eR) {} }
-        if (A.name === 'greet'){ try { v4AnimPlayOnce('Petting', 1700, { force: true }); } catch (eP) {} }
       }
       return;
     }
@@ -6933,7 +6932,7 @@ cat:[
     if (po._loveT){ clearTimeout(po._loveT); po._loveT = 0; }
     try { sparkleAt(po.x, 0.14, po.z); } catch (eSp0) {}
     try { if (po.group){ po.group.scale.setScalar(1.16); P2.fx.push({ obj: po.group, t: 0, dur: 0.5, from: 1.16, to: 1.0, kind: 'scale' }); } } catch (eSp1) {}
-    if (!v4AnimPlayOnce('Harvesting', 1500, { tools: [['L', 'tool_dustpan_orange'], ['R', 'tool_broom']], target: po })){ v36PlayTool((v35Hash(po.id || ('p' + Math.round(po.x * 10))) % 2) ? 'shovel' : 'dig', po, 1.2, null); }
+    v36PlayTool((v35Hash(po.id || ('p' + Math.round(po.x * 10))) % 2) ? 'shovel' : 'dig', po, 1.2, null);   // 10차 ①: 다리가 겹치는 anim_pack 대신 항상 도구 절차 모션
     if (!MOVE_ON) po._loveT = setTimeout(function(){ po._loveT = 0; if (po.alive) cleanPoop(po); }, 500);
   }
   var _v36ToolTick = function(dt){
@@ -7182,7 +7181,6 @@ cat:[
     P2.dogSeq = (P2.dogSeq + 1) % DOG_TRICKS.length;
     var name = DOG_TRICKS[P2.dogSeq];
     if (!playDogTrick(dog, name)) return;
-    try { v4AnimPlayOnce('Petting', 2200, { target: dog.root ? dog.root.position : null }); } catch (eAP) {}   /* 최종: anim_pack Petting */
     var lines = ['멍! 기분 좋아!', '왈왈!', '같이 놀자!', '끼잉~ 좋아!', '한 번 더!'];
     P2.petLines = (P2.petLines + 1) % lines.length;
     var warmTx = ''; try { warmTx = v4BubPoolLine(dog); } catch (eBub) {}
@@ -11155,7 +11153,7 @@ cat:[
      돌아가기(back)는 Movement.heel(뒤 0.36 · 왼쪽 0.28 · 통로에선 발자취 추종)로 넘긴다.
      · 즉시 rotation.y = atan2 (각속도 0) 덮어쓰기 삭제 → approachYaw 제한 회전
      · v35GuestAnim 은 Movement.tick 이 프레임당 1회 호출 (mixer.update 중복 0) */
-  /* 마중 — 아이가 사람 쪽으로 천천히 돌아보며 꼬리를 흔들고, 사람은 마주 보고 손을 흔든다 (1.8초 · 순간이동·급회전 0).
+  /* 마중 — 아이가 사람 쪽으로 천천히 돌아보며 꼬리를 흔들고, 사람은 마주 본다 (1.8초 · 순간이동·급회전 0).
      먼저 다른 곳을 톡 하면 인사를 줄이고 바로 따라 나선다 */
   function v4EscortGreet(g, dt){
     var G = ESCORT.greet, H = S.human.root.position, p = g.root.position;
@@ -11165,7 +11163,6 @@ cat:[
       G.on = true; G.t = Math.min(G.t, 0.2); V4STR.greets++; Movement.noteAct('welcome');
       if (!S.tapActive) mvFaceTo(p.x, p.z);
       try { v4ReactPlay(g, 'wag', 1.6); } catch (e0) {}
-      try { v4AnimPlayOnce('Waving', 1100, { force: true }); } catch (e1) {}
     }
     if (G.t < (g.ready ? 1.8 : 2.5) && !S.tapActive) return true;
     var rt = G.route; ESCORT.greet = null; ESCORT.t = 0;
@@ -12713,8 +12710,7 @@ cat:[
     if (now >= os.until){ v4AnimEndOneShot(true); }
   }
   function v4AnimRunClipName(){
-    if (!S.human || !S.human.actions || !S.human.actions['Run']) return null;
-    var c = v4AnimCheck('Run'); return c.ok ? 'Run' : null;
+    return null;   // 10차 ①: anim_pack Run 은 다리가 겹쳐 제외 — 뛰기는 WR_Running_4 가 맡는다 (V4ANIM_CLIPS.Run 은 v4AnimCheck('Run') 판정용으로 유지)
   }
   /* ============================================================
      7차 패치 ① — 사람 걷기·달리기 랜덤 풀(walkrun_pack.glb 14클립) + 동행견 걸음 배속 실측 보정
@@ -12856,16 +12852,7 @@ cat:[
   }
   function v4AnimIdlePick(){
     if (!S.human || V4ANIM.state !== 'ready' || V4ANIM.oneshot) return false;
-    var pool = [
-      ['Digging', 2000, { tools: [['R', 'tool_shovel']] }],
-      ['Harvesting', 2200, { tools: [['L', 'tool_dustpan_orange'], ['R', 'tool_broom']] }],
-      ['PlantAPlant', 2600, { tools: [['R', 'tool_homi']] }],
-      ['KneelingDown', 2500, null],
-      ['Waving', 1400, null],
-      ['Clapping', 1500, null],
-      ['Happy', 2200, null],
-      ['Jump', 2100, null]
-    ];
+    var pool = [];   // 10차 ①: anim_pack 11클립 모두 22벌에서 무릎 간격 0.08 미만(다리 겹침) → 자동 재생 0
     if (V4WR.fix.idle) pool = pool.filter(function(p){ return p[0] === V4WR.fix.idle; });   // 검수용 고정(임시)
     var ok = []; for (var i = 0; i < pool.length; i++){ if (v4AnimCheck(pool[i][0]).ok) ok.push(pool[i]); }
     if (!ok.length) return false;
@@ -13467,7 +13454,7 @@ cat:[
     if (act === 'harvest'){
       if (!rec || day < 7){ toast('아직 다 자라지 않았어요'); return; }
       if (MOVE_ON && !v4WorkBegin('harvest:' + slot.id, 2.2, function(){ if (v36RecOf(slot) === rec && v36DayOf(rec) >= 7) v4HarvestNow(slot, rec); })) return;   // 3차 모션: 삽질이 끝난 뒤 1회 지급
-      try { if (!v4AnimPlayOnce('Digging', 2200, { tool: 'tool_shovel', side: 'R', target: slot })) v36PlayTool('dig', slot, 1.05); } catch (eTh) {}   // 최종: anim_pack Digging(안전 태그 통과 시) · 폴백 호미 모션
+      try { v36PlayTool('dig', slot, 1.05); } catch (eTh) {}   // 10차 ①: 호미 절차 모션만
       if (!MOVE_ON) v4HarvestNow(slot, rec);
       return;
     }
@@ -13506,8 +13493,7 @@ cat:[
     /* v4 QA Q17(12-28): 심는 즉시 상태 갱신·시각 피드백·도구 모션 확실히 */
     try { sparkleAt(slot.x, 0.16, slot.z); } catch (eSp0) {}
     try { v37PlotBarRefresh(slot); } catch (eRb0) {}
-    var _plantedAnim = null; try { _plantedAnim = v4AnimPlayOnce('PlantAPlant', 2400, { tool: 'tool_homi', side: 'R', target: slot, force: true }); } catch (eT0) {}
-    if (!_plantedAnim){ try { v36PlayTool('dig', slot, 1.1); } catch (eT) {} }
+    try { v36PlayTool('dig', slot, 1.1); } catch (eT) {}   // 10차 ①: 호미 절차 모션만
     try { v4Sfx('dig'); } catch (eS4) {}
   }
   // ---------- #94/#95/#106 식물·밭 1탭 — 하단 1줄 바 (빈 밭 · [씨앗 심기] / 식물명 (N일 남음) · [물 주기]) ----------
@@ -15960,7 +15946,6 @@ cat:[
     var px = pr.x, pz = pr.z;
     var dx = px - hx, dz = pz - hz, dd = Math.hypot(dx, dz) || 1;
     var nick = pr.nickname || '봉사자';
-    if (dd <= 0.5){ try { v4AnimPlayOnce('Waving', 1400); } catch (eWv) {} }   /* 최종: 가까우면 anim_pack Waving */
     v4Toast(nick + ' 님 · 인사하기 ›', function(){ v4ChatToggle(true); }, 2800, 'peertap:' + (pr.uid || nick), true);
     if (dd > 0.5){
       var tx = px - dx / dd * 0.46, tz = pz - dz / dd * 0.46;
@@ -17168,7 +17153,7 @@ cat:[
     try { if (V4OVL.list.some(function(k){ return k !== 'propbar'; })) return; } catch (e0) {}   // 소품 액션 바(propbar)는 생활 모션을 막지 않는다
     if (now < (V36_TOOL.nextIdle || 0)) return;
     V36_TOOL.nextIdle = now + 14000 + Math.random() * 16000;
-    try { if (v4AnimIdlePick()) return; } catch (eAp) {}   /* 최종: anim_pack 11클립 중 안전한 것 우선(도구 포함) */
+    try { if (v4AnimIdlePick()) return; } catch (eAp) {}   /* 10차 ①: 풀이 비어 항상 아래 도구 절차 모션으로 */
     var kinds = ['dig', 'shovel', 'clean'];
     var kind = kinds[(Math.random() * kinds.length) | 0];
     try { v36PlayTool(kind, null, 1.15); } catch (e) { return; }
@@ -17325,7 +17310,7 @@ cat:[
       escort: function(e){ return v4CareEscort(e); },
       netAward: function(coin, exp){ netAward(coin, exp); },
       openShareCard: function(n, auto){ openShareCard(n, auto); },
-      animPlayOnce: function(name, ms){ v4AnimPlayOnce(name, ms); },
+      animPlayOnce: function(){},   // 10차 ①: care-adapter.js 의 산책 보상 Clapping 도 자동 재생 제외 (보상·토스트는 그대로)
       setLastEval: function(now){ V4CARE.lastEval = now; },
       rows: function(){ return V4DOGS.rows || []; },
       kennels: function(){ return (typeof ROSTER !== 'undefined' && ROSTER) ? ROSTER.kennels : null; },
@@ -17507,8 +17492,7 @@ cat:[
     if (e.kind === 'walk'){
       v4CareMarkWalked({ dogId: e.dogId, name: e.name });
       var wr = null; try { wr = v4WalkRewardFinish({ names: [e.name] }); } catch (eWr) {}   // v4 QA Q7(12-28): 직접 산책과 같은 1시간 쿨타임 · 1회 지급
-      if (wr && wr.granted){ try { v4AnimPlayOnce('Clapping', 1600); } catch (eCl) {} }
-      else if (!wr){ v4Toast(e.name + ' 산책 완료!', null, 2200, 'carehw0'); }
+      if (!wr){ v4Toast(e.name + ' 산책 완료!', null, 2200, 'carehw0'); }
     } else {
       v4NapHarvest(e);
     }
@@ -19812,6 +19796,7 @@ cat:[
           state: S,
           /* 2026-12-28 최종 합류 검수 API — anim_pack · 자동 품질 · ?open · stPull 성별 보호 */
           v4anim: function(){ return { state: V4ANIM.state, loadedAt: V4ANIM.loadedAt, errors: V4ANIM.errors.slice(), active: V4ANIM.oneshot ? V4ANIM.oneshot.name : null, runOn: !!V4ANIM.runOn, outfit: v4AnimOutfitInfo(), current: (S.human && S.human.current && S.human.current._clip) ? S.human.current._clip.name : null, actions: Object.keys((S.human && S.human.actions) || {}), pack: (S.human && S.human.__animPack) || null, meta: Object.keys(V4ANIM_CLIPS) }; },
+          v4animPool: function(){ return { pool: [], excluded: Object.keys(V4ANIM_CLIPS), autoOff: true }; },   // 10차 ①
           v4animCheck: function(name){ return v4AnimCheck(name); },
           v4animPlay: function(name, ms, opts){ return v4AnimPlayOnce(name, ms, opts); },
           v4animEnd: function(){ v4AnimEndOneShot(true); return !V4ANIM.oneshot; },
