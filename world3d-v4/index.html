@@ -11154,6 +11154,7 @@ cat:[
     var k = ESCORT.k;
     if (k.room52 && ESCORT.phase === 'go'){ v52EscCancel(); v4WalkStop(); return true; }   // 12차 ①
     if (S.strolling) stopStrollPlain();
+    if (typeof V4DETOUR !== 'undefined' && V4DETOUR.active){ try { v4DetourResume(); } catch (eDt) {} }   // 12차 보완: 산책 중 잠깐 들르는(detour) 도중 복귀를 부르면 도착 이벤트를 detour 가 먹고 고착되던 것
     if (ESCORT.phase === 'go' && !ESCORT.guest){   // v3.8: 데리러 가는 중 취소 — 손님 없는 'in' 고착 방지
       ESCORT.phase = 'idle'; ESCORT.k = null; ESCORT.path = null; ESCORT.guestName = null; ESCORT.guest = null; ROSTER.guest = null; ESCORT.t = 0; ESCORT.waitOut = 0; ESCORT.walkId = '';
       if (S.tapActive){ S.tapActive = false; S.tapTarget = null; S.tapRoute = null; }
@@ -19135,8 +19136,8 @@ cat:[
     if (!V4DETOUR.active) return;
     V4DETOUR.active = false; V4DETOUR.kind = ''; V4DETOUR.data = null; V4DETOUR.phase = '';
     S.tapActive = false; S.tapRoute = null; S.tapTarget = null; S.tapHumanSpd = 0;
+    S.strollPaused = false;   // 12차 보완: 산책을 이미 그만둔 뒤 detour 가 풀려도 '들르는 중' 표시가 남지 않게
     if (S.strolling){
-      S.strollPaused = false;
       var H = S.human.root.position;
       try { S.strollDist = v49LoopNearestS(H.x, H.z); } catch (e0) {}
       if (MOVE_ON){
