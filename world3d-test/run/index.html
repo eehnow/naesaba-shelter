@@ -464,9 +464,9 @@ var DEFS = [
   var outfitIdx = 0, outfitCache = {}, outfitLoading = {};      /* outfitIdx = 화면에 적용된 의상 · 캐시는 그 1벌만 */
   var outfitTarget = 0, outfitBusy = false, outfitDebounce = null;
 
-  /* ---------- 강아지: FeralMotion Labrador 리타게팅(RT_*) + 견종 원본(Walk·Jump·Sleep·Belly) · 파일엔 28클립 · ◀ 견종 ▶ 7종 ---------- */
+  /* ---------- 강아지: FeralMotion Labrador 리타게팅(RT_*) + 견종 원본(Walk·Jump·Sleep·Belly) · 파일엔 28클립 · ◀ 견종 ▶ 19종(7종 + ITHappy 전용 12종) ---------- */
   var DOG_DIR = 'dogs/';
-  var DOG_V = 'sf15';
+  var DOG_V = 'sf16';
   var DOG_BREEDS = [
     { key: 'baekgu', name: '백구', file: 'baekgu_rt19.glb', rebased: false },
     { key: 'hwanggu', name: '황구', file: 'hwanggu_rt19.glb', rebased: false },
@@ -474,7 +474,20 @@ var DEFS = [
     { key: 'welsh_corgi', name: '웰시코기', file: 'welsh_corgi_rt19.glb', rebased: true },
     { key: 'bichon', name: '비숑', file: 'bichon_rt19.glb', rebased: true },
     { key: 'cat_cheese', name: '치즈냥', file: 'cat_cheese_rt19.glb', rebased: true },
-    { key: 'husky_malamute', name: '허스키·말라뮤트', file: 'husky_malamute_rt19.glb', rebased: true }
+    { key: 'husky_malamute', name: '허스키·말라뮤트', file: 'husky_malamute_rt19.glb', rebased: true },
+    /* 본 게임 pets16 몸 12종 — ITHappy 모션만(ithOnly · <키>_ith.glb), 고를 때만 불러옴 */
+    { key: 'golden_retriever', name: '골든 리트리버', ithOnly: true },
+    { key: 'pyrenees_chow', name: '피레니즈', ithOnly: true },
+    { key: 'mix_large_floppy', name: '믹스 L(늘어진 귀)', ithOnly: true },
+    { key: 'mix_med_floppy', name: '믹스 M(늘어진 귀)', ithOnly: true },
+    { key: 'mix_med_semiprick', name: '믹스 M(반쯤 선 귀)', ithOnly: true },
+    { key: 'mix_med_prick', name: '믹스 M(선 귀)', ithOnly: true },
+    { key: 'mix_small', name: '믹스 S', ithOnly: true },
+    { key: 'mix_small_prick', name: '믹스 S(선 귀)', ithOnly: true },
+    { key: 'maltese', name: '말티즈', ithOnly: true },
+    { key: 'pome_spitz', name: '포메', ithOnly: true },
+    { key: 'poodle', name: '푸들', ithOnly: true },
+    { key: 'papillon', name: '파피용', ithOnly: true }
   ];
   var DOG_URL = DOG_DIR + DOG_BREEDS[0].file + '?v=' + DOG_V;
   /* 황금 레시피: Walk = 원본 Walk(기본) / Gallop = 황구 RT_Gallop 기준(황금).
@@ -505,22 +518,22 @@ var DEFS = [
   ];
   /* ITHappy Pets Mini 리타겟 클립 — 별도 파일 <견종>_ith.glb 에만 있음(ITHappy 탭 전용). on: 'dog' = 고양이 제외 · 'cat' = 고양이만 */
   var ITH_DEFS = [
-    { key: 'ITH_Idle', g: 'ith', name: 'ITHappy Idle' },
-    { key: 'ITH_Walk', g: 'ith', name: 'ITHappy Walk' },
-    { key: 'ITH_Run', g: 'ith', name: 'ITHappy Run' },
-    { key: 'ITH_Sit', g: 'ith', name: 'ITHappy Sit' },
-    { key: 'ITH_Lie', g: 'ith', on: 'dog', name: 'ITHappy Lie' },
-    { key: 'ITH_LieHappy', g: 'ith', on: 'dog', name: 'ITHappy Lie Happy' },
-    { key: 'ITH_Sleep', g: 'ith', on: 'dog', name: 'ITHappy Sleep' },
-    { key: 'ITH_Bark', g: 'ith', on: 'dog', name: 'ITHappy Bark' },
-    { key: 'ITH_AskToPlay', g: 'ith', on: 'dog', name: 'ITHappy Ask to Play' },
-    { key: 'ITH_Flip', g: 'ith', on: 'dog', name: 'ITHappy Flip' },
-    { key: 'ITH_GivePaw', g: 'ith', on: 'dog', name: 'ITHappy Give Paw' },
-    { key: 'ITH_Turn', g: 'ith', on: 'dog', name: 'ITHappy Turn' },
-    { key: 'ITH_Stretch', g: 'ith', on: 'cat', name: 'ITHappy Stretch' }
+    { key: 'ITH_Idle', g: 'ith', grp: 'act', name: 'ITHappy Idle' },
+    { key: 'ITH_Walk', g: 'ith', grp: 'move', name: 'ITHappy Walk' },
+    { key: 'ITH_Run', g: 'ith', grp: 'move', name: 'ITHappy Run' },
+    { key: 'ITH_Sit', g: 'ith', grp: 'rest', name: 'ITHappy Sit' },
+    { key: 'ITH_Lie', g: 'ith', grp: 'rest', on: 'dog', name: 'ITHappy Lie' },
+    { key: 'ITH_LieHappy', g: 'ith', grp: 'rest', on: 'dog', name: 'ITHappy Lie Happy' },
+    { key: 'ITH_Sleep', g: 'ith', grp: 'rest', on: 'dog', name: 'ITHappy Sleep' },
+    { key: 'ITH_Bark', g: 'ith', grp: 'act', on: 'dog', name: 'ITHappy Bark' },
+    { key: 'ITH_AskToPlay', g: 'ith', grp: 'act', on: 'dog', name: 'ITHappy Ask to Play' },
+    { key: 'ITH_Flip', g: 'ith', grp: 'act', on: 'dog', name: 'ITHappy Flip' },
+    { key: 'ITH_GivePaw', g: 'ith', grp: 'act', on: 'dog', name: 'ITHappy Give Paw' },
+    { key: 'ITH_Turn', g: 'ith', grp: 'move', on: 'dog', name: 'ITHappy Turn' },
+    { key: 'ITH_Stretch', g: 'ith', grp: 'act', on: 'cat', name: 'ITHappy Stretch' }
   ];
   /* 모션 소스: 'rt19' = <견종>_rt19.glb(기존 28클립) · 'ith' = <견종>_ith.glb */
-  function dogSrcOf(g){ return g === 'ith' ? 'ith' : 'rt19'; }
+  function dogSrcOf(b, g){ return (b.ithOnly || g === 'ith') ? 'ith' : 'rt19'; }
   function dogFile(b, src){ return src === 'ith' ? b.key + '_ith.glb' : b.file; }
   function dogSrcKey(b, src){ return b.key + '|' + src; }
   function dogSrcDefs(b, src){
@@ -530,8 +543,8 @@ var DEFS = [
   }
   function dogListFor(g){
     var bk = DOG_BREEDS[breedIdx].key;
-    return dogSrcDefs(DOG_BREEDS[breedIdx], dogSrcOf(g)).filter(function(d){
-      return !d.hide && !(d.hideOn && d.hideOn.indexOf(bk) >= 0) && (g === 'all' || d.g === g);
+    return dogSrcDefs(DOG_BREEDS[breedIdx], dogSrcOf(DOG_BREEDS[breedIdx], g)).filter(function(d){
+      return !d.hide && !(d.hideOn && d.hideOn.indexOf(bk) >= 0) && (g === 'all' || d.g === g || d.grp === g);
     });
   }
   var DOG_SUB_DETAIL = {
@@ -1135,10 +1148,11 @@ var DEFS = [
   function setDogFilter(g){
     if (g !== 'all' && g !== 'move' && g !== 'rest' && g !== 'act' && g !== 'ith') return;
     if (g === 'ith' && !state.ready) return;
-    var wasSrc = dogSrcOf(dogFilterTarget);
+    var tb = DOG_BREEDS[breedTarget];
+    var wasSrc = dogSrcOf(tb, dogFilterTarget);
     dogFilterTarget = g;
     paintDogFilter(g);
-    if (dogSrcOf(g) !== dogSrc){ breedQueue(); return; }   /* 다른 소스 파일이 필요 → 로드가 끝나면 applyBreed 가 목록을 바꿈 */
+    if (dogSrcOf(tb, g) !== dogSrc){ breedQueue(); return; }   /* 다른 소스 파일이 필요 → 로드가 끝나면 applyBreed 가 목록을 바꿈 */
     if (wasSrc !== dogSrc) breedQueue();                   /* 기다리던 소스 전환을 취소 */
     dogFilter = g;
     dList = dogListFor(g);
@@ -1215,7 +1229,7 @@ var DEFS = [
       }
     });
   }
-  function breedWanted(t, src){ return t === breedTarget && src === dogSrcOf(dogFilterTarget); }
+  function breedWanted(t, src){ return t === breedTarget && src === dogSrcOf(DOG_BREEDS[t], dogFilterTarget); }
   function breedSettled(){ return breedWanted(breedIdx, dogSrc); }      /* 고른 견종·소스가 이미 화면에 있음 */
   function breedFail(t, src, b, why){
     state.clipErrors.push('breed ' + dogSrcKey(b, src) + ': ' + why);
@@ -1228,7 +1242,7 @@ var DEFS = [
   function breedPump(){
     if (breedBusy || breedDebounce) return;
     if (breedSettled()){ paintBreedUI(DOG_BREEDS[breedIdx], false); return; }
-    breedStartLoad(breedTarget, dogSrcOf(dogFilterTarget));
+    breedStartLoad(breedTarget, dogSrcOf(DOG_BREEDS[breedTarget], dogFilterTarget));
   }
   function setBreed(i){
     var n = DOG_BREEDS.length;
