@@ -191,6 +191,7 @@
 
   function gardOff(x, z){ return Math.abs(x) > 34 || Math.abs(z) > 38; }   // 이보다 멀면 간단히
   /* ---- 밭 하나 ---- */
+  var CELLS = null;
   var EDGE = { dry: 'tanLine', brown: 'brownLine', paddy: 'paddyLine', rows: 'brownLine', garden: 'gardenRow', sand: 'sandL', yard: 'wallD' };
   function field(B, d, i, lite, gard){
     var kind = d[0], p = d[1], r = rng(i * 977 + 5), sh = 0.97 + r() * 0.06;
@@ -203,6 +204,10 @@
         var q = (((a * 7 + b * 13) % 3) + 3) % 3, m0 = mk(0.5, 0.5), old = null, hit = {}, top = 0;
         if (gard && Math.abs(m0[0]) < 17 && Math.abs(m0[1]) < 13) for (var n1 = 0; n1 < 64; n1++){ var z = mk(((n1 & 7) + 0.5) / 8, ((n1 >> 3) + 0.5) / 8); if (Math.abs(z[0]) > 14.45 || Math.abs(z[1]) > 10.93) continue; gard.forEach(function(g){ if (pip(z[0], z[1], g.p)){ var h = hit[g.i] = (hit[g.i] || 0) + 1; if (h > top){ top = h; old = g; } } }); }
         var ks = PK, an = rot, yc = -m0[0] * Math.sin(an) + m0[1] * Math.cos(an); if (old){ q = old.i % 3; an = old.rot; var ox = 0, oz = 0; old.p.forEach(function(v){ ox += v[0] / old.p.length; oz += v[1] / old.p.length; }); yc = -ox * Math.sin(an) + oz * Math.cos(an); ks = ['tanA', 'tanB', 'tanC', 'tanLine']; }   // 판 안에서 시작된 칸은 그 칸의 색과 고랑을 그대로 잇는다
+        if (CELLS && kind !== 'bplots'){   // 농사 칸 후보 — 원래 판의 칸과 겹치는 부분은 빼고 바깥 몫만
+          var cc = c; if (old){ var X = m0[0], Z = m0[1], lim = 60; cc = Math.abs(X) - 14.6 > Z - 10.96 && kind === 'plots' && Math.abs(X) > 13.4 ? (X > 0 ? clip(c, [[14.66, -lim], [lim, -lim], [lim, lim], [14.66, lim]]) : clip(c, [[-lim, -lim], [-14.66, -lim], [-14.66, lim], [-lim, lim]])) : clip(c, [[-lim, 11.02], [lim, 11.02], [lim, lim], [-lim, lim]]); }
+          if (cc.length > 2 && Math.abs(area(cc)) > 2.4) CELLS.push({ id: 'X' + (kind === 'pplots' ? 'S' : G === GL ? 'L' : 'R') + '-' + (a + 30) + (b + 30 < 10 ? '0' : '') + (b + 30), p: cc, rot: rot * 180 / Math.PI });
+        }
         B.poly(c, K[ks[q]], old || ks === PK && kind === 'plots' ? 1 : 0.97 + r() * 0.06); an *= 180 / Math.PI;
         if (ks[0] === 'tanA'){ var g0 = function(v){ return ((v % 1.2) + 1.2) % 1.2; }; if (!lite || old) scan(c, an, 1.2, g0(yc), function(A, C){ B.seg(A, C, 0.043, K[ks[q]], 0.84); }); scan(c, an, 1.2, g0(yc + 0.6), function(A, C){ B.seg(A, C, 0.034, K.tanRow, 1); }); }
         else if (kind === 'pplots') scan(c, an + 90, 0.36, 0, function(A, C, n){ B.seg(A, C, 0.17, K[ks[q]], n % 2 ? 0.92 : 1.08); });
@@ -336,7 +341,7 @@
     STRIPS.forEach(function(s){ if (s[0] === 'bank') B.strip(s[2], s[1], K.bank, 1.04); });
     B.poly(BIG.map(function(p){ return [p[0] + (p[0] < 50 ? -0.8 : 0.8), p[1]]; }), K.bank, 1); B.poly(BIG, K.waterEdge, 1); B.poly(inset(BIG, 0.5), K.water, 1); B.poly(inset(BIG, 3.2), K.deep, 1.06);
     var gard = (ctx.gardens || []).map(function(g, n){ return { i: n, p: g.poly.map(ctx.toWorld), rot: (g.rot || 0) * Math.PI / 180 }; });
-    FIELDS.forEach(function(d, n){ field(B, d, n, lite, gard); });
+    CELLS = []; FIELDS.forEach(function(d, n){ field(B, d, n, lite, gard); }); API.cells = CELLS; CELLS = null;
     STRIPS.forEach(function(s){ if (s[0] === 'road' || s[0] === 'concrete') B.strip(s[2], s[1] + 0.22, K.wallD, 0.97); if (s[0] === 'path') B.strip(s[2], s[1] + 0.16, K.pathM, 1, s[3] && s[3] + 0.09, s[4]); });
     STRIPS.forEach(function(s){ if (s[0] !== 'bank') B.strip(s[2], s[1], K[s[0]], 1, s[3], s[4]); });
     [[-17, -4.6], [-27, -2.1], [18, -7.6], [26, 6], [26.7, 22], [40, -30], [46, 6], [51, 36], [44, -50], [39, -8], [48, 20]].forEach(function(p){ for (var e = 0; e < 4; e++){ var x = p[0] + (r() - 0.5) * (p[0] > 30 ? 9 : 1.2), z = p[1] + (e - 1.5) * (p[0] > 30 ? 2 : 0.32); B.seg([x, z], [x + 0.5 + r() * 0.8, z + 0.02], 0.05, K.rail, 1); } });   // 잔물결
@@ -354,7 +359,8 @@
     HOUSES.forEach(function(h, n){ house(sec(h[0], h[1]), h, lite, n); }); TUNNELS.forEach(function(t){ tunnel(sec(t[0], t[1]), t); }); bridge(Q4[0]);
     var ROADS = STRIPS.filter(function(s){ return s[0] !== 'bank' && s[0] !== 'waterEdge'; }).map(function(s){ return { w: s[1] / 2 + 0.35, L: smooth(s[2], 2) }; });
     function free(x, z, t){ if (Math.abs(x) < hw + 0.5 && Math.abs(z) < hd + 0.5) return false; if (t !== 'r' && pip(x, z, BIG)) return false; return !ROADS.some(function(R){ for (var e = 1; e < R.L.length; e++){ var a = R.L[e - 1], b = R.L[e], dx = b[0] - a[0], dz = b[1] - a[1], u = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(x - a[0] - dx * u, z - a[1] - dz * u) < R.w) return true; } return false; }); }
-    TREES.forEach(function(t){ var step = t[1] * (lite ? 1.9 : 1), L = smooth(t[3], 0.5), run = 0; for (var e = 1; e < L.length; e++){ run += Math.hypot(L[e][0] - L[e - 1][0], L[e][1] - L[e - 1][1]); if (run < step) continue; run = -r() * step * 0.4; var x = L[e][0] + (r() - 0.5) * 2 * t[2], z = L[e][1] + (r() - 0.5) * 2 * t[2]; if (!free(x, z, t[0])) continue; tree(sec(x, z), t[0], x, z, (t[0] === 'b' ? 0.95 : 1) * (0.85 + r() * 0.5), r); nTree++; } });
+    API.walk = { trees: [], water: STRIPS.filter(function(s){ return s[0] === 'stream'; }).map(function(s){ return { w: s[1], L: smooth(s[2], 1) }; }), rects: HOUSES.map(function(h){ return { x: h[0], z: h[1], w: h[2] + 0.4, d: h[3] + 0.4, a: h[5] * Math.PI / 180 }; }).concat(TUNNELS.map(function(t){ return { x: t[0], z: t[1], w: t[2], d: t[3], a: t[4] * Math.PI / 180 }; })) };   // 걷기 격자(js/outside.js)가 피할 것
+    TREES.forEach(function(t){ var step = t[1] * (lite ? 1.9 : 1), L = smooth(t[3], 0.5), run = 0; for (var e = 1; e < L.length; e++){ run += Math.hypot(L[e][0] - L[e - 1][0], L[e][1] - L[e - 1][1]); if (run < step) continue; run = -r() * step * 0.4; var x = L[e][0] + (r() - 0.5) * 2 * t[2], z = L[e][1] + (r() - 0.5) * 2 * t[2]; if (!free(x, z, t[0])) continue; tree(sec(x, z), t[0], x, z, (t[0] === 'b' ? 0.95 : 1) * (0.85 + r() * 0.5), r); nTree++; if (t[0] === 'b' || t[0] === 'p') API.walk.trees.push([x, z]); } });
     var pm = new T.MeshLambertMaterial({ vertexColors: true });
     Q4.forEach(function(b, n){ if (b.k.length) ctx.scene.add(b.mesh(pm, 'v4landprops' + n)); if (b.leaf.k.length) ctx.scene.add(leafy(b.leaf.mesh(pm, 'v4landleaf' + n))); if (b.twig.k.length) ctx.scene.add(leafy(b.twig.mesh(pm, 'v4landtwig' + n), true)); });
     /* (4) 먼 산 — 안쪽(보는 사람 쪽) 비탈만 그려서, 카메라 앞쪽 산은 저절로 안 보인다 */
@@ -374,5 +380,5 @@
   }
   function bare(h){ var B = new Bag(), r = rng(Math.round(h * 977)), s = h / 1.95; FINE = 2; cone(B, 0, 0, 0.95 * s, 0, 0.15 * s, 0.08 * s, 8, K.trunk, 1); branches(B, 0, 0, s, r); FINE = 1; var m = B.mesh(API.last.mat, 'v4bare', true); m.castShadow = true; m.matrixAutoUpdate = true; return m; }
   function season(p, leaves){ Object.keys(PAL0).forEach(function(k){ PAL[k] = (p && p[k]) || PAL0[k]; }); LEAF_ON = !!leaves; LEAF.forEach(function(m){ m.visible = LEAF_ON !== m.userData.twig; }); ALL.forEach(colors); }
-  var API = window.V4LAND = { trees: trees, bare: bare, season: season, last: null, build: build, PAL: PAL, info: null };
+  var API = window.V4LAND = { trees: trees, bare: bare, season: season, last: null, walk: null, cells: [], build: build, PAL: PAL, info: null };
 })();

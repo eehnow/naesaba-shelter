@@ -2022,12 +2022,14 @@
 <script>window.MAP2D_ON = (new URLSearchParams(location.search).get('map2d') !== '0');</script>
 <script src="js/map2d-live.js?v=m2l3"></script>
 <!-- 12-30: 판 바깥 넓은 들판(풍경 전용) -->
-<script src="js/land.js?v=3"></script>
+<script src="js/land.js?v=4"></script>
 <!-- 12-30: 사계절 -->
 <script src="js/season.js?v=3"></script>
 <script src="js/today.js?v=2"></script>
+<script src="js/outside.js?v=1"></script>
+<script src="js/plants-lod.js?v=1"></script>
 <!-- 12-30: 안 움직이는 건물·펜스 묶어 그리기 -->
-<script src="js/batch.js?v=2"></script>
+<script src="js/batch.js?v=3"></script>
 <!-- 12-30: 아이들이 나를 알아보기 (댓글 기억 · 이름 부르기 · 말투별 반응) -->
 <script src="js/bond.js?v=2"></script>
 <script>
@@ -2870,6 +2872,7 @@
   function buildHorizon(){   // 12-30: 바깥 들판·물길·마을·먼 산은 js/land.js 한 곳에서 만든다
     V4HZ.hw = CO.W / 2; V4HZ.hd = CO.D / 2;
     var ld = window.V4LAND.build({ scene: S.scene, hw: V4HZ.hw, hd: V4HZ.hd, tier: V4Q.tier, riverMat: S.riverMat, gardens: L.gardens, toWorld: function(p){ return [wx(p[0]), wz(p[1])]; } });
+    window.V4LAND.cells.forEach(function(c){ L.gardens.push({ id: c.id, garden: 'X', kind: 'field', rot: c.rot, poly: c.p.map(function(p){ return [p[0] * CO.ws + CO.cx, p[1] * CO.ws + CO.cy]; }) }); });   // 12-30: 이어진 밭도 농사 칸 (새 id 만 더한다 — 옛 칸과 저장은 그대로)
     V4HZ.skirt = ld.skirt; V4HZ.hills = ld.hills; V4HZ.hillsN = ld.hillsN; V4HZ.far = V4HZ.near + ld.fogSpan;
   }
 
@@ -4122,6 +4125,10 @@
     if (S.tex && S.tex.ground) v4TexRedraw(S.tex.ground, function(){ return paintGround(L); }, v36ClayOverlay);
     if (_snowMat) _snowMat.visible = name === 'winter';
     v4SeasonWild(); window.V4TODAY.refresh(); if (S.time) applyTime(S.time);
+  }
+  function v4OutInit(){
+    window.V4OUT.init({ ready: function(){ return NAV.ready && !!NAV.reach; }, inner: function(x, z){ return navInner(x, z) && !navSoftAt(x, z) && !(FENCE_POLY && pipW(x, z, FENCE_POLY)); }, fenced: function(x, z){ return !!(FENCE_POLY && pipW(x, z, FENCE_POLY)); },
+      gate: function(){ var cx = 0, cz = 0, n = FENCE_POLY.length; FENCE_POLY.forEach(function(p){ cx += p[0] / n; cz += p[1] / n; }); var dx = GATE_MID.x - cx, dz = GATE_MID.z - cz, l = Math.hypot(dx, dz) || 1; return { x: GATE_MID.x + dx / l * 1.3, z: GATE_MID.z + dz / l * 1.3 }; } });
   }
   function v4TodayInit(){
     window.V4TODAY.init({ scene: S.scene, low: V4Q.tier === 'low', pt: 1 / Math.tan(S.camera.fov * Math.PI / 360), fence: L.fence.polygon.map(function(p){ return [wx(p[0]), wz(p[1])]; }),
@@ -6124,10 +6131,7 @@
         }
       }
     }
-    var hw = CO.W / 2 - 0.45, hd = CO.D / 2 - 0.45;
-    px = Math.max(-hw, Math.min(hw, px));
-    pz = Math.max(-hd, Math.min(hd, pz));
-    return [px, pz];
+    return window.V4OUT.hold(x, z, px, pz);   // 12-30: 판 끝에서 멈추지 않고 바깥 들판까지
   }
   // v3.4 (#17): 운영자 소품·고정 데코의 원형 충돌 반경을 실측 bbox 로 다시 계산
   function rebuildPropColliders(){
@@ -6284,8 +6288,9 @@
     return j * NAV.nx + i;
   }
   function navCellXZ(idx){ var i = idx % NAV.nx, j = (idx - i) / NAV.nx; return { x: NAV.x0 + (i + 0.5) * NAV.cell, z: NAV.z0 + (j + 0.5) * NAV.cell }; }
-  function navFree(x, z){ var k = navIdx(x, z); return k >= 0 && !NAV.blk[k]; }
-  function navReachable(x, z){ var k = navIdx(x, z); return k >= 0 && !NAV.blk[k] && (!NAV.reach || NAV.reach[k] === 1); }
+  function navFree(x, z){ if (window.V4OUT.is(x, z)) return window.V4OUT.ok(x, z); var k = navIdx(x, z); return k >= 0 && !NAV.blk[k]; }
+  function navInner(x, z){ var k = navIdx(x, z); return k >= 0 && !NAV.blk[k] && (!NAV.reach || NAV.reach[k] === 1); }
+  function navReachable(x, z){ if (window.V4OUT.is(x, z)) return window.V4OUT.ok(x, z); var k = navIdx(x, z); return k >= 0 && !NAV.blk[k] && (!NAV.reach || NAV.reach[k] === 1); }
   /* 12-29: 화단·텃밭(F-01~F-08) 월드 사각형 — 충돌 벽 대신 길찾기 비용(NAV.soft)에만 쓴다 */
   var _plotRects = null;
   function v4PlotRects(){
@@ -6469,6 +6474,7 @@
   // 최종 경로: 막힌 목표는 가장 가까운 '도달 가능' 자유 셀로 보정 → 직선 가능하면 그대로 → A* → 폴백
   function planRoute(fx, fz, tx, tz){
     if (!NAV.ready) return planRouteOld(fx, fz, tx, tz);
+    if (window.V4OUT.is(fx, fz) || window.V4OUT.is(tx, tz)){ var ro = window.V4OUT.route(fx, fz, tx, tz, planRoute); if (ro && ro.length) return ro; }   // 12-30: 판 바깥 들판 (js/outside.js)
     var gt = { x: tx, z: tz };
     if (!navReachable(tx, tz)){
       var gi = navNearestFree(tx, tz, 40, true);
@@ -8413,8 +8419,7 @@ cat:[
     if (typeof v4HardBusy === 'function' && !S._arriving && !S._v4NoDetour && v4HardBusy() && !v4EscortActive()) return null;   // 산책·에스코트 중에도 이동 허용 (에스코트는 끊지 않음)
     if (MOVE_ON && !S._arriving && v4WorkCancel()) toast('하던 일을 멈췄어요');   // 3차 모션: 작업 중 이동 = 보상 없이 취소
     if (S.strolling && !S._v4NoDetour) stopStroll(true);   // v3.5: 탭 이동은 산책 복귀 연출 없이 바로 전환
-    var hw = CO.W / 2 - 0.6, hd = CO.D / 2 - 0.6;
-    x = Math.max(-hw, Math.min(hw, x)); z = Math.max(-hd, Math.min(hd, z));
+    if (window.V4OUT.is(x, z)){ var so = window.V4OUT.snap(x, z); if (so){ if (so.moved && Math.hypot(so.x - x, so.z - z) > 1.2) toast('거기는 갈 수 없어서 가까운 데까지 가요'); x = so.x; z = so.z; } }
     if (v36InRiver(x, z) && !v36InRiver(S.human.root.position.x, S.human.root.position.z)){   // v3.6 (#16): 봉성포천 진입 차단
       var ni = NAV.ready ? navNearestFree(x, z, 40, true) : -1;
       if (ni >= 0){ var nc = navCellXZ(ni); x = nc.x; z = nc.z; }
@@ -12147,6 +12152,7 @@ cat:[
       if (slot.stage !== stage || slot.seq !== seq || slot.mesh) return;   // 9차 ④: 이미 그려졌으면 재시도분은 버림 (중복 0)
       try {
         var tp = v36PlantTpl(key, gltf); if (!tp) return;
+        var tris0 = tp.tris0 || (tp.tris0 = (tp.geo.index ? tp.geo.index.count : tp.geo.attributes.position.count) / 3); tp.key = key; window.V4PLOD.prep(key, tp);   // 줄 수는 원래 모델 무게로 정해 예전과 같게
         var isTree = /^(ult_)?tree_/.test(key), isUlt = key.indexOf('ult_') === 0;
         var isSmall = /^(flower_|crop_strawberry)/.test(key);
         var isBed = slot.bed.kind === 'flower';
@@ -12159,7 +12165,6 @@ cat:[
         else if (isSmall) N = cell > 1 ? 5 : 4;
         else N = cell > 1 ? 4 : 2;
         // v3.7 (#46/#61): 모델 삼각형 예산 — 슬롯당 최대 ~20만 tris (stage_3_bud 145k·밥 46k 같은 무거운 모델은 N 자동 축소)
-        var tris0 = tp.geo.index ? (tp.geo.index.count / 3) : ((tp.geo.attributes.position ? tp.geo.attributes.position.count : 0) / 3);
         var budget = stage === 3 ? 170000 : 200000;
         var maxN = Math.max(1, Math.floor(Math.sqrt(Math.max(1, Math.floor(budget / Math.max(1, tris0))))));
         if (V36GRID_KEEP[key]) maxN = Math.min(maxN, V36GRID_KEEP[key]);
@@ -12170,7 +12175,7 @@ cat:[
         var scOf = function(step){ return th ? th / tp.sy * step / cell : Math.min(step * 1.14 / wide, maxH / tp.sy); };
         var fit = v4PlantSpots(slot, cell, N, function(step){ return scOf(step) * wide / 2; });
         var count = fit.at.length;
-        var inst = new THREE.InstancedMesh(tp.geo, tp.mat, count);
+        var inst = new THREE.InstancedMesh(window.V4PLOD.near(tp), tp.mat, count);
         inst.castShadow = false; inst.receiveShadow = false; inst.frustumCulled = false;
         var scFit = scOf(fit.step);
         if (stage === 4 && day === 6) scFit *= 0.82;   // 6일차: 덜 여문 모습
@@ -12188,7 +12193,7 @@ cat:[
         inst.instanceMatrix.needsUpdate = true;
         var inner = new THREE.Group(); inner.add(inst);
         inner.rotation.y = -deg(slot.bed.rot || 0);   // v3.8 (#72): 화단·논밭 로컬 가로·세로 축에 100% 직각 바둑판 정렬
-        inner.userData.wind = 1; inner.userData.v36day = day;
+        inner.userData.wind = 1; inner.userData.v36day = day; inner.userData.lod = { key: key, tp: tp, inst: inst };
         slot.anchor.add(inner); slot.mesh = inner;
         inner.scale.setScalar(0.10);
         P2.fx.push({ obj: inner, t: 0, dur: 0.42, from: 0.10, to: 1, kind: 'scale' });
@@ -13130,14 +13135,14 @@ cat:[
   // v3.6 (2026-12-25) — 바람 셰이더 · 클레이 질감 · 동숲 오브제 8 · A안 맵 글씨 · 2D 미니맵 좌표
   // ============================================================
   var V36WIND = { uTime: { value: 0 }, uB: { value: new THREE.Vector3(0, -99, 0) }, uB2: { value: new THREE.Vector3(0, -99, 0) }, patched: 0 };
-  function v36WindPatch(mat, scale, height){
+  function v36WindPatch(mat, scale, height, crop){   // crop = 심은 작물: 계절이 바뀌어도 제 색 그대로
     if (mat.__v36wind) return mat;
     var m = mat.clone(); m.__v36wind = true;
     var uInvH = { value: 1 / Math.max(0.05, height) };
     var uAmp = { value: 0.055 / Math.max(0.0001, scale) };
     m.onBeforeCompile = function(sh){
       sh.uniforms.uTime = V36WIND.uTime; sh.uniforms.uBrush = V36WIND.uB; sh.uniforms.uBrush2 = V36WIND.uB2;
-      sh.uniforms.uInvH = uInvH; sh.uniforms.uAmp = uAmp; window.V4SEASON.shader(sh);
+      sh.uniforms.uInvH = uInvH; sh.uniforms.uAmp = uAmp; if (!crop) window.V4SEASON.shader(sh);
       sh.vertexShader = 'uniform float uTime; uniform vec3 uBrush; uniform vec3 uBrush2; uniform float uInvH; uniform float uAmp;\n' + sh.vertexShader.replace('#include <begin_vertex>', [
         '#include <begin_vertex>',
         '{',
@@ -13154,7 +13159,7 @@ cat:[
         '}'
       ].join('\n'));
     };
-    m.customProgramCacheKey = function(){ return 'v36wind'; };
+    m.customProgramCacheKey = function(){ return crop ? 'v36windcrop' : 'v36wind'; };
     m.needsUpdate = true;
     V36WIND.patched++;
     return m;
@@ -13166,7 +13171,7 @@ cat:[
       o.userData.__windDone = true;
       var box = new THREE.Box3().setFromObject(o); var sz = box.getSize(new THREE.Vector3());
       var sc = 1; try { sc = o.getWorldScale(new THREE.Vector3()).x || 1; } catch (e) {}
-      o.traverse(function(n){ if (n.isMesh && n.material && n.material.isMeshStandardMaterial){ var hh0 = sz.y / Math.max(0.0001, sc); if (n.isInstancedMesh && n.geometry){ if (!n.geometry.boundingBox) n.geometry.computeBoundingBox(); var gb0 = n.geometry.boundingBox; if (gb0) hh0 = Math.max(0.05, gb0.max.y - gb0.min.y); } n.material = v36WindPatch(n.material, sc, Math.max(0.05, hh0)); } });
+      o.traverse(function(n){ if (n.isMesh && n.material && n.material.isMeshStandardMaterial){ var hh0 = sz.y / Math.max(0.0001, sc); if (n.isInstancedMesh && n.geometry){ if (!n.geometry.boundingBox) n.geometry.computeBoundingBox(); var gb0 = n.geometry.boundingBox; if (gb0) hh0 = Math.max(0.05, gb0.max.y - gb0.min.y); } n.material = v36WindPatch(n.material, sc, Math.max(0.05, hh0), o.userData.v36day != null); } });
     });
   }
   var V36CLAY = { done: false, img: null };
@@ -22209,6 +22214,7 @@ cat:[
     updateRain(dt);   // v3.5: 비 입자
     window.V4SEASON.tick(dt, S.controls.target.x, S.controls.target.z);   // 꽃잎·낙엽
     window.V4TODAY.tick(dt);   // 오늘의 볼거리·발견
+    window.V4PLOD.tick(dt);   // 작물: 화면 안만 · 멀리는 단순하게
     if (typeof v35Update === 'function') v35Update(dt, now);   // v3.5: 로스터 LOD · 목줄 · 동행 · 자연물 · 이름표 · 새 옷
     if (MOVE_ON){ try { Movement.work.tick(dt); Movement.tick(dt, v4WalkHeld()); } catch (eMvT) {} }   // 1단계 코어: 사람 → 동행견 순서로 이번 프레임 transform 단일 기록
     if (window.V4BOND){ try { V4BOND.tick(dt, now); } catch (eBo) { window.__bondErr = String(eBo && eBo.stack || eBo); } }   // 12-30: 뛰어오는 아이
@@ -23028,6 +23034,8 @@ cat:[
         };
         try { v52Init(); } catch (eV52) {}   // v52: 실내 출입 (사무실 · 쪼꼬미방 · 꼬물이방 · 고양이방)
         try { window.V4SEASON.particles(S.scene, V4Q.tier === 'low', 1 / Math.tan(S.camera.fov * Math.PI / 360)); window.V4SEASON.on(v4SeasonApply); } catch (eSea) {}
+        try { window.V4PLOD.init({ scene: S.scene, slots: function(){ return P2.slots; }, camera: function(){ return S.camera; }, target: function(){ return S.controls.target; }, low: function(){ return V4Q.tier === 'low'; }, height: function(){ return v4LayoutSize().h || window.innerHeight; } }); } catch (ePo) {}   // 작물 가볍게 (js/plants-lod.js)
+        try { v4OutInit(); } catch (eOt) {}   // 판 바깥 걷기 (js/outside.js)
         try { v4TodayInit(); } catch (eTd) {}   // 오늘의 볼거리 (js/today.js)
         try { v4BatchStill(); } catch (eBt) {}   // 12-30: 문·유리·흐려지는 벽을 뺀 건물을 재질별로 묶는다
         window.__ready = true;

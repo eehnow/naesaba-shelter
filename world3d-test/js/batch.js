@@ -73,6 +73,7 @@
   }
   /* 작은 자연물 모형의 삼각형 솎기 — 같은 칸(크기 1/n)·같은 그림 조각의 점을 하나로 모은다.
      점 자료(그림 자리·법선)는 그대로 두고 삼각형 목록만 새로 쓰므로 색과 무늬가 남는다. 모양당 한 번만. */
+  function thinCopy(g, n){ var c = new window.THREE.BufferGeometry(), k; for (k in g.attributes) c.setAttribute(k, g.attributes[k]); if (g.index) c.setIndex(g.index); return thin(c, n); }   // 점 자료를 같이 쓰는 단순한 사본
   function thin(g, n){
     var T = window.THREE, p = g.attributes.position, uv = g.attributes.uv, ix = g.index, c = ix ? ix.count : p.count, map = {}, of = new Uint32Array(p.count), I = [], seen = {}, i, j;
     if (g.userData.thin || c / 3 < 400) return g; g.userData.thin = c / 3; g.computeBoundingBox();
@@ -87,7 +88,7 @@
     }
     g.setIndex(I); return g;
   }
-  var API = window.V4BATCH = { info: null, build: build, lite: lite, thin: thin,
+  var API = window.V4BATCH = { info: null, build: build, lite: lite, thin: thin, thinCopy: thinCopy,
     open: function(root){ if (OPEN.indexOf(root) < 0){ OPEN.push(root); each(root, true); } },
     close: function(){ OPEN.forEach(function(r){ each(r, false); }); OPEN = []; } };
 })();
