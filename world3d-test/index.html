@@ -2003,6 +2003,7 @@
 <script src="vendor/GLTFLoader.js?v=3.5"></script>
 <script src="vendor/meshopt_decoder.js?v=3.5"></script>
 <script src="vendor/OrbitControls.js?v=3.5"></script>
+<script src="js/pet-coats.js?v=1"></script>
 <script src="assets/anim/anim_pack_retarget.js?v=p24f"></script>
 <script src="assets/anim/ground_clip.js?v=1230b"></script>
 <!-- 1단계 모듈 분리(2026-12-28): 일반 script 태그 · 저장 형식 v:1 유지 · 로드 실패/legacy 플래그 시 본문 폴백 -->
@@ -4701,6 +4702,7 @@
     try { clearTimeout(ctxNotice._timer); ctxNotice(false); } catch (e0) {}
     try { if (S.renderer && S.renderer.shadowMap) S.renderer.shadowMap.needsUpdate = true; } catch (e1) {}
     try { onResize(); } catch (e2) {}
+    if (window.PetCoats) PetCoats.reset();   // 털무늬 다시 굽기
     v4GroundHealSoon('ctx');   // 14차 ⑤
     try {
       if (S.ready && !document.hidden){
@@ -10985,52 +10987,34 @@ cat:[
     gltf.__sil = wrap;
     return wrap;
   }
-  // v3.6: 품종·이로치·무지개 오팔 v2 텍스처(17종) — material.map 교체 (GLTF UV 규칙 flipY=false · sRGB)
-  function v35VariantFor(name, type, kkey){
-    var h = v35Hash((name || '') + '|' + (kkey || ''));
-    if (type === 'bichon'){
-      if (h % 41 === 0) return { v: 'bichon_irochi_rosegold', dir: 'bichon', iro: 1 };
-      if (h % 37 === 0) return { v: 'bichon_irochi_lavender', dir: 'bichon', iro: 1 };
-      return { v: (h % 2 ? 'bichon_cream' : 'bichon_apricot'), dir: 'bichon' };
-    }
-    if (type === 'cat_chubby'){
-      if (h % 43 === 0) return { v: 'cat_irochi_rainbow_opal', dir: 'cat', iro: 1 };
-      if (h % 37 === 0) return { v: 'cat_irochi_rosegold', dir: 'cat', iro: 1 };
-      if (h % 31 === 0) return { v: 'cat_irochi_lavender', dir: 'cat', iro: 1 };
-      return { v: ['cat_calico', 'cat_mackerel', 'cat_tuxedo', 'cat_white'][h % 4], dir: 'cat' };
-    }
-    if (h % 47 === 0) return { v: 'dog_irochi_rainbow_opal', dir: 'dog', iro: 1 };
-    if (h % 41 === 0) return { v: 'dog_irochi_gold24k', dir: 'dog', iro: 1 };
-    if (h % 37 === 0) return { v: 'dog_irochi_mint', dir: 'dog', iro: 1 };
-    if (h % 31 === 0) return { v: 'dog_irochi_pearl', dir: 'dog', iro: 1 };
-    return { v: ['dog_cream_hwanggu', 'dog_spotted'][h % 2], dir: 'dog' };
+  /* 털무늬 (2026-12-30): 이름 + 견사로 정한 무늬를 몸 위에 바로 계산해 입힌다 (js/pet-coats.js · 모든 몸 공통).
+     같은 아이는 늘 같은 무늬 · 바로 옆 아이와 몸도 무늬도 같으면 다시 뽑는다 · 드문 이로치 확률은 예전 그대로 */
+  var V4COAT = null;
+  function v4CoatIro(h, type){
+    if (type === 'bichon') return h % 41 === 0 ? 'rosegold' : (h % 37 === 0 ? 'lavender' : '');
+    if (type === 'cat_chubby') return h % 43 === 0 ? 'opal' : (h % 37 === 0 ? 'rosegold' : (h % 31 === 0 ? 'lavender' : ''));
+    return h % 47 === 0 ? 'opal' : (h % 41 === 0 ? 'gold' : (h % 37 === 0 ? 'mint' : (h % 31 === 0 ? 'pearl' : '')));
   }
-  function v35ApplyVariant(root, variant, done){
-    if (!variant) return false;
-    // v3.6 fix: 이로치 v3 텍스처 17종은 baekgu_rigged_v5 / cat_cheese_rigged_v4 / bichon_rigged_v4 원본 UV 아틀라스 전용 — pets16 16체형(pets16_*_material)에는 절대 덮지 않는다 (자기 원본 텍스처 유지)
-    var uvMat = variant.dir === 'bichon' ? 'bichon_v4_material' : (variant.dir === 'cat' ? 'cat_cheese_v4_material' : 'baekgu_v3_material');
-    var uvOk = false; root.traverse(function(o){ if (o.isMesh && o.material && o.material.name === uvMat) uvOk = true; });
-    if (!uvOk) return false;
-    var url = 'assets/pet_textures_irochi_v3/' + variant.dir + '/' + variant.v + '.webp';
-    var apply = function(tex){
-      if (!tex) return;
-      root.traverse(function(o){
-        if (o.isMesh && o.material && o.material.name === uvMat){
-          o.material = o.material.clone();
-          o.material.map = tex; o.material.needsUpdate = true;
-        }
+  function v35VariantFor(name, type, kkey){
+    if (!window.PetCoats) return null;
+    if (!V4COAT){
+      V4COAT = {}; var last = [];
+      Object.keys(KENNEL_ROSTER).forEach(function(k){
+        KENNEL_ROSTER[k].forEach(function(nm){
+          var ty = v35PetTypeFor(nm, k), h = v35Hash(nm + '|' + k), iro = v4CoatIro(h, ty), c = null;
+          for (var t = 0; t < 6; t++){
+            c = PetCoats.pick(ty, (h + t * 7919) >>> 0);
+            if (!last.some(function(q){ return q[0] === ty && q[1] === c.id; })) break;
+          }
+          last.push([ty, c.id]); if (last.length > 4) last.shift();
+          V4COAT[nm + '|' + k] = iro ? { id: 'iro_' + iro, seed: h, iro: 1 } : c;
+        });
       });
-      if (variant.iro) root.traverse(function(o){ if (o.isMesh && o.material && o.material.name === uvMat && o.material.emissive){ o.material.emissive = new THREE.Color('#fff1c9'); o.material.emissiveMap = tex; o.material.emissiveIntensity = 0.16; } });
-      try { v36BrightenAnimal(root, variant.dir === 'cat' ? 'cat' : 'dog'); } catch (eBr) {}   // v3.7 (#40)
-      if (done) done();
-    };
-    if (ROSTER.texCache[variant.v]){ apply(ROSTER.texCache[variant.v]); return true; }
-    var tl = new THREE.TextureLoader();
-    tl.load(url + '?v=' + ASSET_V, function(tex){
-      tex.flipY = false; tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4; tex.needsUpdate = true;
-      ROSTER.texCache[variant.v] = tex; apply(tex);
-    }, undefined, function(){});
-    return true;
+    }
+    return V4COAT[(name || '') + '|' + (kkey || '')] || PetCoats.pick(type, v35Hash((name || '') + '|' + (kkey || '')));
+  }
+  function v35ApplyVariant(root, type, variant){
+    try { return !!(variant && window.PetCoats && PetCoats.wear(S.renderer, root, type, variant)); } catch (eCo) { return false; }
   }
   /* ---------- v4.11: 야외 강아지 NPC 옷 입히기 (럭키만 일단 제외) ----------
      기존 assets/pet_items/*.glb 스킨드 액세서리를 NPC 의 같은 뼈대(Hips·Spine·Neck·Head…)에 그대로 바인딩 */
@@ -11210,8 +11194,9 @@ cat:[
     (tpl.animations || []).forEach(function(c){ actions[c.name] = mixer.clipAction(c); });
     if (actions['Idle']){ actions['Idle'].play(); it.cur = actions['Idle']; }
     it.sharp = holder; it.mixer = mixer; it.actions = actions; it.static = false; v4HybAttach(it, tpl, it.type);
-    if (v35ApplyVariant(src, it.variant) && it.variant && it.variant.iro) ROSTER.irochi++;   // v3.6 fix: UV 일치 모델(bichon)만 적용·집계
-    try { v36BrightenAnimal(src, it.type === 'cat_chubby' ? 'cat' : 'dog'); } catch (eBr) {}   // v3.7 (#40) · v3.8 (#64): 세모 전용 톤은 야외 NPC 세모에만
+    it.coatRoot = src;
+    if (v35ApplyVariant(src, it.type, it.variant)){ if (it.variant.iro) ROSTER.irochi++; }
+    else try { v36BrightenAnimal(src, it.type === 'cat_chubby' ? 'cat' : 'dog'); } catch (eBr) {}   // v3.7 (#40): 무늬를 못 입히는 기기는 원래 털 그대로
     ROSTER.sharpReady++;
     return true;
   }
@@ -11602,7 +11587,8 @@ cat:[
         guest.mixer = mixer; guest.actions = actions; v4HybAttach(guest, gltf, guest.type, true);
         if (actions['Idle']){ actions['Idle'].reset().play(); guest.cur = actions['Idle']; }
         else if (actions['Walk']){ actions['Walk'].reset().play(); guest.cur = actions['Walk']; }
-        try { v36BrightenAnimal(guest.root, first.name === '세모' ? 'semo' : (guest.kind === 'cat' ? 'cat' : 'dog')); } catch (eBr) {}
+        guest.coatRoot = src;
+        if (first.name === '세모' || !v35ApplyVariant(src, guest.type, first.variant || v35VariantFor(first.name, first.type, k.id))) try { v36BrightenAnimal(guest.root, first.name === '세모' ? 'semo' : (guest.kind === 'cat' ? 'cat' : 'dog')); } catch (eBr) {}
         guest.ready = true;
       } catch (eG0) {}
     };
@@ -12930,6 +12916,7 @@ cat:[
   // v3.6 (#12): 견사 88마리 전부 흐릿한 실루엣 기본 표시 · 가까운 8마리만 선명한 리깅 3D + 이름 알약
   function v35Lod(){
     var tgt = S.controls ? S.controls.target : null; if (!tgt) return;
+    if (ESCORT.guest && ESCORT.guest.coatRoot && window.PetCoats) PetCoats.keep(S.renderer, ESCORT.guest.coatRoot);   // 산책 나온 아이의 털무늬는 계속 쥐고 있는다
     var list = [];
     ROSTER.dogs.forEach(function(it){
       if (it.npc) return;
@@ -12949,8 +12936,9 @@ cat:[
       if (wantSharp){
         if (!it.sharp && !v35KennelMakeSharp(it)) wantSharp = false;
       }
+      if (wantSharp) sharpN++;
+      if (wantSharp && it.coatRoot && window.PetCoats && !PetCoats.keep(S.renderer, it.coatRoot)) wantSharp = false;   // 털무늬를 다 입힐 때까지는 흐린 모습 그대로 (색이 바뀌는 순간이 안 보이게) · 자리는 차지한 채
       if (wantSharp){
-        sharpN++;
         it.lod = true;
         if (it.sharp) it.sharp.visible = true;
         if (it.sil) it.sil.visible = false;
