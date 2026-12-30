@@ -10430,11 +10430,15 @@ cat:[
     toast(name ? (name + ' 기다리는 견사 쪽으로 이동할게요') : '기다리는 아이 견사 쪽으로 이동할게요');
     return true;
   }
+  function w3dChatWait(){   // 연달아 보내기 막기 (1.4초) — 막혔으면 알려 주고 true
+    if (Date.now() - NET.lastSend >= 1400) return false;
+    (V4.chatOpen ? v4ToastNow : toast)('잠깐! 조금 천천히 보내요', null, 1900, 'chatwait'); return true;   // 자판이 올라와 있으면 바 위에
+  }
   function w3dChatSend(text){
     var txt = String(text == null ? '' : text).trim().slice(0, 200); if (!txt) return false;
     if (!NET.loggedIn || !NET.user){ toast('로그인하고 채팅할 수 있어요'); parentPost({ t: 'w3d:needLogin' }); return false; }
-    var now = Date.now(); if (now - NET.lastSend < 1400){ toast('잠깐! 조금 천천히 보내요'); return false; }
-    NET.lastSend = now;
+    if (w3dChatWait()) return false;
+    NET.lastSend = Date.now();
     sbPost('chat_messages', '', { user_id: NET.user.id, content: txt }, 'return=minimal').then(function(){
       showBubble('human', txt.slice(0, 40), 8000); if (!CHAT_RT.ok) chatPoll(true);
       try { v4ChatLogRender(); } catch (eCL2) {}
@@ -16929,8 +16933,11 @@ cat:[
   function v4ChatToggle(open){
     if ((open === undefined) ? !V4.chatOpen : !!open) v4BarType(); else v4BarClose(false);
   }
-  function v4BarSend(txt){   // 명령이면 바로 실행하고 평소로 · 채팅은 보내졌을 때만 비운다 (로그아웃·너무 빠르면 글씨를 남겨 둔다)
-    if (v4VoiceParse(txt).ok){ v4BarClose(false); return v4VoiceRun(txt).ok; }
+  function v4BarSend(txt){   // 글로 친 말은 명령이어도 항상 채팅에 올린다 · 명령이면 실행하고 평소로 · 채팅은 보내졌을 때만 비운다 (로그아웃·너무 빠르면 글씨를 남겨 둔다)
+    if (v4VoiceParse(txt).ok){
+      if (NET.loggedIn && NET.user && w3dChatWait()) return false;
+      v4BarClose(false); return v4VoiceRun(txt).ok;
+    }
     var ok = v4VoiceRun(txt).sent;
     if (ok) v4BarClose(false);
     return ok;
@@ -16988,7 +16995,7 @@ cat:[
     try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e) {}
     v4BarClose(false);
     try { v4ChatViewportFix(); } catch (e) {}
-    v4VoiceRun(tx);
+    v4VoiceRun(tx, true);   // 버튼처럼 누른 것이라 채팅에는 안 올린다
   }
   /* ============ 11차 ④: 말·글로 시키기 — 명령 파서 + Web Speech ============ */
   var V4VC = {
@@ -17468,17 +17475,21 @@ cat:[
     if (!r.name || (r.via !== 'norm' && r.via !== 'jamo')) return '';
     var nm = v4NameSay(r.name); return nm + (v4HasBatchim(nm) ? '을' : '를') + ' 찾았어요';
   }
-  function v4VoiceRun(text){   // 명령이면 바로 실행(로그인했으면 말풍선·채팅도) · 아니면 채팅만
+  /* 명령이면 바로 실행 · 아니면 채팅만. 글로 친 말은 로그인했으면 항상 채팅에도 올린다.
+     quiet = 목소리·추천 말: 채팅에 올리지 않는다 — 명령은 내 화면에만 잠깐 말풍선, 명령이 아니면 입력칸에 넣어 직접 [↑] 로 보내게 한다 */
+  function v4VoiceRun(text, quiet){
     var txt = String(text == null ? '' : text).trim().slice(0, 120), r = v4VoiceParse(txt), o = { ok: r.ok, kind: r.kind, dogId: r.dogId, name: r.name, sim: r.sim, via: r.via || '', done: false, sent: false };
     if (!txt) return o;
     if (r.ok){
       try { v4ToastDropTips(); } catch (e0) {}
+      if (quiet){ try { showBubble('human', txt.slice(0, 40), 1500); } catch (eQb) {} }
       var fd = v4VcFound(r), map = fd && window.Map2dLive && Map2dLive.isOpen();
       if (fd){ if (r.kind === 'info') v4ToastOver(fd, 1500, 'vcfound'); else if (!map) v4ToastFirst(fd, 1500, 'vcfound'); }
       try { o.done = !!v4VoiceAct(r); } catch (e) {}
       if (map && r.kind !== 'info'){ var mt = Map2dLive.probe().toast; v4Toast(fd + (mt ? ' · ' + mt : ''), null, 2600, 'vcfound'); }   // 2D 안내는 한 번에 한 줄이라 합쳐서
-      if (NET.loggedIn && NET.user && Date.now() - NET.lastSend >= 1400){ try { o.sent = !!w3dChatSend(txt); } catch (e2) {} }   // 비로그인·연속 실행이면 조용히 행동만
-    } else { try { o.sent = !!w3dChatSend(txt); } catch (e3) {} }
+      if (!quiet && NET.loggedIn && NET.user){ try { o.sent = !!w3dChatSend(txt); } catch (e2) {} }   // 비로그인이면 행동만
+    } else if (quiet) v4BarType(txt);
+    else { try { o.sent = !!w3dChatSend(txt); } catch (e3) {} }
     return o;
   }
   /* --- 마이크(Web Speech) --- */
@@ -17508,7 +17519,7 @@ cat:[
   function v4MicFinal(text){   // 말이 끝났다 → 평소 바로 돌아가고 바로 실행 (아이 찾는 중이면 그 이름으로 찾는다)
     if (V4PICK.on){ v4MicDrop(true); v4PickOpen(text); return; }
     v4MicDrop(true); v4BarClose(false);
-    if (String(text || '').trim()) v4VoiceRun(text);
+    if (String(text || '').trim()) v4VoiceRun(text, true);
   }
   function v4MicStart(){
     if (V4BAR.mode === 'listening') return;
@@ -17548,7 +17559,7 @@ cat:[
     var t = v4MicText(), tk = V4MIC.token; v4MicDrop(false);
     V4MIC.late = tk; V4MIC.lateText = t.slice(0, 120); v4BarType(t);
   }
-  function v4MicSend(){ var t = v4MicText(); v4MicDrop(false); if (V4PICK.on){ v4PickOpen(v4PickHeard([t])); return; } v4BarClose(false); if (t) v4VoiceRun(t); }   // [↑] 지금까지 들은 말로 바로
+  function v4MicSend(){ var t = v4MicText(); v4MicDrop(false); if (V4PICK.on){ v4PickOpen(v4PickHeard([t])); return; } v4BarClose(false); if (t) v4VoiceRun(t, true); }   // [↑] 지금까지 들은 말로 바로
   function v4BarInit(){
     var f = v4Dom('v4bar'), i = v4Dom('v4-chat-input'); if (!f || !i) return;
     /* 바 안 버튼을 누를 때 입력 포커스가 먼저 풀려 버튼이 바뀌는 것을 막는다 */
