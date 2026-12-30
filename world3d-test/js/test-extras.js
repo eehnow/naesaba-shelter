@@ -7,7 +7,7 @@
       화면에 떠 있는 것보다 새것이 올라가 있으면 한 번 새로고침(같은 버전으로 두 번 새로고침하지 않음).
       모델·스크립트는 주소의 ?v= 와 서버 캐시 확인(304)으로 바뀐 것만 다시 받음.
    2) "업데이트 12-30 12:40" (한국 시간) 표시 — 월드 테스트는 메뉴(≡) 맨 아래, 3D 스튜디오는 왼쪽 위.
-   3) 월드 테스트 메뉴에 "3D 스튜디오" 버튼 · 3D 스튜디오 왼쪽 위에 "‹ 월드" 버튼(월드 테스트로). */
+   3) 월드 테스트 메뉴에 "3D 스튜디오" 버튼과 "계절" 버튼 · 3D 스튜디오 왼쪽 위에 "‹ 월드" 버튼(월드 테스트로). */
 (function(){
   'use strict';
   var me = document.currentScript;
@@ -51,6 +51,13 @@
     b.setAttribute('role', 'menuitem'); b.textContent = '3D 스튜디오';
     b.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); location.href = 'run/'; });
     list.appendChild(b);
+    if (window.V4SEASON){                             /* 계절 바꿔 보기 — 누를 때마다 날짜대로 → 봄 → 여름 → 가을 → 겨울 (이 폰에만 기억) */
+      var SE = window.V4SEASON, q = document.createElement('button');
+      q.type = 'button'; q.className = 'v4d-item'; q.id = 'w3dtSeason'; q.setAttribute('role', 'menuitem');
+      var label = function(){ q.textContent = '계절: ' + (SE.auto() ? '날짜대로 (' + SE.ko[SE.byDate()] + ')' : SE.ko[SE.now()]); };
+      q.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); var i = SE.auto() ? -1 : SE.names.indexOf(SE.now()); SE.set(i + 1 < SE.names.length ? SE.names[i + 1] : ''); label(); });
+      label(); list.appendChild(q);
+    }
     var s = stampText();
     if (s){
       var p = document.createElement('div');
