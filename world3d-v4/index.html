@@ -2003,6 +2003,7 @@
 <script src="vendor/GLTFLoader.js?v=3.5"></script>
 <script src="vendor/meshopt_decoder.js?v=3.5"></script>
 <script src="vendor/OrbitControls.js?v=3.5"></script>
+<script src="js/pet-coats.js?v=1"></script>
 <script src="assets/anim/anim_pack_retarget.js?v=p24f"></script>
 <script src="assets/anim/ground_clip.js?v=1230c"></script>
 <!-- 1단계 모듈 분리(2026-12-28): 일반 script 태그 · 저장 형식 v:1 유지 · 로드 실패/legacy 플래그 시 본문 폴백 -->
@@ -4805,6 +4806,7 @@
     try { clearTimeout(ctxNotice._timer); ctxNotice(false); } catch (e0) {}
     try { if (S.renderer && S.renderer.shadowMap) S.renderer.shadowMap.needsUpdate = true; } catch (e1) {}
     try { onResize(); } catch (e2) {}
+    if (window.PetCoats) PetCoats.reset();   // 털무늬 다시 굽기
     v4GroundHealSoon('ctx');   // 14차 ⑤
     try {
       if (S.ready && !document.hidden){
@@ -5296,7 +5298,7 @@
   // ============================================================
   // characters (binary GLB, replaceable asset files)
   // ============================================================
-  var ASSET_V = '3.6.0';   // v3.6 (2026-12-25): 16체형 리깅 · 이로치 v2 · 동숲 오브제 8 · 클레이 질감 6 · 2D 라벨 도면
+  var ASSET_V = '3.6.2';   // v3.6 (2026-12-25): 16체형 리깅 · 이로치 v2 · 동숲 오브제 8 · 클레이 질감 6 · 2D 라벨 도면
   /* v4.9: 백그라운드 → 복귀 때 Chrome 이 잠깐 끊는 소켓 때문에 생기는 'Failed to fetch' 대응 —
      실패하면 800ms → 1800ms 간격으로 2번 더 조용히 다시 시도한다 · 탭이 숨김/오프라인이면 돌아올 때까지 기다렸다 시도 */
   function v49Sleep(ms){ return new Promise(function(res){ setTimeout(res, ms); }); }
@@ -5327,7 +5329,7 @@
     });
   }
   function loadGLB(url, ver){
-    var u = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'v=' + (ver || ((url && url.indexOf('pets_fix/') >= 0) ? 'sf2' : ASSET_V));   // 1단계 대개편: 동물 수정본(pets_fix/)은 ?v=sf2 · 나머지는 ASSET_V
+    var u = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'v=' + (ver || ((url && url.indexOf('pets_fix/') >= 0) ? 'sf3' : ASSET_V));   // 1단계 대개편: 동물 수정본(pets_fix/)은 ?v=sf3 · 나머지는 ASSET_V
     function once(){
       return new Promise(function(resolve, reject){
         var loader = new THREE.GLTFLoader();
@@ -6997,8 +6999,8 @@ cat:[
           slotsXY.push({ u: u, v: rows[r] });
         }
       } else {
-        // 바깥 논밭 = 2D v25.20 의 한 칸(L-xx/R-xx/W-01) 그대로 1슬롯 (정중앙)
-        slotsXY.push({ u: 0, v: 0 });
+        // 바깥 논밭 = 2D v25.20 의 한 칸(L-xx/R-xx/W-01) 그대로 1슬롯 (눈에 보이는 밭 모양의 한가운데)
+        slotsXY.push(v4BedShape(bed, pl.poly));
       }
       slotsXY.forEach(function(sv, idx){
         var sx = cxW + Ux * sv.u + Vx * sv.v, sz = czW + Uz * sv.u + Vz * sv.v;
@@ -11127,52 +11129,34 @@ cat:[
     gltf.__sil = wrap;
     return wrap;
   }
-  // v3.6: 품종·이로치·무지개 오팔 v2 텍스처(17종) — material.map 교체 (GLTF UV 규칙 flipY=false · sRGB)
-  function v35VariantFor(name, type, kkey){
-    var h = v35Hash((name || '') + '|' + (kkey || ''));
-    if (type === 'bichon'){
-      if (h % 41 === 0) return { v: 'bichon_irochi_rosegold', dir: 'bichon', iro: 1 };
-      if (h % 37 === 0) return { v: 'bichon_irochi_lavender', dir: 'bichon', iro: 1 };
-      return { v: (h % 2 ? 'bichon_cream' : 'bichon_apricot'), dir: 'bichon' };
-    }
-    if (type === 'cat_chubby'){
-      if (h % 43 === 0) return { v: 'cat_irochi_rainbow_opal', dir: 'cat', iro: 1 };
-      if (h % 37 === 0) return { v: 'cat_irochi_rosegold', dir: 'cat', iro: 1 };
-      if (h % 31 === 0) return { v: 'cat_irochi_lavender', dir: 'cat', iro: 1 };
-      return { v: ['cat_calico', 'cat_mackerel', 'cat_tuxedo', 'cat_white'][h % 4], dir: 'cat' };
-    }
-    if (h % 47 === 0) return { v: 'dog_irochi_rainbow_opal', dir: 'dog', iro: 1 };
-    if (h % 41 === 0) return { v: 'dog_irochi_gold24k', dir: 'dog', iro: 1 };
-    if (h % 37 === 0) return { v: 'dog_irochi_mint', dir: 'dog', iro: 1 };
-    if (h % 31 === 0) return { v: 'dog_irochi_pearl', dir: 'dog', iro: 1 };
-    return { v: ['dog_cream_hwanggu', 'dog_spotted'][h % 2], dir: 'dog' };
+  /* 털무늬 (2026-12-30): 이름 + 견사로 정한 무늬를 몸 위에 바로 계산해 입힌다 (js/pet-coats.js · 모든 몸 공통).
+     같은 아이는 늘 같은 무늬 · 바로 옆 아이와 몸도 무늬도 같으면 다시 뽑는다 · 드문 이로치 확률은 예전 그대로 */
+  var V4COAT = null;
+  function v4CoatIro(h, type){
+    if (type === 'bichon') return h % 41 === 0 ? 'rosegold' : (h % 37 === 0 ? 'lavender' : '');
+    if (type === 'cat_chubby') return h % 43 === 0 ? 'opal' : (h % 37 === 0 ? 'rosegold' : (h % 31 === 0 ? 'lavender' : ''));
+    return h % 47 === 0 ? 'opal' : (h % 41 === 0 ? 'gold' : (h % 37 === 0 ? 'mint' : (h % 31 === 0 ? 'pearl' : '')));
   }
-  function v35ApplyVariant(root, variant, done){
-    if (!variant) return false;
-    // v3.6 fix: 이로치 v3 텍스처 17종은 baekgu_rigged_v5 / cat_cheese_rigged_v4 / bichon_rigged_v4 원본 UV 아틀라스 전용 — pets16 16체형(pets16_*_material)에는 절대 덮지 않는다 (자기 원본 텍스처 유지)
-    var uvMat = variant.dir === 'bichon' ? 'bichon_v4_material' : (variant.dir === 'cat' ? 'cat_cheese_v4_material' : 'baekgu_v3_material');
-    var uvOk = false; root.traverse(function(o){ if (o.isMesh && o.material && o.material.name === uvMat) uvOk = true; });
-    if (!uvOk) return false;
-    var url = 'assets/pet_textures_irochi_v3/' + variant.dir + '/' + variant.v + '.webp';
-    var apply = function(tex){
-      if (!tex) return;
-      root.traverse(function(o){
-        if (o.isMesh && o.material && o.material.name === uvMat){
-          o.material = o.material.clone();
-          o.material.map = tex; o.material.needsUpdate = true;
-        }
+  function v35VariantFor(name, type, kkey){
+    if (!window.PetCoats) return null;
+    if (!V4COAT){
+      V4COAT = {}; var last = [];
+      Object.keys(KENNEL_ROSTER).forEach(function(k){
+        KENNEL_ROSTER[k].forEach(function(nm){
+          var ty = v35PetTypeFor(nm, k), h = v35Hash(nm + '|' + k), iro = v4CoatIro(h, ty), c = null;
+          for (var t = 0; t < 6; t++){
+            c = PetCoats.pick(ty, (h + t * 7919) >>> 0);
+            if (!last.some(function(q){ return q[0] === ty && q[1] === c.id; })) break;
+          }
+          last.push([ty, c.id]); if (last.length > 4) last.shift();
+          V4COAT[nm + '|' + k] = iro ? { id: 'iro_' + iro, seed: h, iro: 1 } : c;
+        });
       });
-      if (variant.iro) root.traverse(function(o){ if (o.isMesh && o.material && o.material.name === uvMat && o.material.emissive){ o.material.emissive = new THREE.Color('#fff1c9'); o.material.emissiveMap = tex; o.material.emissiveIntensity = 0.16; } });
-      try { v36BrightenAnimal(root, variant.dir === 'cat' ? 'cat' : 'dog'); } catch (eBr) {}   // v3.7 (#40)
-      if (done) done();
-    };
-    if (ROSTER.texCache[variant.v]){ apply(ROSTER.texCache[variant.v]); return true; }
-    var tl = new THREE.TextureLoader();
-    tl.load(url + '?v=' + ASSET_V, function(tex){
-      tex.flipY = false; tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4; tex.needsUpdate = true;
-      ROSTER.texCache[variant.v] = tex; apply(tex);
-    }, undefined, function(){});
-    return true;
+    }
+    return V4COAT[(name || '') + '|' + (kkey || '')] || PetCoats.pick(type, v35Hash((name || '') + '|' + (kkey || '')));
+  }
+  function v35ApplyVariant(root, type, variant){
+    try { return !!(variant && window.PetCoats && PetCoats.wear(S.renderer, root, type, variant)); } catch (eCo) { return false; }
   }
   /* ---------- v4.11: 야외 강아지 NPC 옷 입히기 (럭키만 일단 제외) ----------
      기존 assets/pet_items/*.glb 스킨드 액세서리를 NPC 의 같은 뼈대(Hips·Spine·Neck·Head…)에 그대로 바인딩 */
@@ -11352,8 +11336,9 @@ cat:[
     (tpl.animations || []).forEach(function(c){ actions[c.name] = mixer.clipAction(c); });
     if (actions['Idle']){ actions['Idle'].play(); it.cur = actions['Idle']; }
     it.sharp = holder; it.mixer = mixer; it.actions = actions; it.static = false; v4HybAttach(it, tpl, it.type);
-    if (v35ApplyVariant(src, it.variant) && it.variant && it.variant.iro) ROSTER.irochi++;   // v3.6 fix: UV 일치 모델(bichon)만 적용·집계
-    try { v36BrightenAnimal(src, it.type === 'cat_chubby' ? 'cat' : 'dog'); } catch (eBr) {}   // v3.7 (#40) · v3.8 (#64): 세모 전용 톤은 야외 NPC 세모에만
+    it.coatRoot = src;
+    if (v35ApplyVariant(src, it.type, it.variant)){ if (it.variant.iro) ROSTER.irochi++; }
+    else try { v36BrightenAnimal(src, it.type === 'cat_chubby' ? 'cat' : 'dog'); } catch (eBr) {}   // v3.7 (#40): 무늬를 못 입히는 기기는 원래 털 그대로
     ROSTER.sharpReady++;
     return true;
   }
@@ -11744,7 +11729,8 @@ cat:[
         guest.mixer = mixer; guest.actions = actions; v4HybAttach(guest, gltf, guest.type, true);
         if (actions['Idle']){ actions['Idle'].reset().play(); guest.cur = actions['Idle']; }
         else if (actions['Walk']){ actions['Walk'].reset().play(); guest.cur = actions['Walk']; }
-        try { v36BrightenAnimal(guest.root, first.name === '세모' ? 'semo' : (guest.kind === 'cat' ? 'cat' : 'dog')); } catch (eBr) {}
+        guest.coatRoot = src;
+        if (first.name === '세모' || !v35ApplyVariant(src, guest.type, first.variant || v35VariantFor(first.name, first.type, k.id))) try { v36BrightenAnimal(guest.root, first.name === '세모' ? 'semo' : (guest.kind === 'cat' ? 'cat' : 'dog')); } catch (eBr) {}
         guest.ready = true;
       } catch (eG0) {}
     };
@@ -12134,6 +12120,8 @@ cat:[
   //   · 나무(일반/전설): 1칸에 1그루 초대형 (일반 1.35~1.75 wu · 전설 2.2~2.6 wu)
   //   · 중형 작물: 2×2 ~ 4×4 · 작은 꽃·허브·딸기: 4×4 ~ 5×5 · 전설 꽃·작물: 2×2~3×3
   var V36PLANTGEO = {};
+  /* 2026-12-30: 모델을 가볍게 바꾼 종 — 한 칸에 심는 줄 수는 예전에 보이던 그대로 고정 (가벼워졌다고 빽빽해지지 않게) */
+  var V36GRID_KEEP = { stage_3_bud: 2, crop_rice: 2, crop_strawberry: 2, flower_freesia: 3, flower_lavender: 3, flower_peony: 3 };
   function v36PlantTpl(key, gltf){
     if (V36PLANTGEO[key]) return V36PLANTGEO[key];
     var src = null; gltf.scene.updateMatrixWorld(true);
@@ -12158,6 +12146,65 @@ cat:[
     V36PLANTGEO[key] = t;
     return t;
   }
+  /* 2026-12-30: 심는 자리는 밭의 진짜 모양을 따른다 — 칸 도면 ∩ 둥근 밭 테두리(FIELD_BLOCKS) − 흙길.
+     온전한 네모 밭은 예전 바둑판 그대로, 좁거나 비스듬한 밭은 안에 드는 만큼만 심고 세 포기도 안 들면 크기를 줄인다. 어떤 밭에나 무엇이든 심는다. */
+  function v4BedShape(bed, poly){   // 밭을 만들 때 한 번: 화단 좌표(u, v)로 옮긴 외곽선 + 심을 한가운데
+    var a = deg(bed.rot), ca = Math.cos(a), sa = Math.sin(a), hw = bed.w / 2, hd = bed.d / 2;
+    var loc = function(p){ var x = wx(p[0]) - bed.center[0], z = wz(p[1]) - bed.center[1]; return [x * ca + z * sa, -x * sa + z * ca]; };
+    var A = 0, me = poly.map(loc);
+    me.forEach(function(p, i){ var q = me[(i + 1) % me.length]; A += p[0] * q[1] - q[0] * p[1]; });
+    bed.shape = { inside: [me].concat((FIELD_BLOCKS[bed.garden] || []).map(function(r){ return r.map(loc); })), road: DIRT_ROADS.map(loc), fill: Math.min(1, Math.abs(A) / 2 / 6.25) };
+    var c = { u: 0, v: 0 }, r0 = v4BedRoom(bed, 0, 0), top = r0, best = r0;
+    for (var i = -8; i <= 8; i++) for (var j = -8; j <= 8; j++){
+      var u = hw * i / 9, v = hd * j / 9, r = v4BedRoom(bed, u, v), sc = r - 0.2 * Math.hypot(u, v);
+      if (r > 0 && sc > best){ best = sc; top = r; c = { u: u, v: v }; }
+    }
+    return r0 >= top * 0.85 ? { u: 0, v: 0 } : c;
+  }
+  function v4BedRoom(bed, u, v){   // 그 자리에서 밭 가장자리까지 남은 거리 (밖이면 -1)
+    var S0 = bed.shape, d = 1e9;
+    var edge = function(poly){
+      for (var i = 0, n = poly.length; i < n; i++){
+        var p = poly[i], q = poly[(i + 1) % n], ex = q[0] - p[0], ey = q[1] - p[1];
+        var t = Math.max(0, Math.min(1, ((u - p[0]) * ex + (v - p[1]) * ey) / (ex * ex + ey * ey || 1)));
+        d = Math.min(d, Math.hypot(p[0] + ex * t - u, p[1] + ey * t - v));
+      }
+    };
+    for (var k = 0; k < S0.inside.length; k++){ if (!pipW(u, v, S0.inside[k])) return -1; edge(S0.inside[k]); }
+    if (pipW(u, v, S0.road)) return -1;
+    edge(S0.road);
+    return d;
+  }
+  function v4PlantSpots(slot, cell, N, half){   // → { step, at: [[칸 중심에서 u, v]…] } · half(step) = 그 간격일 때 식물 반지름
+    var bed = slot.bed, step = cell / N, at = [], h = (N - 1) / 2, max = N * N, i, j;
+    if (!bed.shape){ for (i = 0; i < N; i++) for (j = 0; j < N; j++) at.push([(i - h) * step, (j - h) * step]); return { step: step, at: at }; }
+    var want = Math.max(Math.min(max, 3), Math.round(max * bed.shape.fill * 0.8)), ph = N % 2 ? 0 : 0.5, best = null;
+    for (var tr = 0; tr < 24; tr++, step *= 0.9){
+      var need = half(step) * 0.9, n = Math.ceil(Math.max(bed.w, bed.d) / step);
+      for (var k = 0; k < (max > 1 ? 4 : 1); k++){   // 바둑판을 반 칸씩 옮겨 가며 가장 많이 들어가는 쪽 (처음 것 = 예전 자리)
+        var pu = k & 1 ? 0.5 - ph : ph, pv = k & 2 ? 0.5 - ph : ph, got = [];
+        for (i = -n; i <= n; i++) for (j = -n; j <= n; j++){
+          var u = (i + pu) * step, v = (j + pv) * step;
+          if (Math.abs(slot.u + u) < bed.w / 2 && Math.abs(slot.v + v) < bed.d / 2 && v4BedRoom(bed, slot.u + u, slot.v + v) >= need) got.push([u, v]);
+        }
+        if (!best || got.length > best.at.length){
+          got.sort(function(p, q){ return Math.max(Math.abs(p[0]), Math.abs(p[1])) - Math.max(Math.abs(q[0]), Math.abs(q[1])); });
+          best = { step: step, at: got.slice(0, max) };
+        }
+        if (best.at.length >= max) return best;
+      }
+      if (best.at.length >= want) break;
+    }
+    if (!best.at.length) return { step: step, at: [[0, 0]] };
+    var base = bed.shape.fill < 0.6 ? best.at.slice(0, want) : best.at, st = best.step / 6, top = -1e9;   // 덜 심은 밭은 무리째 조금씩 옮겨 가장자리에서 가장 멀고 가운데에 가까운 곳으로
+    for (i = -3; i <= 3; i++) for (j = -3; j <= 3; j++){
+      var mu = 0, mv = 0, room = 1e9, to = base.map(function(p){ var q = [p[0] + i * st, p[1] + j * st]; mu += q[0] / base.length; mv += q[1] / base.length; return q; });
+      for (k = 0; k < to.length && room >= 0; k++) room = Math.min(room, v4BedRoom(bed, slot.u + to[k][0], slot.v + to[k][1]));
+      var sc = room - 0.3 * Math.hypot(mu, mv);
+      if (room >= half(best.step) * 0.9 && sc > top){ top = sc; best.at = to; }
+    }
+    return best;
+  }
   function v35SetSlotPlant(slot, stage){
     if (stage < 3) slot.species = null;
     var key;
@@ -12174,7 +12221,7 @@ cat:[
         var isTree = /^(ult_)?tree_/.test(key), isUlt = key.indexOf('ult_') === 0;
         var isSmall = /^(flower_|crop_strawberry)/.test(key);
         var isBed = slot.bed.kind === 'flower';
-        var cell = isBed ? Math.min((slot.bed.w - 0.46) / 6 * 1.15, slot.bed.d * 0.48) : Math.min(slot.bed.w, slot.bed.d) * 0.84;
+        var cell = isBed ? Math.min((slot.bed.w - 0.46) / 6 * 1.15, slot.bed.d * 0.48) : 2.5 * 0.84;   // 논밭은 온전한 한 칸(2.5 wu) 기준 — 좁은 밭은 v4PlantSpots 가 개수를 덜어 낸다
         cell = Math.max(0.26, cell);
         var N;
         if (stage <= 2) N = isBed ? 2 : 3;
@@ -12186,30 +12233,28 @@ cat:[
         var tris0 = tp.geo.index ? (tp.geo.index.count / 3) : ((tp.geo.attributes.position ? tp.geo.attributes.position.count : 0) / 3);
         var budget = stage === 3 ? 170000 : 200000;
         var maxN = Math.max(1, Math.floor(Math.sqrt(Math.max(1, Math.floor(budget / Math.max(1, tris0))))));
+        if (V36GRID_KEEP[key]) maxN = Math.min(maxN, V36GRID_KEEP[key]);
         if (N > maxN) N = maxN;
-        var count = N * N;
+        if (isBed && key === 'stage_3_bud') N = 1;   // 작은 화단 칸(한 화단 12칸)은 봉오리 하나씩 — 가볍게
+        var maxH = isBed ? (stage >= 4 ? 0.42 : 0.28) : (stage >= 4 ? (isUlt ? 1.35 : 0.98) : 0.40), wide = Math.max(tp.sx, tp.sz);
+        var th = isTree && stage >= 4 ? (isUlt ? 2.2 : 1.35) + (v35Hash(slot.id) % 40) / 100 : 0;   // 나무 1.35~1.75 · 전설 2.2~2.6 wu (좁은 밭이면 그만큼 작게)
+        var scOf = function(step){ return th ? th / tp.sy * step / cell : Math.min(step * 1.14 / wide, maxH / tp.sy); };
+        var fit = v4PlantSpots(slot, cell, N, function(step){ return scOf(step) * wide / 2; });
+        var count = fit.at.length;
         var inst = new THREE.InstancedMesh(tp.geo, tp.mat, count);
         inst.castShadow = false; inst.receiveShadow = false; inst.frustumCulled = false;
-        var fitW = cell / N * 1.14;
-        var maxH = isBed ? (stage >= 4 ? 0.42 : 0.28) : (stage >= 4 ? (isUlt ? 1.35 : 0.98) : 0.40);
-        var scFit = Math.min(fitW / Math.max(tp.sx, tp.sz), maxH / tp.sy);
-        if (isTree && stage >= 4){
-          var th = isUlt ? (2.2 + (v35Hash(slot.id) % 40) / 100) : (1.35 + (v35Hash(slot.id) % 40) / 100);   // 1.35~1.75 · 전설 2.2~2.6 wu
-          scFit = th / tp.sy;
-        }
+        var scFit = scOf(fit.step);
         if (stage === 4 && day === 6) scFit *= 0.82;   // 6일차: 덜 여문 모습
         var m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), scl = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
         var baseRot = (v35Hash(slot.id + key) % 360) * Math.PI / 180;
-        var step = cell / Math.max(1, N);
-        var idx = 0;
-        for (var ix = 0; ix < N; ix++) for (var iz = 0; iz < N; iz++){
-          var ox = (ix - (N - 1) / 2) * step, oz = (iz - (N - 1) / 2) * step;
-          if (N > 1){ ox += ((v35Hash(slot.id + 'x' + ix + iz) % 9) - 4) * 0.006; oz += ((v35Hash(slot.id + 'z' + ix + iz) % 9) - 4) * 0.006; }
+        for (var idx = 0; idx < count; idx++){
+          var ox = fit.at[idx][0], oz = fit.at[idx][1], ix = Math.round(ox / fit.step + (N - 1) / 2), iz = Math.round(oz / fit.step + (N - 1) / 2);
+          if (count > 1){ ox += ((v35Hash(slot.id + 'x' + ix + iz) % 9) - 4) * 0.006; oz += ((v35Hash(slot.id + 'z' + ix + iz) % 9) - 4) * 0.006; }
           var ry = baseRot + ((v35Hash(slot.id + ':' + ix + ':' + iz) % 50) - 25) * Math.PI / 180;
           q.setFromAxisAngle(up, ry);
           pos.set(ox, 0, oz); scl.setScalar(scFit);
           m4.compose(pos, q, scl);
-          inst.setMatrixAt(idx++, m4);
+          inst.setMatrixAt(idx, m4);
         }
         inst.instanceMatrix.needsUpdate = true;
         var inner = new THREE.Group(); inner.add(inst);
@@ -13007,6 +13052,7 @@ cat:[
   // v3.6 (#12): 견사 88마리 전부 흐릿한 실루엣 기본 표시 · 가까운 8마리만 선명한 리깅 3D + 이름 알약
   function v35Lod(){
     var tgt = S.controls ? S.controls.target : null; if (!tgt) return;
+    if (ESCORT.guest && ESCORT.guest.coatRoot && window.PetCoats) PetCoats.keep(S.renderer, ESCORT.guest.coatRoot);   // 산책 나온 아이의 털무늬는 계속 쥐고 있는다
     var list = [];
     ROSTER.dogs.forEach(function(it){
       if (it.npc) return;
@@ -13026,8 +13072,9 @@ cat:[
       if (wantSharp){
         if (!it.sharp && !v35KennelMakeSharp(it)) wantSharp = false;
       }
+      if (wantSharp) sharpN++;
+      if (wantSharp && it.coatRoot && window.PetCoats && !PetCoats.keep(S.renderer, it.coatRoot)) wantSharp = false;   // 털무늬를 다 입힐 때까지는 흐린 모습 그대로 (색이 바뀌는 순간이 안 보이게) · 자리는 차지한 채
       if (wantSharp){
-        sharpN++;
         it.lod = true;
         if (it.sharp) it.sharp.visible = true;
         if (it.sil) it.sil.visible = false;
@@ -13416,7 +13463,7 @@ cat:[
   function v37HeroUrl(g, id){ return V37_CHARS_DIR + v37HeroFile(g, id) + '.glb'; }   /* 67번: 24벌 통합 폴더(개별 lazy load — 현재 착장 1벌만) */
   /* 2026-12-26: 하늘색 후드티 여·남 2벌만 교체(293,012 B · 291,448 B) — ASSET_V(3.6.0) 가 그대로라 브라우저가 예전 캐시를 보여 주던 문제.
      이 두 파일의 요청 URL 에만 ?v=261226c 를 붙인다(나머지 hero_v37 22벌은 기존 ?v=3.6.0 유지 — 재다운로드 최소화). */
-  var V37_GLB_VER = { f11_hoodie_skyblue: 'p26w', f07_coverall: 'p24f', m01_hoodie_skyblue: 'p26w', m06_coverall: 'p24f', f_cardigan_mixamo_pbr_lite: 'p26w', f12_volunteer_vest_mixamo_pbr_lite: 'p26w', f_kimjang_vest_mixamo_pbr_lite: 'p26w', f_leggings_mixamo_pbr_lite: 'p26w', f_puffer_mixamo_pbr_lite: 'p26w', f_quilted_vest_mixamo_pbr_lite: 'p26w', f_shorts_tee_mixamo_pbr_lite: 'p26w', m_navy_sweat_mixamo_pbr_lite: 'p26w', m_puffer_mixamo_pbr_lite: 'p26w', m_shirt_slacks_mixamo_pbr_lite: 'p26w', m_trackpants_mixamo_pbr_lite: 'p26w', m_volunteer_vest_mixamo_pbr_lite: 'p26w' };   /* p26w = 상의·하의 경계 정리 14벌 · 최종 합류: 24벌 뽀송 마감 + f_cardigan 밑단 보정본 ?v=p24f */
+  var V37_GLB_VER = { m07_overalls_tee: 'p25m', m09_shorts_tee: 'p25m', f11_hoodie_skyblue: 'p26w', f07_coverall: 'p24f', m01_hoodie_skyblue: 'p26w', m06_coverall: 'p24f', f_cardigan_mixamo_pbr_lite: 'p26w', f12_volunteer_vest_mixamo_pbr_lite: 'p26w', f_kimjang_vest_mixamo_pbr_lite: 'p26w', f_leggings_mixamo_pbr_lite: 'p26w', f_puffer_mixamo_pbr_lite: 'p26w', f_quilted_vest_mixamo_pbr_lite: 'p26w', f_shorts_tee_mixamo_pbr_lite: 'p26w', m_navy_sweat_mixamo_pbr_lite: 'p26w', m_puffer_mixamo_pbr_lite: 'p26w', m_shirt_slacks_mixamo_pbr_lite: 'p26w', m_trackpants_mixamo_pbr_lite: 'p26w', m_volunteer_vest_mixamo_pbr_lite: 'p26w' };   /* p26w = 상의·하의 경계 정리 14벌 · 최종 합류: 24벌 뽀송 마감 + f_cardigan 밑단 보정본 ?v=p24f */
   function v37HeroVer(g, id){ return V37_GLB_VER[v37HeroFile(g, id)] || 'p24f'; }
   function v37LoadHero(g, id){ return loadGLB(v37HeroUrl(g, id), v37HeroVer(g, id)); }
   function v37HeroHas(g, id){ var L = v37HeroList(g); for (var i = 0; i < L.length; i++) if (L[i][0] === id) return true; return false; }
@@ -13428,7 +13475,7 @@ cat:[
            f_dress  = 원피스(dress) → dress_safe:false 클립(Run·Jump·Sitting·KneelingDown) 스킵
            f_cardigan = 치마(skirt) → skirt_safe:false 클립(Jump·Sitting) 스킵
            나머지 22벌 = 바지(안전) → 전 클립 허용
-       · 리그가 다른 2벌(m07_overalls_tee·m09_shorts_tee · 22뼈 비-mixamorig)은 rig_mismatch 로 자동 스킵(오류 0)
+       · 24벌 모두 mixamorig 25뼈 (m07_overalls_tee·m09_shorts_tee 는 2026-12-30 같은 뼈대로 다시 맞춤). 뼈대가 다른 모델이 오면 rig_mismatch 로 건너뜀(오류 0)
      ============================================================ */
   var V4ANIM = { state: 'idle', pack: null, meta: null, errors: [], oneshot: null, seq: 0, runOn: false, loadedAt: 0, tried: 0, version: 'p24f' };
   var V4ANIM_CLIPS = {
