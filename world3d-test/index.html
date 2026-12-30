@@ -8057,7 +8057,7 @@ cat:[
     return hits.length ? (hits[0].object.userData.opKey || null) : null;
   }
   function opLabel(k){
-    if (k === 'snowman') return '눈사람'; if (k === 'prop_wood_bench') return '야외 나무 벤치'; if (k === 'prop_cat_tower') return '미니 캣타워'; if (k === 'prop_blue_tank') return '파란 대형 물통'; if (k === 'prop_hose_reel') return '정원 호스 릴'; if (k === 'prop_bowl_stand') return '2구 밥·물그릇 스탠드'; if (k === 'prop_donut_bed') return '도넛 방석'; if (k === 'prop_feed_bag') return '사료 포대'; if (k === 'prop_toy_basket') return '장난감 바구니'; if (k === 'food_bowl') return '밥그릇'; if (k === 'water_bowl') return '물그릇'; if (k === 'rope_toy') return '로프토이';
+    if (k === 'snowman') return '눈사람'; if (k === 'prop_wood_bench') return '야외 나무 벤치'; if (k === 'prop_cat_tower') return '미니 캣타워'; if (k === 'prop_blue_tank') return '파란 대형 물통'; if (k === 'prop_hose_reel') return '정원 호스 릴'; if (k === 'prop_bowl_stand') return '2구 밥·물그릇 스탠드'; if (k === 'prop_donut_bed') return '도넛 방석'; if (k === 'prop_feed_bag') return '사료 포대'; if (k === 'treat_bag') return '간식 한 봉지'; if (k === 'prop_toy_basket') return '장난감 바구니'; if (k === 'food_bowl') return '밥그릇'; if (k === 'water_bowl') return '물그릇'; if (k === 'rope_toy') return '로프토이';
     if (k === 'tool_dustpan_orange') return '주황 쓰레받기'; if (k === 'tool_broom') return '빗자루'; if (k === 'tool_homi') return '호미'; if (k === 'tool_shovel') return '삽';
     if (k.indexOf('lg_') === 0 && OP.props[k] && OP.props[k].legend) return '전설 식물';
     if (k.indexOf('nat3_') === 0){   // v3.7 (#49): 자연물·나무·풀·꽃 라벨
@@ -9645,7 +9645,7 @@ cat:[
   /* 1코인 = 1원. 값은 2026-12 한국 온라인 상점의 흔한 가격을 만 원·천 원 단위로 맞춘 것 */
   var V4_WEAR_PRICE = { volunteer_vest: 10000, shorts_tee: 25000, leggings: 45000, trackpants: 45000, navy_sweat: 50000, overalls: 70000, overalls_tee: 80000, quilted_vest: 70000, cardigan: 50000, shirt_slacks: 80000,
     raincoat: 30000, coverall: 30000, kimjang_vest: 10000, puffer: 140000, dress: 60000 };   // 하늘색 후드티 = 기본(무료) · 같은 옷은 한 번 사면 여·남 함께
-  var V4_GIVE_PRICE = { food_bowl: 10000, water_bowl: 10000, rope_toy: 5000, prop_feed_bag: 40000, prop_donut_bed: 20000, prop_toy_basket: 15000, prop_bowl_stand: 35000, snowman: 10000, prop_hose_reel: 65000, prop_blue_tank: 40000, prop_wood_bench: 150000, prop_cat_tower: 170000 };
+  var V4_GIVE_PRICE = { food_bowl: 10000, water_bowl: 10000, rope_toy: 5000, prop_feed_bag: 40000, treat_bag: 6000, prop_donut_bed: 20000, prop_toy_basket: 15000, prop_bowl_stand: 35000, snowman: 10000, prop_hose_reel: 65000, prop_blue_tank: 40000, prop_wood_bench: 150000, prop_cat_tower: 170000 };
   var V4_PET_PRICE = { dog: 50000, cat: 50000, pet_raincoat: 17000, pet_jersey: 15000, pet_flower_collar: 10000, pet_check_knit: 17000, pet_winter_coat: 30000 };   // 입양비 · 펫 옷 (진짜 게임은 서버 목록 값이 정본 — 테스트 페이지에서만 덮어쓴다)
   var V4_TOOL_DEF = [['homi', '호미', 7000], ['shovel', '삽', 10000], ['dustpan_orange', '쓰레받기', 8000], ['broom', '빗자루', 10000]];
   var V4_TOOL_SKIN = [['base', '', '기본', 0], ['mint', '민트 ', '일반', 1], ['gold', '황금 ', '전설', 500000]];
@@ -9737,7 +9737,29 @@ cat:[
   var V4GIVE = { MAX: 24, RE: /^buy_([^_]+)_/ };
   function v4PropBase(k){ return String(k || '').replace(/^(?:(?:dup_\d+|buy_[^_]+)_)+/, ''); }
   function v4GiveKey(base){ return 'buy_' + (V4SIM.on ? 'test' : String((NET.user && NET.user.id) || 'me').replace(/_/g, '').slice(0, 12)) + '_' + base; }
+  function v4TreatBag(){   // 간식 한 봉지 = 사료 포대 모델을 작게 · 산호색으로 + 뼈다귀 과자 3개 (새 모델 0)
+    var b = OP.props.prop_feed_bag && OP.props.prop_feed_bag.mesh, g = V4GIVE.bag; if (g || !b) return g || null;
+    var c = b.clone(true); c.position.set(0, 0, 0); c.rotation.y = 0; c.scale.multiplyScalar(0.6); c.visible = true;
+    c.traverse(function(o){ if (o.isMesh && o.material){ o.material = o.material.clone(); o.material.color.setRGB(2.6, 1.35, 1.05); } });
+    g = V4GIVE.bag = new THREE.Group(); g.add(c); g.position.y = b.position.y;
+    var z = new THREE.Box3().setFromObject(c).max.z + 0.03;
+    var P = [], N = [], mat;   // 과자 3개를 한 덩어리로 (그리기 1번)
+    [[-0.065, 0.5], [0.004, 1.5], [0.068, 2.5]].forEach(function(q){
+      var f = v4PetFood(false).clone(true); f.scale.setScalar(1.15); f.rotation.set(0, q[1], Math.PI / 2); f.position.set(q[0], 0.015, z); f.updateMatrixWorld(true);
+      f.children.forEach(function(o){ var e = o.geometry.toNonIndexed().applyMatrix4(o.matrixWorld).attributes; mat = o.material; [].push.apply(P, e.position.array); [].push.apply(N, e.normal.array); });
+    });
+    var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+    g.add(new THREE.Mesh(geo, mat));
+    return g;
+  }
+  function v4TreatParty(x, z){   // 봉지 둘레의 아이들(셋까지)이 하나씩 받아 먹는다
+    var far = function(d){ return Math.hypot(d.root.position.x - x, d.root.position.z - z); }, g = ESCORT.guest;
+    var list = ((ROSTER && ROSTER.npcs) || []).concat(g ? [g] : []).filter(function(d){ return d && d.model && d.root && d.root.parent && far(d) < 4; }).sort(function(a, b){ return far(a) - far(b); }).slice(0, 3);
+    list.forEach(function(d, i){ setTimeout(function(){ if (d.root.parent) v4TreatYum(d); }, i * 350); });
+    return list.length;
+  }
   function v4GiveSrc(base){
+    if (base === 'treat_bag') return v4TreatBag();
     var m = OP.props[base] && OP.props[base].mesh;
     if (!m) YARD_PROPS.forEach(function(pd){ if (pd[0] === base) m = pd[6]; });
     return m || null;
@@ -9788,7 +9810,7 @@ cat:[
     (function step(){
       var t = (performance.now() - t0) / 1000, u = t - 0.45, k = u < 0 ? 1.12 : 1 - 0.26 * Math.exp(-5 * u) * Math.cos(18 * u);
       if (OP.drag && OP.drag.key === pr.key || u >= 0.9){ m.scale.copy(s0); if (!OP.drag) m.position.y = y0; return; }
-      if (u >= 0 && !hit){ hit = true; try { v4Sfx('giftbox'); } catch (eS) {} v4TapFxAt(pr.x, pr.z); sparkleAt(pr.x, 0.14, pr.z); }
+      if (u >= 0 && !hit){ hit = true; try { v4Sfx('giftbox'); } catch (eS) {} v4TapFxAt(pr.x, pr.z); sparkleAt(pr.x, 0.14, pr.z); if (v4PropBase(pr.key) === 'treat_bag') v4TreatParty(pr.x, pr.z); }
       m.position.y = y0 + (u < 0 ? 2.4 * (1 - t * t / 0.2025) : 0);
       m.scale.set(s0.x / Math.sqrt(k), s0.y * k, s0.z / Math.sqrt(k));
       requestAnimationFrame(step);
@@ -14249,7 +14271,7 @@ cat:[
   }
 
   // ---------- #92/#106 소품 1탭 정보 — 하단 1줄 바(물품명만 · 12차 ③) ----------
-  var V37GRADE = { prop_wood_bench: '희귀', prop_cat_tower: '희귀', prop_blue_tank: '일반', prop_hose_reel: '일반', prop_bowl_stand: '일반', prop_donut_bed: '일반', prop_feed_bag: '일반', prop_toy_basket: '일반', snowman: '일반', food_bowl: '일반', water_bowl: '일반', rope_toy: '일반' };
+  var V37GRADE = { prop_wood_bench: '희귀', prop_cat_tower: '희귀', prop_blue_tank: '일반', prop_hose_reel: '일반', prop_bowl_stand: '일반', prop_donut_bed: '일반', prop_feed_bag: '일반', treat_bag: '일반', prop_toy_basket: '일반', snowman: '일반', food_bowl: '일반', water_bowl: '일반', rope_toy: '일반' };
   function v37GradeOf(k){
     if (V37GRADE[k]) return V37GRADE[k];
     if (k.indexOf('lg_') === 0 || /ult_/.test(k)) return '전설';
@@ -17564,6 +17586,10 @@ cat:[
     var a = d.current; d.trick = null; d.current = null; if (a) a.fadeOut(0.25);
     if (d.cur) d.cur.reset().fadeIn(0.25).play();
   }
+  function v4TreatYum(d){   // 간식을 먹은 아이의 말과 동작
+    if (!window.V4BOND || !V4BOND.react(d, 'treat')) v4ReactSeq(d, [['hop', 0.9], ['wag', 1.6]]);
+    showBubble(d === ESCORT.guest ? 'guest' : d.key, window.V4BOND ? V4BOND.line(d, 'treat') : '냠냠! 고마워요', 2400, 'happy bond'); try { v37BarkFor(d); } catch (eB) {}
+  }
   function v4TreatDog(d){   // 다가갈 수 없는 아이: 표시만 — 동전·DB·가방 변화 없음
     var nm = v4NameSay(d.name) || '아이';
     v4ReactSeq(d, [['hop', 0.9]]);
@@ -18022,8 +18048,7 @@ cat:[
     if (!gst) d.waitU = 1200;
     var key = gst ? 'guest' : d.key, nm = v4NameSay(d.name) || '아이';
     if (c.kind === 'treat'){
-      if (!window.V4BOND || !V4BOND.react(d, 'treat')) v4ReactSeq(d, [['hop', 0.9], ['wag', 1.6]]);
-      showBubble(key, window.V4BOND ? V4BOND.line(d, 'treat') : '냠냠! 고마워요', 2400, 'happy bond'); try { v37BarkFor(d); } catch (eB) {}
+      v4TreatYum(d);
       v4Toast(nm + '에게 간식 줬어요', null, 2000, 'dog:' + (d.key || nm));
     } else {
       if (window.V4BOND && V4BOND.react(d, 'pet')){}   // 말투(성격)에 맞는 동작 3~4개 중 하나
@@ -19417,7 +19442,7 @@ cat:[
   /* ---------- 84: 후원품(오브제) 탭 목록 ---------- */
   var V4_DONATE_DEF = [
     ['prop_wood_bench', '야외 나무 벤치'], ['prop_cat_tower', '미니 캣타워'], ['prop_donut_bed', '도넛 방석'],
-    ['prop_bowl_stand', '2구 밥·물그릇 스탠드'], ['prop_feed_bag', '사료 포대'], ['prop_blue_tank', '파란 대형 물통'],
+    ['prop_bowl_stand', '2구 밥·물그릇 스탠드'], ['prop_feed_bag', '사료 포대'], ['treat_bag', '간식 한 봉지'], ['prop_blue_tank', '파란 대형 물통'],
     ['prop_hose_reel', '정원 호스 릴'], ['prop_toy_basket', '장난감 바구니'], ['snowman', '눈사람'],
     ['food_bowl', '밥그릇'], ['water_bowl', '물그릇'], ['rope_toy', '로프토이']
   ];
@@ -20097,7 +20122,7 @@ cat:[
     prop_wood_bench: { kind: 'sit', label: '벤치에 앉기' }, prop_donut_bed: { kind: 'rest', label: '방석에 쉬기' },
     prop_cat_tower: { kind: 'cat', label: '캣타워에서 놀기' }, prop_bowl_stand: { kind: 'eat', label: '밥 먹기' },
     food_bowl: { kind: 'eat', label: '밥 먹기' }, water_bowl: { kind: 'drink', label: '물 마시기' },
-    rope_toy: { kind: 'play', label: '같이 놀기' }, prop_toy_basket: { kind: 'play', label: '장난감 꺼내기' }
+    rope_toy: { kind: 'play', label: '같이 놀기' }, prop_toy_basket: { kind: 'play', label: '장난감 꺼내기' }, treat_bag: { kind: 'treat', label: '간식 나눠주기' }
   };
   function v4PropInteractive(key){ return !!(V4_PROP_ACT[v4PropBase(key)] && OP.props[key] && !OP.props[key].stored && !OP.props[key].deleted); }
   function v4PropWalkTo(key){
@@ -20223,6 +20248,10 @@ cat:[
       if (dg2){ v4ReactPlay(dg2, 'sniff', 2.0); v4Toast((dg2.name || '아이') + (act.kind === 'eat' ? '가 밥그릇 앞에서 냠냠 먹어요' : '가 물그릇 앞에서 챱챱 마셔요'), null, 2400, 'propact'); }
       else v4Toast(nm + ' — 가까이 오면 아이들이 먹고 마셔요', null, 2200, 'propact');
       try { v4Sfx('dig'); } catch (eS) {}
+      return true;
+    }
+    if (act.kind === 'treat'){
+      v4Toast(v4TreatParty(x, z) ? '아이들과 간식을 나눠 먹어요' : nm + ' — 가까이 오면 아이들이 먹으러 와요', null, 2400, 'propact');
       return true;
     }
     if (act.kind === 'play'){
@@ -20695,7 +20724,7 @@ cat:[
   }
 
   /* ---------- 87: 큰 후원품 소프트 우회 (A* · 통로 막힘 0) ---------- */
-  var V4_SOFT_R = { prop_wood_bench: 0.92, prop_cat_tower: 0.62, prop_bowl_stand: 0.58, prop_donut_bed: 0.62, prop_feed_bag: 0.6, prop_blue_tank: 0.66, prop_hose_reel: 0.5, prop_toy_basket: 0.48, snowman: 0.62, rope_toy: 0.34, food_bowl: 0.36, water_bowl: 0.36 };
+  var V4_SOFT_R = { prop_wood_bench: 0.92, prop_cat_tower: 0.62, prop_bowl_stand: 0.58, prop_donut_bed: 0.62, prop_feed_bag: 0.6, treat_bag: 0.36, prop_blue_tank: 0.66, prop_hose_reel: 0.5, prop_toy_basket: 0.48, snowman: 0.62, rope_toy: 0.34, food_bowl: 0.36, water_bowl: 0.36 };
   function v4SoftBuild(){
     V4SOFT.list = [];
     try {
