@@ -6982,53 +6982,31 @@ cat:[
     try { v35SetupRoster(); } catch (e) { console.warn('v35 roster', e); }   // v3.5: 실제 보호소 로스터 · 견사 아이들 · 이름표
     initPoop3();   // 똥 (6차 패치: 명단 다음)
   }
-  // v3.4 (#25·#26) 똥 — 22초 무한 리젠 폐지 · 15~20분 간격 · 동시 최대 5개 · 치운 id 원장(되살아남·중복 보상 0) · 주인 이름 표시
-  var POOP3 = { KEY: 'naesaba-v4-world-poop', MAX: 5, MIN_MS: 15 * 60000, MAX_MS: 20 * 60000, ST: null };
+  /* 똥 (2026-12-30) — 견사에서는 싸지 않는다(안 보여서 못 치움). 산책하는 아이가 산책 한 번에 1~2회 싼다(v4WalkPoopTick).
+     · 견사가 없는 운동장 아이들(ROSTER.npcs)만 자기 자리 주변에 가끔 싼다 — 전체 57곳이 15~20분마다 돌아가던 때와 같은 빈도(운동장 6곳 몫 ≈ 2시간 45분)
+     · 동시 최대 5개 · 치운 id 원장(되살아남·중복 보상 0) · 주인 이름 표시 */
+  var POOP3 = { KEY: 'naesaba-v4-world-poop', MAX: 5, MIN_MS: 140 * 60000, MAX_MS: 190 * 60000, ST: null };
   function poopOwners(){
-    // v4.20 (86번): 견사 아이 → 자기 견사 안 · 야외 NPC → 운동장/고양이방 주변 (소유자에 위치 정보 포함)
-    var out = [];
-    try {
-      if (typeof ROSTER !== 'undefined' && ROSTER.dogs && ROSTER.dogs.length){
-        ROSTER.npcs.forEach(function(n){ if (n && n.name) out.push({ key: n.key, name: n.name, home: n.home }); });
-        var kd = ROSTER.dogs.filter(function(d){ return !d.npc && d.kennel; });
-        kd.forEach(function(d){ if (d && d.name && d.kennel && (d.kennel.items && d.kennel.items[0] === d || !out.some(function(o){ return o.kennelId === d.kennel.id; }))) out.push({ key: d.key, name: d.name, kennelId: d.kennel.id, kennel: d.kennel }); });
-      }
-    } catch (e) {}
-    if (!out.length) out.push({ key: 'semo', name: '세모' });
-    return out;
+    return ((typeof ROSTER !== 'undefined' && ROSTER.npcs) || []).filter(function(n){ return n && n.name && n.home; });
   }
-  /* 6차 패치: 똥 자리 규칙 — 전부 울타리 안쪽. 견사 아이 = 자기 칸 안(벽에 안 끼는 자리) · 야외 아이 = 울타리를 안 나가고 걸어서 닿는 자리.
-     12번 다 실패하면 null(생성 안 함) — 검증 없이 home 을 돌려주던 폴백 삭제 */
+  /* 똥 자리 = 걸어서 닿고 눈에 보이는 바깥 땅 — 견사 칸·복도·방·화단·개천은 제외. 산책길 대부분이 정문 밖 논길이라 울타리 밖도 된다 */
   function v4PoopSpotOk(x, z){
-    if (!FENCE_POLY || !NAV.ready || !v4InFence(x, z)) return false;
-    var k = v4KenAt(x, z, 0);
-    if (!k) return v4FenceReach(x, z);
-    var r = collideMove(x, z, x, z, V49CORR.rIn);
-    return Math.hypot(r[0] - x, r[1] - z) < 0.01;
+    return !!(NAV.ready && navReachable(x, z) && !navSoftAt(x, z) && !v4KenAt(x, z, 0.02) && !v49InCorridor(x, z) && !v52RoomAt(x, z) && !v36InRiver(x, z));
   }
-  function v4PoopSpotForOwner(ow){
+  function v4PoopSpotForOwner(ow){   // 운동장 아이 = 자기 자리 주변, 울타리를 안 나가고 닿는 곳 (12번 다 실패하면 null = 생성 안 함)
     try {
-      var k = ow && ow.kennel, c = k && k.cell;
-      if (!ow || (k ? !c : !ow.home)) return null;
       for (var t = 0; t < 12; t++){
-        var x, z;
-        if (k){
-          var a = deg(c.axisU_deg || 0);
-          var hw = Math.max(0.08, wl(c.w) / 2 - 0.12), hd = Math.max(0.08, wl(c.d) / 2 - 0.12);
-          var lu = (Math.random() * 2 - 1) * hw, lv = (Math.random() * 2 - 1) * hd;
-          x = k.cx + lu * Math.cos(a) - lv * Math.sin(a); z = k.cz + lu * Math.sin(a) + lv * Math.cos(a);
-        } else {
-          var ang = Math.random() * Math.PI * 2, rr = 0.22 + Math.random() * 0.42;
-          x = ow.home.x + Math.cos(ang) * rr; z = ow.home.z + Math.sin(ang) * rr;
-        }
-        if (v4PoopSpotOk(x, z)) return { x: x, z: z };
+        var ang = Math.random() * Math.PI * 2, rr = 0.22 + Math.random() * 0.42;
+        var x = ow.home.x + Math.cos(ang) * rr, z = ow.home.z + Math.sin(ang) * rr;
+        if (v4PoopSpotOk(x, z) && v4InFence(x, z) && v4FenceReach(x, z)) return { x: x, z: z };
       }
     } catch (e) {}
     return null;
   }
-  function v4PoopRepair(rec){   // 저장돼 있던 똥이 울타리 밖·못 닿는 자리면 안쪽으로 옮긴다 (못 옮기면 false = 버림)
+  function v4PoopRepair(rec){   // 저장돼 있던 똥: 견사 안이면 없앤다(false) · 못 닿는 자리면 안쪽으로 옮긴다 (못 옮기면 false)
     if (!isFinite(rec.mx) || !isFinite(rec.my)) return false;
     var x = wx(rec.mx), z = wz(rec.my), sp = null;
+    if (v4KenAt(x, z, 0.02)) return false;
     if (v4PoopSpotOk(x, z)) return true;
     poopOwners().forEach(function(o){ if (!sp && o.key === rec.ownerKey) sp = v4PoopSpotForOwner(o); });
     if (!sp) sp = v4FenceNearest(x, z, 60);
@@ -7075,14 +7053,21 @@ cat:[
   function poopAddLive(mx, my, owner, now){
     var st = poopState();
     var rec = { id: 'p' + now.toString(36) + '_' + (st.seq++), mx: mx, my: my, owner: owner.name, ownerKey: owner.key, didx: (st.seq * 7) % 10, at: now };
-    st.live.push(rec); st.nextAt = now + poopDelay(); poopSave();
+    st.live.push(rec); poopSave();
     return poopSpawnModel(rec);
   }
-  function poopSpawnOne(now){
+  function poopRemove(po){   // 바닥·저장·탭 판정에서 내린다 (보상 없음)
+    var st = poopState();
+    po.alive = false; po.dieT = 0;
+    st.live = st.live.filter(function(r){ return r.id !== po.id; });
+    for (var i = P2.pick.length - 1; i >= 0; i--){
+      if (P2.pick[i].userData.pick && P2.pick[i].userData.pick.ref === po) P2.pick.splice(i, 1);
+    }
+  }
+  function poopSpawnOne(now){   // 운동장 아이 차례
     var st = poopState();
     if (st.live.length >= POOP3.MAX) return null;
     var ows = poopOwners(); if (!ows.length) return null;
-    // v4.20 (86번): 소유자 먼저 고르고 → 그 아이가 사는 곳(견사 안 / 운동장·고양이방 주변)에 생성
     var liveXZ = st.live.map(function(r){ return { x: wx(r.mx), z: wz(r.my) }; });
     for (var t = 0; t < 12; t++){
       var ow = ows[(Math.random() * ows.length) | 0];
@@ -7091,6 +7076,7 @@ cat:[
       var bad = false; for (var i = 0; i < liveXZ.length; i++) if (Math.hypot(sp.x - liveXZ[i].x, sp.z - liveXZ[i].z) < 0.35) bad = true;
       if (bad) continue;
       var mx = sp.x * CO.ws + CO.cx, my = sp.z * CO.ws + CO.cy;
+      st.nextAt = now + poopDelay();
       return poopAddLive(mx, my, ow, now);
     }
     return null;
@@ -7098,16 +7084,13 @@ cat:[
   function initPoop3(){
     var st = poopLoad();
     var now = Date.now();
-    st.live = st.live.filter(function(rec){ return rec && rec.id && !st.cleaned[rec.id] && v4PoopRepair(rec); });   // 6차 패치: 울타리 밖 좌표가 남지 않게
+    st.live = st.live.filter(function(rec){ return rec && rec.id && !st.cleaned[rec.id] && v4PoopRepair(rec); });   // 견사 안에 남아 있던 똥은 여기서 사라진다
     poopSave();
     // 살아있는 똥 복원 (원장에 이미 치운 id 는 절대 되살아나지 않는다)
     st.live.forEach(function(rec){ if (!rec || !rec.id || st.cleaned[rec.id]) return; if (!P2.poops.some(function(p){ return p.id === rec.id; })) poopSpawnModel(rec); });
     st.live = st.live.filter(function(rec){ return rec && rec.id && !st.cleaned[rec.id]; });
-    if (!st.inited){
+    if (!st.inited || !st.nextAt || st.nextAt < now - 24 * 3600000){
       st.inited = true;
-      for (var i = 0; i < 3; i++){ if (!poopSpawnOne(now)) break; }
-      st.nextAt = now + poopDelay(); poopSave();
-    } else if (!st.nextAt || st.nextAt < now - 24 * 3600000){
       st.nextAt = now + poopDelay(); poopSave();
     }
   }
@@ -7474,12 +7457,10 @@ cat:[
     var st = poopState();
     // v3.4 (#26): 이미 치운 id 원장 → 되살아남·중복 보상 0 (치웠는데 코인/경험치가 계속 오르던 원인 제거)
     if (st.cleaned[po.id]){ po.alive = false; po.dieT = 0; return; }
-    po.alive = false; po.dieT = 0; po.rewarded = true;
+    poopRemove(po); po.rewarded = true;
     st.cleaned[po.id] = Date.now();
     var keep = Object.keys(st.cleaned).sort(function(a, b){ return st.cleaned[b] - st.cleaned[a]; }).slice(0, 300);
     var cl2 = {}; keep.forEach(function(k){ cl2[k] = st.cleaned[k]; }); st.cleaned = cl2;
-    st.live = st.live.filter(function(r){ return r.id !== po.id; });
-    if (!st.live.length) st.nextAt = Date.now() + poopDelay();     // 다 치우면 15~20분 뒤 새로 1개
     poopSave();
     addReward(3, 4);
     try { v4Sfx('poop'); } catch (eS0) {}
@@ -7495,9 +7476,6 @@ cat:[
       if (!d.trick && d.actions && d.actions['Jump'] && !d.npc && !d.inside) playDogTrick(d, 'Jump');
       var _thx = '고마워!'; try { _thx = v4BubThanks(d); } catch (eTk) {}
       showBubble(d.key, _thx, 1500, 'happy');
-    }
-    for (var i = P2.pick.length - 1; i >= 0; i--){
-      if (P2.pick[i].userData.pick && P2.pick[i].userData.pick.ref === po) P2.pick.splice(i, 1);
     }
   }
   function playDogTrick(dog, name){
@@ -7737,7 +7715,7 @@ cat:[
   // FX · 타이머 · 강아지 유휴 동작 · 카메라 추적
   // ------------------------------------------------------------
   function updateTimers(now){
-    try { poopTick(now); } catch (e) {}   // v3.4 (#25): 15~20분 간격 · 최대 5개 똥 순환
+    try { poopTick(now); } catch (e) {}   // 운동장 아이들 똥 (산책 똥은 v4WalkPoopTick)
     if (now >= (S.v36PlantT || 0)){ S.v36PlantT = now + 2500; try { if (typeof v36PlantTick === 'function') v36PlantTick(); } catch (ePl) {} }   // v3.7 (#60): 날짜 지나면 자동으로 자라는 단계 갱신
     for (var i = P2.timers.length - 1; i >= 0; i--){
       if (now >= P2.timers[i].t){
@@ -11616,6 +11594,7 @@ cat:[
     if (S.pendingPoop){
       var po0 = S.pendingPoop; S.pendingPoop = null;
       if (po0.alive && S.human && Math.hypot(S.human.root.position.x - po0.x, S.human.root.position.z - po0.z) < 0.6) v36StartPoopClean(po0);
+      if (ESCORT.phase === 'back' && v4WorkBusy()) return;   // 데려다주는 길: 다 치운 뒤 v35UpdateEscortMv 가 견사로 다시 걷게 한다
     }
     /* 3차 모션: 데리러 가거나 데려다주는 길에 다른 곳을 톡 했다면 — 그 자리에서 견사까지 걸어간 뒤 이어서 진행 (순간이동 0) */
     if (MOVE_ON && (ESCORT.phase === 'go' || ESCORT.phase === 'back') && ESCORT.k){
@@ -11757,6 +11736,7 @@ cat:[
       }
     } else if (ESCORT.phase === 'back' && ESCORT.guest && S.human){
       Movement.heel(ESCORT.guest);   // 사람 뒤 슬롯 추종 (통로 발자취·중심선 보정 포함 · 단일 기록)
+      if (ESCORT.k && !S.tapActive && !S.tapTarget && !v4WorkBusy()) v49StartRoute(v49RouteToKennel(ESCORT.k), true);   // 똥을 치우느라 멈췄으면 이어서 데려다준다
       ESCORT.bubBackT = (ESCORT.bubBackT || 0) + dt;
     }
   }
@@ -16991,11 +16971,7 @@ cat:[
       return ok;
     }
     if (r.kind === 'poop'){
-      var ps = (P2.poops || []).filter(function(p){ return p.alive; }), yard = ps.filter(function(p){ return !v4KenAt(p.x, p.z, 0); });
-      if (ps.length && v4EscortCancelEarly('poop')) busyWalk = v4WalkActive() || v4HardBusy();   // 14차 ①
-      var po = v4NearestOf(busyWalk && yard.length ? yard : ps);   // 산책 중에는 견사 안 똥을 못 치우니 밖의 것부터
-      if (!po){ v4Toast('치울 똥이 없어요', null, 2000, 'vcnone'); return false; }
-      v4TapPoop(po); return true;
+      return v4PoopGo();
     }
     if (r.kind === 'weed'){
       var w = v4NearestOf((V37CRIT.weeds || []).filter(function(x){ return !x.pulled; }));
@@ -17269,6 +17245,13 @@ cat:[
         v4Toast(nmN + ' · 피드 보기 ›', function(){ v4GoFeedByName(nmN); }, 2800, 'dog:' + (d.key || nmN));
       }
     } else petDog(d);
+  }
+  /* 똥 치우기 하나로 — 음성·채팅·버튼이 같이 쓴다. 가장 가까운 똥으로 걸어가 치운다(산책 중이면 아이와 같이 들렀다가 산책을 잇는다).
+     치울 똥이 없으면 '치울 똥이 없어요' 안내만 하고 false · 하던 일은 그대로 */
+  function v4PoopGo(){
+    var po = v4NearestOf((P2.poops || []).filter(function(p){ return p.alive; }));
+    if (!po){ v4Toast('치울 똥이 없어요', null, 2000, 'vcnone'); return false; }
+    v4TapPoop(po); return true;
   }
   function v4TapPoop(po){
     if (!po || !po.alive || !S.human) return;
@@ -17733,7 +17716,7 @@ cat:[
         cam: (c && t) ? { th: +(th * 180 / Math.PI).toFixed(1), ph: +(ph * 180 / Math.PI).toFixed(1), d: +dist.toFixed(2), k: +(dist / ((sv ? sv.view : fitDist(S.viewKey || 'home')) || 1)).toFixed(3), tx: +t.x.toFixed(2), ty: +t.y.toFixed(2), tz: +t.z.toFixed(2) } : null,
         time: S.time || 'day',
         stroll: !!S.strolling,
-        esc: (typeof ESCORT !== 'undefined' && ESCORT && ESCORT.phase && ESCORT.phase !== 'idle') ? { ph: ESCORT.phase, k: ESCORT.k ? ESCORT.k.id : null, g: ESCORT.guestName || null } : null,
+        esc: (typeof ESCORT !== 'undefined' && ESCORT && ESCORT.phase && ESCORT.phase !== 'idle') ? { ph: ESCORT.phase, k: ESCORT.k ? ESCORT.k.id : null, g: ESCORT.guestName || null, wp: V4_WALKPOOP.due ? V4_WALKPOOP.due.length : null } : null,
         open: v4ReadOpen(),
         drawer: !!V4.drawerOpen, chat: !!V4.chatOpen, bgm: !!V4.bgmOpen,
         land: document.body.classList.contains('v4-land')
@@ -17784,7 +17767,7 @@ cat:[
           ESCORT.guestName = st.esc.g || null;
           var guest = v35MakeGuest(k, st.esc.g);
           if (guest){ k.guestOut = true; k.items.forEach(function(it){ it.root.visible = false; }); ESCORT.guest = guest; ROSTER.guest = guest; ESCORT.k = k; ESCORT.phase = 'stroll'; S.edgeDog = guest; S.strollGuest = guest; }
-          if (st.esc.ph === 'stroll' || !guest){ if (MOVE_ON && guest) try { v4RoutePick(); } catch (eRp) {} startStrollPlain(); }   // 15차: 복원된 산책도 구역을 다시 뽑는다 (전엔 늘 운동장 기본 코스로 돌아옴)
+          if (st.esc.ph === 'stroll' || !guest){ if (MOVE_ON && guest) try { v4RoutePick(); } catch (eRp) {} if (typeof st.esc.wp === 'number') V4_WALKPOOP.left = st.esc.wp; startStrollPlain(); }   // 15차: 복원된 산책도 구역을 다시 뽑는다 (전엔 늘 운동장 기본 코스로 돌아옴)
           if (MOVE_ON && guest){ try { Movement.heel(guest); var hh0 = S.human.root.position, hy0 = S.human.root.rotation.y; Movement.teleport('dog', hh0.x - Math.sin(hy0) * 0.36, hh0.z - Math.cos(hy0) * 0.36, hy0); } catch (eMvRs) {} }   // 1단계 코어: 복원 시 동행견을 사람 옆으로 (씬 전환)
         } catch (eS) {}
       } else if (st.esc && k && st.esc.ph === 'go'){
@@ -19864,36 +19847,46 @@ cat:[
     return false;
   }
 
-  /* ---------- 86: 산책 중 확률로 똥 싸기 (쪼그려 앉는 모션 + 진짜 똥) ---------- */
-  var V4_WALKPOOP = { next: 0, pending: null };
+  /* ---------- 86: 산책 중 똥 싸기 (쪼그려 앉는 모션 + 진짜 똥) — 산책 한 번에 1~2회 ----------
+     · 산책을 시작할 때 남은 산책 시간(V4WALKT — 들르기·화면 끔은 안 셈) 안에서 때를 정해 두고(due), 앉을 자리가 아니면 되는 자리까지 미룬다
+     · 못 치운 똥은 그 자리에 남는다. 5개가 넘으면 가장 오래된 것부터 사라진다
+     · left: 새로고침으로 이어진 산책이 물려받은 남은 횟수 (v4SaveState) */
+  var V4_WALKPOOP = { next: 0, pending: null, due: null, left: null };
+  function v4WalkPoopPlan(){
+    var W = V4_WALKPOOP, n = W.left == null ? (Math.random() < 0.5 ? 1 : 2) : W.left, t0 = V4WALKT.ms, len = Math.max(0, V4WALKT.MS - t0);
+    W.left = null;
+    W.due = (n > 1 ? [0.12 + Math.random() * 0.2, 0.5 + Math.random() * 0.2] : n === 1 ? [0.2 + Math.random() * 0.4] : []).map(function(f){ return t0 + len * f; });
+  }
   function v4SpawnPoopAt(x, z, owner){
-    var st = poopState(); if (st.live.length >= POOP3.MAX) return null;
-    if (!v4PoopSpotOk(x, z)){ var np = v4FenceNearest(x, z, 20); if (!np) return null; x = np.x; z = np.z; }   // 6차 패치: 산책 중 똥도 울타리 안쪽에만
-    var mx = x * CO.ws + CO.cx, my = z * CO.ws + CO.cy;
-    var ow = owner || { key: 'guest', name: '아이' };
-    return poopAddLive(mx, my, ow, Date.now());
+    if (!v4PoopSpotOk(x, z)) return null;
+    var st = poopState();
+    if (st.live.length >= POOP3.MAX){ var old = st.live[0].id; P2.poops.forEach(function(p){ if (p.alive && p.id === old) poopRemove(p); }); }
+    return poopAddLive(x * CO.ws + CO.cx, z * CO.ws + CO.cy, owner || { key: 'guest', name: '아이' }, Date.now());
+  }
+  function v4WalkPoopSpot(g){   // 아이 엉덩이 뒤 → 거기가 안 되면 아이 자리
+    var p = g.root.position, y = g.root.rotation.y, b = (g.height || DOG_H) * 0.5, x = p.x - Math.sin(y) * b, z = p.z - Math.cos(y) * b;
+    return v4PoopSpotOk(x, z) ? { x: x, z: z } : v4PoopSpotOk(p.x, p.z) ? { x: p.x, z: p.z } : null;
   }
   function v4WalkPoopTick(dt, now){
-    if (!S.strolling){ V4_WALKPOOP.pending = null; return; }
+    var W = V4_WALKPOOP;
+    if (!S.strolling){ W.pending = null; W.due = null; W.left = null; return; }
     var g = (typeof ESCORT !== 'undefined' && ESCORT.guest) ? ESCORT.guest : null; if (!g || !g.root || !g.ready) return;
-    if (V4_WALKPOOP.pending){
-      V4_WALKPOOP.pending.t += dt;
-      if (V4_WALKPOOP.pending.t >= (MOVE_ON && V4STR.act ? 1.9 : 0.95)){
-        var p = V4_WALKPOOP.pending; V4_WALKPOOP.pending = null;
-        if (MOVE_ON){ p.x = g.root.position.x; p.z = g.root.position.z; }   // 멈춘 자리
-        try { v4SpawnPoopAt(p.x, p.z, { key: 'guest', name: g.name || '아이' }); v4Toast((g.name || '아이') + '가 응가를 했어요 — 치워 주면 +3 코인', null, 2400, 'walkpoop'); } catch (e) {}
-      }
+    if (!W.due) v4WalkPoopPlan();
+    if (W.pending){
+      if (MOVE_ON && !V4STR.act){ W.pending = null; return; }   // 앉다가 다른 곳을 톡 → 산책을 이어 갈 때 다시
+      W.pending.t += dt;
+      if (W.pending.t < (MOVE_ON ? 1.9 : 0.95)) return;
+      W.pending = null;
+      var sp = v4WalkPoopSpot(g), nm = v4NameSay(g.name) || '아이', po = sp && v4SpawnPoopAt(sp.x, sp.z, { key: 'guest', name: g.name || '아이' });
+      if (!po) return;
+      W.due.shift();
+      v4Toast(nm + (v4HasBatchim(nm) ? '이가' : '가') + ' 응가를 했어요 — 치워 주면 +3 코인 ›', function(){ v4TapPoop(po); }, 4000, 'walkpoop');
       return;
     }
-    if (!V4_WALKPOOP.next) V4_WALKPOOP.next = now + 14000 + Math.random() * 14000;
-    if (now >= V4_WALKPOOP.next){
-      V4_WALKPOOP.next = now + 16000 + Math.random() * 18000;
-      if (Math.random() < 0.45){
-        if (MOVE_ON && S.strollPaused) return;                       // 3차 모션: 들르는 중에는 다음 기회로
-        if (!(MOVE_ON && v4StrollAct('squat'))) v4ReactPlay(g, 'squat', 1.5);   // 함께 멈춰서 기다려 준다
-        V4_WALKPOOP.pending = { t: 0, x: g.root.position.x, z: g.root.position.z };
-      }
-    }
+    if (!W.due.length || V4WALKT.ms < W.due[0] || now < W.next || S.strollPaused || !v4WalkPoopSpot(g)) return;
+    if (!MOVE_ON) v4ReactPlay(g, 'squat', 1.5);
+    else if (!v4StrollAct('squat')) return;   // 다른 동작 중이면 끝나고 · 사람은 함께 멈춰서 기다려 준다
+    W.pending = { t: 0 };
   }
 
   /* ---------- 87: 카메라 드래그 좌표(가로 전체화면 공통 로직) ---------- */
@@ -21437,8 +21430,9 @@ cat:[
             napPool: v4NapDropPool,
             catalog: function(){ return (NET.catalog || []).map(function(it){ return { id: it.id, kind: it.kind, name: it.name, price: it.price }; }); },
             walkPoopSpawn: function(x, z, name){ return v4SpawnPoopAt(x, z, { key: 'guest', name: name || '아이' }); },
-            walkPoopState: function(){ return { next: V4_WALKPOOP.next, pending: !!V4_WALKPOOP.pending, pendingT: V4_WALKPOOP.pending ? V4_WALKPOOP.pending.t : 0 }; },
-            walkPoopSetNext: function(ms){ V4_WALKPOOP.next = performance.now() + (ms || 0); return V4_WALKPOOP.next; },
+            walkPoopState: function(){ return { next: V4_WALKPOOP.next, pending: !!V4_WALKPOOP.pending, pendingT: V4_WALKPOOP.pending ? V4_WALKPOOP.pending.t : 0, due: V4_WALKPOOP.due ? V4_WALKPOOP.due.slice() : null }; },
+            poopGo: function(){ return v4PoopGo(); },
+            walkPoopSetNext: function(ms){ V4_WALKPOOP.due = [V4WALKT.ms + (ms || 0)]; return V4_WALKPOOP.due[0]; },
             sitState: function(){ return { active: V4_SIT.active, y: S.human ? S.human.root.position.y : null }; },
             tickCore: function(dt, now){ try { v4ReactTick(dt || 0.05, now || performance.now()); } catch (e1) {} try { v4SitTick(); } catch (e2) {} try { v4WalkPoopTick(dt || 0.05, now || performance.now()); } catch (e3) {} },
             detourGo: function(kind, data, tx, tz){ return v4StrollDetourGo(kind, data, tx, tz); },
