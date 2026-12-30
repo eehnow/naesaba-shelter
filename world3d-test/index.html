@@ -9516,12 +9516,13 @@ cat:[
   function v4Num(n){ return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+$)/g, ','); }
   function v4CoinTx(n){ return v4Num(n) + '코인'; }            // 가격 · 잔액
   function v4WonTx(n){ return '+' + v4CoinTx(n * V4WON); }      // 일하고 받은 값
-  function v4CoinShort(n){ return n >= 100000 ? v4Num(Math.floor(n / 10000)) + (n < 1e7 && n % 10000 >= 1000 ? '.' + Math.floor(n % 10000 / 1000) : '') + '만' : v4Num(n); }   // 화면 위 좁은 칸
+  function v4CoinShort(n){ return n >= 10000 ? v4Num(Math.floor(n / 10000)) + (n < 1e7 && n % 10000 >= 1000 ? '.' + Math.floor(n % 10000 / 1000) : '') + '만' : v4Num(n); }   // 화면 위 좁은 칸 — 1만부터 '4.3만' (폭 360px 폰에서도 안 잘리게) · 상점과 내 정보에는 끝자리까지
   function netAward(coin, exp, sim){
     coin = coin || 0; exp = exp || 0;
     if (!coin && !exp) return;
-    if (V4SIM.on){ v4Sim().coin += coin * V4WON; v4SimSave(); if (sim) coin = 0; P2.coin += coin; }   // 테스트 페이지: 새 값은 시험 지갑에만 · 진짜 기록은 예전 단위 그대로
-    else { coin *= V4WON; P2.coin += coin; }
+    var won = coin * V4WON;   // 서버에는 예전 단위(coin)를 보낸다 — 값을 곱하고 너무 잦은 것을 거르는 일은 서버(naesaba_lottery_grant)가 한다
+    if (V4SIM.on){ v4Sim().coin += won; v4SimSave(); if (sim) coin = 0; }   // 테스트 페이지: 화면의 동전은 시험 지갑
+    P2.coin += V4SIM.on ? coin * V4WON : won;
     P2.exp += exp;
     var nl = levelFromExp(P2.exp);
     var up = nl > (P2.level || 1);
@@ -10110,7 +10111,7 @@ cat:[
     if (msg) msg.textContent = (it.name || it.id) + (v4HasBatchim(it.name || it.id) ? '을 ' : '를 ') + v4CoinTx(it.price) + '에 구매할까요?';
     if (bal){ bal.textContent = '구매 후 잔액 · ' + v4CoinTx(after); bal.style.display = ''; }
     el.setAttribute('aria-label', '구매 확인');
-    if (okB) okB.textContent = '구매 (' + v4CoinTx(it.price) + ')';
+    if (okB) okB.textContent = '구매하기';   // 값은 바로 위 문장과 잔액에 있다 (버튼에서 안 잘리게)
     el.hidden = false; try { el.offsetWidth; } catch (e0) {}
     el.classList.add('open'); el.setAttribute('aria-hidden', 'false');
     v4OvlAdd('confirm');
@@ -10151,6 +10152,7 @@ cat:[
         updateHud(); toast(it.name + ' 구매 완료!'); v4Bought(it);
       } else if (r && r.reason === 'coins') toast('코인이 부족해요');
       else if (r && r.reason === 'item') toast('이미 가진 아이템이에요');
+      else if (r && r.reason === 'price') toast('가격이 바뀌었어요 — 게임을 껐다가 다시 열어 주세요');
       else if (r && r.reason === 'not_sale') toast('이 아이템은 상점에서 팔지 않아요');
       else toast('지금은 구매할 수 없어요');
     }, function(){ V4CF.busy = false; toast('구매를 저장하지 못했어요 — 잠시 후 다시 시도해 주세요'); });
@@ -18821,20 +18823,7 @@ cat:[
     if (Math.random() < 0.5) return { kind: 'coin', amount: (Math.random() < 0.5 ? 1 : 2) };
     return { kind: 'seed', amount: 1 };
   }
-  function v4LotGrantCoins(n){
-    if (V4SIM.on){ netAward(n, 0, true); return Promise.resolve(true); }
-    n *= V4WON;
-    if (NET.loggedIn && !NET.sim){
-      return sbRpc('naesaba_lottery_grant', { p_kind: 'coins', p_amount: n }).then(function(r){
-        if (r && r.ok && typeof r.coins === 'number'){ P2.coin = r.coins; if (NET.profile) NET.profile.coins = r.coins; updateHud(); return true; }
-        return false;
-      }, function(){ return false; }).then(function(ok){
-        if (!ok){ P2.coin = (P2.coin || 0) + n; updateHud(); }
-        return true;
-      });
-    }
-    P2.coin = (P2.coin || 0) + n; try { saveGame(); } catch (e) {} updateHud(); return Promise.resolve(true);
-  }
+  function v4LotGrantCoins(n){ netAward(n, 0, true); return Promise.resolve(true); }
   function v4LotGrantItem(id){
     if (NET.loggedIn && !NET.sim){
       return sbRpc('naesaba_lottery_grant', { p_kind: 'item', p_item: id }).then(function(r){
