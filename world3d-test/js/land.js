@@ -35,6 +35,10 @@
     ['paddy', [[-41, 9], [-36, 11.6], [-23.6, 19.8], [-32.6, 36.2], [-37.4, 33.6], [-46, 24]], 122, 1.0],
     ['brown', [[-60, 13], [-45, 7.6], [-42, 9.6], [-47, 24], [-60, 30]], 122, 0.9],
     ['garden', [[-21.8, 21], [-13, 26.3], [-23.8, 44.4], [-33, 37.4]], 32, 1.25],
+    // 갈림길 아래 끝 왼편 — 스카이뷰의 초록 논 · 흙 마당 · 그 옆 밭 (사진이 끊긴 곳은 같은 결로 이어 그림)
+    ['paddy', [[-30.9, 42.3], [-24.7, 46.3], [-32.6, 58.6], [-42.4, 74.6], [-52, 68], [-44, 56], [-36.4, 48.4], [-32.4, 45.6]], 122, 1.0],
+    ['yard', [[-33.4, 40.5], [-31.4, 41.8], [-32.8, 45.2], [-36.8, 48], [-41.6, 53], [-43.4, 51.6]]],
+    ['rows', [[-39.8, 36.8], [-34.4, 40], [-44.4, 51.4], [-53, 63], [-62, 57], [-48, 40]], 122, 0.8],
     ['rows', [[-9.6, 30], [-2.6, 34], [-12.2, 50], [-20.6, 46]], 121.7, 0.62],
     ['dry', [[-1.6, 34.4], [6.2, 38.8], [-3.2, 56.4], [-11.6, 51]], 121.7, 0.9],
     ['paddy', [[7.2, 39.2], [13.8, 43.2], [5, 60.6], [-2.2, 57.2]], 121.7, 1.0],
@@ -108,7 +112,7 @@
     ['r', 1.5, 1.5, [[39, -2], [40.4, 12], [42.6, 28], [45.6, 42], [49, 56]]],
     ['r', 1.7, 1.2, [[55.4, 12], [57.6, 28], [60, 44], [66, 62]]],
     ['b', 4.4, 2.0, [[60, 20], [66, 44], [74, 70]]],
-    ['b', 5, 2.5, [[-60, 36], [-46, 40], [-40, 52], [-36, 72]]],
+    ['b', 5, 1.2, [[-64, 40], [-63, 58], [-54, 67], [-44, 77]]],
     ['p', 5, 2.5, [[-62, -64], [-40, -70], [-20, -84], [4, -92]]],
     ['b', 5, 2.5, [[-70, -40], [-68, -10], [-66, 20]]],
     ['b', 5, 2.5, [[-20, 84], [6, 80], [26, 76]]]
@@ -195,22 +199,22 @@
   /* ---- 밭 하나 ---- */
   var CELLS = null;
   var EDGE = { dry: 'tanLine', brown: 'brownLine', paddy: 'paddyLine', rows: 'brownLine', garden: 'gardenRow', sand: 'sandL', yard: 'wallD' };
-  /* 손으로 그린 듯한 작은 휨 — 칸 경계가 자로 그은 듯 딱딱하지 않게. 바깥선 가까이에서는 거의 없다(길과 어긋나지 않게) */
+  /* 바깥 테두리에만 손으로 그린 듯한 작은 휨 — 안쪽 격자(#)와 고랑은 곧은 직선 */
   function bend(q, amp){ var x = q[0], z = q[1]; return [x + amp * (0.15 * Math.sin(z * 0.62 + x * 0.23 + 1.3) + 0.06 * Math.sin(z * 1.45 - x * 0.4)), z + amp * (0.15 * Math.sin(x * 0.57 - z * 0.19 + 0.6) + 0.06 * Math.sin(x * 1.35 + z * 0.35))]; }
   function edgeDist(q, p){ var d = 1e9; for (var i = 0; i < p.length; i++){ var a = p[i], b = p[(i + 1) % p.length], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dz) / (dx * dx + dz * dz || 1))); d = Math.min(d, Math.hypot(q[0] - a[0] - dx * t, q[1] - a[1] - dz * t)); } return d; }
-  function soft(p, out, step){ var o = []; p.forEach(function(a, i){ var b = p[(i + 1) % p.length], n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / step)); for (var k = 0; k < n; k++){ var q = [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]; o.push(bend(q, 0.22 + 0.78 * Math.min(1, edgeDist(q, out) / 1.3))); } }); return o; }
-  Bag.prototype.line = function(A, C, w, k, f, out){ var n = Math.max(2, Math.round(Math.hypot(C[0] - A[0], C[1] - A[1]) / 0.6)), dx = C[0] - A[0], dz = C[1] - A[1], l = Math.hypot(dx, dz) || 1, nx = -dz / l * w / 2, nz = dx / l * w / 2, pa = -1; for (var i = 0; i <= n; i++){ var q = [A[0] + dx * i / n, A[1] + dz * i / n]; q = bend(q, 0.22 + 0.78 * Math.min(1, edgeDist(q, out) / 1.3)); var e = i === 0 || i === n ? 0.35 : 1, a = this.v(q[0] + nx * e, 0, q[1] + nz * e, 0, 1, 0, k, f), b = this.v(q[0] - nx * e, 0, q[1] - nz * e, 0, 1, 0, k, f); if (pa >= 0){ this.tri(pa, pa + 1, a); this.tri(pa + 1, b, a); } pa = a; } };
+  function soft(p, out, step){ var o = []; p.forEach(function(a, i){ var b = p[(i + 1) % p.length], n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / step)); for (var k = 0; k < n; k++){ var q = [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]; o.push(bend(q, 0.3 * Math.max(0, 1 - edgeDist(q, out) / 0.9))); } }); return o; }
+  Bag.prototype.line = function(A, C, w, k, f, out){ var n = Math.max(2, Math.round(Math.hypot(C[0] - A[0], C[1] - A[1]) / 0.6)), dx = C[0] - A[0], dz = C[1] - A[1], l = Math.hypot(dx, dz) || 1, nx = -dz / l * w / 2, nz = dx / l * w / 2, pa = -1; for (var i = 0; i <= n; i++){ var q = [A[0] + dx * i / n, A[1] + dz * i / n]; q = bend(q, 0.3 * Math.max(0, 1 - edgeDist(q, out) / 0.9)); var e = i === 0 || i === n ? 0.35 : 1, a = this.v(q[0] + nx * e, 0, q[1] + nz * e, 0, 1, 0, k, f), b = this.v(q[0] - nx * e, 0, q[1] - nz * e, 0, 1, 0, k, f); if (pa >= 0){ this.tri(pa, pa + 1, a); this.tri(pa + 1, b, a); } pa = a; } };
   /* 농사 밭 — 갈색 둑(테두리·칸 경계) 위에 모서리가 둥근 칸, 그 위에 고랑. 세 밭이 같은 색표(bed*)를 쓰고 계절에 따라 함께 바뀐다 */
   function beds(B, d, lite, gard){
     FREE = true; var G = d[2], out = rounded(d[1], 0.62), r = rng(d[3].charCodeAt(0) * 31), rot = Math.atan2(G.u[1], G.u[0]), in0 = inset(out, 0.075), n = 0;
-    B.poly(soft(out, out, 0.8), K.bedLine, 1);
+    B.poly(soft(out, out, 0.8), K.bedLine, 1); B.poly(soft(in0, out, 0.8), K.bedA, 0.87);   // 갈색 테두리 + 얇고 연한 격자선 바탕
     for (var a = -26; a <= 26; a++) for (var b = -26; b <= 26; b++){
-      var o = [G.o[0] + G.u[0] * a + G.v[0] * b, G.o[1] + G.u[1] * a + G.v[1] * b], e = 0.018, mk = function(s, t){ return [o[0] + G.u[0] * s + G.v[0] * t, o[1] + G.u[1] * s + G.v[1] * t]; };
+      var o = [G.o[0] + G.u[0] * a + G.v[0] * b, G.o[1] + G.u[1] * a + G.v[1] * b], e = 0.0075, mk = function(s, t){ return [o[0] + G.u[0] * s + G.v[0] * t, o[1] + G.u[1] * s + G.v[1] * t]; };
       var c = clip(in0, [mk(e, e), mk(1 - e, e), mk(1 - e, 1 - e), mk(e, 1 - e)]), A0 = c.length > 2 ? Math.abs(area(c)) : 0; if (A0 < 0.05) continue;
       var old = null, top = 0, hit = {}, q = (((a * 7 + b * 13) % 3) + 3) % 3, mx = 0, mz = 0; c.forEach(function(v){ mx += v[0] / c.length; mz += v[1] / c.length; });
       for (var n1 = 0; n1 < 64; n1++){ var z = mk(((n1 & 7) + 0.5) / 8, ((n1 >> 3) + 0.5) / 8); if (Math.abs(z[0]) > 14.6 || Math.abs(z[1]) > 10.97) continue; gard.forEach(function(g){ if (pip(z[0], z[1], g.p)){ var h = hit[g.i] = (hit[g.i] || 0) + 1; if (h > top){ top = h; old = g; } } }); }
       if (old) q = old.i % 3; if (old || A0 > 1.5) CELLS.push({ id: 'X' + d[3] + '-' + (a + 30) + (b + 30 < 10 ? '0' : '') + (b + 30), old: old ? old.i : -1, hits: top, p: c, rot: rot * 180 / Math.PI });
-      B.poly(soft(rounded(c, 0.2), out, 0.7), K[['bedA', 'bedB', 'bedC'][q]], 0.985 + r() * 0.03);
+      B.poly(soft(rounded(c, 0.07), out, 0.7), K[['bedA', 'bedB', 'bedC'][q]], 0.985 + r() * 0.03);
       var yc = -mx * Math.sin(rot) + mz * Math.cos(rot), an = rot * 180 / Math.PI, md = function(v){ return ((v % 0.62) + 0.62) % 0.62; }, in1 = A0 > 0.8 ? inset(c, 0.17) : null;
       if (in1) scan(in1, an, 0.62, md(yc + 0.31), function(P, Q, m){ B.line(P, Q, lite ? 0.09 : 0.075, K.bedRow, 1, out); if (!lite) B.line([P[0] + 0.0, P[1] + 0.085], [Q[0], Q[1] + 0.085], 0.045, K.bedDip, 1, out); });
       n++;
