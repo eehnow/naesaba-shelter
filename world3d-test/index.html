@@ -5287,7 +5287,7 @@
   // ============================================================
   // characters (binary GLB, replaceable asset files)
   // ============================================================
-  var ASSET_V = '3.6.0';   // v3.6 (2026-12-25): 16체형 리깅 · 이로치 v2 · 동숲 오브제 8 · 클레이 질감 6 · 2D 라벨 도면
+  var ASSET_V = '3.6.1';   // v3.6 (2026-12-25): 16체형 리깅 · 이로치 v2 · 동숲 오브제 8 · 클레이 질감 6 · 2D 라벨 도면
   /* v4.9: 백그라운드 → 복귀 때 Chrome 이 잠깐 끊는 소켓 때문에 생기는 'Failed to fetch' 대응 —
      실패하면 800ms → 1800ms 간격으로 2번 더 조용히 다시 시도한다 · 탭이 숨김/오프라인이면 돌아올 때까지 기다렸다 시도 */
   function v49Sleep(ms){ return new Promise(function(res){ setTimeout(res, ms); }); }
@@ -11833,6 +11833,8 @@ cat:[
   //   · 나무(일반/전설): 1칸에 1그루 초대형 (일반 1.35~1.75 wu · 전설 2.2~2.6 wu)
   //   · 중형 작물: 2×2 ~ 4×4 · 작은 꽃·허브·딸기: 4×4 ~ 5×5 · 전설 꽃·작물: 2×2~3×3
   var V36PLANTGEO = {};
+  /* 2026-12-30: 모델을 가볍게 바꾼 종 — 한 칸에 심는 줄 수는 예전에 보이던 그대로 고정 (가벼워졌다고 빽빽해지지 않게) */
+  var V36GRID_KEEP = { stage_3_bud: 1, crop_rice: 2, crop_strawberry: 2, flower_freesia: 3, flower_lavender: 3, flower_peony: 3 };
   function v36PlantTpl(key, gltf){
     if (V36PLANTGEO[key]) return V36PLANTGEO[key];
     var src = null; gltf.scene.updateMatrixWorld(true);
@@ -11885,6 +11887,7 @@ cat:[
         var tris0 = tp.geo.index ? (tp.geo.index.count / 3) : ((tp.geo.attributes.position ? tp.geo.attributes.position.count : 0) / 3);
         var budget = stage === 3 ? 170000 : 200000;
         var maxN = Math.max(1, Math.floor(Math.sqrt(Math.max(1, Math.floor(budget / Math.max(1, tris0))))));
+        if (V36GRID_KEEP[key]) maxN = Math.min(maxN, V36GRID_KEEP[key]);
         if (N > maxN) N = maxN;
         var count = N * N;
         var inst = new THREE.InstancedMesh(tp.geo, tp.mat, count);
