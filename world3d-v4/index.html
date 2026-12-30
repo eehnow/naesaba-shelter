@@ -16031,7 +16031,7 @@ cat:[
     V4.sheetKind = 'codex';
   }
   /* ---------- 2차 패치: 텃밭 미니 시트 — [수확 N] [심기 N] 두 버튼만 (식물 도감은 도감 › 식물 탭) ---------- */
-  var V4GDRUN = { act: '', wait: 0, auto: false, tried: {}, go: null };   // 이어서 하기: 한 칸 끝나면 다음 칸으로 · 바닥을 톡 하면 멈춤 · auto = 끝나면 다음 일도 알아서 · tried = 이번에 이미 가 본 칸 · go = 수확하러 가는 칸
+  var V4GDRUN = { act: '', wait: 0, auto: false, tried: {}, go: null, say: '', sayT: 0 };   // 이어서 하기: 한 칸 끝나면 다음 칸으로 · 바닥을 톡 하면 멈춤 · auto = 끝나면 다음 일도 알아서 · tried = 이번에 이미 가 본 칸 · go = 수확하러 가는 칸 · say = 심기를 시작할 때 sayT 까지 보여 줄 말
   function v4GardenCounts(){
     var o = { ripe: 0, empty: 0, planted: 0, total: 0, seeds: 0 };
     (P2.slots || []).forEach(function(sl){
@@ -16072,7 +16072,11 @@ cat:[
     V4.sheetKind = 'gdmini';
     v4OpenSheet('텃밭', v4GardenMiniHtml());
   }
-  function v4GardenRunStop(){ V4GDRUN.act = ''; V4GDRUN.auto = false; V4GDRUN.tried = {}; V4GDRUN.go = null; S.tapCarry = false; }
+  function v4GardenRunStop(){ V4GDRUN.act = ''; V4GDRUN.auto = false; V4GDRUN.tried = {}; V4GDRUN.go = null; V4GDRUN.say = ''; S.tapCarry = false; }
+  function v4PlantSay(){   // 이번에 실제로 심을 개수 — 빈 화단이 모자라면 그만큼만 · 산책 중에는 한 칸만 들른다
+    var c = v4GardenCounts(), n = S.strolling ? 1 : Math.min(c.seeds, c.empty);
+    V4GDRUN.say = '씨앗 ' + (n < c.seeds ? c.seeds + '개 중 ' : '') + n + '개 심을게요'; V4GDRUN.sayT = performance.now() + 3000;
+  }
   function v4GardenDo(act, tg){   // 한 칸(잡초는 한 포기) — 산책 중이면 아이와 같이 들렀다 온다
     V4GDRUN.tried[tg.id] = 1;
     if (act !== 'weed') v4PlotAct(tg, act);
@@ -16088,6 +16092,7 @@ cat:[
     if (!S.human) return false;
     var why = slot ? '' : v4GardenWhy(act); if (why){ v4Toast(why, null, 1800, 'gdnone'); return false; }   // 할 게 없으면 하던 일은 그대로
     v4GardenRunStop();
+    if (act === 'plant' && !slot) v4PlantSay();
     var tg = slot || v4GardenNearest(act);
     if (act === 'harvest' && !slot) return v4HarvestWalk(tg);   // 수확은 데려다주기만 — 작물은 직접 톡
     if (S.strolling){ v4GardenDo(act, tg); return true; }   // 산책 중: 기존처럼 같이 가서 한 칸 하고 다시 산책
@@ -16113,7 +16118,7 @@ cat:[
     var k = v4GardenNext(), ripe = v4GardenCounts().ripe;
     if (!k){ v4SeedAct(ripe ? '다 자란 식물 ' + ripe + '개 · 수확할 수 있어요' : v4GardenWhy('plant') || '오늘 텃밭 일은 다 했어요'); return false; }
     if (!v4GardenGo(k, true)) return false;
-    v4SeedAct(V4GDRUN.act ? '' : V4SEED_DO[k]);
+    v4SeedAct(V4GDRUN.act ? '' : V4GDRUN.say || V4SEED_DO[k]);
     return true;
   }
   function v4GardenRunTick(now){
@@ -16125,7 +16130,7 @@ cat:[
     if (now < V4GDRUN.wait) return;
     V4GDRUN.wait = 0;
     var act = V4GDRUN.act, tg = (act === 'plant' && v4Seeds() <= 0) ? null : v4GardenNearest(act);
-    if (!tg && V4GDRUN.auto && (act = v4GardenNext())){ V4GDRUN.act = act; tg = v4GardenNearest(act); v4SeedAct(); }   // 한 가지가 끝나면 다음 일로
+    if (!tg && V4GDRUN.auto && (act = v4GardenNext())){ V4GDRUN.act = act; tg = v4GardenNearest(act); if (act === 'plant') v4PlantSay(); v4SeedAct(); }   // 한 가지가 끝나면 다음 일로
     if (!tg){ v4GardenRunStop(); return; }
     S.tapCarry = true;   // 이어서 하는 일 = 체력도 이어진다 (v4TapPace)
     v4GardenDo(act, tg);
@@ -16165,7 +16170,7 @@ cat:[
        · 글씨 = 문자열, 또는 문자열을 돌려주는 함수(0.3초마다 다시 읽어 바뀐 말로 고친다)
        · 버튼들 = [['간식주기', function(){ … }], …] — 누르면 알약을 닫고 그 함수를 부른다 (함수 안에서 v4ActShow 를 다시 불러 이어 갈 수 있다)
        · ms = 보이는 시간 (안 쓰면 7초) · 먼저 닫으려면 v4ActHide() */
-  var V4ACT = { on: false, text: null, shown: '', btns: [], timer: 0, MS: 7000, DOING: /( 중| 중이에요| 출발)$/ };   // DOING = 지금 하고 있는 일 → 글자가 통통
+  var V4ACT = { on: false, text: null, shown: '', btns: [], timer: 0, MS: 7000, DOING: /( 중| 중이에요| 출발| 심을게요)$/ };   // DOING = 지금 하고 있는 일 → 글자가 통통
   function v4ActSay(){ var t = V4ACT.text; try { return String((typeof t === 'function' ? t() : t) || ''); } catch (e) { return ''; } }
   function v4ActPaint(t){
     var e = v4Dom('v4act-tx'); V4ACT.shown = t;
@@ -16192,10 +16197,10 @@ cat:[
   /* 씨앗 알약 */
   var V4SEED_DO = { plant: '씨앗 심는 중', water: '물 주는 중', weed: '잡초 뽑는 중' };
   function v4SeedAct(text){
-    return v4ActShow(text || function(){ return V4SEED_DO[V4GDRUN.act] || '다음 일을 골라 주세요'; }, [['심기', 'plant'], ['물주기', 'water'], ['수확', 'harvest'], ['잡초뽑기', 'weed']].map(function(b){
+    return v4ActShow(text || function(){ return (V4GDRUN.act === 'plant' && performance.now() < V4GDRUN.sayT && V4GDRUN.say) || V4SEED_DO[V4GDRUN.act] || '다음 일을 골라 주세요'; }, [['심기', 'plant'], ['물주기', 'water'], ['수확', 'harvest'], ['잡초뽑기', 'weed']].map(function(b){
       return [b[0], function(){
         var why = v4GardenWhy(b[1]); if (why){ v4SeedAct(why); return; }   // 못 하는 까닭도 알약 안에서
-        if (v4GardenGo(b[1]) && b[1] !== 'harvest') v4SeedAct(V4GDRUN.act ? '' : V4SEED_DO[b[1]]);
+        if (v4GardenGo(b[1]) && b[1] !== 'harvest') v4SeedAct(V4GDRUN.act ? '' : V4GDRUN.say || V4SEED_DO[b[1]]);
       }];
     }));
   }
