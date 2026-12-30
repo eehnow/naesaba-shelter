@@ -7713,7 +7713,6 @@ cat:[
     var out = [];
     for (var i = 0; i < P2.poops.length; i++) if (P2.poops[i].alive && P2.poops[i].hit) out.push(P2.poops[i].hit);
     if (typeof V37CRIT !== 'undefined'){
-      V37CRIT.weeds.forEach(function(w){ if (!w.pulled && w.hit) out.push(w.hit); });
       V37CRIT.mice.forEach(function(m){ if (m && m.alive && m.hit) out.push(m.hit); });
     }
     return out;
@@ -7729,7 +7728,6 @@ cat:[
       var pk0 = hits0[0].object.userData.pick;
       if (pk0){
         if (pk0.type === 'poop'){ v37TapPoop(pk0.ref); return true; }
-        if (pk0.type === 'weed'){ v37TapWeed(pk0.ref); return true; }
         if (pk0.type === 'mouse'){ v37TapMouse(pk0.ref); return true; }
       }
     }
@@ -8011,7 +8009,7 @@ cat:[
   }
   function opHit(cx, cy){
     var list = [];
-    OP_PROPS.forEach(function(k){ var pr = OP.props[k]; if (pr && pr.hit && !pr.stored) list.push(pr.hit); });   // v4: 창고에 넣은 소품은 탭 대상 아님
+    OP_PROPS.forEach(function(k){ var pr = OP.props[k]; if (pr && pr.hit && !pr.stored && !pr.picked) list.push(pr.hit); });   // v4: 창고에 넣은 소품·방금 뽑은 풀은 탭 대상 아님
     if (!list.length) return null;
     v4PointerNdc(cx, cy, _ndc);   // v4 수정: CSS 가로 회전(v4-land) 보정 포함
     _ray.setFromCamera(_ndc, S.camera);
@@ -8136,6 +8134,7 @@ cat:[
       if (shEnt && (!ent || ((+shEnt.t) || 0) > ((+ent.t) || 0))) ent = shEnt;
       if (ent && isFinite(ent.x) && isFinite(ent.z)){ V36PS.appliedT[key] = ent.t || 0; v4PropApplyEntry(OP.props[key], ent); }
     } catch (e0) {}
+    try { v4WeedDecoProp(OP.props[key]); } catch (eWd) {}
   }
   function initOperator(){
     var el = S.renderer.domElement;
@@ -12154,7 +12153,7 @@ cat:[
         inst.instanceMatrix.needsUpdate = true;
         inst.castShadow = false; inst.receiveShadow = false; inst.frustumCulled = false;
         inst.name = 'natbelt_' + key; inst.userData.wind = 1;   // v36WindScan 이 InstancedMesh 도 지원 → 바람에 살랑
-        S.scene.add(inst); V4NATB.push({ key: key, mesh: inst });
+        S.scene.add(inst); V4NATB.push({ key: key, mesh: inst }); v4WeedDecoBelt(L0, inst, tp);
       });
     });
   }
@@ -14468,8 +14467,8 @@ cat:[
   }
   function v37WeedDayStart(){
     var st = v37WeedStore(); var dk = dayKey();
-    V37CRIT.weeds.forEach(function(w){ if (w.wrap && w.wrap.parent) w.wrap.parent.remove(w.wrap); if (w.hit && w.hit.parent) w.hit.parent.remove(w.hit); var i = P2.pick.indexOf(w.hit); if (i >= 0) P2.pick.splice(i, 1); });
-    V37CRIT.weeds = []; V37CRIT.weedSpots = [];
+    V37CRIT.weeds.forEach(function(w){ if (w.wrap && w.wrap.parent) w.wrap.parent.remove(w.wrap); });
+    V37CRIT.weeds = V4DECO.slice(); V37CRIT.weedSpots = [];
     if (!st){ V37CRIT.weedDay = dk; return; }
     if (st.day !== dk){ st.day = dk; st.pulled = []; try { stSave(); } catch (e) {} }
     V37CRIT.weedDay = dk;
@@ -14487,21 +14486,98 @@ cat:[
       v35LoadFile('assets/nature3/nat_tall_weed.glb', function(g2){
         spots.forEach(function(s){
           var id = dk + ':' + s.i;
-          if (st.pulled.indexOf(id) >= 0) return;
           var tall = (s.i % 4 === 0);
           var wrap = v37CritterWrap(tall ? g2 : g1, tall ? 0.24 : 0.17);
-          wrap.position.set(s.x, 0.03, s.z);
           wrap.rotation.y = (v35Hash(id) % 360) * Math.PI / 180;
           wrap.userData.wind = 1;
-          var hit = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 6), P2.hitMat); hit.position.set(s.x, 0.10, s.z);
-          var rec = { id: id, wrap: wrap, hit: hit, x: s.x, z: s.z, pulled: false };
-          hit.userData.pick = { type: 'weed', ref: rec };
-          S.scene.add(hit); P2.pick.push(hit);
-          V37CRIT.weeds.push(rec);
+          V37CRIT.weeds.push({ id: id, wrap: v4WeedStem(wrap, s.x, 0.03, s.z), x: s.x, z: s.z, y: 0.10, r: 0.15, pulled: false });
         });
         try { v36WindScan(); } catch (eW) {}
       });
     });
+  }
+  /* 2026-12-30: 장식 풀(자연물 nat3_ · 흙길 가장자리 풀)도 잡초 — V37CRIT.weeds 한 목록에 같이 넣어 탭·걷기·뽑기를 똑같이 쓴다
+     · 나무·그루터기·통나무·바위·조약돌은 빼고 전부 · 뽑으면 몇 분 뒤 다른 자리에 다시 자란다 → 풀 수는 늘 그대로 (새 모델 0 · 내 화면에서만 · 공용 소품 자리는 그대로)
+     · 코인은 작은 잡초와 합쳐 하루 V4WEED_PAY 포기까지 · 버튼·말로 시키는 잡초뽑기는 작은 잡초만 (v4WeedAuto) */
+  var V4DECO = [], V4WEED_PAY = 20, V4WEED_BACK = 180000;   // 다시 자라기까지 3~6분
+  function v4WeedDecoAdd(d){ d.deco = true; d.id = d.key; d.pulled = false; V4DECO.push(d); V37CRIT.weeds.push(d); }
+  function v4WeedPay(){   // 오늘 코인을 받을 수 있는 포기면 기록하고 true — 기록은 하루 20칸을 넘지 않는다
+    var st = v37WeedStore(), n = 0; if (!st) return true;
+    if (st.pulled.length >= V4WEED_PAY) return false;
+    while (st.pulled.indexOf(st.day + ':' + n) >= 0) n++;
+    st.pulled.push(st.day + ':' + n); try { stSave(); } catch (e) {}
+    return true;
+  }
+  var _roadW = null;
+  function v4OnRoad(x, z){ if (!_roadW) _roadW = DIRT_ROADS.map(function(p){ return [wx(p[0]), wz(p[1])]; }); return pipW(x, z, _roadW); }
+  function v4WeedSpot(w){   // 다시 자랄 빈자리: 길·건물·화단·강·후원품·다른 풀·사람 곁이 아닌 곳
+    var near = function(o, d){ return Math.hypot(o.x - p.x, o.z - p.z) < d; }, open = function(q){ return v37GroundOK(p.x + q[0] * w.r, p.z + q[1] * w.r, false, false); }, H = S.human && S.human.root.position, p;
+    for (var i = 0; i < 40; i++){
+      p = v37RandomGroundPoint(true); if (!p) return null;
+      if (!v4PoopSpotOk(p.x, p.z) || v4OnRoad(p.x, p.z) || (H && near(H, 1.5)) || ![[1, 1], [1, -1], [-1, 1], [-1, -1]].every(open)) continue;
+      if (V37CRIT.weeds.some(function(o){ return o !== w && !o.pulled && near(o, o.r + w.r + 0.2); })) continue;
+      if (OP_PROPS.some(function(k){ var o = OP.props[k]; return o && !o.stored && !o.picked && near(o, w.r + 0.45); })) continue;
+      return p;
+    }
+    return null;
+  }
+  function v4WeedRegrow(w){
+    if (V37CRIT.weeds.indexOf(w) < 0) return;   // 날이 바뀌어 새로 깔린 뒤
+    var p = v4WeedSpot(w) || { x: w.x, z: w.z };
+    if (w.deco) w.show(true, p);
+    else { w.x = p.x; w.z = p.z; w.wrap.position.set(p.x, 0.03, p.z); S.scene.add(w.wrap); P2.fx.push({ obj: w.wrap, t: 0, dur: 0.42, from: 0.10, to: 1, kind: 'scale' }); }
+    w.pulled = false;
+  }
+  function v4WeedStem(o, x, y, z){   // 뽑히는 한 포기 (크기 1 상자에 담아 뿅 줄어든다)
+    var g = new THREE.Group(); o.position.set(0, 0, 0); o.visible = true; g.add(o); g.position.set(x, y, z); S.scene.add(g);
+    return g;
+  }
+  function v4WeedDecoProp(pr){   // 운영자가 옮길 수 있는 풀 — 자리는 늘 화면의 소품을 따라간다
+    if (!pr || !/nat3_\d+_nat_/.test(pr.key) || /tree|fallen_log|moss_rock|pebbles/.test(pr.key)) return;
+    var P = pr.mesh.position, b = new THREE.Box3().setFromObject(pr.mesh).getSize(new THREE.Vector3());
+    var d = pr.weed = { key: pr.key, pr: pr, y: b.y / 2, r: Math.max(b.x, b.y, b.z) / 2,
+      show: function(on, p){ pr.picked = !on; if (p){ P.x = p.x; P.z = p.z; v36SyncHit(pr); } v4PropVis(pr, on && !pr.stored); },
+      copy: function(){ return v4WeedStem(pr.mesh.clone(true), P.x, P.y, P.z); } };
+    ['x', 'z'].forEach(function(k){ Object.defineProperty(d, k, { get: function(){ return P[k]; } }); });
+    v4WeedDecoAdd(d);
+  }
+  function v4WeedDecoBelt(list, inst, tp){   // 흙길 가장자리 풀 (InstancedMesh 한 줄 = 한 포기)
+    list.forEach(function(e, i){
+      var m = new THREE.Matrix4(), s = e.s / Math.max(tp.sx, tp.sy, tp.sz); inst.getMatrixAt(i, m);
+      var d = { key: 'b' + V4NATBELT.indexOf(e), x: e.x, z: e.z, y: 0.03 + tp.sy * s / 2, r: e.s / 2,
+        show: function(on, p){ if (p) m.setPosition(d.x = p.x, 0.03, d.z = p.z); inst.setMatrixAt(i, on ? m : new THREE.Matrix4().makeScale(0, 0, 0)); inst.instanceMatrix.needsUpdate = true; },
+        copy: function(){ var o = new THREE.Mesh(tp.geo, tp.mat); o.rotation.y = deg(e.r); o.scale.setScalar(s); return v4WeedStem(o, d.x, 0.03, d.z); } };
+      v4WeedDecoAdd(d);
+    });
+  }
+  function v4WeedUp(w){ return !w.pulled && !(w.pr && (w.pr.stored || OP.props[w.key] !== w.pr)); }
+  function v4WeedAuto(){ return (V37CRIT.weeds || []).filter(function(w){ return !w.deco && !w.pulled; }); }
+  /* 톡 한 자리(_ray)의 풀 — px = 손끝 여유(화면 점) · far = 그보다 앞에 있는 것만 */
+  function v4WeedAt(px, far){
+    if (V52.active || V52.kennel) return null;   // 방·견사 안을 보는 중
+    var best = null, bs = 1, R = _ray.ray, k = px * 2 * Math.tan(S.camera.fov * Math.PI / 360) / (S.camera.zoom * v4LayoutSize().h);
+    V37CRIT.weeds.forEach(function(w){
+      if (!v4WeedUp(w)) return;
+      _hitV.set(w.x, w.y, w.z); var t = _hitV.sub(R.origin).dot(R.direction); if (t <= 0 || t > far) return;
+      var s = R.distanceToPoint(_hitV.set(w.x, w.y, w.z)) / Math.max(w.r, k * t);
+      if (s < bs){ bs = s; best = w; }
+    });
+    return best;
+  }
+  function v4WeedTap(w){   // 풀을 톡 → 바로 안내 (운영자의 두 번 톡 회전은 v4PropTap 이 먼저 본다)
+    if (w.pr) return v4PropTap(w.pr.key);
+    return v4WeedAsk(w);
+  }
+  function v4WeedAsk(w){ if (!v4FeedIsOpen()) v4ToastNow('잡초 뽑기 ›', function(){ v4WeedGo(w); }, 4000, 'weed:' + w.id); return true; }
+  function v4WeedGo(w){   // 안내를 톡 → 바로 그 풀을 뽑으러
+    if (!v4WeedUp(w) || !S.human) return;
+    var H = S.human.root.position, d = Math.hypot(H.x - w.x, H.z - w.z), k = w.deco && d > 0.01 ? Math.min(1, (w.r + 0.08) / d) : 0, x = w.x + (H.x - w.x) * k, z = w.z + (H.z - w.z) * k;   // 큰 풀은 앞에 서서
+    if (NAV.ready && !navReachable(x, z)){ var i = navNearestFree(w.x, w.z, 90, true), c = i >= 0 && navCellXZ(i); if (c){ x = c.x; z = c.z; } }   // 강 건너·울타리 너머 풀은 갈 수 있는 가장 가까운 자리에서
+    w.at = { x: x, z: z };
+    if (S.strolling){ v4StrollDetourGo('weed', w, x, z); return; }
+    v4EscortCancelEarly('weed');
+    if (!v4EscortActive() && v4HardBusy()) return;
+    S.pendingWeed = w; startTapWalk(x, z, true);
   }
   function v37TapWeed(w){
     if (!w || w.pulled || !S.human) return;
@@ -14514,8 +14590,8 @@ cat:[
     if (!w || w.pulled) return;
     if (!S._arriving && v4ActionBusy()) return;   // v4.16 (48번): 산책·동행·이동·다른 동작 중에는 딴짓 금지
     w.pulled = true;
-    var st = v37WeedStore(); if (st && st.pulled.indexOf(w.id) < 0){ st.pulled.push(w.id); try { stSave(); } catch (e) {} }
-    if (w.hit){ var i = P2.pick.indexOf(w.hit); if (i >= 0) P2.pick.splice(i, 1); if (w.hit.parent) w.hit.parent.remove(w.hit); w.hit = null; }
+    if (w.deco){ w.wrap = w.copy(); w.show(false); }   // 심어 둔 풀은 숨기고, 똑같이 생긴 그 한 포기를 뽑는다
+    setTimeout(function(){ v4WeedRegrow(w); }, V4WEED_BACK + Math.random() * V4WEED_BACK);
     if (w.wrap){
       if (S.human) mvFaceTo(w.x, w.z);   // 1단계 코어: Movement 작업 응시
       try { v36PlayTool('dig', w, 0.7); } catch (eT) {}
@@ -14523,10 +14599,11 @@ cat:[
       P2.fx.push({ obj: o, t: 0, dur: 0.26, from: 1, to: 0.02, kind: 'scale' });
       P2.timers.push({ t: now + 320, fn: function(){ if (o.parent) o.parent.remove(o); } });
     }
-    addReward(5, 5);   // #76: +5 XP / +5코인
+    var pay = v4WeedPay(), got = '잡초를 뽑았어요! ' + (pay ? '+5 XP · +5 코인' : '오늘 받을 코인은 다 받았어요');
+    if (pay) addReward(5, 5);   // #76: +5 XP / +5코인 · 하루 20포기까지
     try { v4Sfx('weed'); } catch (eSwd) {}   /* 1단계 대개편: 잡초 퐁! = 09_lofi_pop #1 */
     sparkleAt(w.x, 0.16, w.z);
-    if (typeof v4Toast === 'function') v4Toast('잡초를 뽑았어요! +5 XP · +5 코인', null, 3000, 'weeddone'); else toast('잡초를 뽑았어요! +5 XP · +5 코인');   // v4.16 (34번): 3초 유지
+    if (typeof v4Toast === 'function') v4Toast(got, null, 3000, 'weeddone'); else toast(got);   // v4.16 (34번): 3초 유지
     showBubble('human', '쏙!', 1100);
   }
   function v37SpawnMouse(gltf, idx){
@@ -14638,7 +14715,7 @@ cat:[
   function v37OnHumanArriveExtra(){
     if (!S.human) return;
     var H = S.human.root.position;
-    if (S.pendingWeed){ var w = S.pendingWeed; S.pendingWeed = null; if (w && !w.pulled) v37PullWeed(w, true); }
+    if (S.pendingWeed){ var w = S.pendingWeed; S.pendingWeed = null; if (v4WeedUp(w) && [w, w.at || w].some(function(p){ return Math.hypot(H.x - p.x, H.z - p.z) < w.r + 0.7; })) v37PullWeed(w, true); }   // 가다가 다른 곳을 톡 했으면 그만둔 것
     if (S.pendingMouse){ var m = S.pendingMouse; S.pendingMouse = null; if (m && m.alive) v37CatchMouse(m, true); }
     v4PetArrive();   // 12-30: 쓰다듬기 · 간식
     if (S.pendingGift){ S.pendingGift = null; if (v4GiftDist() < 1.35) v4GiftTapNow(); }   // 13차 ⑧
@@ -15128,6 +15205,7 @@ cat:[
   }
   function v4PropVis(pr, show){
     if (!pr) return;
+    if (pr.picked) show = false;   // 방금 뽑은 풀 (v4WeedRegrow 때 다시)
     if (pr.mesh) pr.mesh.visible = !!show;
     if (pr.hitGroup) pr.hitGroup.visible = !!show;
     else if (pr.hit) pr.hit.visible = !!show;
@@ -15320,7 +15398,8 @@ cat:[
 
   function v4PropTap(k){
     if (!k) return false;
-    var nowP = performance.now();
+    var nowP = performance.now(), wd = OP.props[k] && OP.props[k].weed;
+    if (wd && !adminAllowed()) return v4WeedAsk(wd);
     if (V4PROP.lastKey === k && V4PROP.lastT && (nowP - V4PROP.lastT) <= 360){
       V4PROP.lastKey = ''; V4PROP.lastT = 0;
       var prT = OP.props[k];
@@ -15334,6 +15413,7 @@ cat:[
       return true;
     }
     V4PROP.lastKey = k; V4PROP.lastT = nowP;
+    if (wd) return v4WeedAsk(wd);
     // v4.20 (76번): 상호작용 후원품(벤치·방석·캣타워·밥/물그릇 등) 1탭 → 다가가서 실제 상호작용
     try { if (typeof v4PropInteractive === 'function' && v4PropInteractive(k)){ if (S.strolling){ v4PropWalkTo(k); } else v4PropWalkTo(k); return true; } } catch (ePa) {}
     return false;   // v4.11: 일반 짧은 탭 = 토스트 0(무시) · 바닥 이동 우선! 후원 토스트는 0.5초 롱프레스(이동·편집 시작)에만
@@ -15719,6 +15799,11 @@ cat:[
     V4TQ.list.push(it);
     if (V4TQ.list.length > V4TQ.MAX) V4TQ.list.shift();
   }
+  function v4ToastNow(text, onTap, ms, key){   // 방금 톡 한 것의 안내 — 기다리지 않고 바로 (지나가다 뜬 안내는 비켜 준다)
+    V4TQ.list = V4TQ.list.filter(function(q){ return !q.fn; });
+    if (V4.toastKey) v4ToastOff();
+    v4Toast(text, onTap, ms, key);
+  }
   function v4ToastOver(text, ms, key){   // 13차 ⑥: 피드·도감처럼 화면을 덮는 창을 연 명령의 안내 — 그 창 위에 보여 준다
     var it = { text: String(text), fn: null, ms: ms || 1800, key: key, ng: false, over: true };
     if (V4.toastKey && document.body.classList.contains('v4-toast-over')) V4TQ.list.push(it); else { v4ToastClear(); v4ToastShow(it); }
@@ -16069,7 +16154,7 @@ cat:[
   }
   function v4GardenNearest(act){
     if (!S.human) return null;
-    if (act === 'weed') return v4NearestOf((V37CRIT.weeds || []).filter(function(w){ return !w.pulled && !V4GDRUN.tried[w.id]; }));
+    if (act === 'weed') return v4NearestOf(v4WeedAuto().filter(function(w){ return !V4GDRUN.tried[w.id]; }));
     var H = S.human.root.position, best = null, bd = 1e9;
     (P2.slots || []).forEach(function(sl){
       if (V4GDRUN.tried[sl.id]) return;
@@ -17261,7 +17346,7 @@ cat:[
       return v4PoopGo();
     }
     if (r.kind === 'weed'){
-      var w = v4NearestOf((V37CRIT.weeds || []).filter(function(x){ return !x.pulled; }));
+      var w = v4NearestOf(v4WeedAuto());
       if (!w){ v4Toast('뽑을 잡초가 없어요', null, 2000, 'vcnone'); return false; }
       if (S.strolling) v4StrollDetourGo('weed', w, w.x, w.z); else v37TapWeed(w);   // 12차 ⑤: 산책 중이면 같이 가서 뽑고 다시 산책
       return true;
@@ -17920,17 +18005,18 @@ cat:[
       }
     } catch (ePeerPick) {}
 
-    /* 잡초 · 들쥐 */
+    /* 들쥐 → 풀(나무만 빼고 전부) */
     for (var i1 = 0; i1 < hits0.length; i1++){
       var pk1 = hits0[i1].object.userData.pick; if (!pk1) continue;
-      if (pk1.type === 'weed'){ var w = pk1.ref; if (!v4FeedIsOpen()) v4Toast('잡초 뽑기 ›', function(){ if (S.strolling){ v4StrollDetourGo('weed', w, w.x, w.z); return; } v4EscortCancelEarly('weed'); if (!v4EscortActive() && v4HardBusy()) return; S.pendingWeed = w; startTapWalk(w.x, w.z, true); }, 2600, 'weed:' + w.id); return true; }
       if (pk1.type === 'mouse'){ var m = pk1.ref; if (!v4FeedIsOpen()) v4Toast('들쥐 쫓기 ›', function(){ if (S.strolling){ v4StrollDetourGo('mouse', m, m.x, m.z); return; } v4EscortCancelEarly('mouse'); if (!v4EscortActive() && v4HardBusy()) return; S.pendingMouse = m; startTapWalk(m.x, m.z, true); }, 2600, 'mouse'); return true; }
     }
+
+    var hits = P2.pick.length ? _ray.intersectObjects(P2.pick, false) : [], front = hits.filter(function(h){ return h.object.userData.pick && !/^(poop|dog|mouse|gate)$/.test(h.object.userData.pick.type); })[0];
+    var wd = v4WeedAt(0, front ? front.distance : 1e9); if (wd) return v4WeedTap(wd);   // 견사·밭이 앞을 가리면 그쪽이 먼저
 
     /* 밭 · 견사 · 전설 식물 · 정문 · 파란 창고 */
     var shedSeen = false;
     if (P2.pick.length){
-      var hits = _ray.intersectObjects(P2.pick, false);
       for (var hi = 0; hi < hits.length; hi++){
         var hpk = hits[hi].object.userData.pick; if (!hpk) continue;
         if (hpk.type === 'poop' || hpk.type === 'dog') continue;   /* 위에서 이미 처리 */
@@ -17955,6 +18041,7 @@ cat:[
     try { var ok = (typeof opHit === 'function') ? opHit(cx, cy) : null; if (ok && v4PropTap(ok)) return true; } catch (eOp) {}
     /* v4.11: 파란 창고 탭 = 하단 연한 텍스트 토스트 1줄 → 그 토스트를 탭하면 창고 시트가 열린다 */
     if (shedSeen){ var nStored = v4StoredList().length; v4Toast('파란 창고 · 보관 중인 소품 ' + nStored + '개 ›', function(){ v4OpenWarehouse(); }, 2800, 'shed'); return true; }
+    if ((wd = v4WeedAt(18, 1e9))) return v4WeedTap(wd);   // 작은 풀은 손끝에서 조금 빗나가도 잡는다
     return false;   // 여기까지 없으면 → endPointer 가 y=0 평면 바닥 지점으로 바로 걸어간다
   };
 
@@ -17977,9 +18064,9 @@ cat:[
     try {
       if (typeof V37CRIT !== 'undefined'){
         for (var wi = 0; wi < V37CRIT.weeds.length; wi++){
-          var w = V37CRIT.weeds[wi]; if (!w || w.pulled) continue;
+          var w = V37CRIT.weeds[wi]; if (!w || w.pulled || w.deco) continue;   // 장식 풀은 톡 했을 때만
           var dw = Math.hypot(H.x - w.x, H.z - w.z);
-          if (dw < 0.62 && dw < bd){ bd = dw; best = { key: 'weed:' + w.id, text: '잡초 뽑기 ›', fn: (function(w2){ return function(){ v4EscortCancelEarly('weed'); if (v4HardBusy()) return; S.pendingWeed = w2; startTapWalk(w2.x, w2.z, true); }; })(w) }; }
+          if (dw < 0.62 && dw < bd){ bd = dw; best = { key: 'weed:' + w.id, text: '잡초 뽑기 ›', fn: v4WeedGo.bind(null, w) }; }
         }
         for (var mi = 0; mi < V37CRIT.mice.length; mi++){
           var mo = V37CRIT.mice[mi]; if (!mo || !mo.alive) continue;
@@ -22385,7 +22472,7 @@ cat:[
               compDogH: S.dog ? S.dog.height : null,
               bar: V37BAR.open ? { k: V37BAR.k ? V37BAR.k.id : null, dog: V37BAR.dog ? V37BAR.dog.name : null, text: (document.getElementById('roomBar') || {}).textContent || '' } : null,
               plot: V37PLOT.slot ? V37PLOT.slot.id : null,
-              weeds: V37CRIT.weeds.filter(function(w){ return !w.pulled; }).length, weedsPulled: (v37WeedStore() && v37WeedStore().pulled) ? v37WeedStore().pulled.length : 0,
+              weeds: v4WeedAuto().length, weedsPulled: (v37WeedStore() && v37WeedStore().pulled) ? v37WeedStore().pulled.length : 0,
               mice: V37CRIT.mice.filter(function(m){ return m && m.alive; }).length, sparrows: V37CRIT.sparrows.length,
               testBar: { open: !!V36TEST.open, toggle: !!document.getElementById('v36TestToggle') },
                             gear: !!(document.getElementById('gearBtn') || (EMBED && window.parent && window.parent !== window && window.parent.document && window.parent.document.getElementById('w3dGearBtn'))), gearOpen: !!(document.getElementById('gearPanel') && document.getElementById('gearPanel').classList.contains('on')),
@@ -22472,6 +22559,7 @@ cat:[
           vFlowers: { counts: v4FlowerCounts, add: function(sp){ return v4FlowerAdd(sp); }, place: function(sp){ return v4FlowerPlace(sp); }, clear: v4FlowerClear, restore: v4FlowersRestore, state: function(){ return { bag: v4FlowerBag(), placed: v4FlowerPlaced().map(function(r){ return { sp: r.sp, x: r.x, z: r.z, rot: r.rot }; }), max: V4FLW.MAX, rt: V4FLW.rt.length }; } },
           v37Vol: v37SetVol,
           v37TapWeed: function(i){ var ws = V37CRIT.weeds.filter(function(w){ return !w.pulled; }); if (ws[i || 0]) v37PullWeed(ws[i || 0], true); return ws.length; },
+          v4weed: { list: function(){ return V37CRIT.weeds; }, at: v4WeedAt, go: v4WeedGo, props: function(){ return OP.props; }, regrow: v4WeedRegrow },
           v37CatchMouse: function(i){ var ms = V37CRIT.mice.filter(function(m){ return m && m.alive; }); if (ms[i || 0]){ v37CatchMouse(ms[i || 0], true); return true; } return false; },
           v37PlotAct: function(id, act){ for (var i = 0; i < P2.slots.length; i++) if (P2.slots[i].id === id){ v37DoPlotAct(P2.slots[i], act); return true; } return false; },
           v37ShowPlot: function(id){ for (var i = 0; i < P2.slots.length; i++) if (P2.slots[i].id === id){ v37ShowPlotPop(P2.slots[i]); return true; } return false; },
