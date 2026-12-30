@@ -12,6 +12,7 @@
 <title>내사바 3D · 테스트 (진짜 게임 최신본 + 시험 중인 변경)</title>
 <!-- 테스트 전용(라이브 world3d-v4 에서 다시 복사할 때 이 두 줄을 꼭 다시 넣기): 홈 화면 앱 이름·아이콘 + 새 버전 확인 · 메뉴의 3D 스튜디오 버튼 -->
 <link rel="manifest" href="./manifest.webmanifest">
+<script src="js/studio-trial.js?v=1"></script>
 <script src="js/test-extras.js?v=3" data-page="world" defer></script>
 <style>
   :root{
@@ -11576,6 +11577,8 @@ cat:[
   function v35MakeGuest(k, name){
     var first = v4KenGuest(k, name) || k.items[0]; if (!first) return null;
     var guest = { key: 'guest', name: first.name, kind: (first.kind === 'cat' ? 'cat' : 'dog'), root: new THREE.Group(), height: first.height || DOG_H, type: first.type, static: false, model: null, mixer: null, actions: null, cur: null, bob: 0, ready: false, dead: false };
+    var _tp = window.__w3dTrial && window.__w3dTrial.pet;   // v4Trial — 월드 테스트 전용: 3D 스튜디오에서 고른 몸·무늬·걸음으로 보이기 (이름·기록은 데려온 그 아이 그대로)
+    if (_tp){ guest.type = _tp.type; guest.kind = _tp.kind; guest.height = v37DogH(_tp.type); guest.trial = true; window.__w3dTrial.guest = guest; }
     guest.root.position.set(k.cx, 0, k.cz);
     guest.root.visible = true;
     S.scene.add(guest.root);
@@ -11606,15 +11609,17 @@ cat:[
         guest.root.add(holder); guest.model = holder;
         var mixer = new THREE.AnimationMixer(src), actions = {};
         (gltf.animations || []).forEach(function(cl){ try { actions[cl.name] = mixer.clipAction(cl); } catch (ec) {} });
-        guest.mixer = mixer; guest.actions = actions; v4HybAttach(guest, gltf, guest.type, true);
+        guest.mixer = mixer; guest.actions = actions;
+        if (guest.trial){ try { window.__w3dTrial.dressPet(src, actions); } catch (eTp) {} } else v4HybAttach(guest, gltf, guest.type, true);
         if (actions['Idle']){ actions['Idle'].reset().play(); guest.cur = actions['Idle']; }
         else if (actions['Walk']){ actions['Walk'].reset().play(); guest.cur = actions['Walk']; }
         guest.coatRoot = src;
-        if (first.name === '세모' || !v35ApplyVariant(src, guest.type, first.variant || v35VariantFor(first.name, first.type, k.id))) try { v36BrightenAnimal(guest.root, first.name === '세모' ? 'semo' : (guest.kind === 'cat' ? 'cat' : 'dog')); } catch (eBr) {}
+        if (first.name === '세모' || !v35ApplyVariant(src, guest.type, guest.trial ? window.__w3dTrial.pet.coat : (first.variant || v35VariantFor(first.name, first.type, k.id)))) try { v36BrightenAnimal(guest.root, first.name === '세모' ? 'semo' : (guest.kind === 'cat' ? 'cat' : 'dog')); } catch (eBr) {}
         guest.ready = true;
       } catch (eG0) {}
     };
-    if (first.type && first.type !== 'bichon') v35EnsureType(first.type, build);
+    if (guest.trial) v35LoadFile(_tp.url, build);
+    else if (first.type && first.type !== 'bichon') v35EnsureType(first.type, build);
     else v35LoadFile('assets/pets_fix/bichon_rigged_v4_stretchfix.glb', build);
     return guest;
   }
@@ -13357,6 +13362,20 @@ cat:[
   function v37HeroVer(g, id){ return V37_GLB_VER[v37HeroFile(g, id)] || 'p24f'; }
   function v37LoadHero(g, id){ return loadGLB(v37HeroUrl(g, id), v37HeroVer(g, id)); }
   function v37HeroHas(g, id){ var L = v37HeroList(g); for (var i = 0; i < L.length; i++) if (L[i][0] === id) return true; return false; }
+  /* v4Trial — 월드 테스트 전용: 3D 스튜디오에서 고른 옷(파일 이름 → 의상 id). 고른 동안엔 이 옷만 보이고 세이브(avatar)엔 남기지 않는다 */
+  function v4TrialHero(){
+    var t = window.__w3dTrial && window.__w3dTrial.hero; if (!t) return null;
+    var L = V37.list[t.g] || []; for (var i = 0; i < L.length; i++) if (L[i][3] === t.file) return { g: t.g, id: L[i][0] };
+    return null;
+  }
+  (function(){ var h = v4TrialHero(); if (h){ V37.gender = h.g; V37.outfit = h.id; } })();   // 첫 로딩부터 그 옷 1벌만 받는다
+  function v4TrialReady(){
+    var T = window.__w3dTrial; if (!T) return;
+    var n = (T.notes || []).slice();
+    if (T.hero && !v4TrialHero()) n.unshift('고른 옷은 아직 게임에 없어서 원래 옷으로 보여요');
+    window.__w3dTrialToast = function(){ toast(n.length ? n.join(' · ') : '3D 스튜디오에서 고른 걸 보는 중이에요'); };
+    if (n.length) window.__w3dTrialToast();
+  }
 
   /* ============================================================
      2026-12-28 최종 합류 — Mixamo anim_pack.glb (392 KiB · 11클립) 통합 (0원 · 0cr)
@@ -13571,6 +13590,12 @@ cat:[
   var V4WR_TS = { walk: [0.55, 1.9], run: [0.6, 1.7] };
   var V4WR = { gate: 'contact', state: 'idle', pack: null, errors: [], sel: null,
     fix: { walk: Q.get('walkclip') || '', run: Q.get('runclip') || '' } };   // fix = 검수용 고정 옵션(임시)
+  /* v4Trial — 월드 테스트 전용: 3D 스튜디오에서 고른 사람 걸음(js/studio-trial.js · 이 기기에만). 주소의 ?walkclip=·?runclip= 가 우선 */
+  (function(){
+    var t = window.__w3dTrial && window.__w3dTrial.wr; if (!t) return;
+    if (t.clips) Object.keys(t.clips).forEach(function(k){ if (!V4WR_CLIPS[k]) V4WR_CLIPS[k] = t.clips[k]; });
+    if (!V4WR.fix.walk && !V4WR.fix.run){ V4WR.fix.walk = t.walk || ''; V4WR.fix.run = t.run || ''; }
+  })();
   function v4WrPass(key){
     var c = V4WR_CLIPS[key];
     return c.knee[0] >= 0.110 && c.knee[1] >= 0.045 && c.knee[2] === 0 && c.slip[V4WR.gate] <= 0.08;
@@ -13634,7 +13659,8 @@ cat:[
     if (!MOVE_ON || V4WR.state !== 'idle') return;
     if (!V4WR.fix.walk && !V4WR.fix.run && !Object.keys(V4WR_CLIPS).some(v4WrPass)) return;
     V4WR.state = 'loading';
-    loadGLB('assets/anim/walkrun_pack.glb', 'p8').then(function(g){ V4WR.pack = g; V4WR.state = 'ready'; if (S.human) v4WrOnHuman(S.human); },
+    var _twr = window.__w3dTrial && window.__w3dTrial.wr;   // v4Trial: 게임 묶음에 없는 걸음을 골랐으면 스튜디오 묶음(같은 뼈대)으로
+    loadGLB((_twr && _twr.pack) || 'assets/anim/walkrun_pack.glb', (_twr && _twr.pack && _twr.ver) || 'p8').then(function(g){ V4WR.pack = g; V4WR.state = 'ready'; if (S.human) v4WrOnHuman(S.human); },
       function(e){ V4WR.state = 'error'; V4WR.errors.push('load:' + (e && (e.message || e.type) || 'error')); });
   }
   /* 사람 걸음 1프레임: 섰다가 새로 움직일 때만 걷기·달리기를 1개씩 뽑고, 배속은 매 프레임 실제 속도로. false = 기존 걸음을 쓰라는 뜻 */
@@ -13681,6 +13707,11 @@ cat:[
 
   function v37ApplyHero(gender, outfit, silent){
     if (!S.human) return;
+    var _th = v4TrialHero();   // v4Trial: 스튜디오 옷을 보는 동안은 그 옷 그대로(내 옷·세이브는 안 바뀜)
+    if (_th){
+      gender = _th.g; outfit = _th.id;
+      if (!V37.busy && V37.gender === _th.g && V37.outfit === _th.id && S.human.gltf){ if (!silent) toast('스튜디오 옷을 보는 중이에요 — 위의 원래대로를 누르면 내 옷으로'); v37SyncHeroUI(); return; }
+    }
     if (V37.busy){ V37.pend = { gender: gender, outfit: outfit, silent: silent }; return; }   // 2026-12-26: 빠른 연타 — 불러오는 중이면 마지막 요청을 대기했다가 이어서 적용
     var g = (gender === 'm' || gender === 'f') ? gender : V37.gender;
     var id = outfit || V37.outfit;
@@ -13701,7 +13732,7 @@ cat:[
       try { v4AnimOnHuman(ch, gltf); } catch (eAn0) {}   /* 2026-12-28 최종: anim_pack 11클립 재리타겟(안전 태그·리그 불일치 자동 스킵) */
       try { crossFadeTo(ch, (CLIP_MAP[S.mode] || CLIP_MAP.Idle).human, 0.01, true); applyTimescales(); } catch (e3) {}
       try { vCapeSync(); } catch (eCap) {}   /* 67번: 전설 케이프 의상이면 골드 망토 + 반짝이 */
-      if (typeof ST !== 'undefined' && ST.data){ ST.data.avatar = { gender: V37.gender, outfit: V37.outfit, _ts: Date.now() }; try { stSave(); } catch (e4) {} }
+      if (!_th && typeof ST !== 'undefined' && ST.data){ ST.data.avatar = { gender: V37.gender, outfit: V37.outfit, _ts: Date.now() }; try { stSave(); } catch (e4) {} }
       v37FillHeroUI(); v37SyncHeroUI();
       if (!silent) toast('입었어요 — ' + v37HeroLabel(id, g));
       if (V37.pend){
@@ -22917,6 +22948,7 @@ cat:[
         try { v4TodayInit(); } catch (eTd) {}   // 오늘의 볼거리 (js/today.js)
         try { v4BatchStill(); } catch (eBt) {}   // 12-30: 문·유리·흐려지는 벽을 뺀 건물을 재질별로 묶는다
         window.__ready = true;
+        try { v4TrialReady(); } catch (eTr) {}   // v4Trial
         postReady();   // 2026-12-25: embed 부모에게 준비 완료 알림
         try { v4RestoreState(); } catch (eRes) {}   // v4.11: 백그라운드 복귀(숨김 중 탭 재시작) 때만 복원 · 콜드 스타트는 저장본이 없어 기본 뷰(setCamera home)로 시작
       });
