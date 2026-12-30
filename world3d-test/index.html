@@ -1525,20 +1525,25 @@
   #v4bar.pick #v4-bar-send { display: none; }
   #v4bar.pick #v4-bar-close { order: 1; }
   #v4bar.pick #v4-mic-btn { display: inline-flex; order: 2; }
-  /* 할 일 알약: 씨앗·발자국을 누르면 바 바로 위 왼쪽에 [지금 하는 일] 한 줄 + 고르는 버튼 한 줄 (바와 같은 유리) */
+  /* 할 일 알약: 씨앗·발자국을 누르면 바 바로 위 오른쪽에 [지금 하는 일] 한 줄 + 고르는 버튼 한 줄 (바와 같은 유리) */
   #v4act {
     position: fixed; left: calc(10px + env(safe-area-inset-left)); right: calc(10px + env(safe-area-inset-right)); bottom: calc(72px + env(safe-area-inset-bottom)); z-index: 37;
-    display: flex; flex-direction: column; align-items: flex-start; gap: 7px; pointer-events: none; opacity: 0; transform: translateY(6px); transition: opacity .2s ease, transform .2s ease;
+    display: flex; flex-direction: column; align-items: flex-end; gap: 7px; pointer-events: none; opacity: 0; transform: translateY(6px); transition: opacity .2s ease, transform .2s ease;
   }
   #v4act.on { opacity: 1; transform: none; }
   #v4act[hidden], body.v4-sheet-open #v4act, body.v4-v3sheet #v4act, body.v4-chat-open #v4act, body.no-ui #v4act { display: none; }
-  #v4act-tx, #v4act button, #v4picks {
+  #v4act button, #v4picks {
     box-sizing: border-box; background: rgba(28,31,35,0.64); border: 1px solid rgba(255,255,255,0.30); color: #fff; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
     box-shadow: 0 3px 14px rgba(10,22,16,0.18); font-size: 13.5px; font-weight: 800; letter-spacing: -0.02em; text-shadow: var(--p1-ink-sh);
   }
-  #v4act-tx { max-width: 100%; padding: 8px 14px; border-radius: 999px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* 알약 위 한 줄 = 글씨만 · 지금 하는 일('물 주는 중')은 글자가 하나씩 통통 (v4ActPaint 가 글자를 <em> 으로 나눈다) */
+  #v4act-tx { box-sizing: border-box; max-width: 100%; padding: 9px 6px 6px 12px; color: #fff; font-size: 16px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.25; text-shadow: 0 1px 3px rgba(16,30,20,.75), 0 0 8px rgba(16,30,20,.45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #v4act-tx em { display: inline-block; font-style: normal; white-space: pre; }
+  #v4act-tx .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }   /* 읽어 주는 기능에는 한 문장으로 */
+  @media (prefers-reduced-motion: no-preference){ #v4act-tx em { animation: v4acthop 1.5s ease-in-out infinite; } }
+  @keyframes v4acthop { 0%, 45%, 100% { transform: none; } 20% { transform: translateY(-6px); } }
   #v4act.one #v4act-tx { pointer-events: auto; cursor: pointer; }   /* 고를 것이 하나면 글씨를 눌러도 된다 */
-  #v4act-row { display: flex; gap: 6px; max-width: 100%; }
+  #v4act-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 100%; }
   #v4act button { appearance: none; -webkit-appearance: none; flex: none; height: 40px; margin: 0; padding: 0 14px; border-radius: 999px; font-family: inherit; white-space: nowrap; pointer-events: auto; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: background .12s ease, transform .08s ease; }
   #v4act button:active { background: rgba(255,255,255,0.34); transform: scale(.96); }
   #v4act button:focus-visible, #v4picks button:focus-visible { outline: 2px solid rgba(255,255,255,0.95); outline-offset: -2px; }
@@ -1546,7 +1551,7 @@
   /* 아이 찾기 목록 — 검색창 위에 떠 있다 */
   #v4picks {
     position: fixed; left: calc(10px + env(safe-area-inset-left)); right: calc(10px + env(safe-area-inset-right)); bottom: calc(72px + env(safe-area-inset-bottom) + var(--v4kb)); z-index: 37;
-    max-width: 460px; max-height: min(290px, calc(100% - 150px - var(--v4kb))); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 5px 6px; border-radius: 24px; background: rgba(18,21,25,0.80);
+    max-width: 460px; margin-left: auto; max-height: min(290px, calc(100% - 150px - var(--v4kb))); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 5px 6px; border-radius: 24px; background: rgba(18,21,25,0.80);
   }
   #v4picks[hidden] { display: none; }
   #v4picks button { appearance: none; -webkit-appearance: none; display: flex; align-items: center; gap: 11px; width: 100%; min-height: 52px; margin: 0; padding: 6px 10px 6px 6px; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; text-shadow: inherit; text-align: left; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
@@ -1575,7 +1580,7 @@
   body.v4-2d-open #v42d { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
   body.v4-2d-open #v42d #m2toast { bottom: calc(var(--v4bar-top) + 6px + env(safe-area-inset-bottom)); }
   body.v4-2d-open.v4-chat-open #v42d-note { visibility: hidden; }   /* 안내 글씨와 겹치지 않게 */
-  body.v4-2d-open #v4hint { color: #1d3327; text-shadow: 0 0 3px #fff, 0 0 8px #fff; }   /* 밝은 지도 위에서도 읽히게 */
+  body.v4-2d-open #v4hint, body.v4-2d-open #v4act-tx { color: #1d3327; text-shadow: 0 0 3px #fff, 0 0 8px #fff; }   /* 밝은 지도 위에서도 읽히게 */
   #v4hud-mid #v4-rot i, #v4hud-mid svg, #v4hud #v4-exit svg { filter: var(--p1-ico-sh); }
   #v4hud button:focus-visible { outline: 2px solid rgba(255,255,255,0.9) !important; outline-offset: -4px; }
   @media (max-width: 370px){
@@ -2005,7 +2010,7 @@
 <script src="js/activity/care-adapter.js?v=p1c"></script>
 <!-- 1단계 코어(2026-12-29): 이동·회전 단일 기록자 movement.js · 기본 ON · ?move=0 이면 구코드로 즉시 롤백(?move=1 도 ON) -->
 <script>window.MOVEMENT_ON = (new URLSearchParams(location.search).get('move') !== '0');</script>
-<script src="js/movement.js?v=mv7"></script>
+<script src="js/movement.js?v=mv8"></script>
 <!-- 4차(2026-12-29): 2D 배치도 라이브 플레이 map2d-live.js · 기본 ON · ?map2d=0 이면 기존 정적 배치도 그대로 -->
 <script>window.MAP2D_ON = (new URLSearchParams(location.search).get('map2d') !== '0');</script>
 <script src="js/map2d-live.js?v=m2l3"></script>
@@ -5912,6 +5917,7 @@
   /* 1단계 코어(2026-12-29) + 2·3단계: 산책 컨트롤러 — transform 은 만지지 않고 Movement 스택에 앞쪽 지점·heel 상태만 넘긴다.
      · 일시정지(detour) 중에는 동행견 heel 한 곳만 굴린다 */
   function updateStrollMv(dt){
+    if (v4WalkHeld()) return;
     var gd0 = (typeof ESCORT !== 'undefined' && ESCORT.phase === 'stroll' && ESCORT.guest) ? ESCORT.guest : null;
     if (S.strollPaused){
       if (gd0 && gd0.root) Movement.heel(gd0);   // 뒤 0.36 · 왼쪽 0.28 슬롯을 basisYaw 기준으로 추종 (사람은 탭 컨트롤러가 담당)
@@ -8719,6 +8725,7 @@ cat:[
     return { want: want, canRun: canRun, phase: (phase === 'run' && want <= 0.95) ? 'brisk' : phase };
   }
   function updateTapWalkMv(dt){
+    if (v4WalkHeld()){ v4StrollGait(); return; }   // 걷던 길은 그대로 두고 서 있는 모습만
     if (S.strolling && !S.strollPaused) return;
     if (!S.human || (!S.tapActive && !S.tapTarget)) return;
     var H = S.human, T = TAPMOVE;
@@ -11770,6 +11777,7 @@ cat:[
     return false;
   }
   function v35UpdateEscortMv(dt){
+    if (v4WalkHeld()) return;
     if (ESCORT.phase === 'out' || ESCORT.phase === 'in'){
       var g = ESCORT.guest;
       if (!g){ if (ESCORT.phase === 'in'){ v35EscortFinishIn(); } return; }
@@ -16154,12 +16162,17 @@ cat:[
        · 글씨 = 문자열, 또는 문자열을 돌려주는 함수(0.3초마다 다시 읽어 바뀐 말로 고친다)
        · 버튼들 = [['간식주기', function(){ … }], …] — 누르면 알약을 닫고 그 함수를 부른다 (함수 안에서 v4ActShow 를 다시 불러 이어 갈 수 있다)
        · ms = 보이는 시간 (안 쓰면 7초) · 먼저 닫으려면 v4ActHide() */
-  var V4ACT = { on: false, text: null, btns: [], timer: 0, MS: 7000 };
+  var V4ACT = { on: false, text: null, shown: '', btns: [], timer: 0, MS: 7000, DOING: /( 중| 중이에요| 출발)$/ };   // DOING = 지금 하고 있는 일 → 글자가 통통
   function v4ActSay(){ var t = V4ACT.text; try { return String((typeof t === 'function' ? t() : t) || ''); } catch (e) { return ''; } }
+  function v4ActPaint(t){
+    var e = v4Dom('v4act-tx'); V4ACT.shown = t;
+    if (!V4ACT.DOING.test(t)){ e.textContent = t; return; }
+    e.innerHTML = '<span class="sr">' + escAttr(t) + '</span><span aria-hidden="true">' + Array.from(t).map(function(c, i){ return '<em style="animation-delay:' + (i * 0.09).toFixed(2) + 's">' + escAttr(c) + '</em>'; }).join('') + '</span>';
+  }
   function v4ActShow(text, btns, ms){
     var el = v4Dom('v4act'); if (!el || V4.chatOpen || v4ToastBlocked()) return false;
     V4ACT.on = true; V4ACT.text = text; V4ACT.btns = btns || [];
-    v4Dom('v4act-tx').textContent = v4ActSay();
+    v4ActPaint(v4ActSay());
     v4Dom('v4act-row').innerHTML = V4ACT.btns.map(function(b, i){ return '<button type="button" data-act="' + i + '">' + escAttr(b[0]) + '</button>'; }).join('');
     el.classList.toggle('one', V4ACT.btns.length === 1); el.hidden = false; void el.offsetWidth; el.classList.add('on'); document.body.classList.add('v4-act-on');
     clearTimeout(V4ACT.timer); V4ACT.timer = setTimeout(v4ActHide, ms || V4ACT.MS);
@@ -16171,7 +16184,7 @@ cat:[
     V4ACT.timer = setTimeout(function(){ el.hidden = true; }, 220);
   }
   function v4ActTap(i){ var b = V4ACT.on && V4ACT.btns[i]; if (!b) return; v4ActHide(); b[1](); }
-  function v4ActTick(){ if (!V4ACT.on || typeof V4ACT.text !== 'function') return; var t = v4ActSay(), e = v4Dom('v4act-tx'); if (t && e.textContent !== t) e.textContent = t; }
+  function v4ActTick(){ if (!V4ACT.on || typeof V4ACT.text !== 'function') return; var t = v4ActSay(); if (t && V4ACT.shown !== t) v4ActPaint(t); }
   function v4With(n){ n = v4NameSay(n); return n + (v4HasBatchim(n) ? '이랑' : '랑'); }   // 벅스랑 · 콩콩이랑
   /* 씨앗 알약 */
   var V4SEED_DO = { plant: '씨앗 심는 중', water: '물 주는 중', weed: '잡초 뽑는 중' };
@@ -16286,7 +16299,7 @@ cat:[
     return ok;
   }
   function v4PickTick(now){
-    var p = V4PICK.next; if (!p) return;
+    var p = V4PICK.next; if (!p || V4PICK.on) return;   // 다시 고르는 중이면 기다린다
     if (now > p.until){ V4PICK.next = null; return; }
     if (S.strolling){ if (!S.strollPaused && !p.sent){ p.sent = true; stopStroll(); } return; }
     if (v4WalkActive() || v4WorkBusy()) return;   // 데려다준 뒤 제자리로 걸어오는 것까지 기다리지는 않는다
@@ -17340,7 +17353,7 @@ cat:[
       if (!v4WalkActive()){ V4PICK.next = null; if (v4WalkToggle()) v4ToastDropCare(); v4SyncWalkBtn(); }
       v4WalkAct();
     });
-    v4Dom('v4act').addEventListener('click', function(e){ var b = e.target.closest('[data-act]'); if (b) v4ActTap(+b.getAttribute('data-act')); else if (V4ACT.btns.length === 1 && e.target.id === 'v4act-tx') v4ActTap(0); });
+    v4Dom('v4act').addEventListener('click', function(e){ var b = e.target.closest('[data-act]'); if (b) v4ActTap(+b.getAttribute('data-act')); else if (V4ACT.btns.length === 1 && e.target.closest('#v4act-tx')) v4ActTap(0); });
     v4Dom('v4picks').addEventListener('mousedown', function(e){ e.preventDefault(); });
     v4Dom('v4picks').addEventListener('click', function(e){ var b = e.target.closest('[data-pk]'); if (b) v4PickGo(V4PICK.list[+b.getAttribute('data-pk')]); });
     i.addEventListener('input', v4PickRender);
@@ -17386,6 +17399,9 @@ cat:[
   function v4WalkActive(){
     return !!(S.strolling || (typeof ESCORT !== 'undefined' && ESCORT.phase && ESCORT.phase !== 'idle'));
   }
+  /* 아이를 고르는 동안(검색창이 열려 있는 동안)에는 가던 산책을 그 자리에서 멈춘다 — 안 고르고 닫으면 하던 산책을 그대로 이어 간다.
+     따로 켜고 끄는 값이 없으므로 어떻게 닫아도 멈춘 채로 남지 않는다 · 산책 시간도 그동안은 세지 않는다 */
+  function v4WalkHeld(){ return MOVE_ON && V4PICK.on && v4WalkActive(); }
   function v4WalkToggle(){
     /* [산책] 한 번 = 최근 산책 못 한 아이 한 마리와 바로 산책 · 산책 중에 다시 누르면 안내만 (끝은 V4WALKT 타이머가 알아서) */
     if (v4WalkActive()){ try { v4Toast((v4CareWalkingName() || '아이') + ' 산책 중이에요 — 다 돌면 알아서 집에 데려다줘요', null, 2000, 'walking'); } catch (eWt) {} return true; }
@@ -17401,7 +17417,7 @@ cat:[
   function v4WalkAutoTick(now){
     if (!S.strolling && !(MOVE_ON && ESCORT.phase === 'out')){ V4WALKT.ms = 0; V4WALKT.last = 0; return; }   // 3차 모션: 견사에서 만난 순간부터 산책 시간
     var d = V4WALKT.last ? now - V4WALKT.last : 0; V4WALKT.last = now;
-    if (S.strollPaused) return;
+    if (S.strollPaused || v4WalkHeld()) return;
     V4WALKT.ms += Math.max(0, Math.min(1000, d));
     if (V4WALKT.ms < V4WALKT.MS || !S.strolling) return;
     V4WALKT.ms = 0;
@@ -20374,7 +20390,7 @@ cat:[
       v4Toast(nm + (v4HasBatchim(nm) ? '이가' : '가') + ' 응가를 했어요 — 치워 주면 +3 코인 ›', function(){ v4TapPoop(po); }, 4000, 'walkpoop');
       return;
     }
-    if (!W.due.length || V4WALKT.ms < W.due[0] || now < W.next || S.strollPaused || !v4WalkPoopSpot(g)) return;
+    if (!W.due.length || V4WALKT.ms < W.due[0] || now < W.next || S.strollPaused || v4WalkHeld() || !v4WalkPoopSpot(g)) return;
     if (!MOVE_ON) v4ReactPlay(g, 'squat', 1.5);
     else if (!v4StrollAct('squat')) return;   // 다른 동작 중이면 끝나고 · 사람은 함께 멈춰서 기다려 준다
     W.pending = { t: 0 };
@@ -21667,7 +21683,7 @@ cat:[
     updateSnow(dt);   // v3.4 (#9) 겨울 눈 입자
     updateRain(dt);   // v3.5: 비 입자
     if (typeof v35Update === 'function') v35Update(dt, now);   // v3.5: 로스터 LOD · 목줄 · 동행 · 자연물 · 이름표 · 새 옷
-    if (MOVE_ON){ try { Movement.work.tick(dt); Movement.tick(dt); } catch (eMvT) {} }   // 1단계 코어: 사람 → 동행견 순서로 이번 프레임 transform 단일 기록
+    if (MOVE_ON){ try { Movement.work.tick(dt); Movement.tick(dt, v4WalkHeld()); } catch (eMvT) {} }   // 1단계 코어: 사람 → 동행견 순서로 이번 프레임 transform 단일 기록
     try { v4PetTick(dt); } catch (ePt) { V4PET.cur = null; }   // 12-30: 손이 머리에 닿게 (자리가 정해진 뒤)
     updateTimers(now);
     updateCamRubber(dt);   // v3.4 (#10): 좌우 회전 고무줄 복귀
@@ -22164,7 +22180,7 @@ cat:[
               try { updateDoors(dt); } catch (e2) {}
               try { updateFx(dt); } catch (e3) {}
               try { if (typeof v35Update === 'function') v35Update(dt, now); } catch (e4) {}
-              try { if (MOVE_ON){ Movement.work.tick(dt); Movement.tick(dt); } } catch (e8) {}   // 1단계 코어: 고정 dt 시뮬도 같은 단일 기록자
+              try { if (MOVE_ON){ Movement.work.tick(dt); Movement.tick(dt, v4WalkHeld()); } } catch (e8) {}   // 1단계 코어: 고정 dt 시뮬도 같은 단일 기록자
               try { v4PetTick(dt); } catch (e9) { V4PET.cur = null; window.__petErr = String(e9 && e9.stack || e9); }
               try { updateTimers(now); } catch (e5) {}
               try { updateBubbles(now); } catch (e6) {}
