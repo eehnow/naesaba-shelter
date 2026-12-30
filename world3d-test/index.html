@@ -2016,7 +2016,9 @@
 <script>window.MAP2D_ON = (new URLSearchParams(location.search).get('map2d') !== '0');</script>
 <script src="js/map2d-live.js?v=m2l3"></script>
 <!-- 12-30: 판 바깥 넓은 들판(풍경 전용) -->
-<script src="js/land.js?v=1"></script>
+<script src="js/land.js?v=2"></script>
+<!-- 12-30: 사계절 -->
+<script src="js/season.js?v=1"></script>
 <!-- 12-30: 안 움직이는 건물·펜스 묶어 그리기 -->
 <script src="js/batch.js?v=1"></script>
 <script>
@@ -2667,24 +2669,33 @@
     }
 
     // 1) base grass — 화사한 연두
-    g.fillStyle = PAL.grass; g.fillRect(0, 0, CW, CH);
+    var SG = window.V4SEASON.ground();   // 계절 풀빛
+    g.fillStyle = SG.grass; g.fillRect(0, 0, CW, CH);
     for (var i = 0; i < 78; i++) {
       var px = rnd() * CW, py = rnd() * CH, pr = 90 + rnd() * 280;
-      var patchCols = [PAL.grassD, PAL.grassP, PAL.grassL, '#6cb055', '#93cf7c'];
+      var patchCols = [SG.grassD, SG.grassP, SG.grassL, SG.x1, SG.x2];
       var gr = g.createRadialGradient(px, py, 0, px, py, pr);
       gr.addColorStop(0, hexA(patchCols[(rnd() * patchCols.length) | 0], 0.55));
-      gr.addColorStop(1, hexA(PAL.grass, 0));
+      gr.addColorStop(1, hexA(SG.grass, 0));
       g.fillStyle = gr; g.beginPath(); g.arc(px, py, pr, 0, 7); g.fill();
     }
-    for (i = 0; i < 15000; i++) {
-      g.globalAlpha = 0.07 + rnd() * 0.10;
-      g.fillStyle = rnd() < 0.5 ? '#5a9f46' : '#a8dc8c';
-      g.fillRect(rnd() * CW, rnd() * CH, 2, 3 + rnd() * 5);
+    /* 12-30: 잔무늬(풀결·모래알) 2만여 점을 하나씩 찍던 것 → 작은 무늬 한 장을 만들어 반복해 채운다 (여는 시간↓ · 보이는 결은 같다) */
+    function speck(n, seed, a0, a1, c0, c1, w0, w1, h0, h1){
+      var tl = cvs(512, 512), q = tl.g, r = rng(seed);
+      for (var k = 0; k < n; k++){ q.globalAlpha = a0 + r() * a1; q.fillStyle = r() < 0.5 ? c0 : c1; q.fillRect(r() * 512, r() * 512, w0 + r() * w1, h0 + r() * h1); }
+      return g.createPattern(tl.c, 'repeat');
     }
+    g.fillStyle = speck(1680, 11, 0.07, 0.10, SG.b1, SG.b2, 2, 0, 3, 5); g.fillRect(0, 0, CW, CH);
     g.globalAlpha = 1;
-    for (i = 0; i < 110; i++) {
-      g.globalAlpha = 0.65; g.fillStyle = ['#fffaf0', '#ffe9b8', '#ffd9e2', '#eaf4ff'][(rnd() * 4) | 0];
-      g.beginPath(); g.arc(rnd() * CW, rnd() * CH, 2 + rnd() * 2.4, 0, 7); g.fill();
+    var srd = rng(909);   // 꽃·낙엽 점은 따로 뽑아 흙길 무늬 자리는 계절이 바뀌어도 그대로
+    for (i = 0; i < 440; i++) rnd();
+    for (i = 0; i < SG.nDots; i++) {
+      g.globalAlpha = 0.65; g.fillStyle = SG.dots[(srd() * SG.dots.length) | 0];
+      g.beginPath(); g.arc(srd() * CW, srd() * CH, 2 + srd() * 2.4, 0, 7); g.fill();
+    }
+    if (SG.snow) for (i = 0; i < 26; i++){   // 겨울: 울타리 밖 응달에 남은 눈 (운동장 안은 비워 흰 강아지가 또렷하게)
+      var nx = srd() * 584, ny = srd() * 448, nr = 26 + srd() * 50; if (pipW(nx, ny, layout.fence.polygon)) continue;
+      for (var nb = 0; nb < 4; nb++){ g.globalAlpha = 0.62; g.save(); g.translate(TX(nx) + (srd() - 0.5) * nr, TY(ny) + (srd() - 0.5) * nr * 0.5); g.scale(1, 0.5); var sg = g.createRadialGradient(0, 0, 0, 0, 0, nr * 0.62); sg.addColorStop(0, '#fbfdff'); sg.addColorStop(0.72, '#fbfdff'); sg.addColorStop(1, 'rgba(251,253,255,0)'); g.fillStyle = sg; g.beginPath(); g.arc(0, 0, nr * 0.62, 0, 7); g.fill(); g.restore(); }
     }
     g.globalAlpha = 1;
 
@@ -2742,27 +2753,24 @@
       pathPoly(rp); g.strokeStyle = PAL.riverEdge; g.lineWidth = 7; g.stroke();
     }
 
+    function softEdge(poly, col){   // 번진 가장자리 — 흐림 효과(느림) 대신 옅은 테두리를 겹친다
+      g.save(); pathPoly(poly); g.strokeStyle = col; g.lineJoin = 'round'; [[16, 0.14], [11, 0.22], [6, 0.34]].forEach(function(w){ g.lineWidth = w[0]; g.globalAlpha = w[1]; g.stroke(); }); g.restore();
+    }
     // 4) 운동장 모래바닥 — 9661처럼 밝은 크림-모래빛 (중앙 운동장 yardSand + 서쪽 삼각 운동장 YARD_WEST_PATCH)
     var sandPolys = [];
     if (layout.yardSand && layout.yardSand.polygon) sandPolys.push(layout.yardSand.polygon);
     sandPolys.push(YARD_WEST_PATCH);
+    var sandSp = speck(625, 12, 0.08, 0.10, '#b28c5a', '#e9cd9f', 2, 2, 2, 2);
     sandPolys.forEach(function(ys, yi){
-      g.save(); g.filter = 'blur(6px)'; pathPoly(ys); g.fillStyle = PAL.sandD; g.fill(); g.restore();
+      softEdge(ys, PAL.sandD);
       pathPoly(ys); g.fillStyle = PAL.sand; g.fill();
-      g.save(); pathPoly(ys); g.clip();
-      for (var s = 0; s < (yi === 0 ? 5600 : 900); s++) {
-        var sx = rnd() * CW, sy = rnd() * CH;
-        g.globalAlpha = 0.08 + rnd() * 0.10;
-        g.fillStyle = rnd() < 0.5 ? '#b28c5a' : '#e9cd9f';
-        g.fillRect(sx, sy, 2 + rnd() * 2, 2 + rnd() * 2);
-      }
-      g.globalAlpha = 1; g.restore();
+      pathPoly(ys); g.fillStyle = sandSp; g.fill();
       pathPoly(ys); g.strokeStyle = 'rgba(160,126,80,0.58)'; g.lineWidth = 3; g.stroke();
     });
 
     // 5) 모든 흙길 — 실측 9661 도면 벡터 그대로 (남서쪽 펜스 바깥 길 · 오른쪽 초록 대문 밖~강변 길 · 아래쪽 분기 교차로)
     //    v3.0 item4: 밝고 따뜻한 크림-모래빛 파스텔 톤 (PAL.dirt)
-    g.save(); g.filter = 'blur(5px)'; pathPoly(DIRT_ROADS); g.fillStyle = 'rgba(196,162,110,0.92)'; g.fill(); g.restore();
+    softEdge(DIRT_ROADS, '#c4a26e');
     pathPoly(DIRT_ROADS); g.fillStyle = PAL.dirt; g.fill();
     g.save(); pathPoly(DIRT_ROADS); g.clip();
     for (var m = 0; m < 46; m++) {
@@ -2772,12 +2780,7 @@
       mg.addColorStop(1, 'rgba(232,204,158,0)');
       g.fillStyle = mg; g.beginPath(); g.arc(px, py, pr, 0, 7); g.fill();
     }
-    for (var d = 0; d < 5200; d++) {
-      var dx = rnd() * CW, dy = rnd() * CH;
-      g.globalAlpha = 0.09 + rnd() * 0.12;
-      g.fillStyle = rnd() < 0.5 ? '#b28c58' : '#e9cb9c';
-      g.fillRect(dx, dy, 2 + rnd() * 3, 2 + rnd() * 2);
-    }
+    pathPoly(DIRT_ROADS); g.fillStyle = speck(580, 13, 0.09, 0.12, '#b28c58', '#e9cb9c', 2, 3, 2, 2); g.fill();
     g.globalAlpha = 1;
     for (var pb = 0; pb < 90; pb++) {
       g.fillStyle = 'rgba(132,100,62,' + (0.36 + rnd() * 0.34) + ')';
@@ -2794,7 +2797,7 @@
     // 6) 울타리 안쪽 잔디는 살짝 더 싱그럽게
     if (layout.fence && layout.fence.polygon) {
       g.save(); pathPoly(layout.fence.polygon);
-      g.fillStyle = 'rgba(120,194,98,0.22)'; g.fill();
+      g.fillStyle = SG.inner; g.fill();
       g.restore();
     }
 
@@ -4096,7 +4099,7 @@
   // ============================================================
   var WINTER = true;
   var _snowMat = null, _snowRoofMat = null, _snowGeo = null, _snowFlakes = null, _snowData = null;
-  function snowMat(){ if (!_snowMat) _snowMat = new THREE.MeshStandardMaterial({ color: '#f8fbff', roughness: 0.96, metalness: 0 }); return _snowMat; }
+  function snowMat(){ if (!_snowMat){ _snowMat = new THREE.MeshStandardMaterial({ color: '#f8fbff', roughness: 0.96, metalness: 0 }); _snowMat.visible = window.V4SEASON.now() === 'winter'; } return _snowMat; }   // 지붕 눈은 겨울에만
   function snowCap(parent, x, y, z, r, flat){
     if (!WINTER) return null;
     if (!_snowGeo) _snowGeo = new THREE.SphereGeometry(1, 10, 7);
@@ -4106,9 +4109,27 @@
     parent.add(m);
     return m;
   }
+  function v4SeasonApply(name){   // 계절을 바꿔 보는 순간(확인용 버튼 · 달이 바뀐 날)
+    if (S.tex && S.tex.ground) v4TexRedraw(S.tex.ground, function(){ return paintGround(L); }, v36ClayOverlay);
+    if (_snowMat) _snowMat.visible = name === 'winter';
+    v4SeasonWild(); if (S.time) applyTime(S.time);
+  }
+  function v4SeasonWild(){   // 나비·개구리는 겨울에 쉰다
+    var on = window.V4SEASON.now() !== 'winter';
+    NATURE.butterflies.forEach(function(b){ b.obj.visible = on; });
+    NATURE.critters.forEach(function(c){ if (c.kind === 'frog') c.obj.visible = on; });
+  }
   function buildGreens(layout){
-    // 12-30: 옛 동그라미 나무(눈 모자) 대신 바깥 들판과 같은 나무를 한 장으로 — 자리는 도면 그대로
-    S.objects.trees = window.V4LAND.trees((layout.trees && layout.trees.list || []).map(function(t, i){ return { t: 'b', x: wx(t.x), z: wz(t.y), s: 0.62 + t.w * 0.022 + (i % 3) * 0.05 }; }), V4Q.tier !== 'low');
+    // 12-30: 옛 동그라미 나무(눈 모자) 대신 바깥 들판과 같은 나무 — 도면 자리 13그루에 스카이뷰처럼 물가 나무와 덤불, 울타리 덩굴을 더한다 (줄기 1장 + 잎 1장)
+    var fine = V4Q.tier !== 'low', G = (layout.trees && layout.trees.list || []).map(function(t, i){ return { t: 'b', k: i % 3 === 1 ? 1 : (i % 2 ? 2 : 0), x: wx(t.x), z: wz(t.y), s: 0.62 + t.w * 0.022 + (i % 3) * 0.05 }; });
+    [[-13.2, -9.9, 0, 0.95], [-11.4, -8.7, 1, 0.8], [-6.2, -10.4, 2, 0.95], [-3.2, -9.6, 0, 0.85], [2.6, -10.3, 1, 0.95], [8.0, -10.5, 2, 0.9], [11.9, -10.4, 1, 0.85],   // 개울 건너 둑
+     [-6.4, -5.35, 1, 0.72], [-0.9, -5.95, 2, 0.78], [6.1, -6.45, 0, 0.74], [-13.3, -3.9, 2, 0.7]].forEach(function(p){ G.push({ t: 'b', k: p[2], x: p[0], z: p[1], s: p[3] }); });   // 견사 뒤 물가
+    var rn = rng(4021), RV = [[-13.95, -4.3], [-8.7, -5.5], [-2.45, -6.4], [8.2, -7.05], [11.5, -7.25]], i, a, b, n, k, u;
+    for (i = 1; i < RV.length; i++){ a = RV[i - 1]; b = RV[i]; n = Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / (fine ? 0.95 : 1.7)); for (k = 0; k < n; k++){ u = (k + rn() * 0.7) / n; G.push({ t: rn() < 0.55 ? 's' : 'r', x: a[0] + (b[0] - a[0]) * u, z: a[1] + (b[1] - a[1]) * u + 0.2 + rn() * 0.12, s: 0.42 + rn() * 0.26 }); } }
+    [[-14, -6.7], [-12, -7.2], [-9.4, -7.9], [-5, -8.4], [-1, -8.8], [3.4, -9.3], [7, -9.4], [10, -9.5], [13.4, -9.6]].forEach(function(p){ for (k = 0; k < (fine ? 3 : 1); k++) G.push({ t: k ? 's' : 'r', x: p[0] + (rn() - 0.5) * 1.8, z: p[1] - 0.25 - rn() * 0.35, s: 0.5 + rn() * 0.35 }); });
+    var FP = layout.fence.polygon.map(function(p){ return [wx(p[0]), wz(p[1])]; }), cx = -0.2, cz = -0.6;   // 울타리 바깥 발치의 꽃덩굴 (정문은 비움)
+    [0, 2, 3].forEach(function(e){ a = FP[e]; b = FP[e + 1]; var dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz), nx = -dz / l, nz = dx / l; if ((a[0] - cx) * nx + (a[1] - cz) * nz < 0){ nx = -nx; nz = -nz; } n = Math.round(l / (fine ? 0.85 : 1.6)); for (k = 0; k < n; k++){ if (rn() < 0.22) continue; u = (k + 0.2 + rn() * 0.6) / n; if (e !== 3 && (e === 0 ? u > 0.9 : u < 0.1)) continue; G.push({ t: 'v', x: a[0] + dx * u + nx * 0.13, z: a[1] + dz * u + nz * 0.13, s: 0.8 + rn() * 0.4 }); } });
+    S.objects.trees = window.V4LAND.trees(G, fine);
     S.scene.add(S.objects.trees);
   }
 
@@ -4549,7 +4570,7 @@
     var fm = new THREE.PointsMaterial({ color: 0xffffff, size: 0.06, sizeAttenuation: true, transparent: true, opacity: 0.85, depthWrite: false });
     var pts = new THREE.Points(fg, fm);
     pts.frustumCulled = false; pts.renderOrder = 6;
-    grp.add(pts);
+    pts.visible = false; S.scene.add(pts);   // 눈 오는 날에만 켠다 (숨긴 눈 패치 묶음에 들어 있어 안 보이던 것)
     _snowFlakes = pts; _snowData = { seeds: seeds, N: N, t: 0 };
   }
   function updateSnow(dt){
@@ -12363,6 +12384,7 @@ cat:[
         var o = putNature(g, b[1], b[2], 0.22, 0, 0.5);
         var mixer = new THREE.AnimationMixer(o.wrap);
         (g.animations || []).forEach(function(c){ mixer.clipAction(c).play(); });
+        o.wrap.visible = window.V4SEASON.now() !== 'winter';
         NATURE.butterflies.push({ obj: o.wrap, home: { x: b[1], z: b[2] }, ph: i * 1.7, mixer: mixer, sp: 0.55 + i * 0.08 });
       });
     });
@@ -12394,7 +12416,11 @@ cat:[
     n3.forEach(function(e, ni){
       if (typeof v37GroundOK === 'function' && !v37GroundOK(e[1], e[2], /^nat_(broadleaf|pine|willow)_tree/.test(e[0]), false)) return;   // v3.8 (#73~#75): 경계·밭·물가·내부 나무 전수 필터
       var wk = /^nat_(clover_patch|foxtail_grass|green_shrub|pampas_low|short_grass_tuft|small_weed|tall_weed)/.test(e[0]);
-      v35LoadFile('assets/nature3/' + e[0] + '.glb', function(g){ putNature(g, e[1], e[2], e[3], e[4], 0.03, false, wk, 'nat3_' + ni + '_' + e[0]); });
+      v35LoadFile('assets/nature3/' + e[0] + '.glb', function(g){
+        var o = putNature(g, e[1], e[2], e[3], e[4], 0.03, false, wk, 'nat3_' + ni + '_' + e[0]);
+        if (/_(broadleaf|willow)_tree/.test(e[0])) window.V4SEASON.leafTree(o.wrap, o.wrap.children[0], new THREE.Box3().setFromObject(o.wrap).getSize(new THREE.Vector3()).y / o.wrap.scale.y);
+        if (/_(broadleaf_tree|willow_tree|hydrangea_bush|lavender_wild|reed_bush|clover_daisy|moss_rock)/.test(e[0])) o.wrap.traverse(function(q){ if (q.isMesh) window.V4SEASON.patch(q.material); });
+      });
     });
     // v3.7 (#62): 청둥오리·흰뺨검둥오리 — 땅 위 ❌ → 봉성포천 물 위에 동동 떠서 천천히 유영 + 잔물결
     // v3.8 (#103): 참새·들쥐는 V37CRIT 에서 운동장·풀밭 전역 랜덤 이동(+잡기) · 여기엔 개구리·오리만
@@ -12411,6 +12437,7 @@ cat:[
             S.scene.add(rp); rec.ripples.push(rp);
           }
         }
+        if (rec.kind === 'frog') rec.obj.visible = window.V4SEASON.now() !== 'winter';
         NATURE.critters.push(rec);
       });
     });
@@ -12479,7 +12506,7 @@ cat:[
     var tint = mode === 'night' ? new THREE.Color(0x6677aa) : mode === 'dusk' ? new THREE.Color(0xffc39a) : new THREE.Color(0xffffff);
     NATURE.clouds.forEach(function(c){ c.obj.traverse(function(n){ if (n.isMesh && n.material){ n.material.color.copy(tint); n.material.emissive.copy(tint); } }); });
     var flyOn = (mode === 'night' || mode === 'dusk');
-    NATURE.fireflies.forEach(function(f){ f.obj.visible = mode === 'night'; });
+    NATURE.fireflies.forEach(function(f){ f.obj.visible = mode === 'night' && /summer|autumn/.test(window.V4SEASON.now()); });
     (NATURE.sclouds || []).forEach(function(c){ c.obj.material.opacity = mode === 'night' ? 0.06 : 0.10; });
   }
   function v35UpdateNature(dt, now){
@@ -13040,7 +13067,7 @@ cat:[
     var uAmp = { value: 0.055 / Math.max(0.0001, scale) };
     m.onBeforeCompile = function(sh){
       sh.uniforms.uTime = V36WIND.uTime; sh.uniforms.uBrush = V36WIND.uB; sh.uniforms.uBrush2 = V36WIND.uB2;
-      sh.uniforms.uInvH = uInvH; sh.uniforms.uAmp = uAmp;
+      sh.uniforms.uInvH = uInvH; sh.uniforms.uAmp = uAmp; window.V4SEASON.shader(sh);
       sh.vertexShader = 'uniform float uTime; uniform vec3 uBrush; uniform vec3 uBrush2; uniform float uInvH; uniform float uAmp;\n' + sh.vertexShader.replace('#include <begin_vertex>', [
         '#include <begin_vertex>',
         '{',
@@ -21991,6 +22018,7 @@ cat:[
     updateFx(dt);
     updateSnow(dt);   // v3.4 (#9) 겨울 눈 입자
     updateRain(dt);   // v3.5: 비 입자
+    window.V4SEASON.tick(dt, S.controls.target.x, S.controls.target.z);   // 꽃잎·낙엽
     if (typeof v35Update === 'function') v35Update(dt, now);   // v3.5: 로스터 LOD · 목줄 · 동행 · 자연물 · 이름표 · 새 옷
     if (MOVE_ON){ try { Movement.work.tick(dt); Movement.tick(dt, v4WalkHeld()); } catch (eMvT) {} }   // 1단계 코어: 사람 → 동행견 순서로 이번 프레임 transform 단일 기록
     try { v4PetTick(dt); } catch (ePt) { V4PET.cur = null; }   // 12-30: 손이 머리에 닿게 (자리가 정해진 뒤)
@@ -22807,6 +22835,7 @@ cat:[
           }
         };
         try { v52Init(); } catch (eV52) {}   // v52: 실내 출입 (사무실 · 쪼꼬미방 · 꼬물이방 · 고양이방)
+        try { window.V4SEASON.particles(S.scene, V4Q.tier === 'low'); window.V4SEASON.on(v4SeasonApply); } catch (eSea) {}
         try { v4BatchStill(); } catch (eBt) {}   // 12-30: 문·유리·흐려지는 벽을 뺀 건물을 재질별로 묶는다
         window.__ready = true;
         postReady();   // 2026-12-25: embed 부모에게 준비 완료 알림
