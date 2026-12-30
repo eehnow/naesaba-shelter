@@ -1735,7 +1735,7 @@
     <button type="button" id="v4-2d-btn" aria-label="2D 배치도 열기">2D</button>
     <button type="button" id="v4-rot" aria-label="가로 세로 전환"><i aria-hidden="true"></i></button>
     <div class="v4-bgm" id="v4-bgm-pill" role="group" aria-label="배경 음악">
-      <button type="button" id="v4-bgm-toggle" class="v4-bgm-ico" aria-pressed="true" aria-label="소리 — 탭: 볼륨 막대 열기">
+      <button type="button" id="v4-bgm-toggle" class="v4-bgm-ico" aria-pressed="true" aria-label="소리 — 탭: 끄기/켜기 · 꾹 누르거나 끌기: 볼륨">
         <svg class="v4-bgm-on" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>
         <svg class="v4-bgm-off" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/><path d="M4 4l16 16"/></svg>
       </button>
@@ -6683,9 +6683,11 @@
     var a = P2.bgm.audio;
     if (P2.bgm.on){
       try { v4AudioCtx(); } catch (eR) {}
-      if (a){ a.muted = false; try { _bgmZero(); } catch (e) {} _bgmPlayGuarded(a, v4BgmDuck(), 650); }   // 0.65초 페이드인 (bgGen 토큰 가드)
+      if (a && !a.paused){ _bgmFadeTo(v4BgmDuck(), false, 650); }   // 2026-12-30: 끄는 페이드 도중 다시 켜면 그 자리에서 다시 올린다 (0 으로 뚝 → 팝 없게 · 멈춤 예약도 취소됨)
+      else if (a){ a.muted = false; try { _bgmZero(); } catch (e) {} _bgmPlayGuarded(a, v4BgmDuck(), 650); }   // 0.65초 페이드인 (bgGen 토큰 가드)
       toast('소리를 켰어요');
     } else {
+      try { _bgmGenCancel(); } catch (eG) {}   // 2026-12-30: 아직 불러오는 중인 음악이 뒤늦게 켜지지 않게
       if (a){ _bgmFadeTo(0, true, 600); }   // 0.6초 페이드아웃 후 정지
       toast('소리를 껐어요');
     }
@@ -15755,7 +15757,7 @@ cat:[
   /* ---------- v4.19 (60번): ♪ 피클 플레이어 방식 ----------
      · [♪] 짧게 탭 = 즉시 음소거 ON/OFF (음소거 시 사선 아이콘)
      · [♪] 누른 채 위아래로 드래그 = 손 떼지 않고 볼륨 조절 · 드래그하는 동안만 ♪ 바로 위에 슬림 세로 슬라이더 + % 표시 · 떼면 즉시 숨김 */
-  var V4BGM = { id: null, pid: null, y0: 0, pct0: 0, moved: false, H_PX: 120 };   /* 2026-12-30: 막대 높이와 같게 (120px) → 손가락과 동그라미가 1:1 로 같이 움직인다. 소리 곡선(위치²)이 낮은 쪽을 부드럽게 해 줘서 짧아도 괜찮다 */
+  var V4BGM = { id: null, pid: null, y0: 0, pct0: 0, moved: false, lp: false, lpT: 0, H_PX: 120 };   /* 2026-12-30: 막대 높이와 같게 (120px) → 손가락과 동그라미가 1:1 로 같이 움직인다. 소리 곡선(위치²)이 낮은 쪽을 부드럽게 해 줘서 짧아도 괜찮다 */
   function v4BgmPct(){
     var pct = Math.round(((P2 && P2.bgm && P2.bgm.vol) || 0.40) * 100);
     try { if (typeof v37ReadVolPct === 'function') pct = v37ReadVolPct(); } catch (e0) {}
@@ -15769,7 +15771,7 @@ cat:[
     var tg = v4Dom('v4-bgm-toggle');
     if (tg){
       tg.setAttribute('aria-pressed', on ? 'true' : 'false');
-      tg.setAttribute('aria-label', on ? '소리 켜짐 — 탭: 볼륨 막대 열기 (막대를 누르거나 끌어서 조절 · 숫자를 누르면 음소거)' : '소리 꺼짐 — 탭: 볼륨 막대 열기 (숫자를 누르면 다시 켜기)');
+      tg.setAttribute('aria-label', on ? '소리 켜짐 — 탭: 끄기 · 꾹 누르거나 끌기: 볼륨 막대' : '소리 꺼짐 — 탭: 켜기 · 꾹 누르거나 끌기: 볼륨 막대');
     }
     var pc = v4Dom('v4-bgm-pct'); if (pc) pc.textContent = (on ? '' : 'OFF ') + pct + '%';
     var fl = v4Dom('v4-bgm-fill'); if (fl) fl.style.height = pct + '%';
@@ -15799,7 +15801,8 @@ cat:[
   }
   /* 2026-12-30 터치 볼륨 다시 짬: ♪ 가 화면 맨 위에 있어서 '누른 채 위로 끌기'는 손가락이 화면 밖으로 나가야 했고(올릴 수 없음),
      막대는 끄는 동안에만 보이고 눌러지지도 않았다(pointer-events: none).
-     · ♪ 탭 = 볼륨 막대 열기/닫기 (예전 v4.9 방식) · 막대 아무 데나 누르거나 끌면 그 높이가 곧 볼륨 (위 100% · 아래 0%)
+     · 2026-12-30 오후: ♪ 한 번 탭 = 소리 끄기/켜기 (페이드 인·아웃, 켜면 쓰던 볼륨 그대로) — 사용자 요청으로 되살림
+     · ♪ 를 꾹 누르거나(0.35초) 끌면 볼륨 막대가 열림 · 막대 아무 데나 누르거나 끌면 그 높이가 곧 볼륨 (위 100% · 아래 0%)
      · 막대 위 숫자 탭 = 음소거/켜기 · 바깥을 누르거나 3.5초 동안 안 만지면 접힘
      · ♪ 를 누른 채 위아래로 끌기도 그대로 됨 (위 = 크게) */
   function v4BgmIdle(){
@@ -15815,25 +15818,28 @@ cat:[
     var tg = v4Dom('v4-bgm-toggle'); if (!tg || tg.__v4b) return; tg.__v4b = true;
     tg.addEventListener('pointerdown', function(e){
       e.preventDefault(); e.stopPropagation();
-      V4BGM.id = e.pointerId; V4BGM.y0 = e.clientY; V4BGM.pct0 = v4BgmPct(); V4BGM.moved = false;
+      V4BGM.id = e.pointerId; V4BGM.y0 = e.clientY; V4BGM.pct0 = v4BgmPct(); V4BGM.moved = false; V4BGM.lp = false;
       try { tg.setPointerCapture(e.pointerId); } catch (er) {}
+      if (V4BGM.lpT) clearTimeout(V4BGM.lpT);
+      V4BGM.lpT = setTimeout(function(){ V4BGM.lpT = 0; if (V4BGM.id != null && !V4BGM.moved){ V4BGM.lp = true; v4BgmPopOpen(true); } }, 350);   // 꾹 누르기 = 막대 열기
     });
     tg.addEventListener('pointermove', function(e){
       if (V4BGM.id !== e.pointerId) return;
       var dy = V4BGM.y0 - e.clientY;
       if (!V4BGM.moved && Math.abs(dy) < 4) return;   // 2026-12-30: 7 → 4px (더 빨리 반응)
-      if (!V4BGM.moved){ V4BGM.moved = true; v4BgmPopOpen(true); }
+      if (!V4BGM.moved){ V4BGM.moved = true; if (V4BGM.lpT){ clearTimeout(V4BGM.lpT); V4BGM.lpT = 0; } v4BgmPopOpen(true); }
       v4BgmSetPct(V4BGM.pct0 + dy * 100 / V4BGM.H_PX);
     });
     function end(e){
       if (V4BGM.id !== e.pointerId) return;
-      var wasMove = V4BGM.moved;
-      V4BGM.id = null; V4BGM.moved = false;
-      if (wasMove){ v4BgmIdle(); }                                  // 끌고 나서도 막대는 잠깐 보인다 (결과 확인 · 이어서 조절)
-      else { v4BgmPopOpen(!V4.bgmOpen); if (V4.bgmOpen) v4BgmIdle(); }   // 짧게 탭 = 막대 열기/닫기
+      var wasMove = V4BGM.moved, wasLp = V4BGM.lp;
+      V4BGM.id = null; V4BGM.moved = false; V4BGM.lp = false;
+      if (V4BGM.lpT){ clearTimeout(V4BGM.lpT); V4BGM.lpT = 0; }
+      if (wasMove || wasLp){ v4BgmIdle(); }                         // 끌거나 꾹 누른 뒤에도 막대는 잠깐 보인다 (결과 확인 · 막대 직접 조절)
+      else { v4BgmToggle(); if (V4.bgmOpen) v4BgmIdle(); }         // 짧게 탭 = 소리 끄기/켜기
     }
     tg.addEventListener('pointerup', end);
-    tg.addEventListener('pointercancel', function(e){ if (V4BGM.id === e.pointerId){ V4BGM.id = null; V4BGM.moved = false; if (V4.bgmOpen) v4BgmIdle(); } });
+    tg.addEventListener('pointercancel', function(e){ if (V4BGM.id === e.pointerId){ V4BGM.id = null; V4BGM.moved = false; V4BGM.lp = false; if (V4BGM.lpT){ clearTimeout(V4BGM.lpT); V4BGM.lpT = 0; } if (V4.bgmOpen) v4BgmIdle(); } });
     tg.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); if (e.detail === 0) v4BgmToggle(); });   // 키보드(Enter/Space) 전용 = 음소거
     var pop = v4Dom('v4-bgm-pop');
     if (pop){
