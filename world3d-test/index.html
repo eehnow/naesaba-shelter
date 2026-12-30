@@ -2017,6 +2017,8 @@
 <script src="js/map2d-live.js?v=m2l3"></script>
 <!-- 12-30: 판 바깥 넓은 들판(풍경 전용) -->
 <script src="js/land.js?v=1"></script>
+<!-- 12-30: 안 움직이는 건물·펜스 묶어 그리기 -->
+<script src="js/batch.js?v=1"></script>
 <script>
 (function () {
   'use strict';
@@ -2178,7 +2180,7 @@
     var shape = roundedRectShape(w - 2 * r, d - 2 * r, Math.max(0.004, r * 0.7));
     var geo = new THREE.ExtrudeGeometry(shape, {
       depth: h - 2 * r, bevelEnabled: true, bevelThickness: r, bevelSize: r,
-      bevelSegments: 2, curveSegments: 6
+      bevelSegments: r < 0.016 ? 1 : 2, curveSegments: r < 0.016 ? 2 : 4   // 12-30: 아주 작은 모서리는 덜 잘게 (눈에 안 보이는 삼각형 줄이기)
     });
     geo.rotateX(-Math.PI / 2);
     geo.translate(0, r, 0);
@@ -6806,6 +6808,7 @@ cat:[
   }
   function setupPhase2(){
     P2.hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+    P2.hitMat.visible = false;   // 12-30: 안 보이는 누름 상자는 그리지 않는다 (광선 판정은 재질의 visible 을 보지 않아 탭은 그대로)
 
     // ① 운동장 소품 6종 + 물뿌리개(정적 데코) — 1 wu = 2 m 규칙 · y=0 접지
     YARD_PROPS.forEach(function(pd){
@@ -10939,7 +10942,7 @@ cat:[
     var box = new THREE.Box3();
     gltf.scene.traverse(function(o){
       if (o.isMesh && o.geometry){
-        var m = new THREE.Mesh(o.geometry, mat);
+        var m = new THREE.Mesh(window.V4BATCH.lite(o.geometry, 16), mat);   // 12-30: 흐린 그림자에는 가벼운 모양
         m.matrixAutoUpdate = false; m.matrix.copy(o.matrixWorld);
         m.castShadow = false; m.receiveShadow = false; m.frustumCulled = true;
         g.add(m);
@@ -21168,7 +21171,15 @@ cat:[
     });
     return best;
   }
+  function v4BatchStill(){
+    var no = [S.objects.blueShed, S.objects.mungkeu];
+    DOORS.forEach(function(d){ no.push(d.leaf); });
+    Object.keys(OP.props || {}).forEach(function(k){ var p = OP.props[k]; if (p && p.mesh) no.push(p.mesh); });
+    V52CUT.meshes.forEach(function(e){ no.push(e.mesh); });
+    return window.V4BATCH.build(S.scene, S.stillRoots || [], function(o){ return no.indexOf(o) >= 0; });
+  }
   function v52KenCutClear(){   // 원래 공용 재질로 되돌리고 복제본은 버린다
+    window.V4BATCH.close();
     V52KEN.cut.forEach(function(o){ o.mesh.material = o.base; o.mat.dispose(); });
     V52KEN.cut = []; V52KEN.cur = 1;
   }
@@ -21176,6 +21187,7 @@ cat:[
     v52KenCutClear();
     var g = null; S.scene.children.forEach(function(o){ if (o.userData.ken && o.userData.ken.id === id) g = o; });
     if (!g) return;
+    window.V4BATCH.open(g);   // 이 견사만 낱개로 그려야 앞 펜스를 흐리게 할 수 있다
     var K = g.userData.ken;
     g.children.forEach(function(o){   // 문(Group)은 그대로 — 문 쪽 펜스와 카메라 쪽(남쪽) 면만
       if (!o.isMesh || !(Math.abs(o.position.z - K.front) < 0.05 || o.position.z > K.d / 2 - 0.08)) return;
@@ -22063,11 +22075,13 @@ cat:[
       buildBase(layout);
       buildRiver(layout);
       buildHorizon();   // 바깥 들판 · 먼 산 (js/land.js)
+      var still0 = S.scene.children.length;
       buildFence(layout);
       buildKennels(layout);
       buildGreenhouseWing(layout);
       buildSmallStructures(layout);
       buildPlanters(layout);
+      S.stillRoots = S.scene.children.slice(still0);   // 움직이지 않는 건물들 → v4BatchStill 이 묶는다
       buildGreens(layout);
       buildWinterSnow(layout);   // v3.4 (#9) 겨울 눈 — 나무·울타리·지붕 눈 + 눈 패치 + 눈 입자
       buildLights(layout);
@@ -22793,6 +22807,7 @@ cat:[
           }
         };
         try { v52Init(); } catch (eV52) {}   // v52: 실내 출입 (사무실 · 쪼꼬미방 · 꼬물이방 · 고양이방)
+        try { v4BatchStill(); } catch (eBt) {}   // 12-30: 문·유리·흐려지는 벽을 뺀 건물을 재질별로 묶는다
         window.__ready = true;
         postReady();   // 2026-12-25: embed 부모에게 준비 완료 알림
         try { v4RestoreState(); } catch (eRes) {}   // v4.11: 백그라운드 복귀(숨김 중 탭 재시작) 때만 복원 · 콜드 스타트는 저장본이 없어 기본 뷰(setCamera home)로 시작
