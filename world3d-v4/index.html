@@ -2001,6 +2001,7 @@
 <script src="vendor/meshopt_decoder.js?v=3.5"></script>
 <script src="vendor/OrbitControls.js?v=3.5"></script>
 <script src="assets/anim/anim_pack_retarget.js?v=p24f"></script>
+<script src="assets/anim/ground_clip.js?v=1230c"></script>
 <!-- 1단계 모듈 분리(2026-12-28): 일반 script 태그 · 저장 형식 v:1 유지 · 로드 실패/legacy 플래그 시 본문 폴백 -->
 <script src="js/core/store.js?v=p1c"></script>
 <script src="js/activity/care-machine.js?v=p1c"></script>
@@ -13208,6 +13209,7 @@ cat:[
     try { if (typeof V36_TOOL !== 'undefined'){ V36_TOOL.hand = {}; V36_TOOL.tpl = {}; V36_TOOL.anim = null; } } catch (eHT0) {}
     if (!ch) return null;
     if (gltf) ch.gltf = gltf;
+    try { ch.footRuler = makeFootRuler(ch.model); } catch (eFR) {}   // 신발 자: 옷을 불러온 기본 자세에서 한 번만
     v4WrOnHuman(ch);   // 7차: 걷기·달리기 풀도 새 의상에 다시 붙인다
     if (V4ANIM.state === 'ready') return v4AnimAttach(ch, gltf || ch.gltf);
     return null;
@@ -13388,12 +13390,35 @@ cat:[
     var ob = {}, hips = null, ok = true;
     gltf.scene.traverse(function(o){ if (o.isBone){ ob[o.name] = 1; if (!hips && /hips$/i.test(o.name || '')) hips = o; } });
     V4WR.pack.scene.traverse(function(o){ if (o.isBone && !ob[o.name]) ok = false; });
-    if (!ok || !hips) return;   // 비-mixamorig 의상은 기존 걸음 그대로
+    if (!ok || !hips){ v4WrGround(ch); return; }   // 비-mixamorig 의상은 기존 걸음 그대로
     var saved = hips.position.clone(), clips;
     if (ch.hipsRest) hips.position.fromArray(ch.hipsRest);   // 리타겟은 rest Hips 기준 (v4AnimAttach 와 같은 규칙)
     try { clips = retargetAnimPack(V4WR.pack, gltf); } finally { hips.position.copy(saved); }
     Object.keys(V4WR_CLIPS).forEach(function(k){ if (clips[k]){ clips[k].name = 'WR_' + k; ch.actions['WR_' + k] = ch.mixer.clipAction(clips[k]); } });
     ch.__wr = 'ok';
+    v4WrGround(ch);
+  }
+  /* 걷기·달리기 클립을 이 옷의 신발에 맞춰 바닥에 놓는다(ground_clip.js — 3D 스튜디오와 같은 규칙). 옷마다 한 번, 쉬는 틈에 하나씩 만들어 바꿔 끼우고
+     매 프레임 계산은 없다. 뼈대가 다른 옷(남자 2벌)은 풀 대신 자기 걸음(Walk)을 맞춘다. 아직 안 만든 클립은 원래 모션으로 걷고, 재생 중인 클립은 멈춘 뒤에 바꾼다. */
+  function v4WrGround(ch){
+    if (!ch.footRuler) return;
+    var names = ch.__wr !== 'ok' ? ['Walk'] : Object.keys(V4WR_CLIPS).filter(function(k){
+      var c = V4WR_CLIPS[k]; return k === V4WR.fix.walk || k === V4WR.fix.run || (v4WrPass(k) && (c.g === 'a' || c.g === V37.gender)); }).map(function(k){ return 'WR_' + k; });
+    ch.wrGrounded = [];
+    (function step(){
+      setTimeout(function(){
+        if (S.human !== ch || !names.length) return;
+        var k = names.shift(), old = ch.actions[k], clip;
+        if (old && old.isRunning()) names.push(k);
+        else if (old) try {
+          clip = groundClip(ch.footRuler, old.getClip());
+          ch.mixer.uncacheAction(old.getClip());
+          (ch.actions[k] = ch.mixer.clipAction(clip)).setEffectiveTimeScale(old.getEffectiveTimeScale());
+          ch.wrGrounded.push(k);
+        } catch (e) { V4WR.errors.push('ground:' + k + ':' + (e && e.message || e)); }
+        step();
+      }, 150);
+    })();
   }
   function v4WrOnHuman(ch){ V4WR.sel = null; try { v4WrAttach(ch, ch.gltf); } catch (e) { V4WR.errors.push('attach:' + (e && e.message || e)); } }
   function v4WrKick(){   // lazy load 1회 — 쓸 클립이 하나도 없으면 받지 않는다
@@ -13436,7 +13461,7 @@ cat:[
     return true;
   }
   function v4WrInfo(){
-    var H = S.human, o = { gate: V4WR.gate, state: V4WR.state, errors: V4WR.errors.slice(), rig: H ? H.__wr || '' : '', fix: V4WR.fix, sel: V4WR.sel,
+    var H = S.human, o = { gate: V4WR.gate, state: V4WR.state, errors: V4WR.errors.slice(), rig: H ? H.__wr || '' : '', grounded: H ? H.wrGrounded || [] : [], fix: V4WR.fix, sel: V4WR.sel,
       cur: H && H.current ? H.current.getClip().name : null, ts: H && H.current ? +H.current.getEffectiveTimeScale().toFixed(3) : 0, pools: {}, pairs: [] };
     ['m', 'f'].forEach(function(g){
       ['walk', 'run'].forEach(function(k){ o.pools[g + '_' + k] = v4WrPool(k, g); });
