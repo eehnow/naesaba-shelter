@@ -13,7 +13,7 @@ function grab(start) {
   return html.slice(i, j + 1) + (start.startsWith('var') ? ';' : '');
 }
 const parts = ['var V4VC = {', 'var V4JAMO = {', 'function v4Jamo(', 'function v4JamoDist(', 'function v4NumSay(', 'function v4VoiceDogs(',
-  'function v4VoiceName(', 'function v4VoiceParse(', 'function v4VoicePlace(', 'function v4Cho(', 'function v4VcActFuzzy('];
+  'function v4VoiceName(', 'function v4VoiceParse(', 'function v4VcCall(', 'function v4VoicePlace(', 'function v4Cho(', 'function v4VcActFuzzy('];
 const ai = html.indexOf('var V4VCACT = [');
 const code = parts.map(grab).join('\n') + '\n' + html.slice(ai, html.indexOf('];', ai) + 2) + '\nthis.parse = v4VoiceParse;';
 const ctx = { V4DOGS: { rows: [{ id: '1', name: '벅스', room: 'k1' }, { id: '2', name: '수아', room: 'k1' }] },
