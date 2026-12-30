@@ -12,7 +12,7 @@
 <title>내사바 3D · 테스트 (진짜 게임 최신본 + 시험 중인 변경)</title>
 <!-- 테스트 전용(라이브 world3d-v4 에서 다시 복사할 때 이 두 줄을 꼭 다시 넣기): 홈 화면 앱 이름·아이콘 + 새 버전 확인 · 메뉴의 3D 스튜디오 버튼 -->
 <link rel="manifest" href="./manifest.webmanifest">
-<script src="js/test-extras.js?v=2" data-page="world" defer></script>
+<script src="js/test-extras.js?v=3" data-page="world" defer></script>
 <style>
   :root{
     --ink:#1b2a23;
@@ -2018,7 +2018,8 @@
 <!-- 12-30: 판 바깥 넓은 들판(풍경 전용) -->
 <script src="js/land.js?v=2"></script>
 <!-- 12-30: 사계절 -->
-<script src="js/season.js?v=1"></script>
+<script src="js/season.js?v=2"></script>
+<script src="js/today.js?v=1"></script>
 <!-- 12-30: 안 움직이는 건물·펜스 묶어 그리기 -->
 <script src="js/batch.js?v=1"></script>
 <script>
@@ -4112,7 +4113,12 @@
   function v4SeasonApply(name){   // 계절을 바꿔 보는 순간(확인용 버튼 · 달이 바뀐 날)
     if (S.tex && S.tex.ground) v4TexRedraw(S.tex.ground, function(){ return paintGround(L); }, v36ClayOverlay);
     if (_snowMat) _snowMat.visible = name === 'winter';
-    v4SeasonWild(); if (S.time) applyTime(S.time);
+    v4SeasonWild(); window.V4TODAY.refresh(); if (S.time) applyTime(S.time);
+  }
+  function v4TodayInit(){
+    window.V4TODAY.init({ scene: S.scene, low: V4Q.tier === 'low', pt: 1 / Math.tan(S.camera.fov * Math.PI / 360), fence: L.fence.polygon.map(function(p){ return [wx(p[0]), wz(p[1])]; }),
+      time: function(){ return S.time; }, ready: function(){ return !!(NAV.ready && S.human); }, me: function(){ return S.human && S.human.root.position; }, spot: v4PoopSpotOk,
+      walk: function(x, z){ v4GardenRunStop(); return !!startTapWalk(x, z, true); }, toast: function(s, ms){ v4Toast(s, null, ms, 'today'); } });
   }
   function v4SeasonWild(){   // 나비·개구리는 겨울에 쉰다
     var on = window.V4SEASON.now() !== 'winter';
@@ -4567,7 +4573,7 @@
     }
     var fg = new THREE.BufferGeometry();
     fg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    var fm = new THREE.PointsMaterial({ color: 0xffffff, size: 0.06, sizeAttenuation: true, transparent: true, opacity: 0.85, depthWrite: false });
+    var fm = new THREE.PointsMaterial({ color: 0xffffff, map: vCapeDotTex(), size: 0.15 / Math.tan(S.camera.fov * Math.PI / 360), sizeAttenuation: true, transparent: true, opacity: 0.85, depthWrite: false });
     var pts = new THREE.Points(fg, fm);
     pts.frustumCulled = false; pts.renderOrder = 6;
     pts.visible = false; S.scene.add(pts);   // 눈 오는 날에만 켠다 (숨긴 눈 패치 묶음에 들어 있어 안 보이던 것)
@@ -12831,7 +12837,7 @@ cat:[
     var N = Math.max(60, Math.round(420 * ((typeof V4Q !== 'undefined' && V4Q.particle) ? V4Q.particle : 1))), pos = new Float32Array(N * 3), sp = new Float32Array(N), rr = rng(7711);   /* 2026-12-28 최종: 저사양 비 입자 최소화 */
     for (var i = 0; i < N; i++){ pos[i * 3] = -17 + rr() * 34; pos[i * 3 + 1] = rr() * 8.5; pos[i * 3 + 2] = -13 + rr() * 26; sp[i] = 0.75 + rr() * 0.65; }
     var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    var m = new THREE.PointsMaterial({ color: 0xb9d6f2, size: 0.05, sizeAttenuation: true, transparent: true, opacity: 0.78, depthWrite: false });
+    var m = new THREE.PointsMaterial({ color: 0xb9d6f2, size: 0.055 / Math.tan(S.camera.fov * Math.PI / 360), sizeAttenuation: true, transparent: true, opacity: 0.78, depthWrite: false });
     var pts = new THREE.Points(g, m); pts.frustumCulled = false; pts.renderOrder = 6; pts.visible = false; S.scene.add(pts);
     _rainPts = pts; _rainData = { sp: sp, N: N, t: 0 };
   }
@@ -18175,6 +18181,7 @@ cat:[
     if (poop){ v4TapPoop(poop); return true; }
 
     /* 1.5순위: 복귀 선물상자 — 상자 근처 아무 데나 톡 (2차 패치: 이 오버라이드에 빠져 있던 3D 탭 연결) */
+    if (window.V4TODAY.tap(_ray)) return true;   // 오늘의 발견
     if (V4GIFT.shown && V4GIFT.hit && _ray.intersectObject(V4GIFT.hit, false).length){ v4GiftTap(); return true; }
 
     /* 2순위: 강아지 — 쓰다듬기(무료) */
@@ -22019,6 +22026,7 @@ cat:[
     updateSnow(dt);   // v3.4 (#9) 겨울 눈 입자
     updateRain(dt);   // v3.5: 비 입자
     window.V4SEASON.tick(dt, S.controls.target.x, S.controls.target.z);   // 꽃잎·낙엽
+    window.V4TODAY.tick(dt);   // 오늘의 볼거리·발견
     if (typeof v35Update === 'function') v35Update(dt, now);   // v3.5: 로스터 LOD · 목줄 · 동행 · 자연물 · 이름표 · 새 옷
     if (MOVE_ON){ try { Movement.work.tick(dt); Movement.tick(dt, v4WalkHeld()); } catch (eMvT) {} }   // 1단계 코어: 사람 → 동행견 순서로 이번 프레임 transform 단일 기록
     try { v4PetTick(dt); } catch (ePt) { V4PET.cur = null; }   // 12-30: 손이 머리에 닿게 (자리가 정해진 뒤)
@@ -22835,7 +22843,8 @@ cat:[
           }
         };
         try { v52Init(); } catch (eV52) {}   // v52: 실내 출입 (사무실 · 쪼꼬미방 · 꼬물이방 · 고양이방)
-        try { window.V4SEASON.particles(S.scene, V4Q.tier === 'low'); window.V4SEASON.on(v4SeasonApply); } catch (eSea) {}
+        try { window.V4SEASON.particles(S.scene, V4Q.tier === 'low', 1 / Math.tan(S.camera.fov * Math.PI / 360)); window.V4SEASON.on(v4SeasonApply); } catch (eSea) {}
+        try { v4TodayInit(); } catch (eTd) {}   // 오늘의 볼거리 (js/today.js)
         try { v4BatchStill(); } catch (eBt) {}   // 12-30: 문·유리·흐려지는 벽을 뺀 건물을 재질별로 묶는다
         window.__ready = true;
         postReady();   // 2026-12-25: embed 부모에게 준비 완료 알림
