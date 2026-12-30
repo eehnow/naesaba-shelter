@@ -13,7 +13,7 @@ function grab(start) {
   return html.slice(i, j + 1) + (start.startsWith('var') ? ';' : '');
 }
 const parts = ['var V4VC = {', 'var V4JAMO = {', 'function v4Jamo(', 'function v4JamoDist(', 'function v4NumSay(', 'function v4VoiceDogs(',
-  'function v4VoiceName(', 'function v4VoiceParse(', 'function v4VoicePlace(', 'function v4Cho(', 'function v4VcActFuzzy('];
+  'function v4VoiceName(', 'function v4VoiceParse(', 'function v4VcCall(', 'function v4VoicePlace(', 'function v4Cho(', 'function v4VcActFuzzy('];
 const ai = html.indexOf('var V4VCACT = [');
 const code = parts.map(grab).join('\n') + '\n' + html.slice(ai, html.indexOf('];', ai) + 2) + '\nthis.parse = v4VoiceParse;';
 const ctx = { V4DOGS: { rows: [{ id: '1', name: '벅스', room: 'k1' }, { id: '2', name: '수아', room: 'k1' }] },
@@ -29,7 +29,8 @@ const CASES = {
   pet: ['쓰다듬어', '쓰담어'],
   weed: ['잡초뽑기', '작초 뽑기'],
   gift: ['선물 줘'],
-  '-': ['물 주지 마', '수확 언제 해', '물어봐', '오늘 물 마셨어', '뭐줘', '수박', '안녕', '벅스', '수아', '강아지가 물을 너무 많이 마셔요', 'ㅋㅋ', 'ㅇㅇ']
+  call: ['벅스', '수아', '벅스야', '벅스 어디 있어'],   // 이름만 부르면 그 아이가 대답한다 (js/bond.js)
+  '-': ['물 주지 마', '수확 언제 해', '물어봐', '오늘 물 마셨어', '뭐줘', '수박', '안녕', '강아지가 물을 너무 많이 마셔요', 'ㅋㅋ', 'ㅇㅇ']
 };
 for (const [want, list] of Object.entries(CASES)) {
   test('행동 명령 → ' + want, () => { for (const t of list) assert.equal(kind(t), want, JSON.stringify(t)); });

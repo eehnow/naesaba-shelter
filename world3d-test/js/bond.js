@@ -127,8 +127,9 @@
   function say(d, ev){ var m = ev === 'treat' || ev === 'bye' ? null : memOf(d.name); return m ? memSay(m) : plain(d, ev); }
 
   /* ---------- 동작 파일 ---------- */
+  var MOTION = /\/world3d-test\//.test(location.pathname);   // ITHappy 반응 동작은 아직 테스트 페이지에만 (파일도 거기에만) · 그 밖은 코드 동작
   function prep(type){
-    if (!type || PT[type] || !G) return PT[type] || null;
+    if (!type || PT[type] || !G || !MOTION) return PT[type] || null;
     return (PT[type] = fetch('assets/anim/react/' + type + '.bin?v=1').then(function(r){ if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(function(buf){
       var T3 = window.THREE, n = new DataView(buf).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), D = new Int16Array(buf, 4 + n), o = 0, out = {};
       H.clips.forEach(function(c){

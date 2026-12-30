@@ -2025,6 +2025,8 @@
 <script src="js/plants-lod.js?v=1"></script>
 <!-- 12-30: 안 움직이는 건물·펜스 묶어 그리기 -->
 <script src="js/batch.js?v=3"></script>
+<!-- 12-30: 아이들이 나를 알아보기 (댓글 기억 · 이름 부르기 · 말투별 반응) -->
+<script src="js/bond.js?v=2"></script>
 <script>
 (function () {
   'use strict';
@@ -5566,7 +5568,7 @@
       if (S._bubT >= S._bubGap){
         S._bubT = 0; S._bubGap = V4_BUB_GAP.next();
         var _len = V49_LOOP.len || 1, _sd = ((S.strollDist % _len) + _len) % _len;
-        try { showBubble('guest', v4BubWalkLine(_sd / _len), V4_BUB_GAP.dur(), 'happy'); } catch (eBubW) {}
+        try { if (V4_BUB.chat) showBubble('guest', v4BubWalkLine(_sd / _len), V4_BUB_GAP.dur(), 'happy'); } catch (eBubW) {}
       }
     }
   }
@@ -5836,7 +5838,7 @@
       if (S._bubT >= S._bubGap){
         S._bubT = 0; S._bubGap = V4_BUB_GAP.next();
         var _len = V49_LOOP.len || 1, _sd = ((S.strollDist % _len) + _len) % _len;
-        try { showBubble('guest', v4BubWalkLine(_sd / _len), V4_BUB_GAP.dur(), 'happy'); } catch (eBubW) {}
+        try { if (V4_BUB.chat) showBubble('guest', v4BubWalkLine(_sd / _len), V4_BUB_GAP.dur(), 'happy'); } catch (eBubW) {}
       }
     }
   }
@@ -6648,6 +6650,7 @@
       }
       return null;
     }
+    var bo = window.V4BOND && V4BOND.at(key); if (bo) return _bubV.set(bo.x, bo.y, bo.z);   // 몸이 안 보이는 아이의 대답 = 견사 위
     // v3.8 (#83): 모든 말풍선 = 실제 렌더링된 3D 메시 머리 상단 월드 좌표(Box3.max.y + 0.08) · 미로딩/화면 밖/null 이면 즉시 숨김
     return (typeof v37BubbleAnchor === 'function') ? v37BubbleAnchor(key) : null;
   }
@@ -6697,7 +6700,7 @@
     b.el.className = 'bubble' + (cls ? ' ' + cls : '');
     b.el.style.display = '';
     try { v4DrawBubble(b); } catch (eDb) {}
-    b.until = performance.now() + dur;
+    b.until = performance.now() + dur; b.edge = /edge/.test(cls || '');
     positionBubble(b);
     return b;
   }
@@ -6708,6 +6711,10 @@
     var ls = v4LayoutSize(), LW = ls.w || window.innerWidth, LH = ls.h || window.innerHeight;   // v4.16: CSS 가로(v4-land)/세로(v4-port) 회전 래퍼 좌표계
     var sx = (_bubP.x * 0.5 + 0.5) * LW;
     var sy = (-_bubP.y * 0.5 + 0.5) * LH;
+    if (b.edge){   // 이름을 불렀을 때의 대답: 화면 밖이면 그쪽 가장자리에 붙여 보여 준다
+      if (_bubP.z > 1){ sx = LW - sx; sy = LH; }
+      var bw = b.el.offsetWidth / 2 + 8; sx = Math.max(bw, Math.min(LW - bw, sx)); sy = Math.max(b.el.offsetHeight + 74, Math.min(LH - 150, sy)); _bubP.z = 0;
+    }
     if (_bubP.z > 1 || _bubP.z < -1 || sx < -80 || sx > LW + 80 || sy < -80 || sy > LH + 80){
       b.el.style.display = 'none'; return;
     }
@@ -6780,10 +6787,12 @@ cat:[
     ]
   };
   var V4_BUB_PET = { dog: ['기분 좋아!', '또 쓰다듬어 줘!', '꼬리 파르르~', '헤헤 좋아'], cat: ['그르릉~', '기분 좋다냥', '한 번 더~', '사각사각'] };
-  var V4_BUB = { seq: 0, last: '', nextNpcAt: 0 };
+  /* chat = 아이들이 혼자 하는 말 (12-30: 끔). 끄면 쓰다듬기 · 간식 · 시킨 일 · 이름 부르기 · 뛰어와서 하는 인사 때만 말한다.
+     다시 켜려면 기본값을 true 로 (주소 뒤 ?talk=1 이면 그때만 켜 본다) — 문장은 그대로 있다 */
+  var V4_BUB = { seq: 0, last: '', nextNpcAt: 0, chat: Q.get('talk') === '1' };
   function v4BubHash(str){ var h = 2166136261; str = String(str == null ? '' : str); for (var i = 0; i < str.length; i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
   function v4BubIsCat(d){ if (!d) return false; return d.kind === 'cat' || /cat/.test(String(d.type || '')) || d.key === 'leo' || d.key === 'jhope' || d.key === 'neo' || d.name === '레오' || d.name === '제이홉' || d.name === '네오'; }
-  function v4BubTone(d){ if (v4BubIsCat(d)) return 'cat'; var ks = ['baby', 'lively', 'senior', 'gentle']; return ks[v4BubHash((d && (d.name || d.key)) || '') % 4]; }
+  function v4BubTone(d){ if (window.V4BOND) return V4BOND.tone(d); if (v4BubIsCat(d)) return 'cat'; var ks = ['baby', 'lively', 'senior', 'gentle']; return ks[v4BubHash((d && (d.name || d.key)) || '') % 4]; }
   function v4BubPick(arr){
     if (!arr || !arr.length) return '';
     V4_BUB.seq++;
@@ -6936,7 +6945,7 @@ cat:[
      · 동시 최대 5개 · 치운 id 원장(되살아남·중복 보상 0) · 주인 이름 표시 */
   var POOP3 = { KEY: 'naesaba-v4-world-poop', MAX: 5, MIN_MS: 140 * 60000, MAX_MS: 190 * 60000, ST: null };
   function poopOwners(){
-    return ((typeof ROSTER !== 'undefined' && ROSTER.npcs) || []).filter(function(n){ return n && n.name && n.home; });
+    return ((typeof ROSTER !== 'undefined' && ROSTER.npcs) || []).filter(function(n){ return n && n.name && n.home && !n.visitor; });
   }
   /* 똥 자리 = 걸어서 닿고 눈에 보이는 바깥 땅 — 견사 칸·복도·방·화단·개천은 제외. 산책길 대부분이 정문 밖 논길이라 울타리 밖도 된다 */
   function v4PoopSpotOk(x, z){
@@ -7535,7 +7544,7 @@ cat:[
     if (d){
       if (!d.trick && d.actions && d.actions['Jump'] && !d.npc && !d.inside) playDogTrick(d, 'Jump');
       var _thx = '고마워!'; try { _thx = v4BubThanks(d); } catch (eTk) {}
-      showBubble(d.key, _thx, 1500, 'happy');
+      if (V4_BUB.chat) showBubble(d.key, _thx, 1500, 'happy');
     }
   }
   function playDogTrick(dog, name){
@@ -11862,7 +11871,7 @@ cat:[
       v35GuestAnim(g, moving, dt, ESCORT.phase === 'out');
       // v4 QA Q14(12-28): 산책 출발 때 한마디만(간격 규칙과 별개로 1회 · 2.0초) — 반복 멘트는 updateStroll 의 20~35초 규칙에 맡김
       ESCORT.bubT = (ESCORT.bubT || 0) + dt;
-      if (g.ready && !ESCORT.bubOut){ ESCORT.bubOut = 1; try { showBubble('guest', v4BubWalkLine(0.1), 2000, 'happy'); } catch (eB0) {} }
+      if (g.ready && !ESCORT.bubOut){ ESCORT.bubOut = 1; try { if (V4_BUB.chat) showBubble('guest', v4BubWalkLine(0.1), 2000, 'happy'); } catch (eB0) {} }
       if (ESCORT.t >= total){
         if (ESCORT.phase === 'out'){
           // 사람이 운동장 시작 자리에 도착하면 산책 시작 (최대 6초만 기다림)
@@ -11875,7 +11884,7 @@ cat:[
           S.edgeDog = g; S.strollGuest = g;
           startStrollPlain();
           toast(g.name + '랑 산책 시작! (목줄을 잡았어요)');
-          try { showBubble('guest', v4BubWalkLine(0.2), V4_BUB_GAP.dur(), 'happy'); } catch (eB2) {}
+          try { if (V4_BUB.chat) showBubble('guest', v4BubWalkLine(0.2), V4_BUB_GAP.dur(), 'happy'); } catch (eB2) {}
           S._bubT = 0; S._bubGap = V4_BUB_GAP.next();
         } else {
           v35EscortFinishIn();
@@ -11918,6 +11927,7 @@ cat:[
       G.on = true; G.t = Math.min(G.t, 0.2); V4STR.greets++; Movement.noteAct('welcome');
       if (!S.tapActive) mvFaceTo(p.x, p.z);
       try { v4ReactPlay(g, 'wag', 1.6); } catch (e0) {}
+      if (window.V4BOND){ if (V4_BUB.chat){ ESCORT.bubOut = 1; showBubble('guest', V4BOND.line(g, 'walk'), 4200, 'happy bond'); } V4BOND.prep(g.type); }
     }
     if (G.t < (g.ready ? 1.8 : 2.5) && !S.tapActive) return true;
     var rt = G.route; ESCORT.greet = null; ESCORT.t = 0;
@@ -11948,7 +11958,7 @@ cat:[
       var moving = ESCORT.t < total;
       Movement.escortTarget(g, { tx: pos.x, tz: pos.z, dirYaw: Math.atan2(dirx, dirz), speed: spdW, fast: ESCORT.phase === 'out', moving: moving });
       ESCORT.bubT = (ESCORT.bubT || 0) + dt;
-      if (g.ready && !ESCORT.bubOut){ ESCORT.bubOut = 1; try { showBubble('guest', v4BubWalkLine(0.1), 2000, 'happy'); } catch (eB0) {} }
+      if (g.ready && !ESCORT.bubOut){ ESCORT.bubOut = 1; try { if (V4_BUB.chat) showBubble('guest', v4BubWalkLine(0.1), 2000, 'happy'); } catch (eB0) {} }
       if (ESCORT.t >= total){
         if (ESCORT.phase === 'out'){
           // 사람이 운동장 시작 자리에 도착하면 산책 시작 (최대 6초만 기다림)
@@ -11960,7 +11970,7 @@ cat:[
           S.edgeDog = g; S.strollGuest = g;
           startStrollPlain();
           toast(g.name + '랑 산책 시작! (목줄을 잡았어요)');
-          try { showBubble('guest', v4BubWalkLine(0.2), V4_BUB_GAP.dur(), 'happy'); } catch (eB2) {}
+          try { if (V4_BUB.chat) showBubble('guest', v4BubWalkLine(0.2), V4_BUB_GAP.dur(), 'happy'); } catch (eB2) {}
           S._bubT = 0; S._bubGap = V4_BUB_GAP.next();
         } else {
           v35EscortFinishIn();
@@ -16073,14 +16083,14 @@ cat:[
   /* 47번: 가끔(26~44초) 가까운 운동장 아이가 따뜻한 한마디 — v3 말풍선 멘트 복원 */
   function v4IdleBubble(now){
     try {
-      if (v4HardBusy()) return;
+      if (!V4_BUB.chat || v4HardBusy() || (window.V4BOND && V4BOND.busy())) return;   // 뛰어온 아이·부른 아이의 말을 가리지 않게
       if (V4.chatOpen || V4.drawerOpen || V4.sheetOpen) return;
       if (!V4_BUB.armed){ V4_BUB.armed = 1; V4_BUB.nextNpcAt = now + 16000 + Math.random() * 10000; return; }   // 첫 인사는 입장 직후 말고 16~26초 뒤에
       if (now < (V4_BUB.nextNpcAt || 0)) return;
       V4_BUB.nextNpcAt = now + 26000 + Math.random() * 18000;
       if (!ROSTER || !ROSTER.npcs || !ROSTER.npcs.length || !S.camera) return;
       var cands = [];
-      ROSTER.npcs.forEach(function(n){ if (n && n.root && n.root.parent && n.model) cands.push(n); });
+      ROSTER.npcs.forEach(function(n){ if (n && n.root && n.root.parent && n.model && !n.bond) cands.push(n); });
       if (!cands.length) return;
       var d = cands[(Math.random() * cands.length) | 0];
       var tx = v4BubPoolLine(d); if (!tx) return;
@@ -17073,9 +17083,9 @@ cat:[
   }
   /* 11차 ③: 글씨 토스트 — 3.5~4초마다 섞어 가며 한 줄씩. 직전 3개와 같은 말(이름 문장은 같은 이름)은 피한다 */
   var V4HINT = { timer: 0, fade: 0, text: '', deck: [], recent: [], names: [], log: [],
-    POOL: ['', '', '', '똥 치워줘', '잡초 뽑아', '농사하자', '씨앗 심어', '사무실 가자', '묘사로 가자', '노래 꺼줘', '지도 열어줘', '선물 열어줘'] };   // '' = {이름}아/야 산책하자 (고를 때마다 다른 아이)
+    POOL: ['', '', '', '!', '!', '똥 치워줘', '잡초 뽑아', '농사하자', '씨앗 심어', '사무실 가자', '묘사로 가자', '노래 꺼줘', '지도 열어줘', '선물 열어줘'] };   // '' = {이름}아/야 산책하자 · '!' = 이름 부르기 (고를 때마다 다른 아이)
   function v4HasBatchim(w){ var c = String(w || '').charCodeAt(String(w || '').length - 1) - 0xAC00; return c >= 0 && c < 11172 && c % 28 > 0; }
-  function v4HintName(){
+  function v4HintName(call){
     var nm = '';
     for (var i = 0; i < 24; i++){
       var d = null, k = null; try { d = v4CareRandPick(); k = d && ROSTER.kennels[d.room]; } catch (e) {}
@@ -17084,7 +17094,7 @@ cat:[
       if (i > 15 || (k && k.items && k.items.some(function(x){ return x.name === d.name; }))) break;   // 견사 앞에 나와 있어 바로 같이 나갈 수 있는 아이 먼저
     }
     V4HINT.names.push(nm); if (V4HINT.names.length > 6) V4HINT.names.shift();
-    return nm + (v4HasBatchim(nm) ? '아' : '야') + ' 산책하자';
+    return nm + (v4HasBatchim(nm) ? '아' : '야') + (call ? '!' : ' 산책하자');
   }
   function v4Ro(w){ var c = String(w || '').charCodeAt(String(w || '').length - 1) - 0xAC00, j = c >= 0 && c < 11172 ? c % 28 : 0; return w + (j && j !== 8 ? '으로' : '로'); }   // 꼬물이방으로 · 사무실로 · 창고로
   function v4NameSay(n){ return String(n || '').replace(/\/.*$/, '').replace(/\(.*$/, '').trim(); }   // '라떼/수' → '라떼'
@@ -17094,7 +17104,7 @@ cat:[
         V4HINT.deck = V4HINT.POOL.slice();
         for (var i = V4HINT.deck.length - 1; i > 0; i--){ var j = (Math.random() * (i + 1)) | 0, t = V4HINT.deck[i]; V4HINT.deck[i] = V4HINT.deck[j]; V4HINT.deck[j] = t; }
       }
-      var raw = V4HINT.deck.pop(), tx = raw || v4HintName();
+      var raw = V4HINT.deck.pop(), tx = raw && raw !== '!' ? raw : v4HintName(raw);
       if (!tx || V4HINT.recent.indexOf(tx) >= 0) continue;   // 이름을 못 골랐거나 방금 나온 말이면 건너뛴다
       V4HINT.recent.push(tx); if (V4HINT.recent.length > 3) V4HINT.recent.shift();
       return tx;
@@ -17284,9 +17294,19 @@ cat:[
     if (!/산책/.test(t) && (nm = who(V4VC.HOME))) return hit('gohome', nm);
     if ((nm = who(V4VC.VISIT))) return hit('visit', nm);
     if (pl){ var h = hit('place'); h.place = pl.id; h.label = pl.label; return h; }
+    if ((nm = v4VcCall(t))) return hit('call', nm);
     var fz = v4VcActFuzzy(t);   // 14차: 행동 말이 조금 틀리게 들렸거나 초성만 쳤을 때
     if (fz){ var hf = hit(fz.kind, null); hf.heard = fz.word; hf.sim = fz.sim; hf.via = fz.via; return hf; }
     return no;
+  }
+  /* 12-30: 이름만 부르기 — '벅스야' · '벅스 어디 있어' · '벅스 안녕'. 다른 말이 섞이면 그냥 채팅.
+     이름이 정확할 때만, 조금 다르게 들렸으면 '~야/아' 로 끝난 한마디일 때만 */
+  function v4VcCall(t){
+    var c = t.replace(/(?:^|\s)(?:어디\s*(?:있|갔)\S*|거기\s*있\S*|이리\s*와\S*|일로\s*와\S*|나\s*왔\S*|안녕\S*|잘\s*있었\S*|뭐\s*(?:해|하니|하고\s*있\S*))/g, ' ').trim(); if (!c || c.length > 10) return null;
+    var n = v4VoiceName(c); if (!n) return null;
+    var k = c.replace(/\s+/g, ''), v = k.replace(/(?:이야|야|아|님)$/, ''), s = n.dog.say.replace(/\s+/g, '');
+    if (n.via === 'jamo') return !/\s/.test(c) && /[아야]$/.test(k) && n.sim >= 0.75 ? n : null;
+    return [k, v, v4NumSay(k), v4NumSay(v), v + '이'].indexOf(n.via === 'norm' ? v4NumSay(s) : s) >= 0 ? n : null;
   }
   /* ---------- 14차: 행동 말 비슷하게 알아듣기 — 짧게 말한 명령만 (긴 문장은 그냥 채팅) ---------- */
   var V4VCACT = [   // [종류, 부를 말, 비교할 말들]
@@ -17551,6 +17571,7 @@ cat:[
     var busyWalk = v4WalkActive() || v4HardBusy(), ok = false;
     if (r.gone){ v4Toast(v4NameSay(r.name) + (v4HasBatchim(v4NameSay(r.name)) ? '은' : '는') + ' 지금 보호소에 없어요', null, 2400, 'vcgone'); return false; }
     if (V4VC.DOGCMD.test(r.kind)) return v4VcDogDo(r);
+    if (r.kind === 'call') return !!window.V4BOND && V4BOND.call(r);
     if (r.kind === 'info') return v4VcInfo(r);
     if (r.kind === 'visit') return v4VcVisit(r, v4NameSay(r.name) + ' 보러 가는 중...');
     if (r.kind === 'gohome') return v4VcHome(r);
@@ -17932,12 +17953,12 @@ cat:[
     if (v4PetBad(d) || !S.human || (ESCORT.guest && !S.strolling) || (S.strolling && !MOVE_ON)) return false;
     var o = V4PET.cur; if (o && o.d === d && o.kind === kind) return true;   // 같은 아이 연타 = 하던 그대로
     if (o) v4PetEnd(true);
-    if (kind === 'treat' && d.trick && d.npc) v4NpcTrickStop(d);
+    if (d.trick && d.npc && (kind === 'treat' || /^R_/.test(d.trick.name))) v4NpcTrickStop(d);
     if (V4_SIT.active) v4SitEnd();
     var c = { d: d, kind: kind, phase: 'go', t: 0, tries: 0, human: S.human, lean: 0, w: 0 }, p = v4PetPlan(c);
     if (!p) return false;
     for (var i = V4_REACT.act.length - 1; i >= 0; i--) if (V4_REACT.act[i].d === d) v4ReactEnd(V4_REACT.act[i], i);
-    V4PET.cur = c; v4PetHold(d);
+    V4PET.cur = c; v4PetHold(d); if (window.V4BOND) V4BOND.prep(d.type);
     v4PetWalk(c, p);
     return true;
   }
@@ -17966,7 +17987,7 @@ cat:[
     c.on = true; c.t = 0;
     var k = v4ReactPlay(c.d, c.kind === 'treat' ? 'munch' : 'petted', c.kind === 'treat' ? V4PET.TREAT_T : V4PET.PET_T);
     if (k) k.side = c.p.side;
-    showBubble(c.d === ESCORT.guest ? 'guest' : c.d.key, c.kind === 'treat' ? '킁킁, 맛있는 냄새!' : v4BubIsCat(c.d) ? '그르릉~' : '기분 좋아!', 1800, 'happy');
+    showBubble(c.d === ESCORT.guest ? 'guest' : c.d.key, c.kind === 'treat' ? '킁킁, 맛있는 냄새!' : window.V4BOND ? V4BOND.line(c.d, 'pet') : v4BubIsCat(c.d) ? '그르릉~' : '기분 좋아!', c.kind === 'treat' ? 1800 : 3800, 'happy bond');
   }
   function v4PetEnd(cancel){
     var c = V4PET.cur; if (!c) return; V4PET.cur = null;
@@ -17983,7 +18004,8 @@ cat:[
       v4TreatYum(d);
       v4Toast(nm + '에게 간식 줬어요', null, 2000, 'dog:' + (d.key || nm));
     } else {
-      if (gst || !d.npc) v4ReactPlay(d, 'wag', 1.6); else petDog(d);
+      if (window.V4BOND && V4BOND.react(d, 'pet')){}   // 말투(성격)에 맞는 동작 3~4개 중 하나
+      else if (gst || !d.npc) v4ReactPlay(d, 'wag', 1.6); else petDog(d);
       v4PetAsk(d, nm);
     }
   }
@@ -19016,14 +19038,18 @@ cat:[
     try { var c = JSON.parse(localStorage.getItem(V4DOGS.key) || 'null'); if (c && Array.isArray(c.rows) && c.rows.length){ V4DOGS.rows = c.rows; V4DOGS.ts = c.ts || 0; return true; } } catch (e) {}
     return false;
   }
+  function v4DogMonths(zone){   // zone = {"age_m":3,"birth":"2026-12-20"} (birth = 그 개월 수를 적은 날) → 지금 몇 개월 · 모르면 null
+    try { var z = JSON.parse(zone || '{}'), b = new Date(z.birth), n = new Date(), m = z.age_m == null || z.age_m === '' ? NaN : +z.age_m; if (isNaN(m)) return null;
+      return m + (isNaN(b) ? 0 : Math.max(0, (n.getFullYear() - b.getFullYear()) * 12 + n.getMonth() - b.getMonth())); } catch (e) { return null; }
+  }
   function v4DogsLoad(force){
     if (V4DOGS.busy) return Promise.resolve(V4DOGS.rows);
     if (!force && V4DOGS.rows && Date.now() - V4DOGS.ts < 120000) return Promise.resolve(V4DOGS.rows);
     V4DOGS.busy = true;
-    return sbGet('dogs', 'select=id,name,room_id,absent,absent_note,gift_nickname&order=id.asc&limit=500').then(function(rows){
+    return sbGet('dogs', 'select=id,name,room_id,zone,absent,absent_note,gift_nickname&order=id.asc&limit=500').then(function(rows){
       V4DOGS.busy = false;
       if (Array.isArray(rows) && rows.length){
-        V4DOGS.rows = rows.map(function(r){ return { id: String(r.id || ''), name: String(r.name || '').trim(), room: String(r.room_id || ''), absent: !!r.absent, note: String(r.absent_note || ''), gift: String(r.gift_nickname || '') }; });
+        V4DOGS.rows = rows.map(function(r){ return { id: String(r.id || ''), name: String(r.name || '').trim(), room: String(r.room_id || ''), absent: !!r.absent, note: String(r.absent_note || ''), gift: String(r.gift_nickname || ''), age: v4DogMonths(r.zone) }; });
         V4DOGS.ts = Date.now();
         try { localStorage.setItem(V4DOGS.key, JSON.stringify({ ts: V4DOGS.ts, rows: V4DOGS.rows })); } catch (e) {}
         try { v4RosterApplyNames(); } catch (eN) {}
@@ -22012,6 +22038,37 @@ cat:[
     walk: function(x, z){ v4EscortCancelEarly('tap2d'); return startTapWalk(x, z, true); }, beforeTap: function(){ v4GardenRunStop(); v37CloseTransient(); }, tapDog: v4TapDog, tapPoop: v4TapPoop, tapKennel: v4TapKennel, tapRoom: v52DoorTap, pickRoom: function(id, mx, my){ v4MapPick(id || v4MapCellAt(mx, my)); }, mapNear: v4MapNearTick, giftTap: v4GiftTap,
     plotAct: v4PlotTap, plotInfo: v4PlotInfo, plotPlanted: v4PlotPlanted, recOf: v36RecOf, dayKey: dayKey }); } catch (eM2) {}
 
+  /* 12-30: 아이들이 나를 알아보기 (js/bond.js) — 읽을 상태와 이미 있는 기능만 넘긴다 */
+  try { if (window.V4BOND) V4BOND.init({
+    S: S, ROSTER: ROSTER, ESCORT: ESCORT, V52: V52, V4PET: V4PET, NET: NET, test: false, dayKey: dayKey, sbGet: sbGet, rows: function(){ return V4DOGS.rows; }, dogById: v4DogById, dogByName: v4DogByName, walked: v4CareWalkedMap,
+    isCat: v4BubIsCat, hash: v4BubHash, nameSay: v4NameSay, batchim: v4HasBatchim, typeFor: v35PetTypeFor, kenGuest: v4KenGuest, makeGuest: v35MakeGuest, roomK: v52EscK, plan: planRoute, reach: navReachable, inCorridor: v49InCorridor,
+    fastName: v4FastClipName, fastTs: v4FastTs, seq: v4ReactSeq, bark: v37BarkFor, face: mvFaceTo, tap: v4TapDog, toast: v4Toast,
+    trick: function(d, k){ return v4NpcTrick(d, k, 0); },
+    strollClip: function(k, dur, react){ V4STR_ACTS.bond = { w: 0, dur: dur, react: react, clip: k }; return v4StrollAct('bond'); },
+    bubble: function(key, tx, ms, edge){ return showBubble(key, tx, ms, 'happy bond' + (edge ? ' edge' : '')); },
+    ask: function(tx, label, fn, ms){ if (!v4ActShow(tx, [[label, fn]], ms)) v4Toast(tx + ' ›', fn, 5000, 'bond:run'); },
+    coat: function(d){ return !d.coatRoot || !window.PetCoats || PetCoats.keep(S.renderer, d.coatRoot); },
+    unask: function(tx){ if (V4ACT.on && V4ACT.text === tx) v4ActHide(); },
+    later: function(ms, fn){ P2.timers.push({ t: performance.now() + ms, fn: fn }); },
+    visit: function(q){ v4VcVisit({ name: q.name, room: q.room }, v4NameSay(q.name) + ' 보러 가는 중...'); },
+    free: function(){ return S.ready && S.human && !V4.chatOpen && !V52.active && !V52.kennel && !S.tapActive && !v4HardBusy() && !v4ToastBlocked() && !v4WalkActive() && !V4PET.cur && !P2.water && !V36_TOOL.anim && !(window.Map2dLive && Map2dLive.isOpen()) && !document.hidden; },
+    routeOut: function(k, to){   // 견사 문 → 통로 → 운동장의 그 자리
+      if (k.room52){ var ex = V52.rooms[k.room52].exitSpot; return v52EscLeg({ x: k.doorX, z: k.doorZ }, ex).concat(v52EscLeg(ex, to)); }
+      var a = v49BuildRouteFrom(k, 'm', to), s = v49SideOf(k), b = s === 'm' ? null : v49BuildRouteFrom(k, s, to); return b && v49PathLen(b) < v49PathLen(a) ? b : a;
+    },
+    routeIn: function(k, x, z){ return k.room52 ? v52EscLeg({ x: x, z: z }, { x: k.doorX, z: k.doorZ }) : v49RouteToKennelFrom(k, x, z); },
+    adopt: function(d){   // 잠깐 운동장 아이처럼 — 톡 하면 쓰다듬기, 그림자, 말풍선이 그대로 된다
+      v4AORemove(d.root); ROSTER.npcs.push(d); ROSTER.dogs.push(d); v4AOAdd(d.root, Math.max(0.13, d.height * 0.34), 0.95, { y: 0.02, kind: 'npc', ref: d });
+      var h = new THREE.Mesh(new THREE.SphereGeometry(Math.max(0.24, d.height * 0.55), 10, 8), P2.hitMat); h.position.y = d.height * 0.55; h.userData.pick = { type: 'dog', ref: d }; d.root.add(h); P2.pick.push(h); d.hit = h;
+    },
+    unadopt: function(d){
+      d.dead = true; if (V4PET.cur && V4PET.cur.d === d) v4PetEnd(true);
+      [[ROSTER.npcs, d], [ROSTER.dogs, d], [P2.pick, d.hit]].forEach(function(q){ var i = q[0].indexOf(q[1]); if (i >= 0) q[0].splice(i, 1); });
+      if (d.coatRoot && window.PetCoats) PetCoats.drop(d.coatRoot);
+      if (d.mixer) d.mixer.stopAllAction(); if (d.root.parent) d.root.parent.remove(d.root); v4AORemove(d.root); d.hit.geometry.dispose();
+    }
+  }); } catch (eBond) { console.warn('bond', eBond); window.V4BOND = null; }
+
   // ============================================================
   // main loop
   // ============================================================
@@ -22048,6 +22105,7 @@ cat:[
     window.V4PLOD.tick(dt);   // 작물: 화면 안만 · 멀리는 단순하게
     if (typeof v35Update === 'function') v35Update(dt, now);   // v3.5: 로스터 LOD · 목줄 · 동행 · 자연물 · 이름표 · 새 옷
     if (MOVE_ON){ try { Movement.work.tick(dt); Movement.tick(dt, v4WalkHeld()); } catch (eMvT) {} }   // 1단계 코어: 사람 → 동행견 순서로 이번 프레임 transform 단일 기록
+    if (window.V4BOND){ try { V4BOND.tick(dt, now); } catch (eBo) { window.__bondErr = String(eBo && eBo.stack || eBo); } }   // 12-30: 뛰어오는 아이
     try { v4PetTick(dt); } catch (ePt) { V4PET.cur = null; }   // 12-30: 손이 머리에 닿게 (자리가 정해진 뒤)
     updateTimers(now);
     updateCamRubber(dt);   // v3.4 (#10): 좌우 회전 고무줄 복귀
@@ -22547,6 +22605,7 @@ cat:[
               try { updateFx(dt); } catch (e3) {}
               try { if (typeof v35Update === 'function') v35Update(dt, now); } catch (e4) {}
               try { if (MOVE_ON){ Movement.work.tick(dt); Movement.tick(dt, v4WalkHeld()); } } catch (e8) {}   // 1단계 코어: 고정 dt 시뮬도 같은 단일 기록자
+              if (window.V4BOND){ try { V4BOND.tick(dt, now); } catch (e10) { window.__bondErr = String(e10 && e10.stack || e10); } }
               try { v4PetTick(dt); } catch (e9) { V4PET.cur = null; window.__petErr = String(e9 && e9.stack || e9); }
               try { updateTimers(now); } catch (e5) {}
               try { updateBubbles(now); } catch (e6) {}
