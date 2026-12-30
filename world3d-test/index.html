@@ -7159,18 +7159,20 @@ cat:[
   // ------------------------------------------------------------
   var V36_TOOL = { tpl: {}, hand: {}, anim: null };
   var V4WORK = {
-    weed:    { R: 'tool_homi',   pose: 'hoe' },
-    plant:   { R: 'tool_shovel', pose: 'dig' },
-    harvest: { R: 'tool_homi',   pose: 'hoe' },
-    poop:    { R: 'tool_homi',   pose: 'hoe' },
-    sweep:   { R: 'tool_broom',  pose: 'dig' }   // 상점에서 빗자루를 골랐을 때의 똥 치우기
+    weed:    { pose: 'pull', bend: 1.25 },                                   // 맨손 — 두 손으로 잡아당겨 뿅
+    mouse:   { pose: 'grab', bend: 1.25 },                                   // 맨손 — 허리 숙여 두 손으로
+    harvest: { pose: 'pick', bend: 0.55 },                                   // 맨손
+    plant:   { pose: 'dig', R: 'tool_shovel' },
+    poop:    { pose: 'scoop', R: 'tool_homi', L: 'tool_dustpan_orange', kneel: true },   // 갈 때부터 들고 간다(v4WorkCarry)
+    sweep:   { pose: 'scoop', R: 'tool_broom', L: 'tool_dustpan_orange', bend: 0.9 }   // 상점에서 빗자루를 골랐을 때의 똥 치우기 — 서서 쓸어 담는다
   };
   function v4WorkOf(kind){ return V4WORK[kind === 'poop' && v4ToolPicks().clean === 'broom' ? 'sweep' : kind]; }
   /* 도구 모양(모델 좌표): len = 키 대비 크기 · grip = 쥐는 곳 · ax = 쥔 곳에서 일하는 끝 쪽 · face = 날이 보는 쪽 */
   var V4TOOLDEF = {
     tool_homi:   { len: 0.19, grip: [0.20, 0.20, 0.24], ax: [-0.567, 0.530, -0.631], face: [-0.06, 0.74, 0.67] },
     tool_shovel: { len: 0.55, grip: [0, 0.90, 0],       ax: [0, -1, 0],              face: [0, 0, 1] },
-    tool_broom:  { len: 0.62, grip: [0.21, 0.80, 0], ax: [-0.335, -0.942, 0],  face: [0, 0, 1] }
+    tool_broom:  { len: 0.62, grip: [0.21, 0.80, 0], ax: [-0.335, -0.942, 0],  face: [0, 0, 1] },
+    tool_dustpan_orange: { len: 0.21, grip: [0, 0.95, -0.02], ax: [0, -1, 0], face: [0, 0, -1] }   // face = 쓸어 담는 입구
   };
   function v36HandBone(side){
     var H = S.human; if (!H) return null;
@@ -7183,6 +7185,12 @@ cat:[
     if (!b){ H.model.traverse(function(o){ if (!b && o.isBone && /hand/i.test(o.name)) b = o; }); }
     V36_TOOL.hand[side] = b || null;
     return b;
+  }
+  var V4PULL_T = 0.85, V4WORK_R = 0.25;   // 잡초가 뽑히는 순간(초) · 작업할 것과 떨어져 설 거리
+  var V4WORK_HAND = { weed: 1, mouse: 1, poop: 1 };   // 물건을 직접 잡는 작업
+  function v4WorkTurn(o){   // 그쪽으로 돌아서는 데 걸리는 시간 (mvFaceTo = 초당 1.8 라디안)
+    var R = S.human.root, a = Math.atan2(o.x - R.position.x, o.z - R.position.z) - R.rotation.y;
+    return MOVE_ON ? Math.max(0, Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) - 0.25) / 1.8 : 0;
   }
   function v4ToolQuat(ax, face, out){   // y축 = 도구가 뻗는 쪽, z축 = 날이 보는 쪽
     var y = ax.clone().normalize(), z = face.clone().addScaledVector(y, -face.dot(y)).normalize(), x = y.clone().cross(z);
@@ -7216,10 +7224,16 @@ cat:[
   }
   function v36PlayTool(kind, target, dur, onDone){   // kind = V4WORK 의 작업 이름
     if (!S._arriving && v4ActionBusy()) return null;   // v4.16 (48번): 다른 동작 중 호미질·삽질 금지
-    var ta = { kind: kind, t: 0, dur: dur || 1.2, done: false, onDone: onDone, target: target || null, p: {}, lean: 0, turn: 0 };
-    V36_TOOL.anim = ta;
+    var wk = v4WorkOf(kind), ta = { kind: kind, t: 0, dur: dur || 1.2, done: false, onDone: onDone, target: target || null, p: { low: !!wk.kneel }, max: wk.bend, lean: 0, turn: 0 };
+    if (target && V4WORK_HAND[kind]) ta.t = -v4WorkTurn(target);   // 돌아서는 동안은 음수 — 마주 본 뒤에 손을 뻗는다
+    if (V36_TOOL.live) v4WorkClear(V36_TOOL.live);
+    V36_TOOL.live = V36_TOOL.anim = ta;
+    if (kind === 'weed' && target && target.deco){ target.wrap = target.copy(); target.show(false); }   // 심어 둔 풀은 숨기고, 똑같이 생긴 그 한 포기를 뽑는다
+    ta.obj = target && (kind === 'poop' ? target.group : target.wrap) || null;   // 손에 들 진짜 물건
+    if (ta.obj){ ta.p0 = ta.obj.position.clone(); ta.s0 = ta.obj.scale.clone(); ta.r0 = ta.obj.rotation.clone(); }
     v36HideTools();
-    if (v4WorkOf(kind).R) v4ToolLoad(v4WorkOf(kind).R);
+    if (wk.R) v4ToolLoad(wk.R);
+    if (wk.L) v4ToolLoad(wk.L);
     if (S.human && target && target.x != null){
       mvFaceTo(target.x, target.z);   // 1단계 코어: 즉시 덮어쓰기 대신 Movement 작업 응시(최대 1.8 rad/s) · ?move=0 이면 기존 즉시 회전
     }
@@ -7245,15 +7259,14 @@ cat:[
     if (!v4PoopCleanOk(po)) return;   // 6차 패치: 울타리 밖·견사 밖에서는 치울 수 없다
     v4EscortCancelEarly('poop');   // 14차 ①
     if (!S._arriving && v4ActionBusy()) return;   // v4.16 (48번): 산책·동행·이동 중 똥 치우기 진입 금지 (목줄 고아 원인 차단)
-    if (MOVE_ON && !v4WorkBegin('poop:' + po.id, 1.5, function(){ if (po.alive) cleanPoop(po); })) return;   // 3차 모션: 1.5초 동작이 끝난 뒤 1회 지급 · 이미 작업 중이면 무시
+    if (MOVE_ON && !v4WorkBegin('poop:' + po.id, 1.8 + v4WorkTurn(po), function(){ if (po.alive) cleanPoop(po); })) return;   // 3차 모션: 쓰레받기에 담아 든 뒤 1회 지급 · 이미 작업 중이면 무시
     if (S.human){ mvFaceTo(po.x, po.z); }   // 1단계 코어: Movement 작업 응시(즉시 반전 0)
     S.tapActive = false; S.tapTarget = null;
     if (S.mode !== 'Idle'){ S.mode = 'Idle'; applyMode(); updateUI(); }
     /* 1단계 대개편 C5-2: 톡! 1.5초 — 0.5초 반짝임(팝!) + 1.0초 선물 공개(+3 코인 · 고마워 말풍선 1.5초) · 실패/꽝/제한 문구 0% */
     if (po._loveT){ clearTimeout(po._loveT); po._loveT = 0; }
     try { sparkleAt(po.x, 0.14, po.z); } catch (eSp0) {}
-    try { if (po.group){ po.group.scale.setScalar(1.16); P2.fx.push({ obj: po.group, t: 0, dur: 0.5, from: 1.16, to: 1.0, kind: 'scale' }); } } catch (eSp1) {}
-    v36PlayTool('poop', po, 1.2, null);
+    v36PlayTool('poop', po, 2.3, null);
     if (!MOVE_ON) po._loveT = setTimeout(function(){ po._loveT = 0; if (po.alive) cleanPoop(po); }, 500);
   }
   var _v36ToolTick = function(dt){
@@ -7267,30 +7280,102 @@ cat:[
       V36_TOOL.anim = null;
     }
   };
-  /* 작업 자세: 허리를 조금 숙이고 오른손을 뻗어 도구를 쓴다 (v4PetTick 에서 부른다 — 자리·방향이 정해진 뒤, 다음 프레임에 걷어 냄) */
+  /* 작업 자세 — v4PetTick 에서 부른다(자리·방향이 정해진 뒤). 덧입힌 자세는 다음 프레임에 걷어 낸다.
+     동작이 끝나거나 취소되면 어디서 멈췄든 v4WorkClear 한 곳에서 정리한다 */
+  function v4WorkClear(ta){
+    var o = ta.obj, tg = ta.target;
+    if (S.human && S.human.model) S.human.model.rotation.x = 0;
+    if (ta.os && V4ANIM.oneshot && V4ANIM.oneshot.id === ta.os) v4AnimEndOneShot(true);
+    if (!o) return;
+    if (ta.kind === 'weed' && (tg.pulled || tg.deco)){ if (o.parent) o.parent.remove(o); if (!tg.pulled) tg.show(true); return; }
+    if (ta.kind === 'mouse' && !tg.alive) o.visible = false;
+    if (ta.kind === 'poop' && !tg.alive) return;
+    o.position.copy(ta.p0); o.scale.copy(ta.s0); o.rotation.copy(ta.r0);   // 취소 = 제자리로
+  }
+  function v4WorkCarry(){   // 똥을 치우러 가는 동안 호미와 쓰레받기를 들고 걷는다
+    var po = S.pendingPoop && S.tapActive ? S.pendingPoop : V4DETOUR.active && V4DETOUR.kind === 'poop' && V4DETOUR.phase === 'go' ? V4DETOUR.data : null;
+    return po && po.alive ? v4WorkOf('poop') : null;
+  }
   function v4WorkPose(dt){
-    var ta = V36_TOOL.anim, H = S.human, B = ta && H ? v4PetBones() : null; if (!B) return;
-    var wk = v4WorkOf(ta.kind), R = H.root, ry = R.rotation.y, h = H.height, t = ta.t;
-    var w = v4Smooth(t / 0.16) * (1 - v4Smooth((t - ta.dur + 0.2) / 0.2));
-    var up = V4PET_UP, f = new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry)), rt = new THREE.Vector3(-f.z, 0, f.x);   // rt = 오른쪽
-    var hold = v4PoseHold([B.spine, B.head, B.arm, B.fore, B.hand]);
-    var r = (1 + Math.cos(t * (wk.pose === 'dig' ? 9 : 13))) / 2, T = R.position.clone(), ax = f.clone(), face, a;   // r: 1 = 들어 올림 · 0 = 내려찍음
+    var ta = V36_TOOL.anim, H = S.human, last = V36_TOOL.live;
+    if (last && last !== ta){ V36_TOOL.live = null; v4WorkClear(last); }
+    var cr = !H ? null : ta ? (ta.t < 0 && v4WorkOf(ta.kind).L ? v4WorkOf(ta.kind) : null) : v4WorkCarry();
+    if (V36_TOOL.carry && !cr && !ta) v36HideTools();
+    V36_TOOL.carry = !!cr;
+    var B = (ta || cr) ? v4PetBones() : null; if (!B) return;
+    var R = H.root, ry = R.rotation.y, h = H.height, up = V4PET_UP, f = new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry)), rt = new THREE.Vector3(-f.z, 0, f.x);   // rt = 오른쪽
+    var dir = function(a, b, c){ return new THREE.Vector3().addScaledVector(f, a).addScaledVector(rt, b).addScaledVector(up, c); };   // 앞 · 오른쪽 · 위
+    var at = function(a, b, c){ return dir(a * h, b * h, c * h).add(R.position); };   // 사람 기준 자리 (키 = 1)
+    if (cr){
+      v4ToolLoad(cr.R); v4ToolLoad(cr.L);
+      [['R', B.fore, B.hand, cr.R, cr.R === 'tool_broom' ? dir(0.75, 0.1, -0.45) : dir(0.55, 0.1, -0.8), dir(-0.5, 0, -0.5)], ['L', B.lfore, B.lhand, cr.L, dir(0.15, -0.05, -1), dir(1, 0, 0)]].forEach(function(q){
+        if (!q[1] || !q[2]) return;
+        var a = q[1].getWorldPosition(new THREE.Vector3()), b = q[2].getWorldPosition(new THREE.Vector3());
+        v4ToolPut(q[0], q[3], b.clone().addScaledVector(b.clone().sub(a), 0.45), q[4], q[5]);
+      });
+      return;
+    }
+    var wk = v4WorkOf(ta.kind), tg = ta.target, t = ta.t, D = 0.32, k;
+    if (wk.kneel && !ta.os && !ta.stand){   // 무릎 꿇기 = 심기 동작의 첫 자세 (쓰다듬기와 같은 방법)
+      if (v4AnimPlayOnce('PlantAPlant', 60000, { hold: true, force: true, work: true, timeScale: 0.001 })){ ta.os = V4ANIM.oneshot.id; k = H.actions.PlantAPlant; k.stopFading(); k.fadeIn(0.3); }
+      else ta.stand = true;
+    }
+    if (tg && tg.x != null) D = Math.max(0.24, Math.min(0.42, Math.hypot(tg.x - R.position.x, tg.z - R.position.z) / h));
+    var o = ta.obj, w = v4Smooth(t / 0.2) * (1 - v4Smooth((t - ta.dur + 0.25) / 0.25)), hold = v4PoseHold([B.spine, B.head, B.arm, B.fore, B.hand, B.larm, B.lfore, B.lhand]);
+    var right = function(T){ return v4PetReach(ta, B, T, w, dt); };
+    var left = function(T){ return B.larm && B.lfore && B.lhand ? v4ArmReach(B.larm, B.lfore, B.lhand, T, w, rt.clone().negate()) : T; };
+    var both = function(T, gap){ var a = right(T.clone().addScaledVector(rt, gap * h)), b = left(T.clone().addScaledVector(rt, -gap * h)); return a.lerp(b, 0.5); };
+    var ease = function(a, d){ return v4Smooth((t - a) / d); }, mid;
+    var rise = wk.pose === 'pull' ? ease(V4PULL_T, 0.22) : wk.pose === 'grab' ? ease(0.5, 0.3) : 0;   // 잡은 뒤에는 허리를 편다
+    if (wk.bend) ta.max = Math.max(0.05, wk.bend * (1 - rise));
+    ta.lean = Math.min(ta.lean, (ta.max || (wk.kneel ? 0.6 : 0.22)) * w);
     if (wk.pose === 'dig'){
-      T.addScaledVector(f, 0.24 * h).addScaledVector(rt, 0.10 * h); T.y += (0.40 + 0.07 * r) * h;
-    } else {
-      T.addScaledVector(f, 0.26 * h).addScaledVector(rt, 0.08 * h); T.y += (0.24 + 0.20 * r) * h;
+      var r = (1 + Math.cos(t * 9)) / 2, palm = right(at(0.24, 0.10, 0.40 + 0.07 * r));   // r: 1 = 떠올림 · 0 = 찌름
+      var a = Math.acos(Math.max(0.3, Math.min(0.96, (palm.y - R.position.y) / (h * V4TOOLDEF.tool_shovel.len * 0.88)))) + 0.35 * r;   // 날 끝이 땅에 닿는 기울기
+      v4ToolPut('R', wk.R, palm, dir(Math.sin(a), 0, -Math.cos(a)), up);
+    } else if (wk.pose === 'pull'){
+      var gy = Math.max(0.12, Math.min(0.34, (tg && tg.y || 0) * 1.1 / h)), big = tg && tg.r ? Math.min(1, 0.17 / tg.r) : 1;   // 큰 풀은 조금 위를 잡고, 들면 품에 들어갈 만큼 작아진다
+      var tug = t < 0.32 || t > V4PULL_T ? 0 : Math.abs(Math.sin((t - 0.32) / (V4PULL_T - 0.32) * Math.PI * 2)), pop = ease(V4PULL_T, 0.16);
+      mid = both(at(D - 0.02 * tug, 0, gy + 0.035 * tug).lerp(at(0.27, 0, 0.44), pop), 0.035);
+      H.model.rotation.x = -0.24 * Math.sin(Math.PI * Math.max(0, Math.min(1, (t - V4PULL_T) / 0.55)));   // 뽑힌 반동으로 뒤로 휘청
+      if (o){
+        o.position.copy(ta.p0); o.scale.set(ta.s0.x * (1 - 0.12 * tug), ta.s0.y * (1 + 0.3 * tug), ta.s0.z * (1 - 0.12 * tug));
+        if (pop > 0){ mid.y -= 0.07 * h; o.position.lerp(mid, pop); o.scale.multiplyScalar((1 + (big - 1) * pop) * Math.max(0.01, 1 - ease(ta.dur - 0.3, 0.22))); }
+      }
+    } else if (wk.pose === 'grab'){
+      k = rise;
+      mid = both(at(D, 0, 0.09).lerp(at(0.27, 0, 0.44), k), 0.05 - 0.015 * ease(0.2, 0.15));
+      if (o){
+        o.position.copy(ta.p0).lerp(at(D, 0, 0.02), ease(0.05, 0.3));
+        if (k > 0){ mid.y -= 0.05 * h; o.position.lerp(mid, k); o.rotation.z = 0.28 * Math.sin(t * 26) * k; o.scale.copy(ta.s0).multiplyScalar(Math.max(0.01, 1 - ease(ta.dur - 0.3, 0.22))); }
+      }
+    } else if (wk.pose === 'pick'){
+      k = (1 - Math.cos(t / ta.dur * Math.PI * 6)) / 2;   // 세 번 따서 품으로
+      both(at(0.24, 0, 0.42).lerp(at(D, 0, 0.26), k), 0.05);
+    } else {   // scoop: 왼손 쓰레받기를 옆에 대고, 오른손 호미로 긁어 담아 들어 올린다
+      var rake = ease(0.55, 0.55), lift = ease(1.2, 0.4), pw = V4TOOLDEF[wk.L].len * 0.30;
+      var pan = at(D, -0.17 - 0.12 * (1 - ease(0.1, 0.35)), 0.01 + 0.16 * lift), tilt = 0.45 * lift;
+      var bl = at(D, 0.12 - 0.17 * rake, 0.02 + 0.10 * (1 - ease(0.25, 0.25)) + 0.12 * lift), broom = wk.R === 'tool_broom', gax = dir(0.30, -0.45, -0.84).normalize();
+      var pr = right(broom ? at(0.22, 0.24, 0.46 + 0.10 * lift) : bl.clone().addScaledVector(gax, -0.17 * h)), pax = dir(0, -Math.sin(tilt), -Math.cos(tilt)), pl = left(pan.clone().addScaledVector(pax, -V4TOOLDEF[wk.L].len * 0.94 * h));
+      if (broom){ ta.lean = ta.max * w; gax = bl.clone().sub(pr).normalize(); }   // 빗자루는 끝이 늘 쓸 자리를 향한다
+      v4ToolPut('R', wk.R, pr, gax, broom ? dir(0, -1, 0) : dir(0.1, -0.8, -0.5));
+      v4ToolPut('L', wk.L, pl, pax, dir(0, 1, 0));
+      if (o){ mid = pl.clone().addScaledVector(pax, V4TOOLDEF[wk.L].len * 0.90 * h); mid.y += 0.01; k = Math.max(rake, lift); o.position.copy(ta.p0).lerp(mid, k); if (tg.alive) o.scale.setScalar(1 - 0.58 * k); else o.scale.multiplyScalar(0.42); }   // 쓰레받기에 들어갈 만큼 작아진다
     }
-    ta.lean = Math.min(ta.lean, 0.22 * w);
-    var palm = v4PetReach(ta, B, T, w, dt);
-    if (wk.pose === 'dig'){   // 날 끝이 땅에 닿는 기울기 → 떠올릴 때 앞이 들린다
-      a = Math.acos(Math.max(0.3, Math.min(0.96, (palm.y - R.position.y) / (h * V4TOOLDEF[wk.R].len * 0.88)))) + 0.35 * r;
-      ax.multiplyScalar(Math.sin(a)).addScaledVector(up, -Math.cos(a)); face = up;
-    } else {
-      a = -0.75 + 1.05 * r; ax.multiplyScalar(Math.cos(a)).addScaledVector(up, Math.sin(a)); face = up.clone().negate();
-    }
-    if (wk.R) v4ToolPut('R', wk.R, palm, ax, face);
     hold();
   }
+  /* 똥·잡초·들쥐 바로 앞 자리 — 그 위에 올라서지 않게 사람 쪽부터 둘레를 돌며 찾는다 */
+  function v4WorkSpot(o){
+    var far = Math.max(V4WORK_R, (o.r || 0) + 0.08);
+    var H = S.human.root.position, base = Math.atan2(H.x - o.x, H.z - o.z), off = [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, 3.1];
+    for (var i = 0; i < off.length; i++){
+      var x = o.x + Math.sin(base + off[i]) * far, z = o.z + Math.cos(base + off[i]) * far;
+      if (NAV.ready && !navReachable(x, z)) continue;
+      if (!COLL.segs.some(function(g){ return segCross(x, z, o.x, o.z, g.ax, g.az, g.bx, g.bz); })) return { x: x, z: z };
+    }
+    return { x: o.x, z: o.z };
+  }
+  function v4WorkGo(o){ var p = v4WorkSpot(o); return startTapWalk(p.x, p.z, true); }
   function easeBack(t){ var c1 = 1.70158, c3 = c1 + 1, u = t - 1; return 1 + c3 * u * u * u + c1 * u * u; }
   // ============================================================
   // v3.7 (#60): 2D v25.20 실제 성장 규칙 복구 — 심은 날 1일차, 하루에 한 단계(7일차 수확) · 물은 하루 1번(새로 심은 식물은 성장 가속 없음 · rec.w 는 항상 기록)
@@ -13398,7 +13483,7 @@ cat:[
   function v4AnimPlayOnce(name, durMs, opts){
     opts = opts || {};
     if (!S.human) return null;
-    if (V36_TOOL.anim) return null;   // 도구 절차 모션 중이면 양보
+    if (V36_TOOL.anim && !opts.work) return null;   // 도구 절차 모션 중이면 양보
     if (!S._arriving && typeof v4ActionBusy === 'function' && v4ActionBusy() && !opts.force) return null;
     var chk = v4AnimCheck(name);
     if (!chk.ok) return null;
@@ -13447,7 +13532,7 @@ cat:[
     if (MOVE_ON && window.Movement && !S.tapActive && (S.strolling || v4EscortActive())){   // 산책 중 작업·눈맞춤처럼 실제로 멈춰 있으면 동작을 끝까지 보여 준다
       var _mh = Movement.get('human'); moving = !!(_mh && _mh.frameSpd > 0.08 && now > (os.t0 || 0) + 300);   // 도착 직후 0.3초는 감속 중
     }
-    if ((typeof V36_TOOL !== 'undefined' && V36_TOOL.anim) || moving){ v4AnimEndOneShot(true); return; }
+    if ((V36_TOOL.anim && V36_TOOL.anim.os !== os.id) || moving){ v4AnimEndOneShot(true); return; }
     if (now >= os.until){ v4AnimEndOneShot(true); }
   }
   function v4AnimRunClipName(){
@@ -14206,7 +14291,7 @@ cat:[
     if (act === 'harvest'){
       if (!rec || day < 7){ toast('아직 다 자라지 않았어요'); return; }
       if (MOVE_ON && !v4WorkBegin('harvest:' + slot.id, 2.2, function(){ if (v36RecOf(slot) === rec && v36DayOf(rec) >= 7) v4HarvestNow(slot, rec); })) return;   // 3차 모션: 삽질이 끝난 뒤 1회 지급
-      try { v36PlayTool('harvest', slot, 1.05); } catch (eTh) {}
+      try { v36PlayTool('harvest', slot, 2.2); } catch (eTh) {}
       if (!MOVE_ON) v4HarvestNow(slot, rec);
       return;
     }
@@ -14706,7 +14791,7 @@ cat:[
   function v4WeedAsk(w){ if (!v4FeedIsOpen()) v4ToastNow('잡초 뽑기 ›', function(){ v4WeedGo(w); }, 4000, 'weed:' + w.id); return true; }
   function v4WeedGo(w){   // 안내를 톡 → 바로 그 풀을 뽑으러
     if (!v4WeedUp(w) || !S.human) return;
-    var H = S.human.root.position, d = Math.hypot(H.x - w.x, H.z - w.z), k = w.deco && d > 0.01 ? Math.min(1, (w.r + 0.08) / d) : 0, x = w.x + (H.x - w.x) * k, z = w.z + (H.z - w.z) * k;   // 큰 풀은 앞에 서서
+    var sp = v4WorkSpot(w), x = sp.x, z = sp.z;   // 풀 바로 앞에 서서
     if (NAV.ready && !navReachable(x, z)){ var i = navNearestFree(w.x, w.z, 90, true), c = i >= 0 && navCellXZ(i); if (c){ x = c.x; z = c.z; } }   // 강 건너·울타리 너머 풀은 갈 수 있는 가장 가까운 자리에서
     w.at = { x: x, z: z };
     if (S.strolling){ v4StrollDetourGo('weed', w, x, z); return; }
@@ -14718,22 +14803,22 @@ cat:[
     if (!w || w.pulled || !S.human) return;
     v4EscortCancelEarly('weed');   // 14차 ①
     var H = S.human.root.position;
-    if (Math.hypot(H.x - w.x, H.z - w.z) > 0.5){ S.pendingWeed = w; startTapWalk(w.x, w.z, true); if (V4GDRUN.act !== 'weed') toast('잡초한테 걸어가는 중...'); return; }
+    if (Math.hypot(H.x - w.x, H.z - w.z) > 0.5){ S.pendingWeed = w; v4WorkGo(w); if (V4GDRUN.act !== 'weed') toast('잡초한테 걸어가는 중...'); return; }
     v37PullWeed(w, false);
   }
   function v37PullWeed(w, walked){
     if (!w || w.pulled) return;
     if (!S._arriving && v4ActionBusy()) return;   // v4.16 (48번): 산책·동행·이동·다른 동작 중에는 딴짓 금지
+    if (MOVE_ON && !v4WorkBegin('weed:' + w.id, V4PULL_T + v4WorkTurn(w), function(){ v37WeedDone(w); })) return;   // 뽑히는 순간 1회 지급
+    if (S.human) mvFaceTo(w.x, w.z);   // 1단계 코어: Movement 작업 응시
+    try { v36PlayTool('weed', w, 1.55); } catch (eT) {}
+    if (!MOVE_ON) v37WeedDone(w);
+  }
+  function v37WeedDone(w){
+    if (w.pulled) return;
     w.pulled = true;
-    if (w.deco){ w.wrap = w.copy(); w.show(false); }   // 심어 둔 풀은 숨기고, 똑같이 생긴 그 한 포기를 뽑는다
     setTimeout(function(){ v4WeedRegrow(w); }, V4WEED_BACK + Math.random() * V4WEED_BACK);
-    if (w.wrap){
-      if (S.human) mvFaceTo(w.x, w.z);   // 1단계 코어: Movement 작업 응시
-      try { v36PlayTool('weed', w, 0.7); } catch (eT) {}
-      var now = performance.now(); var o = w.wrap;
-      P2.fx.push({ obj: o, t: 0, dur: 0.26, from: 1, to: 0.02, kind: 'scale' });
-      P2.timers.push({ t: now + 320, fn: function(){ if (o.parent) o.parent.remove(o); } });
-    }
+    if (!(V36_TOOL.anim && V36_TOOL.anim.target === w)){ if (w.deco) w.show(false); else if (w.wrap && w.wrap.parent) w.wrap.parent.remove(w.wrap); }   // 손에 들려 있으면 동작이 끝날 때 v4WorkClear 가 치운다
     var pay = v4WeedPay(), got = '잡초를 뽑았어요! ' + (pay ? '+5 XP · +5 코인' : '오늘 받을 코인은 다 받았어요');
     if (pay) addReward(5, 5);   // #76: +5 XP / +5코인 · 하루 20포기까지
     try { v4Sfx('weed'); } catch (eSwd) {}   /* 1단계 대개편: 잡초 퐁! = 09_lofi_pop #1 */
@@ -14761,7 +14846,7 @@ cat:[
     if (!m || !m.alive || !S.human) return;
     v4EscortCancelEarly('mouse');   // 14차 ①
     var H = S.human.root.position;
-    if (Math.hypot(H.x - m.x, H.z - m.z) > 0.55){ S.pendingMouse = m; startTapWalk(m.x, m.z, true); toast('들쥐를 쫓아가는 중...'); return; }
+    if (Math.hypot(H.x - m.x, H.z - m.z) > 0.55){ S.pendingMouse = m; v4WorkGo(m); toast('들쥐를 쫓아가는 중...'); return; }
     v37CatchMouse(m, false);
   }
   function v4MouseCoin(){   // 들쥐는 20~30초마다 다시 나온다 — 동전은 하루 5마리까지만
@@ -14774,7 +14859,15 @@ cat:[
   function v37CatchMouse(m, walked){
     if (!m || !m.alive) return;
     if (!S._arriving && v4ActionBusy()) return;   // v4.16 (48번)
-    m.alive = false; if (m.wrap) m.wrap.visible = false;
+    if (MOVE_ON && !v4WorkBegin('mouse', 0.5 + v4WorkTurn(m), function(){ v37MouseDone(m); })) return;   // 두 손에 잡힌 순간 1회 지급
+    m.wait = 3;   // 잡히는 동안 제자리
+    mvFaceTo(m.x, m.z);
+    try { v36PlayTool('mouse', m, 1.35); } catch (eT) {}
+    if (!MOVE_ON) v37MouseDone(m);
+  }
+  function v37MouseDone(m){
+    if (!m.alive) return;
+    m.alive = false; if (m.wrap && !(V36_TOOL.anim && V36_TOOL.anim.target === m)) m.wrap.visible = false;   // 손에 들려 있으면 v4WorkClear 가 치운다
     if (m.hit){ m.hit.visible = false; var i = P2.pick.indexOf(m.hit); if (i >= 0) P2.pick.splice(i, 1); }
     var mc = v4MouseCoin(); addReward(mc, 15);   // #77: +15 XP / +15코인 (동전은 하루 5마리까지)
     sparkleAt(m.x, 0.14, m.z);
@@ -14807,7 +14900,7 @@ cat:[
     if (dayKey() !== V37CRIT.weedDay) try { v37WeedDayStart(); } catch (eW) {}
     for (var i = 0; i < V37CRIT.mice.length; i++){
       var m = V37CRIT.mice[i]; if (!m || !m.alive) continue;
-      if (m.wait > 0) m.wait -= dt;
+      if (m.wait > 0 || m === S.pendingMouse || (V4DETOUR.active && V4DETOUR.data === m)) m.wait -= dt;   // 잡으러 가는 들쥐는 그 자리에 얼어붙는다
       else {
         var dx = m.tx - m.x, dz = m.tz - m.z, dd = Math.hypot(dx, dz);
         if (dd < 0.06){ var np = v37RandomGroundPoint(true); if (np){ m.tx = np.x; m.tz = np.z; } m.wait = 0.15 + Math.random() * 1.1; }
@@ -14875,8 +14968,8 @@ cat:[
   function v37TapPoop(po){
     if (!po || !po.alive || !S.human) return;
     var pdd = Math.hypot(S.human.root.position.x - po.x, S.human.root.position.z - po.z);
-    if (pdd < 0.34) v36StartPoopClean(po);
-    else { S.pendingPoop = po; startTapWalk(po.x, po.z, true); toast((po.owner || '아이') + ' 똥한테 걸어가는 중...'); }
+    if (pdd > 0.15 && pdd < 0.34) v36StartPoopClean(po);
+    else { S.pendingPoop = po; v4WorkGo(po); toast((po.owner || '아이') + ' 똥한테 걸어가는 중...'); }
   }
 
   // ---------- #85 설정 ⚙ 3줄 (+ test-v36 테스트 도구 접기) · #63 · #97 · #80 ----------
@@ -16384,7 +16477,7 @@ cat:[
     if (!V4GDRUN.act) return;
     if (v4HardBusy() || V4.sheetOpen){ v4GardenRunStop(); return; }
     if (S.pendingPlot || S.tapActive || S.tapTarget || v4WorkBusy()){ V4GDRUN.wait = 0; return; }
-    if (!V4GDRUN.wait){ V4GDRUN.wait = now + (V4GDRUN.act === 'weed' ? 1000 : MOVE_ON && V4GDRUN.act === 'water' ? 500 : 2600); return; }   // 심기 · 호미질 모션이 끝날 때까지
+    if (!V4GDRUN.wait){ V4GDRUN.wait = now + (V4GDRUN.act === 'weed' ? 750 : MOVE_ON && V4GDRUN.act === 'water' ? 500 : 2600); return; }   // 심기 · 호미질 모션이 끝날 때까지
     if (now < V4GDRUN.wait) return;
     V4GDRUN.wait = 0;
     var act = V4GDRUN.act, tg = (act === 'plant' && v4Seeds() <= 0) ? null : v4GardenNearest(act);
@@ -17919,30 +18012,36 @@ cat:[
   }
   function v4PetBones(){
     var B = v4PourBones(); if (!B) return null;
-    if (B.petModel !== B.model){ B.petModel = B.model; B.spine = B.head = null; B.shin = []; B.model.traverse(function(o){ if (!o.isBone) return; var n = o.name.replace(/^mixamorig:?/, ''); if (n === 'Spine') B.spine = o; else if (n === 'Head') B.head = o; else if (/^(Left|Right)(LowerLeg|Leg)$/.test(n)) B.shin.push(o); }); }
+    if (B.petModel !== B.model){ B.petModel = B.model; B.spine = B.head = B.larm = B.lfore = B.lhand = null; B.shin = []; B.model.traverse(function(o){ if (!o.isBone) return; var n = o.name.replace(/^mixamorig:?/, ''); if (n === 'Spine') B.spine = o; else if (n === 'Head') B.head = o; else if (/^(Left|Right)(LowerLeg|Leg)$/.test(n)) B.shin.push(o); else if (/^Left(Upper)?Arm$/.test(n)) B.larm = o; else if (/^Left(Fore|Lower)Arm$/.test(n)) B.lfore = o; else if (n === 'LeftHand') B.lhand = o; }); }
     return B.arm && B.fore && B.hand ? B : null;
   }
   /* 오른손 바닥을 월드 지점 T 에 댄다: 모자라는 만큼 허리를 숙이고(c.lean) 어깨·팔꿈치를 풀어 맞춘다. 돌려주는 값 = 실제 손바닥 자리 */
   function v4PetReach(c, B, T, w, dt){
     var R = S.human.root, ry = R.rotation.y, f = new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry)), rt = new THREE.Vector3(-f.z, 0, f.x);   // rt = 오른쪽
-    v4BoneSpin(B.spine, rt, -c.lean); v4BoneSpin(B.head, rt, c.p.low ? c.lean * 0.55 - 0.12 * w : c.lean * 1.2 - 0.10 * w); v4BoneSpin(B.head, V4PET_UP, -c.turn * 0.8 * w);
+    v4BoneSpin(B.spine, rt, -c.lean); v4BoneSpin(B.head, rt, c.max ? c.lean * 0.5 : c.p.low ? c.lean * 0.55 - 0.12 * w : c.lean * 1.2 - 0.10 * w); v4BoneSpin(B.head, V4PET_UP, -c.turn * 0.8 * w);
+    var P = v4ArmReach(B.arm, B.fore, B.hand, T, w, rt), miss = P.miss, top = c.max || (c.p.low ? 0.6 : 0.22);
+    c.lean = Math.max(0, Math.min(top, c.lean + (w > 0.05 ? miss * (c.max ? 26 : 14) : -c.lean * 8) * dt));
+    c.miss = Math.max(0, miss);
+    return P;
+  }
+  /* 한 팔을 월드 지점 T 까지 뻗는다 (out = 팔꿈치가 벌어지는 쪽). 돌려주는 값 = 실제 손바닥 자리, miss = 모자란 길이 */
+  function v4ArmReach(arm, fore, hand, T, w, out){
     var A = new THREE.Vector3(), E = new THREE.Vector3(), W = new THREE.Vector3();
-    B.arm.getWorldPosition(A); B.fore.getWorldPosition(E); B.hand.getWorldPosition(W);
+    arm.getWorldPosition(A); fore.getWorldPosition(E); hand.getWorldPosition(W);
     var a = A.distanceTo(E), b = E.distanceTo(W), palm = b * 0.55;
     var to = T.clone().sub(A).normalize(), hd = to.clone().addScaledVector(V4PET_UP, -0.25).normalize(), G = T.clone().addScaledVector(hd, -palm);
     var D = G.clone().sub(A), len = D.length(), miss = len - (a + b) * 0.985; D.normalize();
-    c.lean = Math.max(0, Math.min(c.p.low ? 0.6 : 0.22, c.lean + (w > 0.05 ? miss * 14 : -c.lean * 8) * dt));
-    c.miss = Math.max(0, miss);
     len = Math.min(len, (a + b) * 0.995);
-    var ca = Math.max(-1, Math.min(1, (a * a + len * len - b * b) / (2 * a * len))), pole = new THREE.Vector3(0, -1, 0).addScaledVector(rt, 0.7); pole.addScaledVector(D, -pole.dot(D)).normalize();
+    var ca = Math.max(-1, Math.min(1, (a * a + len * len - b * b) / (2 * a * len))), pole = new THREE.Vector3(0, -1, 0).addScaledVector(out, 0.7); pole.addScaledVector(D, -pole.dot(D)).normalize();
     var u = D.clone().multiplyScalar(ca).addScaledVector(pole, Math.sqrt(1 - ca * ca));
-    v4AimBone(B.arm, B.fore, u, w);
-    B.fore.getWorldPosition(E);
-    v4AimBone(B.fore, B.hand, A.clone().addScaledVector(D, len).sub(E).normalize(), w);
-    B.fore.getWorldPosition(E); B.hand.getWorldPosition(W);
+    v4AimBone(arm, fore, u, w);
+    fore.getWorldPosition(E);
+    v4AimBone(fore, hand, A.clone().addScaledVector(D, len).sub(E).normalize(), w);
+    fore.getWorldPosition(E); hand.getWorldPosition(W);
     var d0 = W.clone().sub(E).normalize();   // 손은 아래팔 방향으로 뻗어 있다 → 손목만 목표 쪽으로 꺾는다
-    var ax = d0.clone().cross(hd), an = Math.asin(Math.min(1, ax.length())); if (an > 0.01) v4BoneSpin(B.hand, ax.normalize(), Math.min(0.9, an) * w);
-    return W.addScaledVector(d0.lerp(hd, w).normalize(), palm);
+    var ax = d0.clone().cross(hd), an = Math.asin(Math.min(1, ax.length())); if (an > 0.01) v4BoneSpin(hand, ax.normalize(), Math.min(0.9, an) * w);
+    W.addScaledVector(d0.lerp(hd, w).normalize(), palm); W.miss = miss;
+    return W;
   }
   /* 간식: 강아지 = 뼈다귀 과자, 고양이 = 물고기 과자 (코드로 만든 작은 모양 1개씩 · 내려받기 0) */
   function v4PetFood(cat){
@@ -18047,8 +18146,8 @@ cat:[
     }
     if (S.strolling){ try { v4StrollDetourGo('poop', po, po.x, po.z); v4Toast('같이 똥을 치우러 가요', null, 1800, 'poopgo', true); } catch (eD) {} return; }   // v4.20: 산책 중에도 같이 가서 치우고 이어 산책
     var pdd = Math.hypot(S.human.root.position.x - po.x, S.human.root.position.z - po.z);
-    if (pdd < 0.46 && v4PoopCleanOk(po)) v36StartPoopClean(po);
-    else { S.pendingPoop = po; v4Toast('똥을 치우러 가요 ›', null, 2500, 'poopgo', true); try { startTapWalk(po.x, po.z, true); v4PoopRouteCheck(po); } catch (eW) {} }   // v4.11: 탭 즉시 하단 토스트(지연 0)
+    if (pdd > 0.15 && pdd < 0.40 && v4PoopCleanOk(po)) v36StartPoopClean(po);
+    else { S.pendingPoop = po; v4Toast('똥을 치우러 가요 ›', null, 2500, 'poopgo', true); try { v4WorkGo(po); v4PoopRouteCheck(po); } catch (eW) {} }   // v4.11: 탭 즉시 하단 토스트(지연 0)
   }
   function v4TapKennel(kk){   // 견사 탭 — 3D 와 2D 지도가 같이 쓴다
     var lb = v52KenLabel(kk);
@@ -18159,7 +18258,7 @@ cat:[
     /* 들쥐 → 풀(나무만 빼고 전부) */
     for (var i1 = 0; i1 < hits0.length; i1++){
       var pk1 = hits0[i1].object.userData.pick; if (!pk1) continue;
-      if (pk1.type === 'mouse'){ var m = pk1.ref; if (!v4FeedIsOpen()) v4Toast('들쥐 쫓기 ›', function(){ if (S.strolling){ v4StrollDetourGo('mouse', m, m.x, m.z); return; } v4EscortCancelEarly('mouse'); if (!v4EscortActive() && v4HardBusy()) return; S.pendingMouse = m; startTapWalk(m.x, m.z, true); }, 2600, 'mouse'); return true; }
+      if (pk1.type === 'mouse'){ var m = pk1.ref; if (!v4FeedIsOpen()) v4Toast('들쥐 쫓기 ›', function(){ if (S.strolling){ v4StrollDetourGo('mouse', m, m.x, m.z); return; } v4EscortCancelEarly('mouse'); if (!v4EscortActive() && v4HardBusy()) return; S.pendingMouse = m; v4WorkGo(m); }, 2600, 'mouse'); return true; }
     }
 
     var hits = P2.pick.length ? _ray.intersectObjects(P2.pick, false) : [], front = hits.filter(function(h){ return h.object.userData.pick && !/^(poop|dog|mouse|gate)$/.test(h.object.userData.pick.type); })[0];
@@ -18221,7 +18320,7 @@ cat:[
         for (var mi = 0; mi < V37CRIT.mice.length; mi++){
           var mo = V37CRIT.mice[mi]; if (!mo || !mo.alive) continue;
           var dm = Math.hypot(H.x - mo.x, H.z - mo.z);
-          if (dm < 0.72 && dm < bd){ bd = dm; best = { key: 'mouse', text: '들쥐 쫓기 ›', fn: (function(m2){ return function(){ v4EscortCancelEarly('mouse'); if (v4HardBusy()) return; S.pendingMouse = m2; startTapWalk(m2.x, m2.z, true); }; })(mo) }; }
+          if (dm < 0.72 && dm < bd){ bd = dm; best = { key: 'mouse', text: '들쥐 쫓기 ›', fn: (function(m2){ return function(){ v4EscortCancelEarly('mouse'); if (v4HardBusy()) return; S.pendingMouse = m2; v4WorkGo(m2); }; })(mo) }; }
         }
       }
     } catch (eC) {}
@@ -18462,7 +18561,7 @@ cat:[
     try { setTimeout(function(){ try { v4AutoSettle(true); } catch (eCE0) {} try { v4CareEval(true); } catch (eCE1) {} }, 2400); } catch (eLt) {}
     try { setTimeout(function(){ try { v4AutoSettle(false); } catch (eA9) {} }, 5200); } catch (eLt2) {}   /* dogs.id 명단 도착 후 2차 정산·선물상자 표시 */
     try { if (!V4AUTO.timer) V4AUTO.timer = setInterval(function(){ if (!document.hidden) { try { v4AutoSettle(false); } catch (eAI) {} } }, 60000); } catch (eLt3) {}
-    setTimeout(function(){ Object.keys(V4WORK).forEach(function(k){ if (k !== 'sweep' && v4WorkOf(k).R) v4ToolLoad(v4WorkOf(k).R); }); }, 4000);   // 손 도구 미리 받기 — 첫 작업부터 바로 보이게
+    setTimeout(function(){ Object.keys(V4WORK).forEach(function(k){ var wk = v4WorkOf(k); if (k !== 'sweep') [wk.R, wk.L].forEach(function(q){ if (q) v4ToolLoad(q); }); }); }, 4000);   // 손 도구 미리 받기 — 첫 작업부터 바로 보이게
     try {
       window.addEventListener('storage', function(e){
         if (!e) return;
@@ -20692,6 +20791,7 @@ cat:[
     S.strollPaused = true;
     S.tapRoute = null; S.tapTarget = null; S.tapActive = false; S.unstuck = null; S.blockT = 0;
     S._v4NoDetour = true;
+    if (data && (kind === 'poop' || kind === 'mouse' || (kind === 'weed' && !data.at))){ var sp = v4WorkSpot(data); tx = sp.x; tz = sp.z; }
     var r = null;
     try { r = startTapWalk(tx, tz, true); } catch (e) {} finally { S._v4NoDetour = false; }
     /* 1단계 코어: 작업/이전 탭 위를 바로 tap 작업으로 바꿔 끼운다 (다음 프레임 기다리지 않음) */
@@ -20707,7 +20807,7 @@ cat:[
     V4DETOUR.phase = 'work'; V4DETOUR.workAt = now + 240; V4DETOUR.workUntil = now + 2200;
     if (MOVE_ON){ try { Movement.pushWork(); } catch (eMvW) {} }   // 1단계 코어: 사람 스택 top = 작업 잠금(lockYaw · 작업 응시만)
     try {
-      if (k === 'poop'){ if (data && data.alive && S.human && Math.hypot(S.human.root.position.x - data.x, S.human.root.position.z - data.z) < 0.9) v36StartPoopClean(data); V4DETOUR.workUntil = now + 2400; }
+      if (k === 'poop'){ if (data && data.alive && S.human && Math.hypot(S.human.root.position.x - data.x, S.human.root.position.z - data.z) < 0.9) v36StartPoopClean(data); V4DETOUR.workUntil = now + 5000; }
       else if (k === 'plot'){
         if (data && data.slot){
           if (data.act === 'water'){ v37DoPlotAct(data.slot, 'water'); V4DETOUR.workUntil = now + 1500; }
@@ -20715,8 +20815,8 @@ cat:[
         }
       }
       else if (k === 'pet') v4PetArrive();   // 12-30: 산책 중 쓰다듬기 · 간식 — 끝나면 v4PetEnd 가 산책을 잇는다
-      else if (k === 'weed'){ if (data && !data.pulled) v37PullWeed(data, true); V4DETOUR.workUntil = now + 600; }
-      else if (k === 'mouse'){ if (data && data.alive) v37CatchMouse(data, true); V4DETOUR.workUntil = now + 600; }
+      else if (k === 'weed'){ if (data && !data.pulled) v37PullWeed(data, true); V4DETOUR.workUntil = now + 3800; }
+      else if (k === 'mouse'){ if (data && data.alive) v37CatchMouse(data, true); V4DETOUR.workUntil = now + 3600; }
       else { V4DETOUR.workUntil = now + 200; }
       if (S.pendingPropAct){ try { v4PropActOnArrive(); } catch (ePa) {} }
     } catch (e) {}
