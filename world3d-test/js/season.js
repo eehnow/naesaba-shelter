@@ -57,10 +57,11 @@
 
   /* 꽃잎·낙엽 — 점 묶음 1개 */
   var FALL = { spring: [['#ffc3d5', '#ffdbe6', '#ffffff'], 0.34], autumn: [['#e8a13c', '#d86f3a', '#c4513a', '#efc555'], 0.46] };
-  function particles(scene, low){
+  function particles(scene, low, pt){   // pt = 카메라 화각 배율 (점 크기를 실제 크기로)
+   
     var T = window.THREE, N = low ? 18 : 54, c = document.createElement('canvas'), g; c.width = c.height = 32; g = c.getContext('2d'); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(16, 3); g.quadraticCurveTo(31, 14, 16, 29); g.quadraticCurveTo(1, 14, 16, 3); g.fill();
     var G = new T.BufferGeometry(); G.setAttribute('position', new T.BufferAttribute(new Float32Array(N * 3), 3)); G.setAttribute('color', new T.BufferAttribute(new Float32Array(N * 3), 3));
-    var m = new T.Points(G, new T.PointsMaterial({ size: 0.13, map: new T.CanvasTexture(c), vertexColors: true, transparent: true, alphaTest: 0.2, depthWrite: false })); m.frustumCulled = false; m.renderOrder = 6; m.name = 'v4petals'; scene.add(m);
+    var m = new T.Points(G, new T.PointsMaterial({ size: 0.15 * (pt || 1), map: new T.CanvasTexture(c), vertexColors: true, transparent: true, alphaTest: 0.2, depthWrite: false })); m.frustumCulled = false; m.renderOrder = 6; m.name = 'v4petals'; scene.add(m);
     parts = { m: m, N: N, t: 0, s: [], x: 0, z: 0 }; for (var i = 0; i < N; i++) parts.s.push({ x: Math.random(), y: Math.random(), z: Math.random(), k: Math.random() }); now(); dress();
   }
   function dress(){ var f = FALL[cur]; parts.m.visible = !!f; if (!f) return; var a = parts.m.geometry.attributes.color, c = new window.THREE.Color(); parts.s.forEach(function(s, i){ c.set(f[0][(s.k * f[0].length) | 0]); a.setXYZ(i, c.r, c.g, c.b); }); a.needsUpdate = true; parts.v = f[1]; }
