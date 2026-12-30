@@ -5586,7 +5586,7 @@
       if (S._bubT >= S._bubGap){
         S._bubT = 0; S._bubGap = V4_BUB_GAP.next();
         var _len = V49_LOOP.len || 1, _sd = ((S.strollDist % _len) + _len) % _len;
-        try { showBubble('guest', v4BubWalkLine(_sd / _len), V4_BUB_GAP.dur(), 'happy'); } catch (eBubW) {}
+        try { if (V4_BUB.chat) showBubble('guest', v4BubWalkLine(_sd / _len), V4_BUB_GAP.dur(), 'happy'); } catch (eBubW) {}
       }
     }
   }
@@ -5856,7 +5856,7 @@
       if (S._bubT >= S._bubGap){
         S._bubT = 0; S._bubGap = V4_BUB_GAP.next();
         var _len = V49_LOOP.len || 1, _sd = ((S.strollDist % _len) + _len) % _len;
-        try { showBubble('guest', v4BubWalkLine(_sd / _len), V4_BUB_GAP.dur(), 'happy'); } catch (eBubW) {}
+        try { if (V4_BUB.chat) showBubble('guest', v4BubWalkLine(_sd / _len), V4_BUB_GAP.dur(), 'happy'); } catch (eBubW) {}
       }
     }
   }
@@ -6806,7 +6806,9 @@ cat:[
     ]
   };
   var V4_BUB_PET = { dog: ['기분 좋아!', '또 쓰다듬어 줘!', '꼬리 파르르~', '헤헤 좋아'], cat: ['그르릉~', '기분 좋다냥', '한 번 더~', '사각사각'] };
-  var V4_BUB = { seq: 0, last: '', nextNpcAt: 0 };
+  /* chat = 아이들이 혼자 하는 말 (12-30: 끔). 끄면 쓰다듬기 · 간식 · 시킨 일 · 이름 부르기 · 뛰어와서 하는 인사 때만 말한다.
+     다시 켜려면 기본값을 true 로 (주소 뒤 ?talk=1 이면 그때만 켜 본다) — 문장은 그대로 있다 */
+  var V4_BUB = { seq: 0, last: '', nextNpcAt: 0, chat: Q.get('talk') === '1' };
   function v4BubHash(str){ var h = 2166136261; str = String(str == null ? '' : str); for (var i = 0; i < str.length; i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
   function v4BubIsCat(d){ if (!d) return false; return d.kind === 'cat' || /cat/.test(String(d.type || '')) || d.key === 'leo' || d.key === 'jhope' || d.key === 'neo' || d.name === '레오' || d.name === '제이홉' || d.name === '네오'; }
   function v4BubTone(d){ if (window.V4BOND) return V4BOND.tone(d); if (v4BubIsCat(d)) return 'cat'; var ks = ['baby', 'lively', 'senior', 'gentle']; return ks[v4BubHash((d && (d.name || d.key)) || '') % 4]; }
@@ -7561,7 +7563,7 @@ cat:[
     if (d){
       if (!d.trick && d.actions && d.actions['Jump'] && !d.npc && !d.inside) playDogTrick(d, 'Jump');
       var _thx = '고마워!'; try { _thx = v4BubThanks(d); } catch (eTk) {}
-      showBubble(d.key, _thx, 1500, 'happy');
+      if (V4_BUB.chat) showBubble(d.key, _thx, 1500, 'happy');
     }
   }
   function playDogTrick(dog, name){
@@ -11854,7 +11856,7 @@ cat:[
       v35GuestAnim(g, moving, dt, ESCORT.phase === 'out');
       // v4 QA Q14(12-28): 산책 출발 때 한마디만(간격 규칙과 별개로 1회 · 2.0초) — 반복 멘트는 updateStroll 의 20~35초 규칙에 맡김
       ESCORT.bubT = (ESCORT.bubT || 0) + dt;
-      if (g.ready && !ESCORT.bubOut){ ESCORT.bubOut = 1; try { showBubble('guest', v4BubWalkLine(0.1), 2000, 'happy'); } catch (eB0) {} }
+      if (g.ready && !ESCORT.bubOut){ ESCORT.bubOut = 1; try { if (V4_BUB.chat) showBubble('guest', v4BubWalkLine(0.1), 2000, 'happy'); } catch (eB0) {} }
       if (ESCORT.t >= total){
         if (ESCORT.phase === 'out'){
           // 사람이 운동장 시작 자리에 도착하면 산책 시작 (최대 6초만 기다림)
@@ -11867,7 +11869,7 @@ cat:[
           S.edgeDog = g; S.strollGuest = g;
           startStrollPlain();
           toast(g.name + '랑 산책 시작! (목줄을 잡았어요)');
-          try { showBubble('guest', v4BubWalkLine(0.2), V4_BUB_GAP.dur(), 'happy'); } catch (eB2) {}
+          try { if (V4_BUB.chat) showBubble('guest', v4BubWalkLine(0.2), V4_BUB_GAP.dur(), 'happy'); } catch (eB2) {}
           S._bubT = 0; S._bubGap = V4_BUB_GAP.next();
         } else {
           v35EscortFinishIn();
@@ -11910,7 +11912,7 @@ cat:[
       G.on = true; G.t = Math.min(G.t, 0.2); V4STR.greets++; Movement.noteAct('welcome');
       if (!S.tapActive) mvFaceTo(p.x, p.z);
       try { v4ReactPlay(g, 'wag', 1.6); } catch (e0) {}
-      if (window.V4BOND){ ESCORT.bubOut = 1; showBubble('guest', V4BOND.line(g, 'walk'), 4200, 'happy bond'); V4BOND.prep(g.type); }
+      if (window.V4BOND){ if (V4_BUB.chat){ ESCORT.bubOut = 1; showBubble('guest', V4BOND.line(g, 'walk'), 4200, 'happy bond'); } V4BOND.prep(g.type); }
     }
     if (G.t < (g.ready ? 1.8 : 2.5) && !S.tapActive) return true;
     var rt = G.route; ESCORT.greet = null; ESCORT.t = 0;
@@ -11941,7 +11943,7 @@ cat:[
       var moving = ESCORT.t < total;
       Movement.escortTarget(g, { tx: pos.x, tz: pos.z, dirYaw: Math.atan2(dirx, dirz), speed: spdW, fast: ESCORT.phase === 'out', moving: moving });
       ESCORT.bubT = (ESCORT.bubT || 0) + dt;
-      if (g.ready && !ESCORT.bubOut){ ESCORT.bubOut = 1; try { showBubble('guest', v4BubWalkLine(0.1), 2000, 'happy'); } catch (eB0) {} }
+      if (g.ready && !ESCORT.bubOut){ ESCORT.bubOut = 1; try { if (V4_BUB.chat) showBubble('guest', v4BubWalkLine(0.1), 2000, 'happy'); } catch (eB0) {} }
       if (ESCORT.t >= total){
         if (ESCORT.phase === 'out'){
           // 사람이 운동장 시작 자리에 도착하면 산책 시작 (최대 6초만 기다림)
@@ -11953,7 +11955,7 @@ cat:[
           S.edgeDog = g; S.strollGuest = g;
           startStrollPlain();
           toast(g.name + '랑 산책 시작! (목줄을 잡았어요)');
-          try { showBubble('guest', v4BubWalkLine(0.2), V4_BUB_GAP.dur(), 'happy'); } catch (eB2) {}
+          try { if (V4_BUB.chat) showBubble('guest', v4BubWalkLine(0.2), V4_BUB_GAP.dur(), 'happy'); } catch (eB2) {}
           S._bubT = 0; S._bubGap = V4_BUB_GAP.next();
         } else {
           v35EscortFinishIn();
@@ -16105,7 +16107,7 @@ cat:[
   /* 47번: 가끔(26~44초) 가까운 운동장 아이가 따뜻한 한마디 — v3 말풍선 멘트 복원 */
   function v4IdleBubble(now){
     try {
-      if (v4HardBusy() || (window.V4BOND && V4BOND.busy())) return;   // 뛰어온 아이·부른 아이의 말을 가리지 않게
+      if (!V4_BUB.chat || v4HardBusy() || (window.V4BOND && V4BOND.busy())) return;   // 뛰어온 아이·부른 아이의 말을 가리지 않게
       if (V4.chatOpen || V4.drawerOpen || V4.sheetOpen) return;
       if (!V4_BUB.armed){ V4_BUB.armed = 1; V4_BUB.nextNpcAt = now + 16000 + Math.random() * 10000; return; }   // 첫 인사는 입장 직후 말고 16~26초 뒤에
       if (now < (V4_BUB.nextNpcAt || 0)) return;
