@@ -183,6 +183,7 @@
 <script src="../vendor/OrbitControls.js"></script>
 <script src="../vendor/meshopt_decoder.js"></script>
 <script src="../assets/anim/anim_pack_retarget.js?v=1229a"></script>
+<script src="../assets/anim/ground_clip.js?v=1230a"></script>
 <script>
 var DEFS = [
  {
@@ -443,18 +444,35 @@ var DEFS = [
 ];
 (function(){
   'use strict';
-  var V = '1230c';
+  var V = '1230d';
   var CAND_URL = 'run_candidates/candidates.glb?v=' + V;
-  var OUTFIT_DIR = '../assets/chars/';
+  var OUTFIT_DIR = '../assets/chars_small/';   /* 테스트 게임이 쓰는 바로 그 파일 */
 
-  /* 의상 6벌 — world3d-v4/assets/chars/ 와 같은 파일(world3d-test/assets/chars/ 사본), 전부 25본 mixamorig + Idle·Walk */
+  /* 상점 의상 22벌(여 12 · 남 10) — 게임 V37.list 와 같은 순서·이름. 전부 25본 mixamorig + Idle·Walk.
+     key 는 검수 체크 저장 이름이라 바꾸지 않음 */
   var OFFS = [
-    { key: 'm_puffer', file: 'm_puffer_mixamo_pbr_lite.glb', name: '크림 숏패딩(남)' },
-    { key: 'm01_hoodie', file: 'm01_hoodie_skyblue.glb', name: '하늘색 후드티(남)' },
-    { key: 'm_trackpants', file: 'm_trackpants_mixamo_pbr_lite.glb', name: '흰티·트랙팬츠(남)' },
+    { key: 'f11_hoodie_skyblue', file: 'f11_hoodie_skyblue.glb', name: '하늘색 후드티(여)' },
+    { key: 'f07_coverall', file: 'f07_coverall.glb', name: '다크 방진복(여)' },
     { key: 'f12_volunteer_vest', file: 'f12_volunteer_vest_mixamo_pbr_lite.glb', name: '봉사조끼(여)' },
-    { key: 'f_leggings', file: 'f_leggings_mixamo_pbr_lite.glb', name: '검정 레깅스(여)' },
-    { key: 'f_cardigan', file: 'f_cardigan_mixamo_pbr_lite.glb', name: '니트 가디건(여)' }
+    { key: 'f_kimjang_vest', file: 'f_kimjang_vest_mixamo_pbr_lite.glb', name: '김장 조끼(여)' },
+    { key: 'f_leggings', file: 'f_leggings_mixamo_pbr_lite.glb', name: '흰티·검정 레깅스(여)' },
+    { key: 'f_quilted_vest', file: 'f_quilted_vest_mixamo_pbr_lite.glb', name: '누빔 조끼(여)' },
+    { key: 'f_shorts_tee', file: 'f_shorts_tee_mixamo_pbr_lite.glb', name: '반팔·반바지(여)' },
+    { key: 'f_overalls', file: 'f_overalls_mixamo_pbr_lite.glb', name: '멜빵바지(여)' },
+    { key: 'f_puffer', file: 'f_puffer_mixamo_pbr_lite.glb', name: '크림 숏패딩(여)' },
+    { key: 'f_cardigan', file: 'f_cardigan_mixamo_pbr_lite.glb', name: '니트 가디건(여)' },
+    { key: 'f_dress', file: 'f_dress_mixamo_pbr_lite.glb', name: '퍼프 원피스(여)' },
+    { key: 'f_raincoat', file: 'f_raincoat_mixamo_pbr_lite.glb', name: '노란 우비(여)' },
+    { key: 'm01_hoodie', file: 'm01_hoodie_skyblue.glb', name: '하늘색 후드티(남)' },
+    { key: 'm06_coverall', file: 'm06_coverall.glb', name: '다크 방진복(남)' },
+    { key: 'm07_overalls_tee', file: 'm07_overalls_tee.glb', name: '멜빵바지+반팔티(남)' },
+    { key: 'm09_shorts_tee', file: 'm09_shorts_tee.glb', name: '반팔 티·반바지(남)' },
+    { key: 'm_volunteer_vest', file: 'm_volunteer_vest_mixamo_pbr_lite.glb', name: '봉사조끼(남)' },
+    { key: 'm_navy_sweat', file: 'm_navy_sweat_mixamo_pbr_lite.glb', name: '네이비 맨투맨(남)' },
+    { key: 'm_shirt_slacks', file: 'm_shirt_slacks_mixamo_pbr_lite.glb', name: '셔츠+슬랙스(남)' },
+    { key: 'm_trackpants', file: 'm_trackpants_mixamo_pbr_lite.glb', name: '흰티·트랙팬츠(남)' },
+    { key: 'm_puffer', file: 'm_puffer_mixamo_pbr_lite.glb', name: '크림 숏패딩(남)' },
+    { key: 'm_raincoat', file: 'm_raincoat_mixamo_pbr_lite.glb', name: '노란 우비(남)' }
   ];
   var outfitIdx = 0, outfitCache = {}, outfitLoading = {};      /* outfitIdx = 화면에 적용된 의상 · 캐시는 그 1벌만 */
   var outfitTarget = 0, outfitBusy = false, outfitDebounce = null;
@@ -584,6 +602,7 @@ var DEFS = [
   var candGltf = null;
   var bones = {};
   var actions = {};
+  var rawClips = {}, footRuler = null;   /* 바닥에 맞추기 전 클립 · 이 의상의 신발 자 — 모션은 고를 때 actionOf() 가 맞춰서 만듦 */
   var shadow = null;
   var fit = null;           /* {cx,cy,cz,w,h} */
   var camDist = 3;
@@ -866,7 +885,7 @@ var DEFS = [
     idx = ((i % list.length) + list.length) % list.length;
     var def = list[idx];
     curDef = def;
-    var a = actions[def.key];
+    var a = actionOf(def.key);
     if (mixer) mixer.stopAllAction();            /* 어떤 경로로 켜졌든 이전 액션은 전부 끔 → 항상 1개만 재생 */
     if (a){
       a.reset(); a.enabled = true;
@@ -921,7 +940,7 @@ var DEFS = [
   /* ---------- 카메라 자동 맞춤 (뼈 위치 기준) ---------- */
   function computeFit(){
     var box = new THREE.Box3(); var v = new THREE.Vector3();
-    var probeActions = [actions['__walk_now'], actions['Running_4']].filter(Boolean);
+    var probeActions = [actionOf('__walk_now'), actionOf('Running_4')].filter(Boolean);
     var wasFrozen = frozen, wasCur = current;
     frozen = true;
     probeActions.forEach(function(a){
@@ -944,13 +963,8 @@ var DEFS = [
     if (box.isEmpty()){ box.set(new THREE.Vector3(-0.4, 0, -0.4), new THREE.Vector3(0.4, 1.0, 0.4)); }
     var cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2;
     var h = box.max.y - box.min.y;
-    /* 발바닥 위치 = box.min.y → 모델을 지면에 내림 */
     var w = Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
-    fit = { cx: cx, cy: box.min.y + h * 0.50, cz: cz, w: w, h: h, minY: box.min.y };
-    /* 모델 y를 지면(0)에 맞춤 */
-    holder.position.y = -fit.minY;
-    fit.minYWorld = 0;
-    fit.cy = h * 0.50; fit.cx = cx; fit.cz = cz;
+    fit = { cx: cx, cy: box.min.y + h * 0.50, cz: cz, w: w, h: h, minY: box.min.y };   /* 바닥(0) 맞춤은 actionOf 가 이미 함 */
     shadow.position.x = cx; shadow.position.z = cz;
     shadow.scale.set(w * 1.55, w * 1.55, 1);
     refitDist();
@@ -1344,7 +1358,7 @@ var DEFS = [
   function attachOutfit(gltf){
     if (outfitScene && outfitScene.parent) outfitScene.parent.remove(outfitScene);
     outfitGltf = gltf; outfitScene = gltf.scene;
-    bones = {}; actions = {}; current = null;
+    bones = {}; actions = {}; rawClips = {}; footRuler = null; current = null;
     outfitScene.traverse(function(o){
       if (o.isMesh){
         o.frustumCulled = false;
@@ -1354,11 +1368,12 @@ var DEFS = [
     });
     holder.add(outfitScene);
     mixer = new THREE.AnimationMixer(outfitScene);
+    footRuler = makeFootRuler(outfitScene);
 
     /* 기준 1: 의상 기본 Walk */
     var walkClip = null;
     (outfitGltf.animations || []).forEach(function(c){ if (c.name === 'Walk') walkClip = c; });
-    if (walkClip) actions['__walk_now'] = mixer.clipAction(walkClip);
+    if (walkClip) rawClips['__walk_now'] = walkClip;
     else state.clipErrors.push('native Walk not found');
 
     /* 후보 클립 · 현재 Run(Running_4) 포함 */
@@ -1369,10 +1384,19 @@ var DEFS = [
       DEFS.forEach(function(d){
         if (d.src !== 'cand') return;
         var c = candClips[d.key];
-        if (c){ try { actions[d.key] = mixer.clipAction(c); } catch (e2){ state.clipErrors.push(d.key + ': ' + (e2 && e2.message || e2)); } }
+        if (c) rawClips[d.key] = c;
         else if (state.missing.indexOf(d.key) < 0) state.missing.push(d.key);
       });
     }
+  }
+
+  /* 이 의상의 모션 — 처음 고를 때 한 번만 바닥에 맞춰 만들고 다시 씀 (규칙은 ground_clip.js 하나, 의상별 손 조정 없음) */
+  function actionOf(key){
+    if (actions[key] || !rawClips[key]) return actions[key] || null;
+    mixer.stopAllAction();
+    try { actions[key] = mixer.clipAction(groundClip(footRuler, rawClips[key])); }
+    catch (e){ state.clipErrors.push(key + ': ' + (e && e.message || e)); }
+    return actions[key] || null;
   }
 
   function paintOutfitUI(o, loading){
@@ -1384,7 +1408,7 @@ var DEFS = [
     var o = OFFS[t];
     var k = curDef ? list.indexOf(curDef) : 0; if (k < 0) k = 0;
     var prev = { idx: outfitIdx, gltf: outfitGltf, scene: outfitScene, mixer: mixer, bones: bones, actions: actions,
-                 fit: fit, humanFit: humanFit, holderY: holder.position.y };
+                 rawClips: rawClips, footRuler: footRuler, fit: fit, humanFit: humanFit };
     if (mixer) mixer.stopAllAction();
     current = null;
     try {
@@ -1395,7 +1419,7 @@ var DEFS = [
       if (mixer !== prev.mixer) releaseMixer(mixer, actions);
       if (gltf.scene.parent) gltf.scene.parent.remove(gltf.scene);
       outfitIdx = prev.idx; outfitGltf = prev.gltf; outfitScene = prev.scene; mixer = prev.mixer; bones = prev.bones; actions = prev.actions;
-      fit = prev.fit; humanFit = prev.humanFit; holder.position.y = prev.holderY; frozen = false; current = null;
+      rawClips = prev.rawClips; footRuler = prev.footRuler; fit = prev.fit; humanFit = prev.humanFit; frozen = false; current = null;
       holder.add(outfitScene);
       disposeGltf(gltf);
       if (mode === 'human') show(k);
@@ -1833,7 +1857,7 @@ var DEFS = [
     /* 지정 키 클립 샘플링(현재 후보는 유지) */
     measureKey: function(key){
       var keep = idx, keepDef = curDef, wasFrozen = frozen;
-      var a = actions[key]; if (!a) return null;
+      var a = actionOf(key); if (!a) return null;
       if (current) current.stop();
       a.reset(); a.play(); current = a; frozen = true;
       var r = sampleAction(a, 30);
