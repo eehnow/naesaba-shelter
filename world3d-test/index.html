@@ -2020,9 +2020,9 @@
 <script src="js/land.js?v=2"></script>
 <!-- 12-30: 사계절 -->
 <script src="js/season.js?v=2"></script>
-<script src="js/today.js?v=1"></script>
+<script src="js/today.js?v=2"></script>
 <!-- 12-30: 안 움직이는 건물·펜스 묶어 그리기 -->
-<script src="js/batch.js?v=1"></script>
+<script src="js/batch.js?v=2"></script>
 <script>
 (function () {
   'use strict';
@@ -4574,7 +4574,7 @@
     }
     var fg = new THREE.BufferGeometry();
     fg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    var fm = new THREE.PointsMaterial({ color: 0xffffff, map: vCapeDotTex(), size: 0.15 / Math.tan(S.camera.fov * Math.PI / 360), sizeAttenuation: true, transparent: true, opacity: 0.85, depthWrite: false });
+    var fm = new THREE.PointsMaterial({ color: 0xffffff, map: window.V4TODAY.dot(), size: 0.15 / Math.tan(S.camera.fov * Math.PI / 360), sizeAttenuation: true, transparent: true, opacity: 0.85, depthWrite: false });
     var pts = new THREE.Points(fg, fm);
     pts.frustumCulled = false; pts.renderOrder = 6;
     pts.visible = false; S.scene.add(pts);   // 눈 오는 날에만 켠다 (숨긴 눈 패치 묶음에 들어 있어 안 보이던 것)
@@ -4723,6 +4723,20 @@
      ============================================================ */
   var V4Q_KEY = 'naesaba-v4-world-quality';
   var V4Q = { tier: 'mid', manual: false, src: 'auto', mem: null, cores: null, rawDpr: 1, dpr: 1.5, applied: false, shadow: true, shadowEvery: 2, shadowUpdates: 0, particle: 1 };
+  /* 12-30: 아이폰처럼 기기 정보를 안 알려 주는 폰 — 실제로 돌려 보고 버거우면 스스로 낮춘다.
+     5초씩 재서 3번 이어 초당 약 19장(그림 한 장 52ms)보다 느리면 낮음: 해상도·그림자·안개 거리를 바로 줄이고, 다음부터 14일은 나무도 적게 연다. 직접 고른 화질은 건드리지 않는다. */
+  var V4QW = { KEY: 'naesaba-v4-world-slow', t: 0, n: 0, bad: 0, wait: 12000, done: false };
+  function v4QSlow(){ var v = 0; try { v = +localStorage.getItem(V4QW.KEY) || 0; } catch (e) {} return Date.now() - v < 14 * 86400000; }
+  function v4QWatch(gap){
+    if (V4QW.done || V4Q.manual || V4Q.tier === 'low') return;
+    if (V4QW.wait > 0){ V4QW.wait -= gap; return; }                       // 처음 여는 동안은 재지 않는다
+    if (gap > 1500){ V4QW.t = V4QW.n = 0; return; }                         // 잠깐 멈춘 것(다른 앱·불러오기)은 뺀다
+    V4QW.t += gap; V4QW.n++; if (V4QW.t < 5000) return;
+    V4QW.bad = V4QW.t / V4QW.n > 52 ? V4QW.bad + 1 : 0; V4QW.t = V4QW.n = 0;
+    if (V4QW.bad < 3) return;
+    V4QW.done = true; try { localStorage.setItem(V4QW.KEY, String(Date.now())); } catch (e) {}
+    v4QualityApply(); V4HZ.far = V4HZ.near + Math.min(90, V4HZ.far - V4HZ.near);
+  }
   function v4QualityDetect(){
     var raw = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
     var mem = (typeof navigator !== 'undefined' && navigator.deviceMemory != null) ? Number(navigator.deviceMemory) : null;
@@ -4734,6 +4748,7 @@
     else if ((mem !== null && mem <= 3) || (cores !== null && cores <= 4)){ tier = 'low'; src = 'auto'; }
     else if (mem !== null && mem >= 8 && cores !== null && cores >= 8){ tier = 'high'; src = 'auto'; }
     else { tier = 'mid'; src = 'auto'; }
+    if (!manual && tier !== 'low' && v4QSlow()){ tier = 'low'; src = 'slow'; }   // 지난번에 버거웠던 폰은 처음부터 가볍게
     V4Q.tier = tier; V4Q.manual = !!manual; V4Q.src = src; V4Q.mem = mem; V4Q.cores = cores; V4Q.rawDpr = raw;
     V4Q.particle = (tier === 'low') ? 0.25 : 1;
     V4Q.shadow = (tier !== 'low');
@@ -4857,7 +4872,7 @@
     function glowKind(kind){ return (kind === 'archL' || kind === 'archR') ? 'arch' : kind; }
     S.glow.pools.forEach(function(p){
       var k = T.pool[glowKind(p.key)];
-      if (k != null) p.mat.opacity = k;
+      if (k != null){ p.mat.opacity = k; p.mat.visible = k > 0; }   // 꺼진 빛은 그리지 않는다
     });
     S.glow.emis.forEach(function(e){
       var k = T.emis[glowKind(e.kind)];
@@ -12332,6 +12347,7 @@ cat:[
     { t: 'nat_tall_weed', x: 12.1, z: -6.21, s: 0.4, r: 87 }, { t: 'nat_tall_weed', x: 12.95, z: -6.2, s: 0.36, r: 202 }
   ];
   var V4NATB = [];
+  function v4ThinN(size){ return Math.max(9, Math.round(size / (V4Q.tier === 'low' ? 0.03 : 0.018))); }   // 놓이는 크기(wu)에 맞춘 촘촘함 — 폰 화면에서 1~2점 크기의 삼각형은 솎는다
   function v4NatBeltSetup(){
     var by = {};
     V4NATBELT.forEach(function(e){
@@ -12341,6 +12357,7 @@ cat:[
     Object.keys(by).forEach(function(key){
       v35LoadFile('assets/nature3/' + key + '.glb', function(g){
         var tp = v36PlantTpl('belt_' + key, g); if (!tp) return;
+        window.V4BATCH.thin(tp.geo, v4ThinN(0.32));
         var L0 = by[key], inst = new THREE.InstancedMesh(tp.geo, tp.mat, L0.length), o = new THREE.Object3D();
         L0.forEach(function(e, i){
           o.position.set(e.x, 0.03, e.z); o.rotation.y = deg(e.r); o.scale.setScalar(e.s / Math.max(tp.sx, tp.sy, tp.sz)); o.updateMatrix();
@@ -12364,6 +12381,7 @@ cat:[
       m.position.set(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
       wrap.scale.setScalar(scale / Math.max(sz.x, sz.y, sz.z, 0.001));
       wrap.position.set(x, y || 0.03, z); wrap.rotation.y = deg(rot || 0);
+      if (!(gltf.animations || []).length) m.traverse(function(q){ if (q.isMesh && !q.isSkinnedMesh) window.V4BATCH.thin(q.geometry, v4ThinN(scale)); });
       if (windKind) wrap.userData.wind = 1;   // v3.6 (#39): 바람에 살랑이는 풀·들꽃·억새·갈대
       S.scene.add(wrap);
       // v3.7 (#49): 운영자(admin) 0.5초 롱프레스 자연물·나무·풀·꽃 이동 — OP 목록 등록
@@ -22001,6 +22019,7 @@ cat:[
     V36LOOP.raf = requestAnimationFrame(animate);
     var _nm = performance.now();
     if (V36LOOP.last && _nm - V36LOOP.last < V36LOOP.ms) return;   // v3.7 (#46): 40fps 프레임 페이싱
+    v4QWatch(V36LOOP.last ? _nm - V36LOOP.last : 0);
     V36LOOP.last = _nm;
     var dt = Math.min(S.clock.getDelta(), 0.05);
     var now = _nm;

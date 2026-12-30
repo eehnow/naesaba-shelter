@@ -86,7 +86,7 @@
   var BY = { spring: ['kite', 'pinwheel', 'boat', 'rainbow', 'balloon', 'birds'], summer: ['rainbow', 'boat', 'birds', 'balloon', 'pinwheel'], autumn: ['balloon', 'birds', 'kite', 'boat', 'rainbow', 'pinwheel'], winter: ['snowdog', 'kite', 'birds', 'balloon', 'boat'] };
 
   /* ---- 울타리 꼬마전구 · 불꽃 ---- */
-  function dot(){ var c = document.createElement('canvas'), g; c.width = c.height = 32; g = c.getContext('2d'); var q = g.createRadialGradient(16, 16, 0, 16, 16, 16); q.addColorStop(0, '#fff'); q.addColorStop(0.35, 'rgba(255,255,255,.95)'); q.addColorStop(0.5, 'rgba(255,255,255,.35)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 32, 32); return new T.CanvasTexture(c); }
+  function dot(){ T = T || window.THREE; var c = document.createElement('canvas'), g; c.width = c.height = 32; g = c.getContext('2d'); var q = g.createRadialGradient(16, 16, 0, 16, 16, 16); q.addColorStop(0, '#fff'); q.addColorStop(0.35, 'rgba(255,255,255,.95)'); q.addColorStop(0.5, 'rgba(255,255,255,.35)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 32, 32); return new T.CanvasTexture(c); }
   function points(n, size){   // 점 크기는 화각을 모르므로 C.pt(이 카메라의 배율)를 곱해 실제 크기(wu)로 맞춘다
     size *= C.pt; var g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('color', new T.BufferAttribute(new Float32Array(n * 3), 3)); var m = new T.Points(g, new T.PointsMaterial({ size: size, map: dot(), vertexColors: true, transparent: true, depthWrite: false })); m.frustumCulled = false; m.renderOrder = 6; return m; }
   function lights(){
@@ -177,5 +177,5 @@
     var b = 0.17 + Math.max(0, Math.sin(t * 2.2)) * 0.17; find.st.scale.set(b, b, 1); find.st.position.set(0.14, 0.42 + Math.sin(t * 1.3) * 0.03, 0); find.st.material.rotation = t * 0.5;
     if (find.go){ if (near() < 0.75) got(); else if (t > find.go) find.go = 0; }
   }
-  window.V4TODAY = { init: init, tick: tick, tap: tap, info: function(){ return { day: D, find: find && [find.id, find.x, find.z], live: live.length }; }, next: function(){ shift = (shift + 1) % 8; show(); C.toast((shift ? D.key.slice(5).replace('-', '/') + ' 미리 보기: ' : '오늘: ') + line().replace(/^오늘은 /, ''), 3200); return D.key; }, refresh: function(){ if (C) show(); }, label: function(){ return shift && D ? D.key.slice(5).replace('-', '/') : '오늘'; } };
+  window.V4TODAY = { init: init, dot: dot, tick: tick, tap: tap, info: function(){ return { day: D, find: find && [find.id, find.x, find.z], live: live.length }; }, next: function(){ shift = (shift + 1) % 8; show(); C.toast((shift ? D.key.slice(5).replace('-', '/') + ' 미리 보기: ' : '오늘: ') + line().replace(/^오늘은 /, ''), 3200); return D.key; }, refresh: function(){ if (C) show(); }, label: function(){ return shift && D ? D.key.slice(5).replace('-', '/') : '오늘'; } };
 })();
