@@ -255,20 +255,6 @@ var DEFS = [
   "sub": "Mixamo · Feminine Walk Forward"
  },
  {
-  "key": "Standing_Walk_Forward",
-  "kind": "walk",
-  "src": "cand",
-  "name": "Standing Walk Forward",
-  "sub": "Mixamo · Walking Forwards"
- },
- {
-  "key": "Sad_Walk",
-  "kind": "walk",
-  "src": "cand",
-  "name": "Sad Walk",
-  "sub": "Mixamo · Walking Forward In A Sad Disposition"
- },
- {
   "key": "Swagger_Walk",
   "kind": "walk",
   "src": "cand",
@@ -283,27 +269,6 @@ var DEFS = [
   "sub": "Mixamo · Male Strut Walk"
  },
  {
-  "key": "Old_Man_Walk",
-  "kind": "walk",
-  "src": "cand",
-  "name": "Old Man Walk",
-  "sub": "Mixamo · Slow Old Man Shuffle Walk"
- },
- {
-  "key": "Sneak_Walk",
-  "kind": "walk",
-  "src": "cand",
-  "name": "Sneak Walk",
-  "sub": "Mixamo · Male Ninja Sneak Walk"
- },
- {
-  "key": "Zombie_Walk",
-  "kind": "walk",
-  "src": "cand",
-  "name": "Zombie Walk",
-  "sub": "Mixamo · Zombie Walking"
- },
- {
   "key": "Dwarf_Walk",
   "kind": "walk",
   "src": "cand",
@@ -311,48 +276,11 @@ var DEFS = [
   "sub": "Mixamo · Male Dwarf Walk Forward"
  },
  {
-  "key": "Orc_Walk",
-  "kind": "walk",
-  "src": "cand",
-  "name": "Orc Walk",
-  "sub": "Mixamo · Male Orc Walk Forward"
- },
- {
   "key": "Mutant_Walking",
   "kind": "walk",
   "src": "cand",
   "name": "Mutant Walking",
   "sub": "Mixamo · Mutant Brutal Walk"
- },
- {
-  "key": "Drunk_Walk",
-  "kind": "walk",
-  "src": "cand",
-  "name": "Drunk Walk",
-  "sub": "Mixamo · Drunk Walk Forward"
- },
- {
-  "key": "Injured_Walking",
-  "kind": "walk",
-  "src": "cand",
-  "name": "Injured Walk",
-  "sub": "Mixamo · Walking With Arm Injury",
-  "gap": 6.28
- },
- {
-  "key": "Holding_Walk",
-  "kind": "walk",
-  "src": "cand",
-  "name": "Holding Walk",
-  "sub": "Mixamo · Holding An Object While Walking",
-  "gap": 11.47
- },
- {
-  "key": "Walk_With_Briefcase",
-  "kind": "walk",
-  "src": "cand",
-  "name": "Walk With Briefcase",
-  "sub": "Mixamo · Male Walk With Briefcase"
  },
  {
   "key": "Walking_With_Shopping_Bag",
@@ -388,14 +316,6 @@ var DEFS = [
   "src": "cand",
   "name": "Male Brutal Walk",
   "sub": "Mixamo · Male Brutal Walk"
- },
- {
-  "key": "Walking_22",
-  "kind": "walk",
-  "src": "cand",
-  "name": "Male Careful Walk",
-  "sub": "Mixamo · Male Careful Walk",
-  "gap": 9.11
  },
  {
   "key": "Running_4",
@@ -468,13 +388,6 @@ var DEFS = [
   "sub": "Mixamo · Standard Sprint"
  },
  {
-  "key": "Standing_Sprint_Forward",
-  "kind": "run",
-  "src": "cand",
-  "name": "Standing Sprint Forward",
-  "sub": "Mixamo · Sprinting Forward"
- },
- {
   "key": "Two_Cycle_Sprint",
   "kind": "run",
   "src": "cand",
@@ -526,41 +439,18 @@ var DEFS = [
   "gap": 5.83
  },
  {
-  "key": "Mutant_Run",
-  "kind": "run",
-  "src": "cand",
-  "name": "Mutant Run",
-  "sub": "Mixamo · Mutant Running"
- },
- {
   "key": "Drunk_Run_Forward",
   "kind": "run",
   "src": "cand",
   "name": "Drunk Run Forward",
   "sub": "Mixamo · Running Forward While Drunk"
- },
- {
-  "key": "Injured_Run",
-  "kind": "run",
-  "src": "cand",
-  "name": "Injured Run",
-  "sub": "Mixamo · Injured Running",
-  "gap": 5.23
- },
- {
-  "key": "__run_now",
-  "kind": "run",
-  "src": "pack",
-  "name": "구 Run (X자·제외됨)",
-  "sub": "anim_pack.glb Run · 비교 참고용 (본 게임 제외)"
  }
 ];
 (function(){
   'use strict';
-  var V = '1229a';
+  var V = '1230a';
   var CAND_URL = 'run_candidates/candidates.glb?v=' + V;
   var OUTFIT_DIR = '../assets/chars/';
-  var PACK_URL = '../assets/anim/anim_pack.glb?v=' + V;
 
   /* 의상 6벌 — world3d-v4/assets/chars/ 와 같은 파일(world3d-test/assets/chars/ 사본), 전부 25본 mixamorig + Idle·Walk */
   var OFFS = [
@@ -574,9 +464,9 @@ var DEFS = [
   var outfitIdx = 0, outfitCache = {}, outfitLoading = {};      /* outfitIdx = 화면에 적용된 의상 · 캐시는 그 1벌만 */
   var outfitTarget = 0, outfitBusy = false, outfitDebounce = null;
 
-  /* ---------- 강아지: FeralMotion Labrador 19동작 → 견종별 리타게팅(RT_*) + 견종 원본 9클립 = 28클립 · ◀ 견종 ▶ 7종 ---------- */
+  /* ---------- 강아지: FeralMotion Labrador 리타게팅(RT_*) + 견종 원본(Walk·Jump·Sleep·Belly) · 파일엔 28클립 · ◀ 견종 ▶ 19종(7종 + ITHappy 전용 12종) ---------- */
   var DOG_DIR = 'dogs/';
-  var DOG_V = 'sf13';
+  var DOG_V = 'sf16';
   var DOG_BREEDS = [
     { key: 'baekgu', name: '백구', file: 'baekgu_rt19.glb', rebased: false },
     { key: 'hwanggu', name: '황구', file: 'hwanggu_rt19.glb', rebased: false },
@@ -584,25 +474,33 @@ var DEFS = [
     { key: 'welsh_corgi', name: '웰시코기', file: 'welsh_corgi_rt19.glb', rebased: true },
     { key: 'bichon', name: '비숑', file: 'bichon_rt19.glb', rebased: true },
     { key: 'cat_cheese', name: '치즈냥', file: 'cat_cheese_rt19.glb', rebased: true },
-    { key: 'husky_malamute', name: '허스키·말라뮤트', file: 'husky_malamute_rt19.glb', rebased: true }
+    { key: 'husky_malamute', name: '허스키·말라뮤트', file: 'husky_malamute_rt19.glb', rebased: true },
+    /* 본 게임 pets16 몸 12종 — ITHappy 모션만(ithOnly · <키>_ith.glb), 고를 때만 불러옴 */
+    { key: 'golden_retriever', name: '골든 리트리버', ithOnly: true },
+    { key: 'pyrenees_chow', name: '피레니즈', ithOnly: true },
+    { key: 'mix_large_floppy', name: '믹스 L(늘어진 귀)', ithOnly: true },
+    { key: 'mix_med_floppy', name: '믹스 M(늘어진 귀)', ithOnly: true },
+    { key: 'mix_med_semiprick', name: '믹스 M(반쯤 선 귀)', ithOnly: true },
+    { key: 'mix_med_prick', name: '믹스 M(선 귀)', ithOnly: true },
+    { key: 'mix_small', name: '믹스 S', ithOnly: true },
+    { key: 'mix_small_prick', name: '믹스 S(선 귀)', ithOnly: true },
+    { key: 'maltese', name: '말티즈', ithOnly: true },
+    { key: 'pome_spitz', name: '포메', ithOnly: true },
+    { key: 'poodle', name: '푸들', ithOnly: true },
+    { key: 'papillon', name: '파피용', ithOnly: true }
   ];
   var DOG_URL = DOG_DIR + DOG_BREEDS[0].file + '?v=' + DOG_V;
-  /* 황금 레시피: Walk = 원본 Walk(기본), RT_Walk 비권장·숨김 / Gallop = 황구 RT_Gallop 기준(황금), 원본 Gallop 숨김 */
+  /* 황금 레시피: Walk = 원본 Walk(기본) / Gallop = 황구 RT_Gallop 기준(황금).
+     수정 전후 두 벌이던 Trot·Sniff·Idle·Sit 은 RT(수정본)만 · Jump 는 견종별로 나은 쪽 하나만(hideOn) */
   var DOG_DEFS = [
     { key: 'Walk', g: 'move', golden: true, name: 'Walk · 원본 (기본)' },
-    { key: 'RT_Walk', g: 'move', rt: true, hide: true, name: 'Walk · 래브라도 RT (비권장)' },
     { key: 'RT_Trot', g: 'move', rt: true, name: 'Trot · 래브라도 RT' },
-    { key: 'Trot', g: 'move', name: 'Trot · 원본' },
     { key: 'RT_Gallop', g: 'move', rt: true, golden: true, name: 'Gallop · 황금 (황구 RT)' },
-    { key: 'Gallop', g: 'move', hide: true, name: 'Gallop · 원본 (제외)' },
     { key: 'RT_Sniff', g: 'move', rt: true, name: 'Sniff · 래브라도 RT' },
-    { key: 'Sniff', g: 'move', name: 'Sniff · 원본' },
     { key: 'RT_Idle', g: 'act', rt: true, name: 'Idle · 래브라도 RT' },
-    { key: 'Idle', g: 'act', name: 'Idle · 원본' },
     { key: 'RT_Sit', g: 'rest', rt: true, name: 'Sit · 래브라도 RT' },
-    { key: 'Sit', g: 'rest', name: 'Sit · 원본' },
-    { key: 'RT_Jump', g: 'act', rt: true, name: 'Jump · 래브라도 RT' },
-    { key: 'Jump', g: 'act', name: 'Jump · 원본' },
+    { key: 'RT_Jump', g: 'act', rt: true, hideOn: ['dachshund', 'husky_malamute'], name: 'Jump · 래브라도 RT' },
+    { key: 'Jump', g: 'act', hideOn: ['baekgu', 'hwanggu', 'welsh_corgi', 'bichon', 'cat_cheese'], name: 'Jump · 원본' },
     { key: 'RT_Sit_Idle', g: 'rest', rt: true, name: 'Sit Idle · 래브라도 RT' },
     { key: 'RT_Lie', g: 'rest', rt: true, name: 'Lie Down · 래브라도 RT' },
     { key: 'RT_Lie_Idle', g: 'rest', rt: true, name: 'Lie Idle · 래브라도 RT' },
@@ -620,22 +518,22 @@ var DEFS = [
   ];
   /* ITHappy Pets Mini 리타겟 클립 — 별도 파일 <견종>_ith.glb 에만 있음(ITHappy 탭 전용). on: 'dog' = 고양이 제외 · 'cat' = 고양이만 */
   var ITH_DEFS = [
-    { key: 'ITH_Idle', g: 'ith', name: 'ITHappy Idle' },
-    { key: 'ITH_Walk', g: 'ith', name: 'ITHappy Walk' },
-    { key: 'ITH_Run', g: 'ith', name: 'ITHappy Run' },
-    { key: 'ITH_Sit', g: 'ith', name: 'ITHappy Sit' },
-    { key: 'ITH_Lie', g: 'ith', on: 'dog', name: 'ITHappy Lie' },
-    { key: 'ITH_LieHappy', g: 'ith', on: 'dog', name: 'ITHappy Lie Happy' },
-    { key: 'ITH_Sleep', g: 'ith', on: 'dog', name: 'ITHappy Sleep' },
-    { key: 'ITH_Bark', g: 'ith', on: 'dog', name: 'ITHappy Bark' },
-    { key: 'ITH_AskToPlay', g: 'ith', on: 'dog', name: 'ITHappy Ask to Play' },
-    { key: 'ITH_Flip', g: 'ith', on: 'dog', name: 'ITHappy Flip' },
-    { key: 'ITH_GivePaw', g: 'ith', on: 'dog', name: 'ITHappy Give Paw' },
-    { key: 'ITH_Turn', g: 'ith', on: 'dog', name: 'ITHappy Turn' },
-    { key: 'ITH_Stretch', g: 'ith', on: 'cat', name: 'ITHappy Stretch' }
+    { key: 'ITH_Idle', g: 'ith', grp: 'act', name: 'ITHappy Idle' },
+    { key: 'ITH_Walk', g: 'ith', grp: 'move', name: 'ITHappy Walk' },
+    { key: 'ITH_Run', g: 'ith', grp: 'move', name: 'ITHappy Run' },
+    { key: 'ITH_Sit', g: 'ith', grp: 'rest', name: 'ITHappy Sit' },
+    { key: 'ITH_Lie', g: 'ith', grp: 'rest', on: 'dog', name: 'ITHappy Lie' },
+    { key: 'ITH_LieHappy', g: 'ith', grp: 'rest', on: 'dog', name: 'ITHappy Lie Happy' },
+    { key: 'ITH_Sleep', g: 'ith', grp: 'rest', on: 'dog', name: 'ITHappy Sleep' },
+    { key: 'ITH_Bark', g: 'ith', grp: 'act', on: 'dog', name: 'ITHappy Bark' },
+    { key: 'ITH_AskToPlay', g: 'ith', grp: 'act', on: 'dog', name: 'ITHappy Ask to Play' },
+    { key: 'ITH_Flip', g: 'ith', grp: 'act', on: 'dog', name: 'ITHappy Flip' },
+    { key: 'ITH_GivePaw', g: 'ith', grp: 'act', on: 'dog', name: 'ITHappy Give Paw' },
+    { key: 'ITH_Turn', g: 'ith', grp: 'move', on: 'dog', name: 'ITHappy Turn' },
+    { key: 'ITH_Stretch', g: 'ith', grp: 'act', on: 'cat', name: 'ITHappy Stretch' }
   ];
   /* 모션 소스: 'rt19' = <견종>_rt19.glb(기존 28클립) · 'ith' = <견종>_ith.glb */
-  function dogSrcOf(g){ return g === 'ith' ? 'ith' : 'rt19'; }
+  function dogSrcOf(b, g){ return (b.ithOnly || g === 'ith') ? 'ith' : 'rt19'; }
   function dogFile(b, src){ return src === 'ith' ? b.key + '_ith.glb' : b.file; }
   function dogSrcKey(b, src){ return b.key + '|' + src; }
   function dogSrcDefs(b, src){
@@ -644,10 +542,13 @@ var DEFS = [
     return ITH_DEFS.filter(function(d){ return !d.on || d.on === kind; });
   }
   function dogListFor(g){
-    return dogSrcDefs(DOG_BREEDS[breedIdx], dogSrcOf(g)).filter(function(d){ return !d.hide && (g === 'all' || d.g === g); });
+    var bk = DOG_BREEDS[breedIdx].key;
+    return dogSrcDefs(DOG_BREEDS[breedIdx], dogSrcOf(DOG_BREEDS[breedIdx], g)).filter(function(d){
+      return !d.hide && !(d.hideOn && d.hideOn.indexOf(bk) >= 0) && (g === 'all' || d.g === g || d.grp === g);
+    });
   }
   var DOG_SUB_DETAIL = {
-    RT_Walk: ' (FeralMotion Labrador)', RT_Sit: ' · 선 자세에서 앉기', RT_Jump: ' · 제자리(루트 무빙 제거)',
+    RT_Sit: ' · 선 자세에서 앉기', RT_Jump: ' · 제자리(루트 무빙 제거)',
     RT_Sit_Idle: ' · 앉아서 대기', RT_Lie: ' · Sit 끝 자세에서 엎드리기', RT_Lie_Idle: ' · 엎드려 대기',
     RT_Play_Bow: ' · 놀이 청하기', RT_Shake: ' · 몸 털기', RT_Bark: ' · 머리·목 위주(리그에 턱뼈 없음)',
     RT_Jump_Running: ' · 제자리(루트 무빙 제거)', RT_Death_Slow: ' · 천천히 쓰러짐', RT_Death_Fast: ' · 빠르게 쓰러짐'
@@ -658,7 +559,7 @@ var DEFS = [
     if (def.key === 'Walk') return '황금 레시피 · 원본 걷기 (기본) · ' + b.name + ' 원본 클립';
     if (def.key === 'RT_Gallop') return '황금 레시피 · 황구 RT_Gallop → ' + b.name + ' 지면 접지';
     if (def.rt) return '래브라도 → ' + b.name + ' 리타게팅' + (DOG_SUB_DETAIL[def.key] || '');
-    if (b.rebased && !(def.key === 'Walk' || def.key === 'Trot' || def.key === 'Gallop' || def.key === 'Idle')) return '백구 원본 → ' + b.name + ' 체형 비율 보정';
+    if (b.rebased && def.key !== 'Walk') return '백구 원본 → ' + b.name + ' 체형 비율 보정';
     return b.name + ' 원본 클립';
   }
 
@@ -685,7 +586,7 @@ var DEFS = [
 
   var renderer = null, scene = null, camera = null;
   var holder = null, outfitGltf = null, outfitScene = null, mixer = null;
-  var candGltf = null, packGltf = null;
+  var candGltf = null;
   var bones = {};
   var actions = {};
   var shadow = null;
@@ -1025,7 +926,7 @@ var DEFS = [
   /* ---------- 카메라 자동 맞춤 (뼈 위치 기준) ---------- */
   function computeFit(){
     var box = new THREE.Box3(); var v = new THREE.Vector3();
-    var probeActions = [actions['__walk_now'], actions['Running_4'] || actions['__run_now']].filter(Boolean);
+    var probeActions = [actions['__walk_now'], actions['Running_4']].filter(Boolean);
     var wasFrozen = frozen, wasCur = current;
     frozen = true;
     probeActions.forEach(function(a){
@@ -1247,10 +1148,11 @@ var DEFS = [
   function setDogFilter(g){
     if (g !== 'all' && g !== 'move' && g !== 'rest' && g !== 'act' && g !== 'ith') return;
     if (g === 'ith' && !state.ready) return;
-    var wasSrc = dogSrcOf(dogFilterTarget);
+    var tb = DOG_BREEDS[breedTarget];
+    var wasSrc = dogSrcOf(tb, dogFilterTarget);
     dogFilterTarget = g;
     paintDogFilter(g);
-    if (dogSrcOf(g) !== dogSrc){ breedQueue(); return; }   /* 다른 소스 파일이 필요 → 로드가 끝나면 applyBreed 가 목록을 바꿈 */
+    if (dogSrcOf(tb, g) !== dogSrc){ breedQueue(); return; }   /* 다른 소스 파일이 필요 → 로드가 끝나면 applyBreed 가 목록을 바꿈 */
     if (wasSrc !== dogSrc) breedQueue();                   /* 기다리던 소스 전환을 취소 */
     dogFilter = g;
     dList = dogListFor(g);
@@ -1327,7 +1229,7 @@ var DEFS = [
       }
     });
   }
-  function breedWanted(t, src){ return t === breedTarget && src === dogSrcOf(dogFilterTarget); }
+  function breedWanted(t, src){ return t === breedTarget && src === dogSrcOf(DOG_BREEDS[t], dogFilterTarget); }
   function breedSettled(){ return breedWanted(breedIdx, dogSrc); }      /* 고른 견종·소스가 이미 화면에 있음 */
   function breedFail(t, src, b, why){
     state.clipErrors.push('breed ' + dogSrcKey(b, src) + ': ' + why);
@@ -1340,7 +1242,7 @@ var DEFS = [
   function breedPump(){
     if (breedBusy || breedDebounce) return;
     if (breedSettled()){ paintBreedUI(DOG_BREEDS[breedIdx], false); return; }
-    breedStartLoad(breedTarget, dogSrcOf(dogFilterTarget));
+    breedStartLoad(breedTarget, dogSrcOf(DOG_BREEDS[breedTarget], dogFilterTarget));
   }
   function setBreed(i){
     var n = DOG_BREEDS.length;
@@ -1424,14 +1326,7 @@ var DEFS = [
     if (walkClip) actions['__walk_now'] = mixer.clipAction(walkClip);
     else state.clipErrors.push('native Walk not found');
 
-    /* 기준 2: anim_pack Run */
-    try {
-      var packClips = retargetAnimPack(packGltf, outfitGltf);
-      if (packClips['Run']) actions['__run_now'] = mixer.clipAction(packClips['Run']);
-      else state.clipErrors.push('pack Run not found');
-    } catch (e){ state.clipErrors.push('pack retarget: ' + (e && e.message || e)); }
-
-    /* 후보 클립 (50) */
+    /* 후보 클립 · 현재 Run(Running_4) 포함 */
     var candClips = null;
     try { candClips = retargetAnimPack(candGltf, outfitGltf); }
     catch (e){ state.clipErrors.push('cand retarget: ' + (e && e.message || e)); }
@@ -1562,6 +1457,13 @@ var DEFS = [
     return { key: 'human|' + o.key + '|' + curDef.key, mode: 'human', k: o.key, kn: o.name, c: curDef.key, cn: hn, label: o.name + ' / ' + hn };
   }
 
+  /* 지금 페이지에 있는 클립인지 — 목록에서 빠진 클립의 옛 체크는 개수·복사에서 제외 */
+  function qaClipKnown(m, c){
+    var defs = m === 'human' ? DEFS : DOG_DEFS.concat(ITH_DEFS);
+    for (var i = 0; i < defs.length; i++) if (defs[i].key === c && !defs[i].hide) return true;
+    return false;
+  }
+
   function qaLoad(){
     try {
       var raw = localStorage.getItem(QA_KEY);
@@ -1578,6 +1480,7 @@ var DEFS = [
         var m = (x.m === 'human' || x.m === 'dog') ? x.m : '';
         if (!m) return;
         if (!new RegExp('^' + m + '\\|[^|]+\\|').test(k)) return;   /* 대상(의상·견종) 키 없는 옛 항목은 버림 */
+        if (!qaClipKnown(m, String(x.c || ''))){ migrated = true; return; }   /* 목록에서 빠진 클립 */
         var s = +x.s || 0; if (s > maxSeq) maxSeq = s;
         items[k] = { r: kind, m: m, k: String(x.k || ''), kn: String(x.kn || ''), c: String(x.c || ''), cn: String(x.cn || ''), s: s };
       });
@@ -1738,9 +1641,9 @@ var DEFS = [
     _v1 = new THREE.Vector3(); _v2 = new THREE.Vector3(); _v3 = new THREE.Vector3();
     var t0 = performance.now();
 
-    Promise.all([loadGLB(OUTFIT_DIR + OFFS[0].file + '?v=' + V), loadGLB(CAND_URL), loadGLB(PACK_URL), loadGLB(DOG_URL)]).then(function(res){
+    Promise.all([loadGLB(OUTFIT_DIR + OFFS[0].file + '?v=' + V), loadGLB(CAND_URL), loadGLB(DOG_URL)]).then(function(res){
       outfitCache[OFFS[0].key] = res[0];
-      candGltf = res[1]; packGltf = res[2];
+      candGltf = res[1];
       attachOutfit(res[0]);
 
       state.loadMs = Math.round(performance.now() - t0);
@@ -1751,12 +1654,12 @@ var DEFS = [
       show(0); /* computeFit 후 첫 후보 다시 재생 */
       paintOutfitUI(OFFS[0], false);
       /* 강아지 탭 준비(사람 탭으로 시작 — 화면에는 숨김) */
-      dogCache[dogSrcKey(DOG_BREEDS[0], dogSrc)] = res[3];
-      setupDog(res[3]);
-      keepRefTimes(res[3]);
-      mountBreed(res[3]);
+      dogCache[dogSrcKey(DOG_BREEDS[0], dogSrc)] = res[2];
+      setupDog(res[2]);
+      keepRefTimes(res[2]);
+      mountBreed(res[2]);
       computeDogFit();
-      dList = DOG_DEFS.filter(function(d){ return !d.hide; });
+      dList = dogListFor('all');
       dCurDef = dList[0];
       breedIdx = 0; breedTarget = 0;
       paintBreedUI(DOG_BREEDS[0], false);

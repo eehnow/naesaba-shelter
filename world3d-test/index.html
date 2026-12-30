@@ -5287,7 +5287,7 @@
   // ============================================================
   // characters (binary GLB, replaceable asset files)
   // ============================================================
-  var ASSET_V = '3.6.0';   // v3.6 (2026-12-25): 16체형 리깅 · 이로치 v2 · 동숲 오브제 8 · 클레이 질감 6 · 2D 라벨 도면
+  var ASSET_V = '3.6.2';   // v3.6 (2026-12-25): 16체형 리깅 · 이로치 v2 · 동숲 오브제 8 · 클레이 질감 6 · 2D 라벨 도면
   /* v4.9: 백그라운드 → 복귀 때 Chrome 이 잠깐 끊는 소켓 때문에 생기는 'Failed to fetch' 대응 —
      실패하면 800ms → 1800ms 간격으로 2번 더 조용히 다시 시도한다 · 탭이 숨김/오프라인이면 돌아올 때까지 기다렸다 시도 */
   function v49Sleep(ms){ return new Promise(function(res){ setTimeout(res, ms); }); }
@@ -5318,7 +5318,7 @@
     });
   }
   function loadGLB(url, ver){
-    var u = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'v=' + (ver || ((url && url.indexOf('pets_fix/') >= 0) ? 'sf2' : ASSET_V));   // 1단계 대개편: 동물 수정본(pets_fix/)은 ?v=sf2 · 나머지는 ASSET_V
+    var u = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'v=' + (ver || ((url && url.indexOf('pets_fix/') >= 0) ? 'sf3' : ASSET_V));   // 1단계 대개편: 동물 수정본(pets_fix/)은 ?v=sf3 · 나머지는 ASSET_V
     function once(){
       return new Promise(function(resolve, reject){
         var loader = new THREE.GLTFLoader();
@@ -11833,6 +11833,8 @@ cat:[
   //   · 나무(일반/전설): 1칸에 1그루 초대형 (일반 1.35~1.75 wu · 전설 2.2~2.6 wu)
   //   · 중형 작물: 2×2 ~ 4×4 · 작은 꽃·허브·딸기: 4×4 ~ 5×5 · 전설 꽃·작물: 2×2~3×3
   var V36PLANTGEO = {};
+  /* 2026-12-30: 모델을 가볍게 바꾼 종 — 한 칸에 심는 줄 수는 예전에 보이던 그대로 고정 (가벼워졌다고 빽빽해지지 않게) */
+  var V36GRID_KEEP = { stage_3_bud: 1, crop_rice: 2, crop_strawberry: 2, flower_freesia: 3, flower_lavender: 3, flower_peony: 3 };
   function v36PlantTpl(key, gltf){
     if (V36PLANTGEO[key]) return V36PLANTGEO[key];
     var src = null; gltf.scene.updateMatrixWorld(true);
@@ -11885,6 +11887,7 @@ cat:[
         var tris0 = tp.geo.index ? (tp.geo.index.count / 3) : ((tp.geo.attributes.position ? tp.geo.attributes.position.count : 0) / 3);
         var budget = stage === 3 ? 170000 : 200000;
         var maxN = Math.max(1, Math.floor(Math.sqrt(Math.max(1, Math.floor(budget / Math.max(1, tris0))))));
+        if (V36GRID_KEEP[key]) maxN = Math.min(maxN, V36GRID_KEEP[key]);
         if (N > maxN) N = maxN;
         var count = N * N;
         var inst = new THREE.InstancedMesh(tp.geo, tp.mat, count);
@@ -13115,7 +13118,7 @@ cat:[
   function v37HeroUrl(g, id){ return V37_CHARS_DIR + v37HeroFile(g, id) + '.glb'; }   /* 67번: 24벌 통합 폴더(개별 lazy load — 현재 착장 1벌만) */
   /* 2026-12-26: 하늘색 후드티 여·남 2벌만 교체(293,012 B · 291,448 B) — ASSET_V(3.6.0) 가 그대로라 브라우저가 예전 캐시를 보여 주던 문제.
      이 두 파일의 요청 URL 에만 ?v=261226c 를 붙인다(나머지 hero_v37 22벌은 기존 ?v=3.6.0 유지 — 재다운로드 최소화). */
-  var V37_GLB_VER = { f11_hoodie_skyblue: 'p24f', f07_coverall: 'p24f', m01_hoodie_skyblue: 'p24f', m06_coverall: 'p24f', f_cardigan_mixamo_pbr_lite: 'p24f' };   /* 최종 합류: 24벌 뽀송 마감 + f_cardigan 밑단 보정본 ?v=p24f */
+  var V37_GLB_VER = { m07_overalls_tee: 'p25m', m09_shorts_tee: 'p25m', f11_hoodie_skyblue: 'p24f', f07_coverall: 'p24f', m01_hoodie_skyblue: 'p24f', m06_coverall: 'p24f', f_cardigan_mixamo_pbr_lite: 'p24f' };   /* 최종 합류: 24벌 뽀송 마감 + f_cardigan 밑단 보정본 ?v=p24f */
   function v37HeroVer(g, id){ return V37_GLB_VER[v37HeroFile(g, id)] || 'p24f'; }
   function v37LoadHero(g, id){ return loadGLB(v37HeroUrl(g, id), v37HeroVer(g, id)); }
   function v37HeroHas(g, id){ var L = v37HeroList(g); for (var i = 0; i < L.length; i++) if (L[i][0] === id) return true; return false; }
@@ -13127,7 +13130,7 @@ cat:[
            f_dress  = 원피스(dress) → dress_safe:false 클립(Run·Jump·Sitting·KneelingDown) 스킵
            f_cardigan = 치마(skirt) → skirt_safe:false 클립(Jump·Sitting) 스킵
            나머지 22벌 = 바지(안전) → 전 클립 허용
-       · 리그가 다른 2벌(m07_overalls_tee·m09_shorts_tee · 22뼈 비-mixamorig)은 rig_mismatch 로 자동 스킵(오류 0)
+       · 24벌 모두 mixamorig 25뼈 (m07_overalls_tee·m09_shorts_tee 는 2026-12-30 같은 뼈대로 다시 맞춤). 뼈대가 다른 모델이 오면 rig_mismatch 로 건너뜀(오류 0)
      ============================================================ */
   var V4ANIM = { state: 'idle', pack: null, meta: null, errors: [], oneshot: null, seq: 0, runOn: false, toolSides: null, loadedAt: 0, tried: 0, version: 'p24f' };
   var V4ANIM_CLIPS = {
