@@ -1534,6 +1534,7 @@
     box-shadow: 0 3px 14px rgba(10,22,16,0.18); font-size: 13.5px; font-weight: 800; letter-spacing: -0.02em; text-shadow: var(--p1-ink-sh);
   }
   #v4act-tx { max-width: 100%; padding: 8px 14px; border-radius: 999px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #v4act.one #v4act-tx { pointer-events: auto; cursor: pointer; }   /* 고를 것이 하나면 글씨를 눌러도 된다 */
   #v4act-row { display: flex; gap: 6px; max-width: 100%; }
   #v4act button { appearance: none; -webkit-appearance: none; flex: none; height: 40px; margin: 0; padding: 0 14px; border-radius: 999px; font-family: inherit; white-space: nowrap; pointer-events: auto; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: background .12s ease, transform .08s ease; }
   #v4act button:active { background: rgba(255,255,255,0.34); transform: scale(.96); }
@@ -7386,7 +7387,7 @@ cat:[
       return b || null;
     };
     V4POUR.model = H.model;
-    V4POUR.arm = find('RightArm'); V4POUR.fore = find('RightForeArm'); V4POUR.hand = find('RightHand'); V4POUR.mid = find('RightHandMiddle1');
+    V4POUR.arm = find('RightArm') || find('RightUpperArm'); V4POUR.fore = find('RightForeArm') || find('RightLowerArm'); V4POUR.hand = find('RightHand'); V4POUR.mid = find('RightHandMiddle1');
     return V4POUR;
   }
   function v4Smooth(x){ x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }
@@ -7554,7 +7555,6 @@ cat:[
     var warmTx = ''; try { warmTx = v4BubPoolLine(dog); } catch (eBub) {}
     if (warmTx && (P2.petLines % 2 === 0)) showBubble(dog.key, warmTx, 1900, 'happy');   // v4.16 (47번): v3 따뜻한 멘트 섞어서
     else showBubble(dog.key, lines[P2.petLines], 1800, 'happy');
-    toast((dog.name || '아이') + ' 쓰다듬었어요');
   }
 
   // ------------------------------------------------------------
@@ -13954,7 +13954,7 @@ cat:[
       var a = b.getAttribute('data-rb');
       if (a === 'close'){ v37HideBar(); ROSTER.pinKey = null; ROSTER.pinUntil = 0; return; }
       if (a === 'walk'){ var nm = b.getAttribute('data-name'); var k = V37BAR.k; v37HideBar(); if (k) v35EscortStart(k.id, nm); return; }
-      if (a === 'pet'){ var d = V37BAR.dog; if (d){ petDog(d); } return; }
+      if (a === 'pet'){ var d = V37BAR.dog; if (d) v4TapDog(d); return; }
     });
   }
   function v37UpdateBar(now){
@@ -14607,14 +14607,7 @@ cat:[
     var H = S.human.root.position;
     if (S.pendingWeed){ var w = S.pendingWeed; S.pendingWeed = null; if (w && !w.pulled) v37PullWeed(w, true); }
     if (S.pendingMouse){ var m = S.pendingMouse; S.pendingMouse = null; if (m && m.alive) v37CatchMouse(m, true); }
-    if (S.pendingDog){ var d = S.pendingDog.dog; S.pendingDog = null; if (d && d.root && Math.hypot(H.x - d.root.position.x, H.z - d.root.position.z) < 1.3) petDog(d); }
-    if (S.pendingTreat){   // 13차 ⑤: 간식 — 그새 아이가 자리를 옮겼으면 한 번만 더 따라간다
-      var tr = S.pendingTreat, td = tr.dog; S.pendingTreat = null;
-      if (td && td.root && td.root.parent){
-        if (Math.hypot(H.x - td.root.position.x, H.z - td.root.position.z) < 1.3) v4TreatDog(td);
-        else if (!tr.again && performance.now() < tr.until) v4TreatGo(td, true);
-      }
-    }
+    v4PetArrive();   // 12-30: 쓰다듬기 · 간식
     if (S.pendingGift){ S.pendingGift = null; if (v4GiftDist() < 1.35) v4GiftTapNow(); }   // 13차 ⑧
     if (S.pendingPlot){ var p = S.pendingPlot; S.pendingPlot = null; if (p && p.slot) v37DoPlotAct(p.slot, p.act); }
     if (S.pendingPropAct){ try { v4PropActOnArrive(); } catch (ePa) {} }
@@ -14625,14 +14618,7 @@ cat:[
     ROSTER.dogPin = { dog: d, until: performance.now() + 6000 };
     v37ShowBar(null, d);
     v37BarkFor(d);   // 아이 탭 → 로우파이 울음 (1.5s 쿨다운)
-    if (S.human){
-      var hx = S.human.root.position.x, hz = S.human.root.position.z;
-      var dx = d.root.position.x - hx, dz = d.root.position.z - hz, dd = Math.hypot(dx, dz) || 1;
-      if (dd > 0.6){
-        S.pendingDog = { dog: d, until: performance.now() + 9000 };
-        startTapWalk(d.root.position.x - dx / dd * 0.42, d.root.position.z - dz / dd * 0.42, true);
-      } else petDog(d);
-    }
+    v4PetGo(d, 'pet');
   }
   function v37TapPoop(po){
     if (!po || !po.alive || !S.human) return;
@@ -15068,8 +15054,6 @@ cat:[
       if (S.pendingPlot && now > S.pendingPlot.until){ S.pendingPlot = null; }
       if (S.pendingWeed && S.pendingWeed.pulled) S.pendingWeed = null;
       if (S.pendingMouse && !S.pendingMouse.alive) S.pendingMouse = null;
-      if (S.pendingDog && (!S.pendingDog.dog || !S.pendingDog.dog.root)) S.pendingDog = null;
-      if (S.pendingTreat && now > S.pendingTreat.until && !S.tapActive) S.pendingTreat = null;
       if (S.pendingGift && now > S.pendingGift.until && !S.tapActive) S.pendingGift = null;
     } catch (e4) {}
   }
@@ -16180,7 +16164,7 @@ cat:[
     V4ACT.on = true; V4ACT.text = text; V4ACT.btns = btns || [];
     v4Dom('v4act-tx').textContent = v4ActSay();
     v4Dom('v4act-row').innerHTML = V4ACT.btns.map(function(b, i){ return '<button type="button" data-act="' + i + '">' + escAttr(b[0]) + '</button>'; }).join('');
-    el.hidden = false; void el.offsetWidth; el.classList.add('on'); document.body.classList.add('v4-act-on');
+    el.classList.toggle('one', V4ACT.btns.length === 1); el.hidden = false; void el.offsetWidth; el.classList.add('on'); document.body.classList.add('v4-act-on');
     clearTimeout(V4ACT.timer); V4ACT.timer = setTimeout(v4ActHide, ms || V4ACT.MS);
     return true;
   }
@@ -17178,28 +17162,22 @@ cat:[
     } });
     return true;
   }
-  function v4TreatDog(d){   // 표시만 — 동전·DB·가방 변화 없음
+  function v4NpcTrickStop(d){   // 하던 재주를 접고 바로 대기로 (타이머는 표가 달라 스스로 빠진다)
+    var a = d.current; d.trick = null; d.current = null; if (a) a.fadeOut(0.25);
+    if (d.cur) d.cur.reset().fadeIn(0.25).play();
+  }
+  function v4TreatDog(d){   // 다가갈 수 없는 아이: 표시만 — 동전·DB·가방 변화 없음
     var nm = v4NameSay(d.name) || '아이';
     v4ReactSeq(d, [['hop', 0.9]]);
     showBubble(d.key, '냠냠! 고마워요', 1700, 'happy'); v37BarkFor(d);
     v4Toast(nm + '에게 간식 줬어요', null, 2000, 'vctreat');
     return true;
   }
-  function v4TreatGo(d, again){
-    var H = S.human && S.human.root.position; if (!H) return false;
-    var dx = d.root.position.x - H.x, dz = d.root.position.z - H.z, dd = Math.hypot(dx, dz) || 1;
-    if (!v4EscortMate(d)) v4EscortCancelEarly('treat');   // 14차 ①
-    if (dd <= 0.62 || v4HardBusy()) return v4TreatDog(d);   // 산책 중에는 걸음을 끊지 않고 그 자리에서
-    v4GardenRunStop();
-    S.pendingTreat = { dog: d, until: performance.now() + 9000, again: !!again };
-    if (!startTapWalk(d.root.position.x - dx / dd * 0.42, d.root.position.z - dz / dd * 0.42, true)){ S.pendingTreat = null; return false; }
-    return true;
-  }
   function v4VcDogDo(r){
     var d = v4VcDogFor(r.name); if (!d){ v4Toast('근처에 아이가 없어요', null, 2000, 'vcnone'); return false; }
     var nm = v4NameSay(d.name) || '아이', ga = nm + (v4HasBatchim(nm) ? '이' : '가');
     if (r.kind === 'pet'){ v4GardenRunStop(); v4TapDog(d); return true; }
-    if (r.kind === 'treat') return v4TreatGo(d);
+    if (r.kind === 'treat'){ v4GardenRunStop(); if (!v4EscortMate(d)) v4EscortCancelEarly('treat'); return v4PetGo(d, 'treat') || v4TreatDog(d); }
     if (r.kind === 'sit'){
       if (d === ESCORT.guest || !v4NpcTrick(d, 'Sit', 1200)) v4ReactSeq(d, [['squat', 1.5]]);
       showBubble(d.key, '앉았어요!', 1600, 'happy'); v4Toast(nm + ' 앉아!', null, 2000, 'vcdog');
@@ -17365,7 +17343,7 @@ cat:[
       if (!v4WalkActive()){ V4PICK.next = null; if (v4WalkToggle()) v4ToastDropCare(); v4SyncWalkBtn(); }
       v4WalkAct();
     });
-    v4Dom('v4act').addEventListener('click', function(e){ var b = e.target.closest('[data-act]'); if (b) v4ActTap(+b.getAttribute('data-act')); });
+    v4Dom('v4act').addEventListener('click', function(e){ var b = e.target.closest('[data-act]'); if (b) v4ActTap(+b.getAttribute('data-act')); else if (V4ACT.btns.length === 1 && e.target.id === 'v4act-tx') v4ActTap(0); });
     v4Dom('v4picks').addEventListener('mousedown', function(e){ e.preventDefault(); });
     v4Dom('v4picks').addEventListener('click', function(e){ var b = e.target.closest('[data-pk]'); if (b) v4PickGo(V4PICK.list[+b.getAttribute('data-pk')]); });
     i.addEventListener('input', v4PickRender);
@@ -17504,24 +17482,269 @@ cat:[
     if (v4FeedIsOpen()) return;
     if (!v4EscortMate(d)) v4EscortCancelEarly('pet');   // 14차 ①: 데리러 가는 그 아이가 아니면
     var _escG = (typeof ESCORT !== 'undefined' && ESCORT.guest) ? ESCORT.guest : null;
-    if (v4HardBusy() || d === _escG || d === S.dog){   // v4.20: 산책 중에는 동작(Trick) 대신 가벼운 꼬리 흔들기로 — 목줄 유지
-      if (S.strolling || _escG || v4EscortActive()){ try { v37BarkFor(d); } catch (eB0) {} try { v4ReactPlay(d, 'wag', 1.6); } catch (eR0) {} try { showBubble(d === _escG ? 'guest' : d.key, '기분 좋아!', 1500, 'happy'); } catch (eB1) {} v4Toast((d.name || '아이') + ' 쓰다듬었어요', null, 1800, 'petstroll'); }
-      return;
-    }
     try { v37BarkFor(d); } catch (e) {}
-    if (!S.human) return;
-    var hx = S.human.root.position.x, hz = S.human.root.position.z;
-    var dx = d.root.position.x - hx, dz = d.root.position.z - hz, dd = Math.hypot(dx, dz) || 1;
-    if (dd > 0.62){
-      S.pendingDog = { dog: d, until: performance.now() + 9000 };
-      startTapWalk(d.root.position.x - dx / dd * 0.42, d.root.position.z - dz / dd * 0.42, true);
-      if (d.npc){
-        /* v4.11: NPC 를 멀리서 탭 → 걸어가는 동안 즉시 하단 토스트 1줄 · 도착했을 때 중복 재등장 0 (lastNear 로 잠금) */
+    if (v4PetGo(d, 'pet')){
+      if (d.npc && !S.strolling){   // 걸어가는 동안 피드 안내 1줄 — 다 쓰다듬으면 같은 자리에 '간식 주기'
         var nmN = d.name || '아이';
         V4.lastNear = 'dog:' + (d.key || nmN);
         v4Toast(nmN + ' · 피드 보기 ›', function(){ v4GoFeedByName(nmN); }, 2800, 'dog:' + (d.key || nmN));
       }
-    } else petDog(d);
+      return;
+    }
+    /* 다가갈 수 없을 때(견사 안 · 데리러 가는 중 · 막힌 자리): 그 자리에서 반응만 */
+    if (d.inside) petDog(d);
+    else { v4ReactPlay(d, 'wag', 1.6); showBubble(d === _escG ? 'guest' : d.key, '기분 좋아!', 1500, 'happy'); }
+    v4Toast((d.name || '아이') + ' 쓰다듬었어요', null, 1800, 'petstroll');
+  }
+  /* ---------- 쓰다듬기 · 간식 (12-30) ----------
+     강아지·고양이를 톡 → 아이는 그 자리에서 돌아보며 기다리고, 사람이 머리 옆으로 가서(작은 아이면 쪼그려 앉아) 손으로 머리를 쓸어 준다
+     → '간식 주기' 안내를 톡 하면 간식을 입 앞에 내밀고 아이가 받아 먹는다 (무료 — 동전·저장 변화 없음)
+     · 손은 매 프레임 실제 머리뼈를 따라간다 → 체급·자세가 달라도 닿는다. 걸음은 startTapWalk 한 곳(속도 규칙 공용)
+     · 산책 중에는 들르기(V4DETOUR 'pet')로 잠깐 멈췄다가 그대로 이어서 걷는다 */
+  var V4PET = { cur: null, head: {}, left: [], food: {}, hit: null, DELTA: 0.87, LOW: 0.37, PET_T: 4.3, TREAT_T: 3.4 };
+  var V4PET_UP = new THREE.Vector3(0, 1, 0);
+  function v4PetBad(d){ return !d || !d.root || !d.root.parent || !d.actions || !!d.inside || !!d.room52; }   // 견사·방 안 아이는 벽 너머라 표시만
+  /* 머리 모양 실측(품종마다 1번): 머리뼈에 붙은 정점에서 이마→뒤통수 선 · 입 · 가운데를 머리뼈 기준 좌표로 */
+  function v4PetHead(d){
+    var bone = (v4Rig(d) || {}).head, h = V4PET.head[d.type]; if (!bone || h) return bone ? h : null;
+    d.root.updateMatrixWorld(true);
+    var ry = d.root.rotation.y, sn = Math.sin(ry), cs = Math.cos(ry), v = new THREE.Vector3(), P = [], x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, y0 = 1e9;
+    (d.model || d.root).traverse(function(o){
+      if (!o.isSkinnedMesh || !o.skeleton) return;
+      var bi = {}, n = 0; o.skeleton.bones.forEach(function(b, i){ for (var q = b; q; q = q.parent) if (q === bone){ bi[i] = 1; n++; break; } });
+      if (!n) return;
+      o.skeleton.update();
+      var g = o.geometry.attributes, fn = o.applyBoneTransform ? 'applyBoneTransform' : 'boneTransform', w = new THREE.Vector4(), s = new THREE.Vector4();
+      for (var i = 0; i < g.position.count; i++){
+        w.fromBufferAttribute(g.skinWeight, i); s.fromBufferAttribute(g.skinIndex, i);
+        if ((bi[s.x] ? w.x : 0) + (bi[s.y] ? w.y : 0) + (bi[s.z] ? w.z : 0) + (bi[s.w] ? w.w : 0) < 0.6 * (w.x + w.y + w.z + w.w)) continue;
+        v.fromBufferAttribute(g.position, i); o[fn](i, v); v.applyMatrix4(o.matrixWorld);
+        var dx = v.x - d.root.position.x, dz = v.z - d.root.position.z, X = dx * cs - dz * sn, Z = dx * sn + dz * cs;   // 아이 기준 좌우 · 앞뒤
+        P.push(X, v.y, Z); x0 = Math.min(x0, X); x1 = Math.max(x1, X); z0 = Math.min(z0, Z); z1 = Math.max(z1, Z); y0 = Math.min(y0, v.y);
+      }
+    });
+    if (P.length < 90) return null;
+    var cx = (x0 + x1) / 2, mid = (x1 - x0) * 0.14, N = 9, top = [], i, k;
+    for (k = 0; k < N; k++) top.push(-1e9);
+    for (i = 0; i < P.length; i += 3) if (Math.abs(P[i] - cx) < mid){ k = Math.min(N - 1, ((P[i + 2] - z0) / (z1 - z0) * N) | 0); if (P[i + 1] > top[k]) top[k] = P[i + 1]; }
+    var best = 0; for (k = 1; k < N; k++) if (top[k] > top[best]) best = k;
+    var W = function(X, Y, Z){ return bone.worldToLocal(new THREE.Vector3(d.root.position.x + X * cs + Z * sn, Y, d.root.position.z - X * sn + Z * cs)); }, zAt = function(k){ return z0 + (k + 0.5) / N * (z1 - z0); };
+    var line = [];   // 이마 쪽(정수리 앞 1칸) → 뒤통수 쪽(정수리 뒤 2칸)
+    for (k = Math.min(N - 1, best + 1); k >= Math.max(0, best - 2); k--) if (top[k] > -1e8) line.push(W(cx, top[k], zAt(k)));
+    var mz = -1e9, my = 0; for (i = 0; i < P.length; i += 3) if (Math.abs(P[i] - cx) < mid && P[i + 2] > mz){ mz = P[i + 2]; my = P[i + 1]; }
+    var c = W(cx, (y0 + top[best]) / 2, zAt(best));
+    h = { line: line, mouth: W(cx, my - (my - y0) * 0.35, mz), front: W(cx, my - (my - y0) * 0.35, mz + 0.05), c: c, r: (x1 - x0) / 2 };
+    if (!d.trick && d.type) V4PET.head[d.type] = h;
+    return h;
+  }
+  function v4PetPt(d, p){ var b = d._v4rig.head; b.updateWorldMatrix(true, false); return b.localToWorld(p.clone()); }   // 머리뼈 기준 점 → 지금 월드 자리
+  /* 설 자리: 아이가 사람 쪽으로 반쯤 돌아본 자세(DELTA) 기준으로 머리 옆(간식은 입 앞) — 막혀 있으면 아이 둘레를 돌며 찾는다 */
+  function v4PetPlan(c){
+    var d = c.d, hd = v4PetHead(d), H = S.human.root.position, D = d.root.position.clone(), yaw = d.root.rotation.y; if (!hd) return null;
+    var treat = c.kind === 'treat', pc = v4PetPt(d, treat ? hd.mouth : hd.c), h = Math.max(0.02, Math.hypot(pc.x - D.x, pc.z - D.z)), topY = v4PetPt(d, hd.line[Math.min(1, hd.line.length - 1)]).y;
+    var low = topY < V4PET.LOW, R = treat ? (low ? 0.185 : 0.215) : low ? hd.r * 0.55 + 0.165 : hd.r + 0.14, turn = !d.trick, i, s;
+    var mv = d === ESCORT.guest && MOVE_ON ? Movement.get('dog') : null, br = mv ? mv.frameSpd * mv.frameSpd / 3.8 : 0; D.x += Math.sin(yaw) * br; D.z += Math.cos(yaw) * br;   // 걷던 아이가 멈춰 설 자리
+    var base = Math.atan2(H.x - D.x, H.z - D.z);
+    var tryAt = function(phi, sg){
+      var del = treat ? 0.6 : V4PET.DELTA, psi = yaw, sd = h * Math.sin(del); if (sd > R * 0.95) del = Math.asin(R * 0.95 / h);
+      if (turn) psi = phi - sg * del;
+      var r = h * Math.cos(del) + Math.sqrt(Math.max(0, R * R - h * h * Math.sin(del) * Math.sin(del))), x = D.x + Math.sin(phi) * r, z = D.z + Math.cos(phi) * r;
+      if (NAV.ready && !navReachable(x, z)) return null;
+      var hx = D.x + Math.sin(psi) * h, hz = D.z + Math.cos(psi) * h;
+      for (var q = 0; q < COLL.segs.length; q++){ var g = COLL.segs[q]; if (segCross(x, z, hx, hz, g.ax, g.az, g.bx, g.bz)) return null; }
+      return { x: x, z: z, yaw: psi, side: sg, low: low };
+    };
+    if (!turn){ for (s = 0; s < 2; s++){ var sg0 = (Math.sin(base - yaw) >= 0) === !s ? 1 : -1, p0 = tryAt(yaw + sg0 * V4PET.DELTA, sg0); if (p0) return p0; } return null; }
+    var near = Math.sin(base - yaw) >= 0 ? 1 : -1, off = [0, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6, 2.2, -2.2, 3.1];
+    for (i = 0; i < off.length; i++) for (s = 0; s < 2; s++){ var p = tryAt(base + off[i], s ? -near : near); if (p) return p; }
+    return null;
+  }
+  function v4PetHold(d){   // 기다리는 동안 제자리 — 걷던 동작은 대기로
+    if (d === ESCORT.guest) return;
+    d.tgt = null; d.waitU = Math.max(d.waitU || 0, 600);
+  }
+  function v4PetClip(d, nm){ var a = d.actions && d.actions[nm]; if (!a || d.trick || d === ESCORT.guest || d.cur === a) return; if (d.cur) d.cur.fadeOut(0.2); d.cur = a; a.reset().fadeIn(0.2).play(); }
+  function v4PetGo(d, kind){   // kind = 'pet' | 'treat' · 갈 수 없으면 false
+    if (v4PetBad(d) || !S.human || (ESCORT.guest && !S.strolling) || (S.strolling && !MOVE_ON)) return false;
+    var o = V4PET.cur; if (o && o.d === d && o.kind === kind) return true;   // 같은 아이 연타 = 하던 그대로
+    if (o) v4PetEnd(true);
+    if (kind === 'treat' && d.trick && d.npc) v4NpcTrickStop(d);
+    if (V4_SIT.active) v4SitEnd();
+    var c = { d: d, kind: kind, phase: 'go', t: 0, tries: 0, human: S.human, lean: 0, w: 0 }, p = v4PetPlan(c);
+    if (!p) return false;
+    for (var i = V4_REACT.act.length - 1; i >= 0; i--) if (V4_REACT.act[i].d === d) v4ReactEnd(V4_REACT.act[i], i);
+    V4PET.cur = c; v4PetHold(d);
+    v4PetWalk(c, p);
+    return true;
+  }
+  function v4PetWalk(c, p){
+    c.p = p; c.phase = 'go'; c.t = 0; c.on = false;
+    if (S.strolling){
+      v4StrollDetourGo('pet', c, p.x, p.z);
+      if (c.d === ESCORT.guest && MOVE_ON) Movement.act('pet', { dur: 60, face: { x: c.d.root.position.x + Math.sin(p.yaw), z: c.d.root.position.z + Math.cos(p.yaw) } });
+    } else startTapWalk(p.x, p.z, true);
+    var rt = S.tapRoute, n = rt ? rt.length - 1 : -1;   // 길찾기는 칸(0.12) 가운데에서 끝난다 → 마지막 점만 정확한 자리로
+    if (n >= 0 && Math.hypot(rt[n].x - p.x, rt[n].z - p.z) < 0.3){ rt[n] = { x: p.x, z: p.z }; S.tapGoal = rt[n]; if (S.tapRi === n) S.tapTarget = rt[n]; }
+  }
+  function v4PetArrive(){   // 도착 — 그새 아이가 조금 움직였으면 다시 맞춰 선다(2번까지)
+    var c = V4PET.cur; if (!c || c.phase !== 'go') return;
+    var H = S.human.root.position, p = v4PetPlan(c);
+    if (p && c.tries < 2 && Math.hypot(p.x - H.x, p.z - H.z) > 0.09){ c.tries++; v4PetWalk(c, p); return; }
+    c.phase = 'do'; c.t = 0;
+    var hd = v4PetHead(c.d), gp = v4PetPt(c.d, c.kind === 'treat' ? hd.mouth : hd.c), fa = Math.atan2(gp.x - H.x, gp.z - H.z) + (c.turn = c.p.low ? 0.15 : 0.4);
+    mvFaceTo(H.x + Math.sin(fa), H.z + Math.cos(fa));   // 몸을 살짝 틀어 오른쪽 어깨를 아이 쪽으로 (고개는 아이를 본다)
+    if (V36_TOOL.anim){ V36_TOOL.anim = null; v36HideTools(); if (S.human.model) S.human.model.rotation.x = 0; }   // 심심해서 하던 호미질은 내려놓고
+    var os = c.p.low && v4AnimPlayOnce('PlantAPlant', 60000, { hold: true, force: true, timeScale: 0.001 });   // 무릎 꿇기 = 심기 동작의 첫 자세 · 큰 아이는 선 채로(대기 자세)
+    c.os = os ? V4ANIM.oneshot.id : 0;
+    if (os){ var a = S.human.actions.PlantAPlant; a.stopFading(); a.fadeIn(0.35); }
+  }
+  function v4PetStart(c){   // 둘 다 마주 본 뒤 — 아이 반응 시작
+    c.on = true; c.t = 0;
+    var k = v4ReactPlay(c.d, c.kind === 'treat' ? 'munch' : 'petted', c.kind === 'treat' ? V4PET.TREAT_T : V4PET.PET_T);
+    if (k) k.side = c.p.side;
+    showBubble(c.d === ESCORT.guest ? 'guest' : c.d.key, c.kind === 'treat' ? '킁킁, 맛있는 냄새!' : v4BubIsCat(c.d) ? '그르릉~' : '기분 좋아!', 1800, 'happy');
+  }
+  function v4PetEnd(cancel){
+    var c = V4PET.cur; if (!c) return; V4PET.cur = null;
+    var d = c.d, gst = d === ESCORT.guest;
+    if (c.food) c.food.visible = false;
+    if (c.my != null && c.human.model) c.human.model.position.y = c.my;
+    if (c.os && V4ANIM.oneshot && V4ANIM.oneshot.id === c.os) v4AnimEndOneShot(true);
+    if (gst && MOVE_ON && Movement.actName() === 'pet') Movement.endActs();
+    if (V4DETOUR.active && V4DETOUR.data === c && !cancel) v4DetourResume();
+    if (cancel || !d.root.parent) return;
+    if (!gst) d.waitU = 1200;
+    var key = gst ? 'guest' : d.key, nm = v4NameSay(d.name) || '아이';
+    if (c.kind === 'treat'){
+      v4ReactSeq(d, [['hop', 0.9], ['wag', 1.6]]);
+      showBubble(key, '냠냠! 고마워요', 1700, 'happy'); try { v37BarkFor(d); } catch (eB) {}
+      v4Toast(nm + '에게 간식 줬어요', null, 2000, 'dog:' + (d.key || nm));
+    } else {
+      if (gst || !d.npc) v4ReactPlay(d, 'wag', 1.6); else petDog(d);
+      v4PetAsk(d, nm);
+    }
+  }
+  function v4PetAsk(d, nm){   // 쓰다듬은 뒤 '간식주기' — 누를 때만 준다 (할 일 알약 · 못 띄우는 화면이면 눌리는 토스트)
+    var go = function(){ if (!v4PetGo(d, 'treat')) v4TreatDog(d); }, key = 'dog:' + (d.key || nm);
+    if (typeof v4ActShow === 'function' && v4ActShow(nm + (v4HasBatchim(nm) ? '이가' : '가') + ' 좋아해요', [['간식주기', go]])){ if (V4.toastKey === key) v4HideToast(); return; }
+    if (V4.toastKey && V4.toastKey !== key) v4ToastOff();
+    v4Toast(nm + '에게 간식주기 ›', go, 6000, key);
+  }
+  /* 뼈를 월드 축 기준으로 a 라디안 돌린다 */
+  function v4BoneSpin(b, axis, a){
+    if (!b || !a) return;
+    b.parent.updateWorldMatrix(true, false); b.updateWorldMatrix(false, false);
+    b.getWorldQuaternion(_pq2); _pq1.setFromAxisAngle(axis, a); _pq2.premultiply(_pq1);
+    b.parent.getWorldQuaternion(_pq1); _pq1.invert(); b.quaternion.copy(_pq2.premultiply(_pq1));
+    b.updateWorldMatrix(false, true);
+  }
+  function v4PetBones(){
+    var B = v4PourBones(); if (!B) return null;
+    if (B.petModel !== B.model){ B.petModel = B.model; B.spine = B.head = null; B.shin = []; B.model.traverse(function(o){ if (!o.isBone) return; var n = o.name.replace(/^mixamorig:?/, ''); if (n === 'Spine') B.spine = o; else if (n === 'Head') B.head = o; else if (/^(Left|Right)(LowerLeg|Leg)$/.test(n)) B.shin.push(o); }); }
+    return B.arm && B.fore && B.hand ? B : null;
+  }
+  /* 오른손 바닥을 월드 지점 T 에 댄다: 모자라는 만큼 허리를 숙이고(c.lean) 어깨·팔꿈치를 풀어 맞춘다. 돌려주는 값 = 실제 손바닥 자리 */
+  function v4PetReach(c, B, T, w, dt){
+    var R = S.human.root, ry = R.rotation.y, f = new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry)), rt = new THREE.Vector3(-f.z, 0, f.x);   // rt = 오른쪽
+    v4BoneSpin(B.spine, rt, -c.lean); v4BoneSpin(B.head, rt, c.p.low ? c.lean * 0.55 - 0.12 * w : c.lean * 1.2 - 0.10 * w); v4BoneSpin(B.head, V4PET_UP, -c.turn * 0.8 * w);
+    var A = new THREE.Vector3(), E = new THREE.Vector3(), W = new THREE.Vector3();
+    B.arm.getWorldPosition(A); B.fore.getWorldPosition(E); B.hand.getWorldPosition(W);
+    var a = A.distanceTo(E), b = E.distanceTo(W), palm = b * 0.55;
+    var to = T.clone().sub(A).normalize(), hd = to.clone().addScaledVector(V4PET_UP, -0.25).normalize(), G = T.clone().addScaledVector(hd, -palm);
+    var D = G.clone().sub(A), len = D.length(), miss = len - (a + b) * 0.985; D.normalize();
+    c.lean = Math.max(0, Math.min(c.p.low ? 0.6 : 0.22, c.lean + (w > 0.05 ? miss * 14 : -c.lean * 8) * dt));
+    c.miss = Math.max(0, miss);
+    len = Math.min(len, (a + b) * 0.995);
+    var ca = Math.max(-1, Math.min(1, (a * a + len * len - b * b) / (2 * a * len))), pole = new THREE.Vector3(0, -1, 0).addScaledVector(rt, 0.7); pole.addScaledVector(D, -pole.dot(D)).normalize();
+    var u = D.clone().multiplyScalar(ca).addScaledVector(pole, Math.sqrt(1 - ca * ca));
+    v4AimBone(B.arm, B.fore, u, w);
+    B.fore.getWorldPosition(E);
+    v4AimBone(B.fore, B.hand, A.clone().addScaledVector(D, len).sub(E).normalize(), w);
+    B.fore.getWorldPosition(E); B.hand.getWorldPosition(W);
+    var d0 = W.clone().sub(E).normalize();   // 손은 아래팔 방향으로 뻗어 있다 → 손목만 목표 쪽으로 꺾는다
+    var ax = d0.clone().cross(hd), an = Math.asin(Math.min(1, ax.length())); if (an > 0.01) v4BoneSpin(B.hand, ax.normalize(), Math.min(0.9, an) * w);
+    return W.addScaledVector(d0.lerp(hd, w).normalize(), palm);
+  }
+  /* 간식: 강아지 = 뼈다귀 과자, 고양이 = 물고기 과자 (코드로 만든 작은 모양 1개씩 · 내려받기 0) */
+  function v4PetFood(cat){
+    var k = cat ? 'fish' : 'bone'; if (V4PET.food[k]) return V4PET.food[k];
+    var g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: cat ? '#f2a56b' : '#e0a860', roughness: 0.85, emissive: cat ? '#8a4a20' : '#7a5020', emissiveIntensity: 0.22 });
+    var add = function(geo, x, y, z, sx, sy, sz){ var o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); g.add(o); return o; }, ball = new THREE.SphereGeometry(1, 12, 9);
+    if (cat){
+      add(ball, 0, 0, 0.006, 0.013, 0.019, 0.032);
+      var tail = add(new THREE.CylinderGeometry(0.4, 1, 1, 3), 0, 0, -0.034, 0.02, 0.018, 0.008); tail.rotation.x = Math.PI / 2;
+      var eye = new THREE.MeshBasicMaterial({ color: '#4a2c18' }); [-1, 1].forEach(function(s){ var e = new THREE.Mesh(ball, eye); e.position.set(s * 0.0115, 0.005, 0.022); e.scale.setScalar(0.003); g.add(e); });
+    } else {
+      add(new THREE.CylinderGeometry(1, 1, 1, 10), 0, 0, 0, 0.0105, 0.05, 0.0105).rotation.x = Math.PI / 2;
+      [[-1, -1], [-1, 1], [1, -1], [1, 1]].forEach(function(q){ add(ball, 0, q[0] * 0.0105, q[1] * 0.027, 0.0125, 0.0135, 0.0135); });
+    }
+    g.visible = false; S.scene.add(g);
+    return (V4PET.food[k] = g);
+  }
+  var _petV = new THREE.Vector3();
+  function v4PetTick(dt){   // Movement.tick 다음 — 사람·아이 자리가 정해진 뒤에 손을 맞춘다
+    var L0 = V4PET.left, i;   // 지난 프레임에 덧입힌 자세를 걷어 낸다 (멈춘 동작은 믹서가 뼈를 다시 쓰지 않는다)
+    for (i = 0; i < L0.length; i++) if (v4QuatClose(L0[i].b.quaternion, L0[i].last)) L0[i].b.quaternion.copy(L0[i].base);
+    V4PET.left = [];
+    v4PetGuestHit();
+    var c = V4PET.cur; if (!c) return;
+    var d = c.d, gst = d === ESCORT.guest, R = S.human && S.human.root;
+    if (!d.root.parent || S.human !== c.human || (!gst && ESCORT.guest && !S.strolling)){ v4PetEnd(true); return; }
+    c.t += dt; v4PetHold(d);
+    if (!gst && !d.trick){   // 아이가 제자리에서 사람 쪽으로 돌아본다
+      var df = ((c.p.yaw - d.root.rotation.y + Math.PI * 3) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+      d.root.rotation.y += Math.max(-2.6 * dt, Math.min(2.6 * dt, df));
+      v4PetClip(d, Math.abs(df) > 0.12 ? 'Walk' : 'Idle');
+    }
+    if (c.phase === 'go'){
+      var gone = S.strolling ? V4DETOUR.data !== c : (!S.tapActive || !S.tapGoal || Math.hypot(S.tapGoal.x - c.p.x, S.tapGoal.z - c.p.z) > 0.35);
+      if (gone && c.t > 0.1) v4PetEnd(true);   // 다른 데를 톡 했다
+      return;
+    }
+    if (S.tapActive || P2.water || V36_TOOL.anim || (S.strolling && V4DETOUR.data !== c) || (V4ANIM.oneshot ? V4ANIM.oneshot.id : 0) !== c.os){ v4PetEnd(true); return; }
+    if (!c.on){
+      var ya = c.p.yaw - d.root.rotation.y; if (!d.trick && Math.cos(ya) < 0.97 && c.t < 2) return;   // 아이가 마저 돌아볼 때까지
+      v4PetStart(c);
+    }
+    var treat = c.kind === 'treat', T0 = treat ? V4PET.TREAT_T : V4PET.PET_T, t = c.t, B = v4PetBones(), hd = v4PetHead(d), hb = d._v4rig.head;
+    if (t >= T0 || !B || !hd){ v4PetEnd(false); return; }
+    var kneel = c.p.low && !c.os && B.shin.length === 2;   // 쪼그려 앉는 동작 파일이 안 맞는 옷(멜빵바지 · 반바지): 정강이만 뒤로 접어 무릎을 꿇는다
+    var bones = [B.spine, B.head, B.arm, B.fore, B.hand].concat(kneel ? B.shin : []).filter(Boolean), base = bones.map(function(b){ return b.quaternion.clone(); });
+    if (kneel){
+      var mo = S.human.model, kn = v4Smooth(t / 0.4) * (1 - v4Smooth((t - T0 + 0.4) / 0.4));
+      if (c.my == null) c.my = mo.position.y;
+      mo.position.y = c.my; B.shin[0].updateWorldMatrix(true, false); B.shin[0].getWorldPosition(_petV);
+      mo.position.y = c.my - Math.max(0, _petV.y - R.position.y - 0.035) / R.scale.y * kn; mo.updateMatrixWorld(true);
+      _petV.set(-Math.cos(R.rotation.y), 0, Math.sin(R.rotation.y)); B.shin.forEach(function(b){ v4BoneSpin(b, _petV, -1.45 * kn); });
+    }
+    hb.updateWorldMatrix(true, false);
+    var T = new THREE.Vector3(), out = treat ? 2.5 : T0 - 0.45; c.w = v4Smooth((t - 0.15) / 0.45) * (1 - v4Smooth((t - out) / 0.4));
+    if (treat){
+      T.copy(hd.mouth); hb.localToWorld(T); _petV.copy(hd.front); hb.localToWorld(_petV); _petV.sub(T).normalize();
+      T.addScaledVector(_petV, 0.036 + 0.05 * (1 - v4Smooth((t - 0.5) / 0.4))).addScaledVector(V4PET_UP, -0.012);
+    } else {
+      var cy = Math.max(0, t - 0.5) / 0.95 % 1, dn = cy < 0.62, u = dn ? v4Smooth(cy / 0.62) : 1 - v4Smooth((cy - 0.62) / 0.38), q = u * (hd.line.length - 1), i0 = Math.min(hd.line.length - 1, q | 0), i1 = Math.min(hd.line.length - 1, i0 + 1);   // 쓸어 주고(닿은 채) → 살짝 들어 앞으로
+      T.copy(hd.line[i0]).lerp(hd.line[i1], q - i0); hb.localToWorld(T);
+      _petV.set(R.position.x - T.x, 0, R.position.z - T.z).normalize();
+      var sd = c.p.low ? 0.25 : 0.8;   // 큰 아이는 정수리보다 사람 쪽 옆머리 — 서로 머리가 부딪히지 않게
+      T.addScaledVector(_petV, hd.r * sd); T.y += 0.012 - hd.r * (1 - Math.sqrt(1 - sd * sd)) + (dn ? 0 : 0.022 * Math.sin((cy - 0.62) / 0.38 * Math.PI));
+    }
+    c.T = T; c.palm = v4PetReach(c, B, T, c.w, dt);
+    if (treat){
+      var F = c.food || (c.food = v4PetFood(v4BubIsCat(d))), bite = t < 1.0 ? 1 : t < 1.45 ? 0.7 : t < 1.9 ? 0.4 : 0;
+      F.visible = bite > 0 && c.w > 0.05; F.scale.setScalar(Math.max(0.01, bite) * Math.max(1.05, Math.min(1.7, d.height * 3.4)));
+      F.position.copy(c.palm).addScaledVector(_petV, -0.02); F.position.y += 0.016; F.rotation.y = d.root.rotation.y + Math.PI / 2;
+    }
+    for (i = 0; i < bones.length; i++) V4PET.left.push({ b: bones[i], base: base[i], last: bones[i].quaternion.clone() });
+  }
+  /* 산책 중인 아이도 3D 에서 톡 할 수 있게 — 판정 구 1개를 지금 나온 아이에게 붙인다 */
+  function v4PetGuestHit(){
+    var g = ESCORT.guest, m = V4PET.hit; if (!P2.hitMat) return;
+    if (!m){ m = V4PET.hit = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), P2.hitMat); m.userData.pick = { type: 'dog', ref: null }; P2.pick.push(m); }
+    if (m.userData.pick.ref === (g && g.ready ? g : null)) return;
+    if (m.parent) m.parent.remove(m);
+    m.userData.pick.ref = null;
+    if (g && g.ready){ m.scale.setScalar(Math.max(0.17, g.height * 0.45)); m.position.set(0, g.height * 0.55, 0); g.root.add(m); m.userData.pick.ref = g; }
   }
   /* 똥 치우기 하나로 — 음성·채팅·버튼이 같이 쓴다. 가장 가까운 똥으로 걸어가 치운다(산책 중이면 아이와 같이 들렀다가 산책을 잇는다).
      치울 똥이 없으면 '치울 똥이 없어요' 안내만 하고 false · 하던 일은 그대로 */
@@ -17619,6 +17842,7 @@ cat:[
       }
       if (dogHits.length){
         var dh = _ray.intersectObjects(dogHits, false);
+        if (dh.length > 1){ var _off = function(h){ var o = h.object; o.getWorldPosition(_hitV); return _ray.ray.distanceToPoint(_hitV) / (o.getWorldScale(_petV).x * o.geometry.parameters.radius); }; dh.sort(function(a, b){ return _off(a) - _off(b); }); }   // 겹쳐 있으면 손끝이 몸 가운데에 더 가까운 아이
         if (dh.length && dh[0].object.userData.pick && dh[0].object.userData.pick.ref){
           var v52dref = dh[0].object.userData.pick.ref;
           if (v52dref.room52){ v52TapRoomDog(v52dref); return true; }   // v52: 방 안 아이 → 피드·인사
@@ -18672,7 +18896,7 @@ cat:[
     if (typeof ESCORT !== 'undefined' && ESCORT.phase && ESCORT.phase !== 'idle') return;
     if (typeof V4 !== 'undefined' && (V4.chatOpen || V4.drawerOpen || V4.sheetOpen)) return;
     try { if (v4FeedIsOpen()) return; } catch (eFd0) {}
-    if (V36_TOOL.anim || P2.water) return;   // 12-29: 물 주는 동안 호미·삽 생활 모션 금지(손에 물뿌리개)
+    if (V36_TOOL.anim || P2.water || V4PET.cur) return;   // 12-29: 물 주는 동안 호미·삽 생활 모션 금지(손에 물뿌리개)
     if (V4.drawerOpen || V4.sheetOpen || V4.chatOpen) return;
     try { if (V4OVL.list.some(function(k){ return k !== 'propbar'; })) return; } catch (e0) {}   // 소품 액션 바(propbar)는 생활 모션을 막지 않는다
     if (now < (V36_TOOL.nextIdle || 0)) return;
@@ -19666,6 +19890,16 @@ cat:[
     groom: { dur: 1.8, fn: function(k){ var b = Math.sin(k.tt * 20) * 0.12 * k.e; if (k.r.head){ k.r.head.rotation.x += 0.35 * k.e + b; k.r.head.rotation.y += 0.35 * k.e; } if (k.r.neck) k.r.neck.rotation.x += 0.2 * k.e; if (k.r.lf1) k.r.lf1.rotation.x += -0.35 * k.e; } },
     tailcurl: { dur: 1.6, fn: function(k){ var w = Math.sin(k.tt * 7) * 0.22 * k.e; (k.r.tails || []).forEach(function(t, i){ if (t) t.rotation.z += w * (0.4 + i * 0.2); }); if (k.r.head) k.r.head.rotation.z += w * 0.25; } },
     squat: { dur: 1.5, fn: function(k){ var s = Math.sin(k.tt * Math.PI) * k.e; if (k.r.spine) k.r.spine.rotation.x += 0.15 * s; if (k.r.lb1) k.r.lb1.rotation.x += 0.55 * s; if (k.r.rb1) k.r.rb1.rotation.x += 0.55 * s; if (k.r.lb2) k.r.lb2.rotation.x += -0.45 * s; if (k.r.rb2) k.r.rb2.rotation.x += -0.45 * s; if (k.r.tails[0]) k.r.tails[0].rotation.x += -0.4 * s; } },
+    petted: { dur: 4.3, fn: function(k){   // 쓰다듬는 손 쪽으로 머리를 기대고 꼬리를 살랑
+      var s = (performance.now() - k.t0) / 1000, e = v4Smooth(s / 0.5) * (1 - v4Smooth((s - k.dur / 1000 + 0.5) / 0.5)), y = k.d.root.rotation.y;
+      k.r.tails.forEach(function(t, i){ t.rotation.y += Math.sin(s * 10) * 0.42 * e * (0.55 + i * 0.22); });
+      if (k.r.head){ v4BoneSpin(k.r.head, V4PET_UP, (k.side || 0) * (0.30 + 0.05 * Math.sin(s * 3.2)) * e); v4BoneSpin(k.r.head, _petV.set(-Math.cos(y), 0, Math.sin(y)), (0.10 + 0.05 * Math.sin(s * 6.6)) * e); }
+    } },
+    munch: { dur: 3.4, fn: function(k){   // 간식 냄새를 맡고 → 세 입에 냠냠
+      var s = (performance.now() - k.t0) / 1000, e = v4Smooth(s / 0.4) * (1 - v4Smooth((s - k.dur / 1000 + 0.5) / 0.5)), y = k.d.root.rotation.y, chew = s > 0.95 ? Math.sin(s * 15) * 0.075 : Math.sin(s * 20) * 0.03;
+      k.r.tails.forEach(function(t, i){ t.rotation.y += Math.sin(s * 14) * 0.45 * e * (0.55 + i * 0.22); });
+      if (k.r.head){ v4BoneSpin(k.r.head, V4PET_UP, (k.side || 0) * 0.35 * e); v4BoneSpin(k.r.head, _petV.set(-Math.cos(y), 0, Math.sin(y)), (chew - 0.05) * e); }
+    } },
     spin: { dur: 1.4, fn: function(k){ k.spinYaw = k.tt * Math.PI * 4 * k.e; } }
   };
   function v4QuatClose(a, b){ return Math.abs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w) > 0.99999; }
@@ -19721,7 +19955,7 @@ cat:[
       V4_REACT.next = (now || perf) + 5200 + Math.random() * 5200;
       if (S.controls && ROSTER && ROSTER.npcs && ROSTER.npcs.length && !document.hidden){
         var tgt = S.controls.target, cands = [];
-        ROSTER.npcs.forEach(function(n){ if (!n || !n.model) return; var dd = Math.hypot(n.root.position.x - tgt.x, n.root.position.z - tgt.z); if (dd < 4.5) cands.push(n); });
+        ROSTER.npcs.forEach(function(n){ if (!n || !n.model || (V4PET.cur && V4PET.cur.d === n)) return; var dd = Math.hypot(n.root.position.x - tgt.x, n.root.position.z - tgt.z); if (dd < 4.5) cands.push(n); });
         if (cands.length){
           var a = cands[(Math.random() * cands.length) | 0];
           var isCat = v4BubIsCat(a);
@@ -20221,6 +20455,7 @@ cat:[
           else { v37DoPlotAct(data.slot, data.act); V4DETOUR.workUntil = now + 1600; }
         }
       }
+      else if (k === 'pet') v4PetArrive();   // 12-30: 산책 중 쓰다듬기 · 간식 — 끝나면 v4PetEnd 가 산책을 잇는다
       else if (k === 'weed'){ if (data && !data.pulled) v37PullWeed(data, true); V4DETOUR.workUntil = now + 600; }
       else if (k === 'mouse'){ if (data && data.alive) v37CatchMouse(data, true); V4DETOUR.workUntil = now + 600; }
       else { V4DETOUR.workUntil = now + 200; }
@@ -20229,6 +20464,7 @@ cat:[
   }
   function v4DetourResume(){
     if (!V4DETOUR.active) return;
+    var quiet = V4DETOUR.kind === 'pet';   // 쓰다듬은 뒤에는 '간식 주기' 안내만
     V4DETOUR.active = false; V4DETOUR.kind = ''; V4DETOUR.data = null; V4DETOUR.phase = '';
     S.tapActive = false; S.tapRoute = null; S.tapTarget = null; S.tapHumanSpd = 0;
     S.strollPaused = false;   // 12차 보완: 산책을 이미 그만둔 뒤 detour 가 풀려도 '들르는 중' 표시가 남지 않게
@@ -20243,7 +20479,7 @@ cat:[
         var gdM = (typeof ESCORT !== 'undefined' && ESCORT.guest) ? ESCORT.guest : null;
         if (gdM && gdM.root){ try { Movement.heel(gdM); } catch (eMvH) {} }
         try { S.mode = 'Walk'; applyMode(); updateUI(); } catch (e1) {}
-        try { v4Toast('다시 산책을 이어가요', null, 1500, 'detourback'); } catch (e2) {}
+        try { if (!quiet) v4Toast('다시 산책을 이어가요', null, 1500, 'detourback'); } catch (e2) {}
         return;
       }
       S.strollBlend = 0;
@@ -20291,6 +20527,7 @@ cat:[
        updateStrollMv 의 Movement.heel 한 곳만 기록(같은 프레임에 두 곳이 게스트를 덮어쓰던 1프레임 이중 쓰기 제거). */
     if (V4DETOUR.phase === 'work'){
       var anim = (typeof V36_TOOL !== 'undefined') ? V36_TOOL.anim : null;
+      if (V4PET.cur && V4DETOUR.data === V4PET.cur) return;
       if (v4WorkBusy()) return;                                                  // 3차 모션: 보상 지급까지 끝난 뒤에 산책 재개
       if (MOVE_ON && V4ANIM.oneshot && now <= V4DETOUR.workUntil + 1200) return;  // 심기 모션도 끝까지
       if ((!anim && now >= V4DETOUR.workAt) || now > V4DETOUR.workUntil) v4DetourResume();
@@ -21452,6 +21689,7 @@ cat:[
     updateRain(dt);   // v3.5: 비 입자
     if (typeof v35Update === 'function') v35Update(dt, now);   // v3.5: 로스터 LOD · 목줄 · 동행 · 자연물 · 이름표 · 새 옷
     if (MOVE_ON){ try { Movement.work.tick(dt); Movement.tick(dt); } catch (eMvT) {} }   // 1단계 코어: 사람 → 동행견 순서로 이번 프레임 transform 단일 기록
+    try { v4PetTick(dt); } catch (ePt) { V4PET.cur = null; }   // 12-30: 손이 머리에 닿게 (자리가 정해진 뒤)
     updateTimers(now);
     updateCamRubber(dt);   // v3.4 (#10): 좌우 회전 고무줄 복귀
     var tw = S.cameraTween;
@@ -21906,6 +22144,11 @@ cat:[
             poops: function(){ return P2.poops.filter(function(p){ return p.alive; }).map(function(p){ return { id: p.id, x: p.x, z: p.z }; }); },
             tapPoop: function(id){ var po = null; P2.poops.forEach(function(p){ if (p.alive && (!id || p.id === id)) po = po || p; }); if (po) v4TapPoop(po); return po ? po.id : null; }
           },
+          v4pet: {   // 12-30 확인용: 쓰다듬기 · 간식
+            go: function(key, kind){ var d = key === 'guest' ? ESCORT.guest : null; ROSTER.npcs.forEach(function(n){ if (n.key === key) d = n; }); return kind === 'tap' ? (v4TapDog(d), !!V4PET.cur) : v4PetGo(d, kind || 'pet'); },
+            state: function(){ var c = V4PET.cur; return c ? { key: c.d.key, kind: c.kind, phase: c.phase, t: +c.t.toFixed(2), low: c.p.low, lean: +c.lean.toFixed(3), miss: +(c.miss || 0).toFixed(4), gap: c.palm && c.T ? +c.palm.distanceTo(c.T).toFixed(4) : null, w: +c.w.toFixed(2), tries: c.tries } : null; },
+            stop: function(){ v4PetEnd(true); }, npcs: function(){ return ROSTER.npcs; }
+          },
           v4hyb: {
             info: v4HybInfo,
             guest: function(){ var g = ESCORT.guest; return g ? { type: g.type, hybrid: g.hybrid, clip: g.cur ? g.cur.getClip().name : null, ts: g.cur ? +g.cur.getEffectiveTimeScale().toFixed(3) : 0, actions: Object.keys(g.actions || {}) } : null; },
@@ -21944,6 +22187,7 @@ cat:[
               try { updateFx(dt); } catch (e3) {}
               try { if (typeof v35Update === 'function') v35Update(dt, now); } catch (e4) {}
               try { if (MOVE_ON){ Movement.work.tick(dt); Movement.tick(dt); } } catch (e8) {}   // 1단계 코어: 고정 dt 시뮬도 같은 단일 기록자
+              try { v4PetTick(dt); } catch (e9) { V4PET.cur = null; window.__petErr = String(e9 && e9.stack || e9); }
               try { updateTimers(now); } catch (e5) {}
               try { updateBubbles(now); } catch (e6) {}
               try { if (typeof updateNet === 'function') updateNet(dt); } catch (e7) {}
