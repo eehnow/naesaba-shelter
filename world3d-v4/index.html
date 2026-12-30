@@ -1606,6 +1606,9 @@
     #v4hud #v4-who { padding: 0 6px !important; gap: 2px !important; }
     #v4hud #v4-coin-btn { padding: 0 6px !important; gap: 4px !important; }
   }
+  /* 2026-12-31: 닉네임은 늘 다 보이게 — 동전 알약은 닉네임 아래 둘째 줄로 (동전이 늘어도 닉네임 자리를 뺏지 않는다) */
+  #v4hud .v4hud-left { position: relative; overflow: visible !important; }
+  #v4hud #v4-coin-btn { position: absolute !important; left: 0; top: calc(100% + 6px); max-width: none; }
   /* ---------- [≡] 1×4 초투명 유리 세로 리스트 ---------- */
   #v4menuwrap #v4drawer, body.v4-land #v4menuwrap #v4drawer {
     position: absolute !important; left: auto !important; right: 0 !important; top: calc(100% + 10px) !important;   /* 11차 ①: [≡] 가 위로 올라가서 목록은 아래로 */
@@ -9598,9 +9601,9 @@ cat:[
       return p;
     })();
   }
-  /* 1코인 = 1원 (2026-12-30): 일한 값은 예전 단위(산책 1 · 똥 3 · 잡초 5 · 수확 10 · 들쥐 15)로 적고, 받는 순간 여기서만 × V4WON.
+  /* 동전 1개 = 100원 (2026-12-31, 예전 단위 그대로): 일한 값은 예전 단위(산책 1 · 똥 3 · 잡초 5 · 수확 10 · 들쥐 15)로 적고, 받는 순간 여기서만 × V4WON.
      선물상자·산책 장부(v:1)는 예전 단위 그대로라 저장 형식이 바뀌지 않는다. sim = 테스트 페이지에서는 시험 지갑에만 */
-  var V4WON = 100;
+  var V4WON = 1;   // 2026-12-31: 동전 1개 = 100원 (값은 예전 단위 그대로)
   function v4Num(n){ return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+$)/g, ','); }
   function v4CoinTx(n){ return v4Num(n) + '코인'; }            // 가격 · 잔액
   function v4WonTx(n){ return '+' + v4CoinTx(n * V4WON); }      // 일하고 받은 값
@@ -9608,7 +9611,7 @@ cat:[
   function netAward(coin, exp, sim){
     coin = coin || 0; exp = exp || 0;
     if (!coin && !exp) return;
-    var won = coin * V4WON;   // 서버에는 예전 단위(coin)를 보낸다 — 값을 곱하고 너무 잦은 것을 거르는 일은 서버(naesaba_lottery_grant)가 한다
+    var won = coin * V4WON;   // 서버에는 같은 값(coin)을 보낸다 — 너무 잦은 것을 거르는 일은 서버(naesaba_lottery_grant)가 한다
     if (V4SIM.on){ v4Sim().coin += won; v4SimSave(); if (sim) coin = 0; }   // 테스트 페이지: 화면의 동전은 시험 지갑
     P2.coin += V4SIM.on ? coin * V4WON : won;
     P2.exp += exp;
@@ -9716,19 +9719,19 @@ cat:[
        · 가진 것 = 기존 보유 목록(owned_items) 그대로 — 저장 형식(v:1)은 바꾸지 않는다
        · 테스트 페이지(V4SIM.on)에서는 서버에 아무것도 보내지 않고 시험 동전으로만 산다
      ============================================================ */
-  /* 1코인 = 1원. 값은 2026-12 한국 온라인 상점의 흔한 가격을 만 원·천 원 단위로 맞춘 것 */
-  var V4_WEAR_PRICE = { volunteer_vest: 10000, shorts_tee: 25000, leggings: 45000, trackpants: 45000, navy_sweat: 50000, overalls: 70000, overalls_tee: 80000, quilted_vest: 70000, cardigan: 50000, shirt_slacks: 80000,
+  /* 동전 1개 = 100원. 값은 2026-12 한국 온라인 상점의 흔한 가격에서 0 두 개를 뺀 것 */
+  var V4_WEAR_PRICE = { volunteer_vest: 100, shorts_tee: 250, leggings: 450, trackpants: 450, navy_sweat: 500, overalls: 700, overalls_tee: 800, quilted_vest: 700, cardigan: 500, shirt_slacks: 800,
     raincoat: 30000, coverall: 30000, kimjang_vest: 10000, puffer: 140000, dress: 60000 };   // 하늘색 후드티 = 기본(무료) · 같은 옷은 한 번 사면 여·남 함께
-  var V4_GIVE_PRICE = { food_bowl: 10000, water_bowl: 10000, rope_toy: 5000, prop_feed_bag: 40000, treat_bag: 6000, prop_donut_bed: 20000, prop_toy_basket: 15000, prop_bowl_stand: 35000, snowman: 10000, prop_hose_reel: 65000, prop_blue_tank: 40000, prop_wood_bench: 150000, prop_cat_tower: 170000 };
-  var V4_PET_PRICE = { dog: 50000, cat: 50000, pet_raincoat: 17000, pet_jersey: 15000, pet_flower_collar: 10000, pet_check_knit: 17000, pet_winter_coat: 30000 };   // 입양비 · 펫 옷 (진짜 게임은 서버 목록 값이 정본 — 테스트 페이지에서만 덮어쓴다)
-  var V4_TOOL_DEF = [['homi', '호미', 7000], ['shovel', '삽', 10000], ['dustpan_orange', '쓰레받기', 8000], ['broom', '빗자루', 10000]];
-  var V4_TOOL_SKIN = [['base', '', '기본', 0], ['mint', '민트 ', '일반', 1], ['gold', '황금 ', '전설', 500000]];
+  var V4_GIVE_PRICE = { food_bowl: 100, water_bowl: 100, rope_toy: 50, prop_feed_bag: 400, treat_bag: 60, prop_donut_bed: 200, prop_toy_basket: 150, prop_bowl_stand: 350, snowman: 100, prop_hose_reel: 650, prop_blue_tank: 400, prop_wood_bench: 1500, prop_cat_tower: 1700 };
+  var V4_PET_PRICE = { dog: 500, cat: 500, pet_raincoat: 170, pet_jersey: 150, pet_flower_collar: 100, pet_check_knit: 170, pet_winter_coat: 300 };   // 입양비 · 펫 옷 (진짜 게임은 서버 목록 값이 정본 — 테스트 페이지에서만 덮어쓴다)
+  var V4_TOOL_DEF = [['homi', '호미', 70], ['shovel', '삽', 100], ['dustpan_orange', '쓰레받기', 80], ['broom', '빗자루', 100]];
+  var V4_TOOL_SKIN = [['base', '', '기본', 0], ['mint', '민트 ', '일반', 1], ['gold', '황금 ', '전설', 5000]];
   var V4SIM = { on: /\/world3d-test\//.test(location.pathname), KEY: 'naesaba-test-shop', d: null };
   function v4Sim(){
     if (!V4SIM.d){
       try { V4SIM.d = JSON.parse(localStorage.getItem(V4SIM.KEY) || 'null'); } catch (e) {}
       if (!V4SIM.d || !Array.isArray(V4SIM.d.owned)) V4SIM.d = { coin: 0, owned: [], props: {} };
-      if (!V4SIM.d.won){ V4SIM.d.won = 1; V4SIM.d.coin = 300000; }   // 1코인 = 1원으로 바뀐 뒤 한 번: 시험 동전 30만 (산 것은 그대로)
+      if (V4SIM.d.won !== 2){ V4SIM.d.won = 2; V4SIM.d.coin = 3000; }   // 동전 1개 = 100원으로 바뀐 뒤 한 번: 시험 동전 3,000 (산 것은 그대로)
     }
     return V4SIM.d;
   }
@@ -9764,7 +9767,7 @@ cat:[
     if (!V4SIM.on) return;
     var d = v4Sim(), w = 'wear_' + v4scWorn().oid;
     if (!d.gave){ d.gave = 1; if (d.owned.indexOf(w) < 0) d.owned.push(w); v4SimSave(); }
-    v4scMsg('실제 물건값이에요 · 시험용 게임 동전으로 사 보세요');
+    v4scMsg('시험용 게임 동전으로 사 보세요');
   }
   function v4GoodsTap(id){
     var it = v4GoodsOf(id); if (!it) return;
