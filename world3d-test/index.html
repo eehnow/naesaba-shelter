@@ -2843,10 +2843,12 @@
     V4HZ.hw = CO.W / 2; V4HZ.hd = CO.D / 2;
     var ld = window.V4LAND.build({ scene: S.scene, hw: V4HZ.hw, hd: V4HZ.hd, tier: V4Q.tier, riverMat: S.riverMat, roads: DIRT_ROADS.map(function(p){ return [wx(p[0]), wz(p[1])]; }), gardens: L.gardens, toWorld: function(p){ return [wx(p[0]), wz(p[1])]; } });
     /* 12-30: 농사 칸 = 그려진 칸 그대로. 옛 칸은 id 와 저장을 그대로 두고 모양만 온전한 칸으로 넓히고, 이어진 칸은 새 id 로 더한다 */
-    var taken = {}; window.V4LAND.cells.sort(function(a, b){ return b.hits - a.hits; }).forEach(function(c){
+    var taken = {}, more = [], num = { L: 0, R: 0, W: 0 }; L.gardens.forEach(function(g){ if (num[g.garden] !== undefined) num[g.garden] = Math.max(num[g.garden], +(/\d+$/.exec(g.id) || [0])[0]); });
+    window.V4LAND.cells.sort(function(a, b){ return b.hits - a.hits; }).forEach(function(c){
       var poly = c.p.map(function(p){ return [p[0] * CO.ws + CO.cx, p[1] * CO.ws + CO.cy]; }), g = c.old >= 0 && !taken[c.old] ? L.gardens[c.old] : null;
-      if (g){ taken[c.old] = 1; g.poly = poly; g.whole = true; } else L.gardens.push({ id: c.id, garden: 'X', kind: 'field', rot: c.rot, poly: poly, whole: true });
+      if (g){ taken[c.old] = 1; g.poly = poly; g.whole = true; } else more.push({ id: c.id, garden: 'X', kind: 'field', rot: c.rot, poly: poly, whole: true });
     });
+    more.sort(function(a, b){ return a.id < b.id ? -1 : 1; }).forEach(function(g){ var sd = g.id.charAt(1) === 'S' ? 'W' : g.id.charAt(1); g.name = sd + '-' + (++num[sd]); L.gardens.push(g); });   // 화면 이름은 옛 번호에 이어서
     V4HZ.skirt = ld.skirt; V4HZ.hills = ld.hills; V4HZ.hillsN = ld.hillsN; V4HZ.far = V4HZ.near + ld.fogSpan;
   }
 
@@ -6889,7 +6891,7 @@ cat:[
       var a = deg(rr.rot);
       var Ux = Math.cos(a), Uz = Math.sin(a), Vx = -Math.sin(a), Vz = Math.cos(a);
       var isBed = pl.garden === 'F';
-      var bed = { id: pl.id, whole: !!pl.whole, garden: pl.garden, kind: pl.kind, center: [cxW, czW], rot: rr.rot, w: wW, d: dW, slots: [] };
+      var bed = { id: pl.id, name: pl.name || pl.id, whole: !!pl.whole, garden: pl.garden, kind: pl.kind, center: [cxW, czW], rot: rr.rot, w: wW, d: dW, slots: [] };
       // 밭 탭 영역 (보이지 않는 판)
       var pick = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.08, wW - 0.05), 0.07, Math.max(0.08, dW - 0.04)), P2.hitMat);
       pick.position.set(cxW, 0.10, czW);
@@ -14368,7 +14370,7 @@ cat:[
   var V37PLOT = { slot: null, hideT: 0 };
   function v37PlotBedName(slot){
     var bed = slot && slot.bed; if (!bed) return '';
-    var id = String(bed.id || ''), m = /^([A-Z])-?(\d+)$/.exec(id), n = m ? +m[2] : 0;
+    var id = String(bed.name || bed.id || ''), m = /^([A-Z])-?(\d+)$/.exec(id), n = m ? +m[2] : 0;
     if (bed.kind === 'flower') return '화단 ' + (n || id) + '번';
     var side = m ? ({ L: '왼쪽 ', R: '오른쪽 ', W: '아래 ' }[m[1]] || '') : '';
     return '텃밭 ' + side + (n || id) + '번';
