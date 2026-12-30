@@ -2024,7 +2024,7 @@
 <!-- 12-30: 판 바깥 넓은 들판(풍경 전용) -->
 <script src="js/land.js?v=4"></script>
 <!-- 12-30: 사계절 -->
-<script src="js/season.js?v=3"></script>
+<script src="js/season.js?v=4"></script>
 <script src="js/today.js?v=2"></script>
 <script src="js/outside.js?v=1"></script>
 <script src="js/plants-lod.js?v=1"></script>
@@ -2710,6 +2710,9 @@
     }
     g.globalAlpha = 1;
 
+    /* 판 끝 1.6 wu 는 바깥 들판과 같은 민 풀빛으로 서서히 */
+    var fd = 96, rim = '#' + [1, 3, 5].map(function(k){ return Math.round(parseInt(SG.grass.substr(k, 2), 16) * (k < 5 ? 0.972 : 1.003)).toString(16).padStart(2, '0'); }).join(''), col0 = hexA(rim, 0); [[0, 0, fd, 0, 0, 0, fd, CH], [CW, 0, CW - fd, 0, CW - fd, 0, fd, CH], [0, 0, 0, fd, 0, 0, CW, fd], [0, CH, 0, CH - fd, 0, CH - fd, CW, fd]].forEach(function(q){ var lg = g.createLinearGradient(q[0], q[1], q[2], q[3]); lg.addColorStop(0, rim); lg.addColorStop(0.45, rim); lg.addColorStop(1, col0); g.fillStyle = lg; g.fillRect(q[4], q[5], q[6], q[7]); });
+
     // 2) gardens — ① 화단 F(플라워)는 실측 폴리곤 그대로, ② 논/밭 L/R/W 는 블록 외곽선(FIELD_BLOCKS · 모서리 R=10 map 둥글게)에
     //    실측 플롯 폴리곤을 클립해 그린다 (v3.0 item4: 둥근 논/밭 모서리 — 9661 도면과 동일)
     function paintPlot(pl, idx){
@@ -2738,14 +2741,7 @@
       if (pl.kind !== 'flower') { (fieldGroups[pl.garden] = fieldGroups[pl.garden] || []).push({ pl: pl, ci: idx }); return; }
       paintPlot(pl, idx);
     });
-    Object.keys(FIELD_BLOCKS).forEach(function(gk){
-      FIELD_BLOCKS[gk].forEach(function(ring){
-        pathPoly(ring); g.fillStyle = PAL.field; g.fill();
-        g.save(); pathPoly(ring); g.clip();
-        (fieldGroups[gk] || []).forEach(function(o){ paintPlot(o.pl, o.ci); });
-        g.restore();
-      });
-    });
+    /* 12-30: 논밭과 흙길은 바깥까지 한 번에 js/land.js 가 그린다 (판 끝 이음새 0) */
 
     // 3) 봉성포천 — 밝은 물빛
     if (layout.river && layout.river.polygon) {
@@ -2777,32 +2773,6 @@
       pathPoly(ys); g.fillStyle = PAL.sand; g.fill();
       pathPoly(ys); g.fillStyle = sandSp; g.fill();
       pathPoly(ys); g.strokeStyle = 'rgba(160,126,80,0.58)'; g.lineWidth = 3; g.stroke();
-    });
-
-    // 5) 모든 흙길 — 실측 9661 도면 벡터 그대로 (남서쪽 펜스 바깥 길 · 오른쪽 초록 대문 밖~강변 길 · 아래쪽 분기 교차로)
-    //    v3.0 item4: 밝고 따뜻한 크림-모래빛 파스텔 톤 (PAL.dirt)
-    softEdge(DIRT_ROADS, '#c4a26e');
-    pathPoly(DIRT_ROADS); g.fillStyle = PAL.dirt; g.fill();
-    g.save(); pathPoly(DIRT_ROADS); g.clip();
-    for (var m = 0; m < 46; m++) {
-      var px = rnd() * CW, py = rnd() * CH, pr = 70 + rnd() * 190;
-      var mg = g.createRadialGradient(px, py, 0, px, py, pr);
-      mg.addColorStop(0, rnd() < 0.5 ? 'rgba(232,204,158,0.34)' : 'rgba(180,146,96,0.30)');
-      mg.addColorStop(1, 'rgba(232,204,158,0)');
-      g.fillStyle = mg; g.beginPath(); g.arc(px, py, pr, 0, 7); g.fill();
-    }
-    pathPoly(DIRT_ROADS); g.fillStyle = speck(580, 13, 0.09, 0.12, '#b28c58', '#e9cb9c', 2, 3, 2, 2); g.fill();
-    g.globalAlpha = 1;
-    for (var pb = 0; pb < 90; pb++) {
-      g.fillStyle = 'rgba(132,100,62,' + (0.36 + rnd() * 0.34) + ')';
-      g.beginPath(); g.arc(rnd() * CW, rnd() * CH, 1.6 + rnd() * 2.2, 0, 7); g.fill();
-    }
-    g.restore();
-    // 논/밭 경계둑 — 흙길과 맞닿은 블록 외곽선(둥근 모서리)을 9661처럼 살짝 드리운다
-    Object.keys(FIELD_BLOCKS).forEach(function(gk){
-      FIELD_BLOCKS[gk].forEach(function(ring){
-        pathPoly(ring); g.strokeStyle = 'rgba(148,114,70,0.62)'; g.lineWidth = 4.5; g.lineJoin = 'round'; g.stroke();
-      });
     });
 
     // 6) 울타리 안쪽 잔디는 살짝 더 싱그럽게
@@ -2871,8 +2841,12 @@
   }
   function buildHorizon(){   // 12-30: 바깥 들판·물길·마을·먼 산은 js/land.js 한 곳에서 만든다
     V4HZ.hw = CO.W / 2; V4HZ.hd = CO.D / 2;
-    var ld = window.V4LAND.build({ scene: S.scene, hw: V4HZ.hw, hd: V4HZ.hd, tier: V4Q.tier, riverMat: S.riverMat, gardens: L.gardens, toWorld: function(p){ return [wx(p[0]), wz(p[1])]; } });
-    window.V4LAND.cells.forEach(function(c){ L.gardens.push({ id: c.id, garden: 'X', kind: 'field', rot: c.rot, poly: c.p.map(function(p){ return [p[0] * CO.ws + CO.cx, p[1] * CO.ws + CO.cy]; }) }); });   // 12-30: 이어진 밭도 농사 칸 (새 id 만 더한다 — 옛 칸과 저장은 그대로)
+    var ld = window.V4LAND.build({ scene: S.scene, hw: V4HZ.hw, hd: V4HZ.hd, tier: V4Q.tier, riverMat: S.riverMat, roads: DIRT_ROADS.map(function(p){ return [wx(p[0]), wz(p[1])]; }), gardens: L.gardens, toWorld: function(p){ return [wx(p[0]), wz(p[1])]; } });
+    /* 12-30: 농사 칸 = 그려진 칸 그대로. 옛 칸은 id 와 저장을 그대로 두고 모양만 온전한 칸으로 넓히고, 이어진 칸은 새 id 로 더한다 */
+    var taken = {}; window.V4LAND.cells.sort(function(a, b){ return b.hits - a.hits; }).forEach(function(c){
+      var poly = c.p.map(function(p){ return [p[0] * CO.ws + CO.cx, p[1] * CO.ws + CO.cy]; }), g = c.old >= 0 && !taken[c.old] ? L.gardens[c.old] : null;
+      if (g){ taken[c.old] = 1; g.poly = poly; g.whole = true; } else L.gardens.push({ id: c.id, garden: 'X', kind: 'field', rot: c.rot, poly: poly, whole: true });
+    });
     V4HZ.skirt = ld.skirt; V4HZ.hills = ld.hills; V4HZ.hillsN = ld.hillsN; V4HZ.far = V4HZ.near + ld.fogSpan;
   }
 
@@ -6915,7 +6889,7 @@ cat:[
       var a = deg(rr.rot);
       var Ux = Math.cos(a), Uz = Math.sin(a), Vx = -Math.sin(a), Vz = Math.cos(a);
       var isBed = pl.garden === 'F';
-      var bed = { id: pl.id, garden: pl.garden, kind: pl.kind, center: [cxW, czW], rot: rr.rot, w: wW, d: dW, slots: [] };
+      var bed = { id: pl.id, whole: !!pl.whole, garden: pl.garden, kind: pl.kind, center: [cxW, czW], rot: rr.rot, w: wW, d: dW, slots: [] };
       // 밭 탭 영역 (보이지 않는 판)
       var pick = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.08, wW - 0.05), 0.07, Math.max(0.08, dW - 0.04)), P2.hitMat);
       pick.position.set(cxW, 0.10, czW);
@@ -12087,7 +12061,7 @@ cat:[
     var loc = function(p){ var x = wx(p[0]) - bed.center[0], z = wz(p[1]) - bed.center[1]; return [x * ca + z * sa, -x * sa + z * ca]; };
     var A = 0, me = poly.map(loc);
     me.forEach(function(p, i){ var q = me[(i + 1) % me.length]; A += p[0] * q[1] - q[0] * p[1]; });
-    bed.shape = { inside: [me].concat((FIELD_BLOCKS[bed.garden] || []).map(function(r){ return r.map(loc); })), road: DIRT_ROADS.map(loc), fill: Math.min(1, Math.abs(A) / 2 / 6.25) };
+    bed.shape = { inside: [me].concat((bed.whole ? [] : FIELD_BLOCKS[bed.garden] || []).map(function(r){ return r.map(loc); })), road: DIRT_ROADS.map(loc), fill: Math.min(1, Math.abs(A) / 2 / 6.25) };
     var c = { u: 0, v: 0 }, r0 = v4BedRoom(bed, 0, 0), top = r0, best = r0;
     for (var i = -8; i <= 8; i++) for (var j = -8; j <= 8; j++){
       var u = hw * i / 9, v = hd * j / 9, r = v4BedRoom(bed, u, v), sc = r - 0.2 * Math.hypot(u, v);
