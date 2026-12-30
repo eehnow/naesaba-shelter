@@ -1,5 +1,6 @@
 /* 아이들이 나를 알아보기 (12-30)
    · 접속하면 하루 한 번 한 아이가 뛰어와 말을 건다 — 내가 그 아이에게 남긴 댓글 · 이 기기에서 올린 사진 · 같이 한 산책을 기억해서
+     반기는 아이는 매번 바뀐다(요즘 반겨 준 30마리는 쉰다) · 최근에 한 인사말도 쉰다 — 이 기기에만 적는다
    · 말이나 글로 이름만 부르면 그 아이가 견사에서 말풍선과 울음소리로 대답한다 (운동장 아이는 뛰어온다)
    · 쓰다듬기 · 간식 · 산책 마중 때 말투(나이·성격)에 맞는 말과 동작을 3~4개 중에서 고른다
    지키는 것: 읽기만 한다(DB 쓰기 0) · 남의 댓글은 읽지 않는다(user_id = 나) · 게임 저장(v:1)은 건드리지 않고 '말한 날'만 이 기기에 따로 적는다
@@ -40,7 +41,16 @@
     walk: ['{w} 같이 산책해서 정말 좋았어요!', '{w} 같이 걸은 길, 아직 기억나요']
   };
   var SAY = {
-    run:   { dog: ['{n}님이다! 기다렸어요!', '왔어요? 보고 싶었어요!', '반가워서 뛰어왔어요!'], cat: ['왔어요? 기다린 건 아니고요', '{n}님 냄새가 나서 와 봤어요'] },
+    run: {
+      dog:    ['{n}님이다! 기다렸어요!', '왔어요? 보고 싶었어요!', '반가워서 뛰어왔어요!', '오늘은 제가 마중 나왔어요!', '발소리 듣고 바로 알았어요!', '{n}님, 오늘도 와 줘서 고마워요'],
+      baby:   ['우와, 사람이다! 안녕하세요!', '저 이만큼 빨리 뛰어요. 봤어요?', '{n}님, 저랑 놀아요!', '저도 이름 있어요. 불러 봐요!'],
+      lively: ['제가 일등으로 왔어요!', '같이 뛰어요! 저 준비됐어요!', '{n}님! 여기예요, 여기!', '꼬리가 저절로 흔들려요!'],
+      senior: ['천천히 왔는데 만나서 다행이에요', '오늘도 와 줬군요. 고마워요', '{n}님 얼굴 보니 참 좋네요', '옆에 잠깐 앉아도 될까요?'],
+      gentle: ['조금 부끄럽지만 인사하러 왔어요', '안녕하세요, 저 기억해 줄래요?', '{n}님 옆에 있으면 마음이 놓여요', '한 번만 쓰다듬어 줄래요?'],
+      cat:    ['왔어요? 기다린 건 아니고요', '{n}님 냄새가 나서 와 봤어요', '지나가다 들른 거예요', '오늘은 제가 인사해 줄게요', '특별히 나와 준 거예요, 알죠?', '무릎 비어 있어요?']
+    },
+    morn:  { dog: ['좋은 아침이에요! 잘 잤어요?', '아침부터 만나니 기분 좋아요!'], cat: ['아침이네요. 밥은 먹었어요?'] },
+    night: { dog: ['늦은 시간에 와 줬네요. 고마워요', '자기 전에 얼굴 보니 좋아요'], cat: ['밤에는 제가 더 쌩쌩해요'] },
     call:  { baby: ['네! 저 여기 있어요!', '저요? 저 불렀어요?'], lively: ['여기요, 여기! 기다리고 있었어요!', '저 불렀죠? 얼른 와요!'], senior: ['여기 있어요. 기다리고 있었어요', '목소리만 들어도 알지요'], gentle: ['저 여기 있어요', '불러 줘서 고마워요. 기다렸어요'], cat: ['야옹, 여기 있어요', '들었어요. 이쪽으로 와요'] },
     call2: { dog: ['오늘 놀러 와 줄 거죠?', '제 이름 기억해 줘서 고마워요', '조금만 더 가까이 와요!'], cat: ['간식 있으면 갈지도요', '또 불러도 돼요'] },
     walk:  { dog: ['산책이다! 같이 가요!', '저 데리러 온 거예요?', '오늘은 제 차례네요!'], cat: ['나가는 거예요? 좋아요'] },
@@ -72,7 +82,13 @@
   }
   function fill(s, at){ return s.replace('{n}', nick()).replace('{w}', at ? when(at) : '지난번에'); }
   function choose(a, slot){ return pick(nick() ? a : a.filter(function(s){ return s.indexOf('{n}') < 0; }), slot); }
-  function plain(d, ev){ var p = SAY[ev], t = tone(d); return fill(choose(p[t] || (t === 'cat' ? p.cat : p.dog), ev)); }
+  function greet(d){   // 뛰어온 아이의 첫 인사 : 공통 + 말투 + 아침·밤 인사 중에서, 최근에 한 말은 빼고
+    var t = tone(d), c = t === 'cat', h = new Date(Date.now() + 9 * 3600000).getUTCHours(), a = c ? SAY.run.cat : SAY.run.dog.concat(SAY.run[t]);
+    if (h >= 5 && h < 11) a = a.concat(SAY.morn[c ? 'cat' : 'dog']); else if (h >= 21 || h < 4) a = a.concat(SAY.night[c ? 'cat' : 'dog']);
+    var L = store().lines || [], b = a.filter(function(s){ return L.indexOf(s) < 0; }), s = choose(b.length > 1 ? b : a, 'run') || choose(a, 'run');
+    keep(function(o){ o.lines = [s].concat(L).slice(0, 12); }); return fill(s);
+  }
+  function plain(d, ev){ if (ev === 'run') return greet(d); var p = SAY[ev], t = tone(d); return fill(choose(p[t] || (t === 'cat' ? p.cat : p.dog), ev)); }
 
   /* ---------- 내 기억 읽기 ---------- */
   function store(){ var s = null; try { s = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {} return s && s.said ? s : { day: '', said: {} }; }
@@ -240,12 +256,18 @@
     if (T.ran || R || now - T.t0 < 4000 || !G.free()) return;
     if ((!G.NET.authReady || !M.done || !G.rows()) && now - T.t0 < 15000) return;
     if (!G.test && store().day === G.dayKey()){ T.ran = true; return; }
-    var i, r, ok = false;
-    for (i = 0; i < M.list.length && !ok; i++) if (!said(M.list[i].id)){ r = G.dogById(M.list[i].dog); ok = here(r) && start(r, 'mem'); }
-    if (!ok){   // 요즘 같이 산책한 아이
-      var w = G.walked() || {}; Object.keys(w).filter(function(k){ return +w[k] > 0; }).sort(function(a, b){ return w[b] - w[a]; }).slice(0, 6).forEach(function(k){ if (ok) return; r = G.dogById(k) || row(k); ok = here(r) && start(r, 'walked'); if (ok) R.walkedAt = +w[k]; });
+    var seen = store().seen || [], used = {}, ok = false;
+    var go = function(r, why, name){   // 요즘 반겨 준 아이와 이미 물어본 아이는 건너뛴다
+      var n = name || r && r.name; if (ok || !n || used[n] || seen.indexOf(n) >= 0 || r && !here(r)) return;
+      used[n] = 1; ok = start(r || { name: n, room: '' }, why); if (ok) keep(function(s){ s.seen = [n].concat(seen).slice(0, 30); });
+    };
+    M.list.forEach(function(m){ if (!said(m.id)) go(G.dogById(m.dog), 'mem'); });
+    var w = G.walked() || {}; Object.keys(w).filter(function(k){ return +w[k] > 0; }).sort(function(a, b){ return w[b] - w[a]; }).slice(0, 6).forEach(function(k){ if (ok) return; go(G.dogById(k) || row(k), 'walked'); if (ok) R.walkedAt = +w[k]; });   // 요즘 같이 산책한 아이
+    var all = G.ROSTER.npcs.filter(function(x){ return x.model && !x.bond; }).map(function(x){ return x.name; }).concat((G.rows() || []).filter(here).map(function(r){ return r.name; }));
+    for (var c = 0; c < 2 && !ok; c++){   // 아무 아이나. 다 쉬는 중이면 바로 앞 아이만 뺀다
+      for (var i = 0; i < 40 && !ok && all.length; i++){ var nm = all[(Math.random() * all.length) | 0]; go(row(nm), 'hi', nm); }
+      seen = seen.slice(0, 1);
     }
-    if (!ok){ var n = G.ROSTER.npcs.filter(function(x){ return x.model && !x.bond && !(row(x.name) && !here(row(x.name))); }); r = n[(Math.random() * n.length) | 0]; ok = !!r && start({ name: r.name, room: '' }, 'hi'); }
     if (ok){ T.ran = true; if (!G.test) keep(function(s){ s.day = G.dayKey(); }); }
   }
 
