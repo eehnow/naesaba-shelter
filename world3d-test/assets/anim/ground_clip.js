@@ -15,10 +15,11 @@
  * 바닥 = scene 을 담은 부모의 y=0, 모델 앞 = +Z. 부모의 크기·위치·방향은 상관없고, 재생 중에 불러도 자세를 그대로 돌려놓는다.
  * 자는 모션을 틀기 전(기본 자세)에 만들어야 한다. 매 프레임 하는 일은 없다.
  */
-function atFloor(scene, work) {                         // 부모에서 잠깐 떼어 바닥을 y=0 으로 두고 일한 뒤, 자세까지 원래대로
-  const parent = scene.parent, pose = [];
-  scene.traverse(o => { if (o.isBone) pose.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone()]); });
+function atFloor(scene, stand, work) {                  // 부모에서 잠깐 떼어 바닥을 y=0 으로 두고 일한 뒤, 자세까지 원래대로
+  const parent = scene.parent, pose = [];                 // stand = 자를 만들 때 모델이 서 있던 위치·기울기 (게임이 몸을 잠깐 기울인 순간에도 똑바로 잼)
+  scene.traverse(o => { if (o === scene || o.isBone) pose.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone()]); });
   scene.parent = null;
+  if (stand){ scene.position.copy(stand.position); scene.quaternion.copy(stand.quaternion); }
   try { return work(); }
   finally {
     pose.forEach(p => { p[0].position.copy(p[1]); p[0].quaternion.copy(p[2]); p[0].scale.copy(p[3]); });
@@ -27,9 +28,9 @@ function atFloor(scene, work) {                         // 부모에서 잠깐 �
   }
 }
 
-function makeFootRuler(scene) { return atFloor(scene, () => measureFeet(scene)); }
+function makeFootRuler(scene) { return atFloor(scene, null, () => measureFeet(scene)); }
 
-function groundClip(ruler, clip) { return atFloor(ruler.scene, () => bakeGrounded(ruler, clip)); }
+function groundClip(ruler, clip) { return atFloor(ruler.scene, ruler.stand, () => bakeGrounded(ruler, clip)); }
 
 function measureFeet(scene) {
   scene.updateMatrixWorld(true);
@@ -41,7 +42,7 @@ function measureFeet(scene) {
   });
   if (!mesh || !bones.Hips) throw new Error('no skinned body');
   const g = mesh.geometry.attributes, sideOf = mesh.skeleton.bones.map(b => (/(Left|Right)(Foot|Toe)/.exec(b.name) || [])[1]);
-  const ruler = { scene, bones, legs, height: 1 };
+  const ruler = { scene, bones, legs, height: 1, stand: { position: scene.position.clone(), quaternion: scene.quaternion.clone() } };
   const at = i => {                                     // 정점 i 의 지금 위치
     v.fromBufferAttribute(g.position, i);
     mesh[mesh.applyBoneTransform ? 'applyBoneTransform' : 'boneTransform'](i, v);
@@ -65,12 +66,12 @@ function measureFeet(scene) {
   }
   ruler.height = top - bottom;
   for (const side in feet) {
-    const f = feet[side], b = n => bones[side + n];
-    if (!f.length || !b('UpLeg') || !b('Leg') || !b('Foot')) throw new Error('no ' + side + ' foot');
+    const f = feet[side], up = bones[side + 'UpLeg'] || bones[side + 'UpperLeg'], shin = bones[side + 'Leg'] || bones[side + 'LowerLeg'], foot = bones[side + 'Foot'];
+    if (!f.length || !up || !shin || !foot) throw new Error('no ' + side + ' foot');
     const y0 = Math.min(...f.map(p => p.y)), z0 = Math.min(...f.map(p => p.z)), z1 = Math.max(...f.map(p => p.z));
     const low = f.filter(p => p.y < y0 + ruler.height * 0.03);
     legs.push({
-      up: b('UpLeg'), low: b('Leg'), foot: b('Foot'),
+      up, low: shin, foot,
       sole: low.map(p => p.i),
       heel: low.filter(p => p.y < y0 + ruler.height * 0.012 && p.z < z0 + (z1 - z0) / 3).map(p => p.i)
     });

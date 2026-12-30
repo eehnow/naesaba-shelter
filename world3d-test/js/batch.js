@@ -71,7 +71,23 @@
     }
     var G = new T.BufferGeometry(); G.setAttribute('position', new T.Float32BufferAttribute(P, 3)); G.setIndex(I); return G;
   }
-  var API = window.V4BATCH = { info: null, build: build, lite: lite,
+  /* 작은 자연물 모형의 삼각형 솎기 — 같은 칸(크기 1/n)·같은 그림 조각의 점을 하나로 모은다.
+     점 자료(그림 자리·법선)는 그대로 두고 삼각형 목록만 새로 쓰므로 색과 무늬가 남는다. 모양당 한 번만. */
+  function thin(g, n){
+    var T = window.THREE, p = g.attributes.position, uv = g.attributes.uv, ix = g.index, c = ix ? ix.count : p.count, map = {}, of = new Uint32Array(p.count), I = [], seen = {}, i, j;
+    if (g.userData.thin || c / 3 < 400) return g; g.userData.thin = c / 3; g.computeBoundingBox();
+    var b = g.boundingBox, s = Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z) / n || 1;
+    for (i = 0; i < p.count; i++){
+      var k = Math.floor((p.getX(i) - b.min.x) / s) + ',' + Math.floor((p.getY(i) - b.min.y) / s) + ',' + Math.floor((p.getZ(i) - b.min.z) / s) + (uv ? ',' + Math.floor(uv.getX(i) * 10) + ',' + Math.floor(uv.getY(i) * 10) : '');
+      of[i] = (j = map[k]) == null ? (map[k] = i) : j;
+    }
+    for (i = 0; i < c; i += 3){
+      var q0 = of[ix ? ix.getX(i) : i], q1 = of[ix ? ix.getX(i + 1) : i + 1], q2 = of[ix ? ix.getX(i + 2) : i + 2]; if (q0 === q1 || q1 === q2 || q0 === q2) continue;
+      var id = Math.min(q0, q1, q2) + ',' + Math.max(q0, q1, q2) + ',' + (q0 + q1 + q2); if (seen[id]) continue; seen[id] = 1; I.push(q0, q1, q2);
+    }
+    g.setIndex(I); return g;
+  }
+  var API = window.V4BATCH = { info: null, build: build, lite: lite, thin: thin,
     open: function(root){ if (OPEN.indexOf(root) < 0){ OPEN.push(root); each(root, true); } },
     close: function(){ OPEN.forEach(function(r){ each(r, false); }); OPEN = []; } };
 })();

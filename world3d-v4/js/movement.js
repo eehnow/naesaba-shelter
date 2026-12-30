@@ -329,22 +329,26 @@
 
   /* 2단계: 산책 중 잠깐 멈춤(사람 hold) · 개성 동작(강아지 act)
      — 걷던 방향으로 부드럽게 감속해 멈춘 뒤 필요하면 face 쪽을 천천히 돌아본다 (순간 정지·급회전 0) */
-  function holdStep(a, t, dt){
-    t.t = (t.t || 0) + dt;
+  function brakeStep(a, decel, dt){   // 보던 방향으로 감속만 — 다 멈추면 a.speed = 0
     var p = a.root.position, px = p.x, pz = p.z, yaw = a.root.rotation.y, nx = px, nz = pz;
-    a.speed = Math.max(0, Math.min(a.speed, a.frameSpd + 0.05) - CFG.hold.decel * dt);
+    a.speed = Math.max(0, Math.min(a.speed, a.frameSpd + 0.05) - decel * dt);
     a.maxYawApplied = CFG.hold.yaw;
     if (a.speed > 0.01){
       nx = px + Math.sin(yaw) * a.speed * dt; nz = pz + Math.cos(yaw) * a.speed * dt;
       var rr = collideAt(a, px, pz, nx, nz, CFG[a.kind].R); nx = rr[0]; nz = rr[1];
       if (riverHit(nx, nz)){ nx = px; nz = pz; a.speed = 0; }
-    } else {
-      a.speed = 0;
+    } else a.speed = 0;
+    return { x: nx, z: nz, yaw: yaw, y: null };
+  }
+  function holdStep(a, t, dt){
+    t.t = (t.t || 0) + dt;
+    var out = brakeStep(a, CFG.hold.decel, dt), px = out.x, pz = out.z, yaw = out.yaw;
+    if (!a.speed){
       var f = (t.face === 'human') ? (human && human.root.position) : (t.face === 'dog') ? (dog && dog.root.position) : t.face;
       if (f && Math.hypot(f.x - px, f.z - pz) > 0.02) yaw = approachYaw(yaw, Math.atan2(f.x - px, f.z - pz), CFG.hold.yaw, dt);
     }
     if (t.t >= t.dur){ t.done = true; if (t.onDone){ try { t.onDone(); } catch (eO) {} } }
-    return { x: nx, z: nz, yaw: yaw, y: null };
+    out.yaw = yaw; return out;
   }
 
   /* 기존 V49_LOOP 경로 추종 (사람 산책) — 컨트롤러가 이번 프레임 s 를 넣어 준다
@@ -665,7 +669,8 @@
   }
 
   /* ── 액터 1명 실행 ── */
-  function runActor(a, dt){
+  function runActor(a, dt, halt){
+    if (halt){ a.pushFrame = false; var b = brakeStep(a, CFG[a.kind].decel, dt); commit(a, b.x, b.z, b.yaw, b.y, dt); return; }   // 제자리에 멈춤 — 하던 일(스택)은 그대로 두고, 풀리면 이어서 한다
     while (a.stack.length && topOf(a).done) a.stack.pop();
     var t = topOf(a);
     a.pushFrame = false;
@@ -683,7 +688,7 @@
   }
 
   /* ── 프레임 1회 진입점 ── */
-  function tick(dt){
+  function tick(dt, halt){   // halt = 이번 프레임은 둘 다 그 자리에 멈춰 기다린다
     if (!enabled) return;
     dt = Math.min(Math.max(dt || 0, 0), 0.05);
     if (!(dt > 0)) return;
@@ -691,9 +696,9 @@
     stats.frames++;
     lastTick = { dt: dt, t: time };
     anchorTick(dt);
-    if (human){ human.writes = 0; checkExternal(human); runActor(human, dt); }   // 사람 먼저
+    if (human){ human.writes = 0; checkExternal(human); runActor(human, dt, halt); }   // 사람 먼저
     anchorPlace();
-    if (dog){ dog.writes = 0; checkExternal(dog); runActor(dog, dt); }           // 강아지는 이번 프레임 사람 위치·basisYaw 를 읽는다
+    if (dog){ dog.writes = 0; checkExternal(dog); runActor(dog, dt, halt); }           // 강아지는 이번 프레임 사람 위치·basisYaw 를 읽는다
     var wm = Math.max(human ? human.writes : 0, dog ? dog.writes : 0);
     if (wm > stats.writeMax) stats.writeMax = wm;
     stats.ticks++;
