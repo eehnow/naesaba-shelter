@@ -20,9 +20,11 @@
   #filters{pointer-events:auto; display:inline-flex; background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:3px; gap:2px; box-shadow:var(--shadow); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);}
   #filters button{appearance:none; border:0; background:transparent; color:var(--muted); font-family:inherit; font-weight:700; font-size:13px; line-height:1; padding:10px 18px; border-radius:999px; letter-spacing:.02em; cursor:pointer;}
   #filters button.on{background:var(--accent); color:var(--accent-ink);}
-  #modes{pointer-events:auto; display:inline-flex; background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:3px; gap:2px; box-shadow:var(--shadow); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);}
-  #modes button{appearance:none; border:0; background:transparent; color:var(--muted); font-family:inherit; font-weight:800; font-size:13.5px; line-height:1; padding:8px 20px; border-radius:999px; letter-spacing:.02em; cursor:pointer;}
-  #modes button.on{background:var(--ink); color:#ffffff;}
+  #tabs{pointer-events:auto; display:flex; align-self:flex-end; max-width:calc(100vw - 100px); overflow-x:auto; scrollbar-width:none; background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:3px; gap:2px; box-shadow:var(--shadow); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);}
+  #tabs::-webkit-scrollbar{display:none;}
+  #tabs button{appearance:none; border:0; background:transparent; color:var(--muted); font-family:inherit; font-weight:800; font-size:13px; line-height:1; padding:10px 7px; border-radius:999px; cursor:pointer; white-space:nowrap; flex:0 0 auto;}
+  #tabs button.on{background:var(--ink); color:#ffffff;}
+  @media (max-width:370px){ #tabs button{padding:10px 5px; font-size:12.5px;} }
   #dfilters{pointer-events:auto; display:none; background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:3px; gap:2px; box-shadow:var(--shadow); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);}
   #dfilters button{appearance:none; border:0; background:transparent; color:var(--muted); font-family:inherit; font-weight:700; font-size:12.5px; line-height:1; padding:9px 11px; border-radius:999px; letter-spacing:.01em; cursor:pointer; white-space:nowrap;}
   #dfilters button.on{background:var(--accent); color:var(--accent-ink);}
@@ -65,12 +67,10 @@
   #err{position:fixed; left:20px; right:20px; top:45%; transform:translateY(-50%); color:#a13333; font-size:13px; text-align:center; display:none; z-index:6; line-height:1.5;}
   #qa{position:fixed; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom,0px) + 204px); display:flex; align-items:center; gap:6px; z-index:3; max-width:calc(100vw - 16px);}
   #qa.qa-dog{bottom:calc(env(safe-area-inset-bottom,0px) + 262px);}
-  #qa button{appearance:none; font-family:inherit; font-weight:800; font-size:13px; line-height:1; height:40px; padding:0 11px; border-radius:999px; border:1px solid var(--line); background:var(--panel); box-shadow:var(--shadow); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); cursor:pointer; white-space:nowrap; letter-spacing:.01em;}
+  #qa button{appearance:none; font-family:inherit; font-weight:800; font-size:13.5px; line-height:1; height:44px; padding:0 13px; border-radius:999px; border:1px solid var(--line); background:var(--panel); box-shadow:var(--shadow); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); cursor:pointer; white-space:nowrap; letter-spacing:.01em;}
   #qa button:active{transform:scale(.95);}
-  #qaPass{color:#1c7a4b;}
   #qaFix{color:#8a5208;}
   #qaDel{color:#b3362e;}
-  #qaPass.on{background:#1f8a52; border-color:#1f8a52; color:#ffffff;}
   #qaFix.on{background:#a8650c; border-color:#a8650c; color:#ffffff;}
   #qaDel.on{background:#c0392f; border-color:#c0392f; color:#ffffff;}
   #qaCopy{color:var(--ink); font-variant-numeric:tabular-nums;}
@@ -100,9 +100,13 @@
 <div id="botfade" class="fade"></div>
 
 <div id="top">
-  <div id="modes" role="tablist" aria-label="사람 · 강아지">
-    <button type="button" data-m="human" class="on">사람</button>
-    <button type="button" data-m="dog">강아지</button>
+  <div id="tabs" role="tablist" aria-label="보기 고르기">
+    <button type="button" data-t="human" class="on">사람</button>
+    <button type="button" data-t="dog">강아지</button>
+    <button type="button" data-t="cat">고양이</button>
+    <button type="button" data-t="coat">무늬</button>
+    <button type="button" data-t="outfit">의상</button>
+    <button type="button" data-t="motion">모션</button>
   </div>
   <div id="filters" role="tablist" aria-label="모션 종류">
     <button type="button" data-f="all" class="on">전체</button>
@@ -152,17 +156,16 @@
   <button type="button" id="next" aria-label="다음 후보">▶</button>
 </div>
 
-<div id="qa" aria-label="모션 검수 체크">
-  <button type="button" id="qaPass" aria-pressed="false">O 합격</button>
+<div id="qa" aria-label="수정·삭제 요청">
   <button type="button" id="qaFix" aria-pressed="false">△ 수정</button>
   <button type="button" id="qaDel" aria-pressed="false">X 삭제</button>
   <button type="button" id="qaCopy" disabled>체크 0개 복사</button>
   <button type="button" id="qaClear" disabled>전체 해제</button>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
-<div id="qaSheet" role="dialog" aria-modal="true" aria-label="검수 결과 복사">
+<div id="qaSheet" role="dialog" aria-modal="true" aria-label="수정·삭제 요청 복사">
   <div class="qa-card">
-    <h2>검수 결과 복사</h2>
+    <h2>수정·삭제 요청 복사</h2>
     <textarea id="qaSheetText" readonly></textarea>
     <div id="qaSheetHint">텍스트를 길게 눌러 복사해 주세요</div>
     <div class="qa-sheet-btns">
@@ -475,11 +478,11 @@ var DEFS = [
   var DOG_V = 'sf18';
   var DOG_BREEDS = [
     /* 백구·황구·흑구는 같은 몸 — 보기는 백구 하나로(황구 파일 hwanggu_*.glb 는 그대로 두고 수정도 같이 함) */
-    { key: 'baekgu', name: '백구·황구·흑구', file: 'baekgu_rt19.glb', rebased: false },
+    { key: 'baekgu', name: '백구·황구·흑구', file: 'baekgu_rt19.glb', rebased: false, coat: 'dog' },
     { key: 'dachshund', name: '닥스훈트', file: 'dachshund_rt19.glb', rebased: true },
     { key: 'welsh_corgi', name: '웰시코기', file: 'welsh_corgi_rt19.glb', rebased: true },
-    { key: 'bichon', name: '비숑', file: 'bichon_rt19.glb', rebased: true },
-    { key: 'cat_cheese', name: '치즈냥', file: 'cat_cheese_rt19.glb', rebased: true, cat: true },
+    { key: 'bichon', name: '비숑', file: 'bichon_rt19.glb', rebased: true, coat: 'bichon' },
+    { key: 'cat_cheese', name: '치즈냥', file: 'cat_cheese_rt19.glb', rebased: true, cat: true, coat: 'cat' },
     { key: 'husky_malamute', name: '허스키·말라뮤트', file: 'husky_malamute_rt19.glb', rebased: true },
     /* 본 게임 pets16 몸 12종 — ITHappy 모션만(ithOnly · <키>_ith.glb), 고를 때만 불러옴 */
     { key: 'golden_retriever', name: '골든 리트리버', ithOnly: true },
@@ -539,6 +542,33 @@ var DEFS = [
     { key: 'ITH_Turn', g: 'ith', grp: 'move', on: 'dog', name: 'ITHappy Turn' },
     { key: 'ITH_Stretch', g: 'ith', grp: 'act', on: 'cat', name: 'ITHappy Stretch' }
   ];
+  /* 무늬 — 게임이 지금 쓰는 털 텍스처(assets/pet_textures_irochi_v3/<몸>/<이름>.webp). 그 몸의 원래 UV 전용이라 같은 몸에만 씌움.
+     새 무늬가 생기면 파일을 그 폴더에 넣고 여기 한 줄만 추가하면 됨 */
+  var COAT_DIR = '../assets/pet_textures_irochi_v3/';
+  var COAT_MAT = { dog: 'baekgu_v3_material', bichon: 'bichon_v4_material', cat: 'cat_cheese_v4_material' };
+  var COATS = [
+    { key: 'dog_base', body: 'dog', name: '백구 (기본)' },
+    { key: 'dog_cream_hwanggu', body: 'dog', name: '크림 황구' },
+    { key: 'dog_spotted', body: 'dog', name: '점박이' },
+    { key: 'dog_irochi_pearl', body: 'dog', name: '이로치 진주' },
+    { key: 'dog_irochi_mint', body: 'dog', name: '이로치 민트' },
+    { key: 'dog_irochi_gold24k', body: 'dog', name: '이로치 24K 골드' },
+    { key: 'dog_irochi_rainbow_opal', body: 'dog', name: '이로치 무지개 오팔' },
+    { key: 'bichon_base', body: 'bichon', name: '비숑 (기본)' },
+    { key: 'bichon_cream', body: 'bichon', name: '크림' },
+    { key: 'bichon_apricot', body: 'bichon', name: '살구' },
+    { key: 'bichon_irochi_lavender', body: 'bichon', name: '이로치 라벤더' },
+    { key: 'bichon_irochi_rosegold', body: 'bichon', name: '이로치 로즈골드' },
+    { key: 'cat_base', body: 'cat', name: '치즈 (기본)' },
+    { key: 'cat_calico', body: 'cat', name: '삼색' },
+    { key: 'cat_mackerel', body: 'cat', name: '고등어' },
+    { key: 'cat_tuxedo', body: 'cat', name: '턱시도' },
+    { key: 'cat_white', body: 'cat', name: '흰 고양이' },
+    { key: 'cat_irochi_lavender', body: 'cat', name: '이로치 라벤더' },
+    { key: 'cat_irochi_rosegold', body: 'cat', name: '이로치 로즈골드' },
+    { key: 'cat_irochi_rainbow_opal', body: 'cat', name: '이로치 무지개 오팔' }
+  ];
+
   /* 모션 소스: 'rt19' = <견종>_rt19.glb(기존 28클립) · 'ith' = <견종>_ith.glb */
   function dogSrcOf(b, g){ return (b.ithOnly || g === 'ith') ? 'ith' : 'rt19'; }
   function dogFile(b, src){ return src === 'ith' ? b.key + '_ith.glb' : b.file; }
@@ -576,7 +606,7 @@ var DEFS = [
   var btnOPrev = $('oprev'), btnONext = $('onext'), onameEl = $('oname');
   var filterBtns = Array.prototype.slice.call(document.querySelectorAll('#filters button'));
   var viewBtns = Array.prototype.slice.call(document.querySelectorAll('#views button'));
-  var modeBtns = Array.prototype.slice.call(document.querySelectorAll('#modes button'));
+  var tabBtns = Array.prototype.slice.call(document.querySelectorAll('#tabs button'));
   var dfilterBtns = Array.prototype.slice.call(document.querySelectorAll('#dfilters button'));
   var btnDPrev = $('dprev'), btnDNext = $('dnext'), dnameEl = $('dname');
   var btnBPrev = $('bprev'), btnBNext = $('bnext'), bnameEl = $('bname');
@@ -898,6 +928,7 @@ var DEFS = [
     cidx.textContent = String(idx + 1);
     ctot.textContent = '/ ' + list.length;
     clabel.textContent = filter === 'all' ? (def.kind === 'walk' ? '걷기' : '달리기') : (filter === 'walk' ? '걷기 후보' : '달리기 후보');
+    paintTabLabels();
     updateQaUI();
     renderOnce();
   }
@@ -911,8 +942,15 @@ var DEFS = [
     show(keep >= 0 ? keep : 0);
   }
 
-  function next(){ if (mode === 'dog') pickDog(dIdx + 1); else show(idx + 1); }
-  function prev(){ if (mode === 'dog') pickDog(dIdx - 1); else show(idx - 1); }
+  /* 큰 ◀ ▶ — 탭마다 넘기는 것이 다름: 사람·강아지·고양이 = 모션 · 의상 = 의상 · 무늬 = 무늬 · 모션 = 그 모션이 있는 몸 */
+  function stepMain(d){
+    if (tab === 'outfit') return setOutfit(outfitTarget + d);
+    if (tab === 'coat') return coatStep(d);
+    if (tab === 'motion') return breedStep(d, true);
+    if (mode === 'dog') pickDog(dIdx + d); else show(idx + d);
+  }
+  function next(){ stepMain(1); }
+  function prev(){ stepMain(-1); }
 
   function renderOnce(){
     renderer.render(scene, camera);
@@ -1177,8 +1215,9 @@ var DEFS = [
     cmeta.textContent = dogSub(def) + (dur ? ' · ' + dur.toFixed(2) + 's' : '');
     cidx.textContent = String(dIdx + 1);
     ctot.textContent = '/ ' + dList.length;
-    clabel.textContent = dogFilter === 'ith' ? 'ITHappy 클립' : '강아지 ' + (dogFilter === 'all' ? '클립' : (dogFilter === 'move' ? '이동' : (dogFilter === 'rest' ? '앉기·눕기' : '행동')));
+    clabel.textContent = dogFilter === 'ith' ? 'ITHappy 클립' : (DOG_BREEDS[breedIdx].cat ? '고양이 ' : '강아지 ') + (dogFilter === 'all' ? '클립' : (dogFilter === 'move' ? '이동' : (dogFilter === 'rest' ? '앉기·눕기' : '행동')));
     dnameEl.textContent = def.name;
+    paintTabLabels();
     updateQaUI();
     renderOnce();
   }
@@ -1206,7 +1245,9 @@ var DEFS = [
   var BREED_DEBOUNCE_MS = 150;
   var BREED_TIMEOUT_MS = 12000;
   function paintBreedUI(b, loading){
-    bnameEl.textContent = (loading ? '불러오는 중…' : b.name + ' ' + (breedIdx + 1) + '/' + DOG_BREEDS.length);
+    var set = breedSet(false), pos = set.indexOf(breedIdx);
+    bnameEl.textContent = loading ? '불러오는 중…' : b.name + (pos >= 0 ? ' ' + (pos + 1) + '/' + set.length : '');
+    if (!loading) paintTabLabels();
   }
   /* 새 견종(또는 같은 견종의 다른 소스) 장착에 실패하면 이전 것으로 되돌리고 예외를 다시 던짐. 성공하면 이전 것을 해제 */
   function applyBreed(t, src, gltf){
@@ -1249,6 +1290,7 @@ var DEFS = [
     } else {
       dIdx = k; dCurDef = k >= 0 ? dList[k] : null;
     }
+    if (tab === 'coat') coatApply();
     paintBreedUI(b, false);
     updateQaUI();
     renderOnce();
@@ -1316,7 +1358,6 @@ var DEFS = [
       $('outfits').style.display = 'none';
       $('breeds').style.display = 'flex';
       $('dclip').style.display = 'flex';
-      modeBtns.forEach(function(b){ b.className = (b.getAttribute('data-m') === 'dog') ? 'on' : ''; });
       if (dogReady()){
         fit = dogFit;
         shadow.position.x = dogFit.cx; shadow.position.z = dogFit.cz;
@@ -1335,7 +1376,6 @@ var DEFS = [
       $('outfits').style.display = 'flex';
       $('breeds').style.display = 'none';
       $('dclip').style.display = 'none';
-      modeBtns.forEach(function(b){ b.className = (b.getAttribute('data-m') === 'human') ? 'on' : ''; });
       if (humanFit){
         fit = humanFit;
         shadow.position.x = fit.cx; shadow.position.z = fit.cz;
@@ -1393,8 +1433,125 @@ var DEFS = [
     return actions[key] || null;
   }
 
+  /* ---------- 탭: 사람 · 강아지 · 고양이 · 무늬 · 의상 · 모션 — 한 번에 한 가지만 보고, 고른 것만 불러옴 ---------- */
+  var tab = 'human';
+  var TAB_NAMES = { human: '사람', dog: '강아지', cat: '고양이', coat: '무늬', outfit: '의상', motion: '모션' };
+  function breedOk(i){
+    var b = DOG_BREEDS[i];
+    if (tab === 'dog') return !b.cat;
+    if (tab === 'cat') return !!b.cat;
+    if (tab === 'coat') return !!b.coat;
+    return true;
+  }
+  function breedHas(i, key){
+    var b = DOG_BREEDS[i];
+    return dogSrcDefs(b, dogSrcOf(b, dogFilterTarget)).some(function(d){
+      return d.key === key && !d.hide && !(d.hideOn && d.hideOn.indexOf(b.key) >= 0);
+    });
+  }
+  function breedSet(needWant){
+    var out = [];
+    for (var i = 0; i < DOG_BREEDS.length; i++){
+      if (!breedOk(i)) continue;
+      if (needWant && dWantKey && !breedHas(i, dWantKey)) continue;
+      out.push(i);
+    }
+    return out;
+  }
+  function breedStep(d, needWant){
+    var set = breedSet(needWant);
+    if (!set.length){ showToast('이 동작이 있는 몸이 없어요'); return; }
+    var n = DOG_BREEDS.length, t = breedTarget;
+    for (var k = 0; k < n; k++){ t = ((t + d) % n + n) % n; if (set.indexOf(t) >= 0) break; }
+    setBreed(t);
+  }
+  function setTab(t){
+    if (!TAB_NAMES[t] || !state.ready) return;
+    var wasCoat = tab === 'coat';
+    tab = t;
+    tabBtns.forEach(function(b){ b.className = (b.getAttribute('data-t') === t) ? 'on' : ''; if (b.className) try { b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e){} });
+    if (wasCoat && t !== 'coat') coatRestore();
+    var human = (t === 'human' || t === 'outfit');
+    if (human){ mode = 'dog'; setMode('human'); } else { mode = 'human'; setMode('dog'); }
+    $('filters').style.display = (t === 'human') ? 'inline-flex' : 'none';
+    $('dfilters').style.display = (t === 'dog' || t === 'cat' || t === 'motion') ? 'inline-flex' : 'none';
+    $('outfits').style.display = (t === 'human') ? 'flex' : 'none';
+    $('breeds').style.display = (t === 'dog' || t === 'cat' || t === 'coat') ? 'flex' : 'none';
+    $('dclip').style.display = (t === 'dog' || t === 'cat' || t === 'motion') ? 'flex' : 'none';
+    $('btext').querySelector('small').textContent = t === 'cat' ? '고양이' : (t === 'coat' ? '몸' : '견종');
+    $('dtext').querySelector('small').textContent = t === 'motion' ? '모션' : '클립';
+    if (!human && !breedOk(breedTarget)){ var set = breedSet(false); if (set.length) setBreed(set[0]); }
+    if (t === 'coat'){ coatIdx = 0; coatApply(); }
+    if (fit) refitDist();
+    paintTabLabels();
+    updateQaUI();
+    renderOnce();
+  }
+  /* 탭에 맞게 제목·숫자 다시 쓰기 (모션 표시는 show/showDog 가 먼저 씀) */
+  function paintTabLabels(){
+    if (!state.ready) return;
+    if (tab === 'outfit'){
+      var o = OFFS[outfitIdx];
+      cname.textContent = o.name;
+      cmeta.textContent = '의상 보기 · 모션: ' + (curDef ? qaClipName(curDef) : '–');
+      cidx.textContent = String(outfitIdx + 1); ctot.textContent = '/ ' + OFFS.length; clabel.textContent = '의상';
+    } else if (tab === 'coat'){
+      var cl = coatList(), c = cl[coatIdx] || null;
+      cname.textContent = c ? c.name : '무늬 없음';
+      cmeta.textContent = DOG_BREEDS[breedIdx].name + ' 몸 · 게임에 있는 털 무늬';
+      cidx.textContent = cl.length ? String(coatIdx + 1) : '–'; ctot.textContent = '/ ' + cl.length; clabel.textContent = '무늬';
+    } else if (tab === 'motion'){
+      var set = breedSet(true), pos = set.indexOf(breedIdx);
+      cidx.textContent = pos >= 0 ? String(pos + 1) : '–'; ctot.textContent = '/ ' + set.length;
+      clabel.textContent = DOG_BREEDS[breedIdx].name + ' · 같은 모션 다른 몸';
+    }
+  }
+
+  /* ---------- 무늬: 그 몸의 털 텍스처만 바꿔 씌움(원래 것은 기억했다가 탭을 떠나면 되돌림) ---------- */
+  var coatIdx = 0, coatTex = {};
+  function coatList(){
+    var b = DOG_BREEDS[breedIdx];
+    return COATS.filter(function(c){ return c.body === b.coat; });
+  }
+  function coatMats(){
+    var out = [], b = DOG_BREEDS[breedIdx], name = COAT_MAT[b.coat];
+    if (!dogGltf || !name) return out;
+    dogGltf.scene.traverse(function(o){ if (o.isMesh && o.material && o.material.name === name) out.push(o.material); });
+    return out;
+  }
+  function coatSet(tex){
+    coatMats().forEach(function(m){
+      if (m.userData.coatOrig === undefined) m.userData.coatOrig = m.map;
+      m.map = tex || m.userData.coatOrig; m.needsUpdate = true;
+    });
+    renderOnce();
+  }
+  function coatRestore(){
+    coatMats().forEach(function(m){ if (m.userData.coatOrig !== undefined){ m.map = m.userData.coatOrig; m.needsUpdate = true; } });
+    renderOnce();
+  }
+  function coatApply(){
+    var cl = coatList(); if (!cl.length) return;
+    if (coatIdx >= cl.length) coatIdx = 0;
+    var c = cl[coatIdx];
+    paintTabLabels(); updateQaUI();
+    if (/_base$/.test(c.key)){ coatSet(null); return; }
+    if (coatTex[c.key]){ coatSet(coatTex[c.key]); return; }
+    new THREE.TextureLoader().load(COAT_DIR + c.body + '/' + c.key + '.webp', function(tx){
+      tx.flipY = false; tx.encoding = THREE.sRGBEncoding; tx.anisotropy = 4; tx.needsUpdate = true;
+      coatTex[c.key] = tx;
+      if (tab === 'coat' && coatList()[coatIdx] === c) coatSet(tx);
+    }, undefined, function(){ showToast('무늬를 불러오지 못했어요'); });
+  }
+  function coatStep(d){
+    var cl = coatList(); if (!cl.length) return;
+    coatIdx = ((coatIdx + d) % cl.length + cl.length) % cl.length;
+    coatApply();
+  }
+
   function paintOutfitUI(o, loading){
     onameEl.textContent = (loading ? '불러오는 중…' : o.name) + ' ' + (OFFS.indexOf(o) + 1) + '/' + OFFS.length;
+    if (loading && tab === 'outfit'){ cname.textContent = o.name; cmeta.textContent = '불러오는 중…'; }
   }
 
   /* 견종과 같은 규칙: 실패하면 이전 의상으로 되돌리고 예외를 다시 던짐, 성공하면 이전 의상을 해제 */
@@ -1476,9 +1633,9 @@ var DEFS = [
 
   /* ---------- 합격 / 수정 / 삭제 체크 (localStorage w3d_run_qa_v2 · 사람 의상별 · 강아지 견종별 따로 저장) ---------- */
   var QA_KEY = 'w3d_run_qa_v2';
-  var QA_KINDS = [['fix', '수정'], ['del', '삭제'], ['pass', '합격']];   /* 복사 텍스트 순서 */
+  var QA_KINDS = [['fix', '수정'], ['del', '삭제']];   /* 요청 두 가지 · 복사 텍스트 순서 (옛 합격 체크는 불러올 때 버림) */
   var qa = { items: {}, seq: 0 };
-  var qaEl = $('qa'), qaPassBtn = $('qaPass'), qaFixBtn = $('qaFix'), qaDelBtn = $('qaDel'), qaCopyBtn = $('qaCopy');
+  var qaEl = $('qa'), qaFixBtn = $('qaFix'), qaDelBtn = $('qaDel'), qaCopyBtn = $('qaCopy');
   var qaSheet = $('qaSheet'), qaSheetText = $('qaSheetText'), qaSheetHint = $('qaSheetHint');
   var qaResetBtn = $('qaReset'), qaResetArmed = false, qaResetTimer = null, qaClearBtn = $('qaClear');
   var toastEl = $('toast'), toastTimer = null, qaOpen = false;
@@ -1498,6 +1655,16 @@ var DEFS = [
   }
 
   function qaCtx(){
+    if (tab === 'outfit'){
+      var oo = OFFS[outfitIdx];
+      return { key: 'outfit|' + oo.key + '|', mode: 'outfit', k: oo.key, kn: oo.name, c: '', cn: '의상 자체', label: oo.name };
+    }
+    if (tab === 'coat'){
+      var cl = coatList(), c = cl[coatIdx];
+      if (!c) return null;
+      var bb = DOG_BREEDS[breedIdx];
+      return { key: 'coat|' + c.key + '|', mode: 'coat', k: c.key, kn: c.name, c: bb.key, cn: bb.name + ' 몸', label: c.name };
+    }
     if (mode === 'dog'){
       if (!dCurDef) return null;
       var b = DOG_BREEDS[breedIdx];
@@ -1511,7 +1678,9 @@ var DEFS = [
   }
 
   /* 지금 페이지에 있는 클립인지 — 목록에서 빠진 클립의 옛 체크는 개수·복사에서 제외 */
-  function qaClipKnown(m, c){
+  function qaClipKnown(m, c, k){
+    if (m === 'outfit') return OFFS.some(function(o){ return o.key === k; });
+    if (m === 'coat') return COATS.some(function(o){ return o.key === k; });
     var defs = m === 'human' ? DEFS : DOG_DEFS.concat(ITH_DEFS);
     for (var i = 0; i < defs.length; i++) if (defs[i].key === c && !defs[i].hide) return true;
     return false;
@@ -1529,11 +1698,12 @@ var DEFS = [
         if (!x) return;
         var kind = x.r;
         if (kind === 'fail'){ kind = 'fix'; migrated = true; }     /* 옛 불합격 → 수정 */
-        if (kind !== 'pass' && kind !== 'fix' && kind !== 'del') return;
-        var m = (x.m === 'human' || x.m === 'dog') ? x.m : '';
+        if (kind === 'pass'){ migrated = true; return; }           /* 합격은 없어짐 — 옛 합격 체크는 버림 */
+        if (kind !== 'fix' && kind !== 'del') return;
+        var m = (x.m === 'human' || x.m === 'dog' || x.m === 'outfit' || x.m === 'coat') ? x.m : '';
         if (!m) return;
         if (!new RegExp('^' + m + '\\|[^|]+\\|').test(k)) return;   /* 대상(의상·견종) 키 없는 옛 항목은 버림 */
-        if (!qaClipKnown(m, String(x.c || ''))){ migrated = true; return; }   /* 목록에서 빠진 클립 */
+        if (!qaClipKnown(m, String(x.c || ''), String(x.k || ''))){ migrated = true; return; }   /* 목록에서 빠진 클립·의상·무늬 */
         if (m === 'dog' && !DOG_BREEDS.some(function(b){ return b.key === x.k; })){ migrated = true; return; }   /* 목록에서 빠진 견종(황구) */
         var s = +x.s || 0; if (s > maxSeq) maxSeq = s;
         items[k] = { r: kind, m: m, k: String(x.k || ''), kn: String(x.kn || ''), c: String(x.c || ''), cn: String(x.cn || ''), s: s };
@@ -1559,13 +1729,22 @@ var DEFS = [
       .sort(function(a, b){ return (a.s || 0) - (b.s || 0); });
   }
 
-  /* 모드(사람/강아지) → 수정 → 삭제 → 합격 순으로 한눈에 정리, 각 줄 "· 대상명 / 클립명" */
+  /* 탭(사람·강아지·고양이·의상·무늬) → 수정 → 삭제 순으로 정리, 각 줄 "· 대상 / 무엇" */
+  function qaIsCat(x){ return DOG_BREEDS.some(function(b){ return b.key === x.k && b.cat; }); }
   function qaText(){
     var all = qaAll();
-    var lines = ['[모션 검수 결과 · 총 ' + all.length + '건]'];
-    function line(x){ return '  · ' + (x.kn || (x.m === 'dog' ? '강아지' : '사람')) + ' / ' + x.cn; }
-    [['human', '사람'], ['dog', '강아지']].forEach(function(mm){
-      var mine = all.filter(function(x){ return x.m === mm[0]; });
+    var lines = ['[3D 스튜디오 수정·삭제 요청 · 총 ' + all.length + '건]'];
+    function line(x){
+      if (x.m === 'outfit') return '  · ' + x.kn;
+      if (x.m === 'coat') return '  · ' + x.kn + ' (' + x.cn + ')';
+      return '  · ' + (x.kn || (x.m === 'dog' ? '강아지' : '사람')) + ' / ' + x.cn;
+    }
+    [['human', '사람 · 모션'], ['dog', '강아지 · 모션'], ['cat', '고양이 · 모션'], ['outfit', '의상'], ['coat', '무늬']].forEach(function(mm){
+      var mine = all.filter(function(x){
+        if (mm[0] === 'dog') return x.m === 'dog' && !qaIsCat(x);
+        if (mm[0] === 'cat') return x.m === 'dog' && qaIsCat(x);
+        return x.m === mm[0];
+      });
       if (!mine.length) return;
       lines.push('[' + mm[1] + ']');
       QA_KINDS.forEach(function(kk){
@@ -1581,14 +1760,14 @@ var DEFS = [
   function updateQaUI(){
     var ctx = qaCtx();
     var cur = ctx ? qa.items[ctx.key] : null;
-    qaEl.className = (mode === 'dog') ? 'qa-dog' : '';
-    [['pass', qaPassBtn], ['fix', qaFixBtn], ['del', qaDelBtn]].forEach(function(p){
+    qaEl.className = (tab === 'dog' || tab === 'cat' || tab === 'coat') ? 'qa-dog' : '';
+    [['fix', qaFixBtn], ['del', qaDelBtn]].forEach(function(p){
       var on = !!(cur && cur.r === p[0]);
       p[1].className = on ? 'on' : '';
       p[1].setAttribute('aria-pressed', on ? 'true' : 'false');
     });
     var n = qaCount();
-    qaCopyBtn.textContent = '체크 ' + n + '개 복사';
+    qaCopyBtn.textContent = '요청 ' + n + '개 복사';
     qaCopyBtn.disabled = (n === 0);
     if (qaClearBtn) qaClearBtn.disabled = (n === 0);
   }
@@ -1643,7 +1822,7 @@ var DEFS = [
     var n = qaCount();
     if (!n) return;
     var text = qaText();
-    var done = function(){ showToast('검수 결과를 복사했어요 · ' + n + '개'); };
+    var done = function(){ showToast('요청을 복사했어요 · ' + n + '개'); };
     var fallback = function(){ openQaSheet(text); };
     try {
       if (navigator.clipboard && navigator.clipboard.writeText){
@@ -1665,7 +1844,6 @@ var DEFS = [
   }
   function qaInit(){
     qaLoad();
-    qaPassBtn.addEventListener('click', function(){ qaToggle('pass'); });
     qaFixBtn.addEventListener('click', function(){ qaToggle('fix'); });
     qaDelBtn.addEventListener('click', function(){ qaToggle('del'); });
     qaCopyBtn.addEventListener('click', qaCopy);
@@ -1734,11 +1912,11 @@ var DEFS = [
   btnONext.addEventListener('click', function(){ setOutfit(outfitTarget + 1); });
   filterBtns.forEach(function(b){ b.addEventListener('click', function(){ setFilter(b.getAttribute('data-f')); }); });
   viewBtns.forEach(function(b){ b.addEventListener('click', function(){ setView(b.getAttribute('data-v')); }); });
-  modeBtns.forEach(function(b){ b.addEventListener('click', function(){ setMode(b.getAttribute('data-m')); }); });
+  tabBtns.forEach(function(b){ b.addEventListener('click', function(){ setTab(b.getAttribute('data-t')); }); });
   dfilterBtns.forEach(function(b){ b.addEventListener('click', function(){ setDogFilter(b.getAttribute('data-g')); }); });
   btnDPrev.addEventListener('click', function(){ pickDog(dIdx - 1); });
-  btnBPrev.addEventListener('click', function(){ setBreed(breedTarget - 1); });
-  btnBNext.addEventListener('click', function(){ setBreed(breedTarget + 1); });
+  btnBPrev.addEventListener('click', function(){ breedStep(-1, false); });
+  btnBNext.addEventListener('click', function(){ breedStep(1, false); });
   btnDNext.addEventListener('click', function(){ pickDog(dIdx + 1); });
   window.addEventListener('keydown', function(e){
     if (e.key === 'ArrowLeft') prev();
@@ -1776,7 +1954,10 @@ var DEFS = [
     prevOutfit: function(){ setOutfit(outfitTarget - 1); },
     get cur(){ return curDef ? { key: curDef.key, name: curDef.name, kind: curDef.kind } : null; },
     get mode(){ return mode; },
-    setMode: setMode,
+    setMode: function(m){ setTab(m === 'dog' ? 'motion' : 'human'); },   /* 옛 검수 스크립트 호환: 강아지 = 모션 탭(몸 전부) */
+    get tab(){ return tab; },
+    setTab: setTab,
+    coat: { get list(){ return coatList().map(function(c){ return c.key; }); }, get idx(){ return coatIdx; }, step: function(d){ coatStep(d); } },
     dog: {
       defs: DOG_DEFS.concat(ITH_DEFS),
       breeds: DOG_BREEDS,
