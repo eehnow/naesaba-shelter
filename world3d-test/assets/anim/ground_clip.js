@@ -12,9 +12,26 @@
  *   2) 그래도 신발이 바닥 밑으로 들어가는 순간에는 무릎을 그만큼 굽혀 발만 올린다 → 발 방향은 그대로.
  *   달릴 때 발이 공중에 뜨는 것은 원래 모션이므로 건드리지 않는다.
  *
- * 주의: 부를 때 이 모델에서 재생 중인 모션이 없어야 한다. 모델 앞은 +Z, 바닥은 y=0.
+ * 바닥 = scene 을 담은 부모의 y=0, 모델 앞 = +Z. 부모의 크기·위치·방향은 상관없고, 재생 중에 불러도 자세를 그대로 돌려놓는다.
+ * 자는 모션을 틀기 전(기본 자세)에 만들어야 한다. 매 프레임 하는 일은 없다.
  */
-function makeFootRuler(scene) {
+function atFloor(scene, work) {                         // 부모에서 잠깐 떼어 바닥을 y=0 으로 두고 일한 뒤, 자세까지 원래대로
+  const parent = scene.parent, pose = [];
+  scene.traverse(o => { if (o.isBone) pose.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone()]); });
+  scene.parent = null;
+  try { return work(); }
+  finally {
+    pose.forEach(p => { p[0].position.copy(p[1]); p[0].quaternion.copy(p[2]); p[0].scale.copy(p[3]); });
+    scene.parent = parent;
+    scene.updateWorldMatrix(true, true);
+  }
+}
+
+function makeFootRuler(scene) { return atFloor(scene, () => measureFeet(scene)); }
+
+function groundClip(ruler, clip) { return atFloor(ruler.scene, () => bakeGrounded(ruler, clip)); }
+
+function measureFeet(scene) {
   scene.updateMatrixWorld(true);
   const bones = {}, legs = [], v = new THREE.Vector3();
   let mesh = null;
@@ -25,7 +42,7 @@ function makeFootRuler(scene) {
   if (!mesh || !bones.Hips) throw new Error('no skinned body');
   const g = mesh.geometry.attributes, sideOf = mesh.skeleton.bones.map(b => (/(Left|Right)(Foot|Toe)/.exec(b.name) || [])[1]);
   const ruler = { scene, bones, legs, height: 1 };
-  const at = i => {                                     // 정점 i 의 지금 위치 (월드)
+  const at = i => {                                     // 정점 i 의 지금 위치
     v.fromBufferAttribute(g.position, i);
     mesh[mesh.applyBoneTransform ? 'applyBoneTransform' : 'boneTransform'](i, v);
     return v.applyMatrix4(mesh.matrixWorld);
@@ -85,7 +102,7 @@ function liftFoot(leg, dy) {
   leg.foot.updateMatrixWorld(true);
 }
 
-function groundClip(ruler, clip) {
+function bakeGrounded(ruler, clip) {
   const n = Math.max(12, Math.min(150, Math.round(clip.duration * 30)));
   const hips = ruler.bones.Hips, legs = ruler.legs;
   const mixer = new THREE.AnimationMixer(ruler.scene), action = mixer.clipAction(clip);
