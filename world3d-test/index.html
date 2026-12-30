@@ -2015,6 +2015,8 @@
 <!-- 4차(2026-12-29): 2D 배치도 라이브 플레이 map2d-live.js · 기본 ON · ?map2d=0 이면 기존 정적 배치도 그대로 -->
 <script>window.MAP2D_ON = (new URLSearchParams(location.search).get('map2d') !== '0');</script>
 <script src="js/map2d-live.js?v=m2l3"></script>
+<!-- 12-30: 판 바깥 넓은 들판(풍경 전용) -->
+<script src="js/land.js?v=1"></script>
 <script>
 (function () {
   'use strict';
@@ -2180,18 +2182,6 @@
     });
     geo.rotateX(-Math.PI / 2);
     geo.translate(0, r, 0);
-    return geo;
-  }
-  // rounded horizontal slab, w(X) x h(Y) x d(Z), base at y=0, rounded footprint radius r
-  function slabGeo(w, d, h, r, bevel){
-    bevel = bevel || 0.03;
-    var shape = roundedRectShape(w - 2 * bevel, d - 2 * bevel, Math.max(0.01, r - bevel));
-    var geo = new THREE.ExtrudeGeometry(shape, {
-      depth: h - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel,
-      bevelSegments: 3, curveSegments: 12
-    });
-    geo.rotateX(-Math.PI / 2);
-    geo.translate(0, bevel, 0);
     return geo;
   }
   function put(parent, geo, mat, x, y, z, ry, cast, recv){
@@ -2806,12 +2796,6 @@
       g.restore();
     }
 
-    // 7) 디오라마 가장자리 음영 — 부드러운 연두
-    g.save(); g.filter = 'blur(14px)';
-    g.strokeStyle = 'rgba(56,110,44,0.30)'; g.lineWidth = 34;
-    rrPath(g, 5, 5, CW - 10, CH - 10, 60); g.stroke();
-    g.restore();
-
     var t = toTex(cv.c, false);
     t.anisotropy = 16;
     return t;
@@ -2823,23 +2807,6 @@
   function buildBase(layout){
     var W = CO.W, D = CO.D, R = 0.9;
     var grp = new THREE.Group();
-    put(grp, slabGeo(W, D, 0.26, R, 0.08), M('#67ab52'), 0, -0.26, 0);
-    put(grp, slabGeo(W - 0.36, D - 0.36, 0.86, R - 0.2, 0.10), M('#c1966a'), 0, -1.12, 0);
-    put(grp, slabGeo(W - 0.8, D - 0.8, 0.24, R - 0.4, 0.07), M('#ab8462'), 0, -1.36, 0);
-    var rnd = rng(4242), rockMat = M('#b08d6c'), rockMat2 = M('#c9a582');
-    for (var i = 0; i < 28; i++) {
-      var side = i % 4, t = 0.08 + rnd() * 0.84, x, z;
-      if (side === 0) { x = (-W / 2 + 0.5) + t * (W - 1.0); z = D / 2 - 0.2; }
-      else if (side === 1) { x = (-W / 2 + 0.5) + t * (W - 1.0); z = -D / 2 + 0.2; }
-      else if (side === 2) { x = W / 2 - 0.2; z = (-D / 2 + 0.7) + t * (D - 1.4); }
-      else { x = -W / 2 + 0.2; z = (-D / 2 + 0.7) + t * (D - 1.4); }
-      var rr = 0.06 + rnd() * 0.08;
-      var rk = put(grp, new THREE.DodecahedronGeometry(rr, 0), rnd() < 0.5 ? rockMat : rockMat2,
-        x, -0.56 - rnd() * 0.46, z);
-      rk.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3);
-      rk.scale.set(1, 0.82, 1);
-    }
-
     S.tex.ground = paintGround(layout);
     var topGeo = new THREE.ShapeGeometry(roundedRectShape(W - 0.18, D - 0.18, R - 0.08), 14);
     topGeo.rotateX(-Math.PI / 2);
@@ -2872,7 +2839,7 @@
   }
 
   // ============================================================
-  // 11차 ⑤: 지평선 — 바깥 풀밭 스커트 1장 + 먼 산 띠 1장 + 안개
+  // 11차 ⑤: 지평선 안개 (바깥 땅·먼 산은 js/land.js)
   //   카메라가 fov 9° 로 판에서 137~489wu 떨어져 있어(망원), 고정 near 20 / far 110 이면 화면 전체가 안개에 잠긴다.
   //   → 같은 폭의 안개를 '판에서 가장 먼 모서리' 기준으로 옮겨 쓴다: 판 안쪽은 거의 0, 그 뒤로 far-near 만큼에 걸쳐 하늘색으로.
   // ============================================================
@@ -2886,84 +2853,10 @@
     }
     f.near = Math.max(1, d - V4HZ.LEAD); f.far = f.near + (V4HZ.far - V4HZ.near);
   }
-  function v4HzGeo(P, C, I){
-    var g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
-    g.setIndex(I); g.computeVertexNormals(); return g;
-  }
-  function buildHorizon(layout){
-    var hw = CO.W / 2, hd = CO.D / 2, P = [], C = [], I = [], i, j, k, c = new THREE.Color();
-    V4HZ.hw = hw; V4HZ.hd = hd;
-    /* (1) 스커트 260×260 — 안쪽은 판 테두리와 같은 초록, 바깥으로 갈수록 옅은 안개빛 (꼭짓점 색 · 그림자 0) */
-    var near = new THREE.Color('#67ab52'), mid = new THREE.Color('#8fc487'), out = new THREE.Color('#bfe0d8'), haze = new THREE.Color('#cbe6ec');
-    function tone(d, base){   // d = 판 끝에서 떨어진 거리
-      var a = Math.min(1, Math.max(0, d) / 9), b = Math.min(1, Math.max(0, d - 6) / 34);
-      c.copy(base || near).lerp(mid, a * a * (3 - 2 * a)).lerp(out, b * b * (3 - 2 * b)); return c;
-    }
-    function north(d, z){   // 북쪽(화면 위)은 앞산 바로 뒤부터 하늘빛으로 — 기본 시점에서도 지평선처럼 보이게
-      var w = Math.min(1, Math.max(0, -z - hd - 2.2) / 5); return tone(d).lerp(haze, w * w * (3 - 2 * w));
-    }
-    function v(x, y, z, col){ P.push(x, y, z); C.push(col.r, col.g, col.b); return P.length / 3 - 1; }
-    var ring = [-4, -0.6, 0, 1, 2.2, 3.6, 5.4, 7.5, 10, 14, 20, 28, 40, 60, 90], N = 160;
-    for (i = 0; i <= ring.length; i++) for (j = 0; j < N; j++){
-      var a = j / N * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), q, x, z, last = i === ring.length;
-      if (last){ q = 130 / Math.max(Math.abs(ca), Math.abs(sa)); x = ca * q; z = sa * q; }                 // 마지막 줄 = 260×260 네모
-      else { q = 1 / Math.pow(Math.pow(Math.abs(ca) / (hw + ring[i]), 8) + Math.pow(Math.abs(sa) / (hd + ring[i]), 8), 1 / 8); x = ca * q; z = sa * q; }
-      v(x, -0.05, z, north(last ? 130 : ring[i], z));
-      if (i){ var i0 = (i - 1) * N + j, i1 = (i - 1) * N + (j + 1) % N, i2 = i * N + j, i3 = i * N + (j + 1) % N; I.push(i0, i1, i2, i1, i3, i2); }
-    }
-    var ce = v(0, -0.05, 0, tone(-4)); for (j = 0; j < N; j++) I.push(ce, (j + 1) % N, j);
-    /* 봉성포천이 판 끝에서 뚝 끊기지 않게 같은 장 안에서 이어 준다 (서쪽·동쪽) */
-    var rv = new THREE.Color('#a9dcee');
-    if (layout.river && layout.river.polygon){
-      var rp = layout.river.polygon, wY = [], eY = [];
-      rp.forEach(function(p){ if (p[0] <= 0.5) wY.push(wz(p[1])); if (p[0] >= CO.vbw - 0.5) eY.push(wz(p[1])); });
-      [[wY, -1, 0.10], [eY, 1, -0.05]].forEach(function(s){
-        if (s[0].length < 2) return;
-        var z0 = Math.min.apply(null, s[0]), z1 = Math.max.apply(null, s[0]), pa = -1, pb = -1;
-        [-0.4, 0, 2, 4, 6.5, 10, 15, 22, 32, 46].forEach(function(d){
-          var bend = Math.sin(d * 0.13) * 1.5 * s[1] + d * s[2], w = d * 0.02, sh = tone(d, rv);
-          var va = v(s[1] * (hw + d), -0.03, z0 + bend - w, sh), vb = v(s[1] * (hw + d), -0.03, z1 + bend + w, sh);
-          if (pa >= 0){ if (s[1] > 0) I.push(pa, pb, va, pb, vb, va); else I.push(pa, va, pb, pb, va, vb); }
-          pa = va; pb = vb;
-        });
-      });
-    }
-    var sk = new THREE.Mesh(v4HzGeo(P, C, I), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0 }));
-    sk.castShadow = false; sk.receiveShadow = false; sk.matrixAutoUpdate = false; sk.name = 'v4skirt'; S.scene.add(sk); V4HZ.skirt = sk;
-
-    /* (2) 먼 산 — 360° 봉우리 띠(반지름 58~76wu · 13봉) + 북쪽 앞산 한 줄. 기본 시점은 40° 로 내려다봐서 화면 위쪽 끝이
-           판 뒤 5wu 남짓이라, 먼 띠만으로는 안 보인다 → 같은 메시 안에 가까운 앞산을 함께 둔다 (드로우콜 1) */
-    P = []; C = []; I = [];
-    function hex(h){ return new THREE.Color(h); }
-    var rnd = rng(1129), foot = hex('#9ccf9a'), topA = hex('#a9cfc2'), topB = hex('#c0cde4'), lite = hex('#d6ece4');
-    function ridge(n, at, hAt, tint, footC, liteC){   // at(t, r) → [x, z] · r = 0(앞 기슭)~1(뒤 기슭)
-      var prof = [[0, 0], [0.16, 0.42], [0.34, 0.82], [0.5, 1], [0.7, 0.8], [1, 0]], M2 = prof.length, base = P.length / 3;
-      for (var a = 0; a <= n; a++){
-        var t = a / n, h = hAt(t), top = tint(t);
-        for (var b = 0; b < M2; b++){
-          var q = at(t, prof[b][0]), y = h * prof[b][1];
-          c.copy(footC).lerp(top, Math.min(1, prof[b][1] * 1.1)).lerp(liteC, b === 3 ? 0.4 : 0);
-          v(q[0], y - 0.06, q[1], c);
-          if (a && b){ var s0 = base + (a - 1) * M2 + b - 1, s1 = s0 + 1, s2 = base + a * M2 + b - 1, s3 = s2 + 1; I.push(s0, s2, s1, s1, s2, s3); }
-        }
-      }
-    }
-    function peaks(n, lo, hi, w0, w1){   // 둥근 봉우리들의 합 (원형으로 이어짐)
-      var a = []; for (var m = 0; m < n; m++) a.push({ t: (m + 0.25 + rnd() * 0.5) / n, h: lo + rnd() * (hi - lo), w: (w0 + rnd() * (w1 - w0)) / n });
-      return a;
-    }
-    function height(a, t, floor, wrap){
-      var h = floor; a.forEach(function(p){ var d = Math.abs(t - p.t); if (wrap) d = Math.min(d, 1 - d); var u = d / p.w; if (u < 1) h = Math.max(h, floor + (p.h - floor) * Math.pow(Math.cos(u * Math.PI / 2), 1.4)); }); return h;
-    }
-    var far = peaks(13, 3.4, 6, 0.75, 1.15), fh = peaks(11, 0.8, 1.75, 0.8, 1.25);
-    ridge(156, function(t, r){ var a = t * Math.PI * 2, R = 58 + 6 * Math.sin(a * 3 + 1) + r * 13; return [Math.sin(a) * R, -Math.cos(a) * R]; },
-      function(t){ return height(far, t % 1, 1.6, true) * (0.68 + 0.32 * Math.cos(t * Math.PI * 2)); }, function(t){ return topA.clone().lerp(topB, 0.5 + 0.5 * Math.sin(t * Math.PI * 6)); }, foot, lite);
-    ridge(90, function(t, r){ var x = (t - 0.5) * 92; return [x, -(hd + 0.9 + 0.4 * Math.sin(x * 0.21)) - r * 3.2 + x * x * 0.004]; },
-      function(t){ return height(fh, t, 0.4, false) * Math.min(1, Math.min(t, 1 - t) * 9); }, function(t){ return hex('#98cc8e').lerp(hex('#a6d3a6'), 0.5 + 0.5 * Math.sin(t * 17)); }, hex('#74b661'), hex('#c4e4b8'));   // 앞산 = 풀빛 (멀리서 강처럼 보이지 않게)
-    var hl = new THREE.Mesh(v4HzGeo(P, C, I), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, toneMapped: false }));
-    hl.castShadow = false; hl.receiveShadow = false; hl.matrixAutoUpdate = false; hl.name = 'v4hills'; S.scene.add(hl);
-    V4HZ.hills = hl; V4HZ.hillsN = far.length + fh.length;
+  function buildHorizon(){   // 12-30: 바깥 들판·물길·마을·먼 산은 js/land.js 한 곳에서 만든다
+    V4HZ.hw = CO.W / 2; V4HZ.hd = CO.D / 2;
+    var ld = window.V4LAND.build({ scene: S.scene, hw: V4HZ.hw, hd: V4HZ.hd, tier: V4Q.tier, gardens: L.gardens, toWorld: function(p){ return [wx(p[0]), wz(p[1])]; } });
+    V4HZ.skirt = ld.skirt; V4HZ.hills = ld.hills; V4HZ.hillsN = ld.hillsN; V4HZ.far = V4HZ.near + ld.fogSpan;
   }
 
   // ============================================================
@@ -4211,36 +4104,10 @@
     parent.add(m);
     return m;
   }
-  var TREE_PAL = [
-    [PAL.leafA, PAL.leafC, PAL.leafB],
-    ['#cfe6ae', '#ddf1c0', '#bfdc9c'],
-    ['#c8e2a8', '#d9efba', '#b6d68f']
-  ];
-  function buildTree(t){
-    var g = new THREE.Group();
-    g.position.set(wx(t.x), 0, wz(t.y));
-    var canopy = wl(t.w);
-    var sc = Math.max(0.26, canopy / 1.64);
-    g.scale.setScalar(sc);
-    g.rotation.y = t.x * 1.7 + t.y * 0.9;
-    put(g, new THREE.CylinderGeometry(0.13, 0.2, 0.95, 10), M(PAL.trunk), 0, 0.475, 0);
-    var pal = TREE_PAL[(t.tone || 0) % TREE_PAL.length];
-    var blobs = [[0, 1.6, 0, 0.82], [0.46, 1.22, 0.14, 0.56], [-0.38, 1.26, -0.1, 0.54],
-                 [-0.1, 2.08, 0.06, 0.52], [0.2, 1.55, -0.42, 0.48], [-0.24, 1.5, 0.42, 0.44]];
-    blobs.forEach(function(bl, i){
-      var m = put(g, new THREE.SphereGeometry(bl[3], 16, 12), M(pal[i % pal.length]), bl[0], bl[1], bl[2]);
-      m.scale.set(1.05, 0.92, 1.05);
-    });
-    if (WINTER){
-      // 눈 토핑: 위쪽 3개 수관 구 위에 살짝 얹은 납작한 흰 캡 (3드로우콜)
-      snowCap(g, 0.02, 2.48, 0, 0.50, 0.40);
-      snowCap(g, 0.52, 1.66, 0.14, 0.36, 0.42);
-      snowCap(g, -0.46, 1.70, -0.10, 0.34, 0.42);
-    }
-    S.scene.add(g);
-  }
   function buildGreens(layout){
-    (layout.trees && layout.trees.list || []).forEach(buildTree);
+    // 12-30: 옛 동그라미 나무(눈 모자) 대신 바깥 들판과 같은 나무를 한 장으로 — 자리는 도면 그대로
+    S.objects.trees = window.V4LAND.trees((layout.trees && layout.trees.list || []).map(function(t, i){ return { t: 'b', x: wx(t.x), z: wz(t.y), s: 0.62 + t.w * 0.022 + (i % 3) * 0.05 }; }), V4Q.tier !== 'low');
+    S.scene.add(S.objects.trees);
   }
 
   // ============================================================
@@ -22196,7 +22063,7 @@ cat:[
       setStep('실측 1:1 지형 그리는 중...');
       buildBase(layout);
       buildRiver(layout);
-      buildHorizon(layout);   // 11차 ⑤: 바깥 풀밭 · 먼 산 (드로우콜 2)
+      buildHorizon();   // 바깥 들판 · 먼 산 (js/land.js)
       buildFence(layout);
       buildKennels(layout);
       buildGreenhouseWing(layout);
