@@ -1487,7 +1487,9 @@
   #v4bar #v4-garden-btn svg, #v4bar #v4-walk-btn svg, #v4bar #v4-mic-btn svg { width: 20px; height: 20px; }
   #v4bar #v4-garden-btn:active, #v4bar #v4-walk-btn:active { background: rgba(255,255,255,0.30); }
   #v4bar #v4-mic-btn:active { background: rgba(52,56,62,0.96); }
-  #v4bar #v4-walk-btn.on { background: rgba(53,211,154,0.55); }
+  /* 그 일을 하는 동안 켜진다: 씨앗 = 초록 · 발자국 = 주황 */
+  #v4bar #v4-garden-btn.on { background: rgba(38,190,120,0.85); }
+  #v4bar #v4-walk-btn.on { background: rgba(245,140,40,0.90); }
   #v4bar .v4mic-x { display: none; }
   #v4bar #v4-mic-btn.off .v4mic-x { display: inline; }   /* 11차 ④: 마이크를 못 쓰는 브라우저 = 흐린 빗금 마이크 */
   #v4bar #v4-mic-btn.off svg { opacity: .55; }
@@ -1542,9 +1544,11 @@
   #v4act.one #v4act-tx { pointer-events: auto; cursor: pointer; }   /* 고를 것이 하나면 글씨를 눌러도 된다 */
   #v4act-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 100%; }
   #v4act button { appearance: none; -webkit-appearance: none; flex: none; height: 40px; margin: 0; padding: 0 14px; border-radius: 999px; font-family: inherit; white-space: nowrap; pointer-events: auto; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: background .12s ease, transform .08s ease; }
-  #v4act button:active { background: rgba(255,255,255,0.34); transform: scale(.96); }
+  #v4act button:active, #v4act button.on { background: rgba(8,10,13,0.88); }   /* 누를 때 · 지금 하는 일 = 조금 더 진하게 */
+  #v4act button:active { transform: scale(.96); }
+  #v4act button:disabled { opacity: .5; cursor: default; }   /* 다른 일을 하는 동안 잠깐 못 누르는 것 */
   #v4act button:focus-visible, #v4picks button:focus-visible { outline: 2px solid rgba(255,255,255,0.95); outline-offset: -2px; }
-  body.v4-act-on:not(.v4-chat-open) { --v4bar-top: 158px; }   /* 다른 안내 글씨는 알약 위로 비켜 준다 */
+  body.v4-act-on:not(.v4-chat-open) { --v4bar-top: calc(76px + var(--v4act-h, 82px)); }   /* 다른 안내 글씨는 알약 위로 비켜 준다 (알약이 두 줄이면 그만큼 더) */
   /* 아이 찾기 목록 — 검색창 위에 떠 있다 */
   #v4picks {
     position: fixed; left: calc(10px + env(safe-area-inset-left)); right: calc(10px + env(safe-area-inset-right)); bottom: calc(72px + env(safe-area-inset-bottom) + var(--v4kb)); z-index: 37;
@@ -16511,21 +16515,34 @@ cat:[
      v4ActShow(글씨, 버튼들, ms) — 어디서나 같이 쓴다
        · 글씨 = 문자열, 또는 문자열을 돌려주는 함수(0.3초마다 다시 읽어 바뀐 말로 고친다)
        · 버튼들 = [['간식주기', function(){ … }], …] — 누르면 알약을 닫고 그 함수를 부른다 (함수 안에서 v4ActShow 를 다시 불러 이어 갈 수 있다)
-       · ms = 보이는 시간 (안 쓰면 7초) · 먼저 닫으려면 v4ActHide() */
-  var V4ACT = { on: false, text: null, shown: '', btns: [], timer: 0, MS: 7000, DOING: /( 중| 중이에요| 출발| 심을게요)$/ };   // DOING = 지금 하고 있는 일 → 글자가 통통
+         세 번째 칸에 함수를 넣으면 상태를 돌려준다: 'on' = 지금 하는 일(진하게) · 'off' = 지금은 못 누름(흐리게)
+         버튼들 자체가 함수여도 된다 → 0.3초마다 다시 읽어 달라졌을 때만 고친다
+       · ms = 보이는 시간 (안 쓰면 7초) · 먼저 닫으려면 v4ActHide()
+       · keep = 함수. 시간이 다 됐을 때 참이면 조금 더 보여 준다 */
+  var V4ACT = { on: false, text: null, shown: '', btns: [], src: null, keep: null, timer: 0, MS: 7000, DOING: /( 중| 중이에요| 출발| 심을게요)$/ };   // DOING = 지금 하고 있는 일 → 글자가 통통
   function v4ActSay(){ var t = V4ACT.text; try { return String((typeof t === 'function' ? t() : t) || ''); } catch (e) { return ''; } }
   function v4ActPaint(t){
     var e = v4Dom('v4act-tx'); V4ACT.shown = t;
     if (!V4ACT.DOING.test(t)){ e.textContent = t; return; }
     e.innerHTML = '<span class="sr">' + escAttr(t) + '</span><span aria-hidden="true">' + Array.from(t).map(function(c, i){ return '<em style="animation-delay:' + (i * 0.09).toFixed(2) + 's">' + escAttr(c) + '</em>'; }).join('') + '</span>';
   }
-  function v4ActShow(text, btns, ms){
+  function v4ActRow(){   // 버튼 줄 — 글씨가 달라졌을 때만 다시 그리고, 평소에는 상태만 맞춘다
+    var L = (typeof V4ACT.src === 'function' ? V4ACT.src() : V4ACT.src) || [], row = v4Dom('v4act-row'), el = v4Dom('v4act'), key = L.map(function(b){ return b[0]; }).join('|');
+    V4ACT.btns = L;
+    if (V4ACT.key !== key){
+      V4ACT.key = key; row.innerHTML = L.map(function(b, i){ return '<button type="button" data-act="' + i + '">' + escAttr(b[0]) + '</button>'; }).join('');
+      el.classList.toggle('one', L.length === 1 && typeof V4ACT.src !== 'function');
+      if (!el.hidden) document.body.style.setProperty('--v4act-h', el.offsetHeight + 'px');
+    }
+    L.forEach(function(b, i){ var st = b[2] ? b[2]() : '', e = row.children[i]; e.classList.toggle('on', st === 'on'); e.disabled = st === 'off'; });
+  }
+  function v4ActTimer(ms){ clearTimeout(V4ACT.timer); V4ACT.timer = setTimeout(function(){ if (V4ACT.keep && V4ACT.keep()) v4ActTimer(1500); else v4ActHide(); }, ms); }
+  function v4ActShow(text, btns, ms, keep){
     var el = v4Dom('v4act'); if (!el || V4.chatOpen || v4ToastBlocked()) return false;
-    V4ACT.on = true; V4ACT.text = text; V4ACT.btns = btns || [];
+    V4ACT.on = true; V4ACT.text = text; V4ACT.src = btns || []; V4ACT.key = null; V4ACT.keep = keep || null;
     v4ActPaint(v4ActSay());
-    v4Dom('v4act-row').innerHTML = V4ACT.btns.map(function(b, i){ return '<button type="button" data-act="' + i + '">' + escAttr(b[0]) + '</button>'; }).join('');
-    el.classList.toggle('one', V4ACT.btns.length === 1); el.hidden = false; void el.offsetWidth; el.classList.add('on'); document.body.classList.add('v4-act-on');
-    clearTimeout(V4ACT.timer); V4ACT.timer = setTimeout(v4ActHide, ms || V4ACT.MS);
+    el.hidden = false; v4ActRow(); void el.offsetWidth; el.classList.add('on'); document.body.classList.add('v4-act-on');
+    v4ActTimer(ms || V4ACT.MS);
     return true;
   }
   function v4ActHide(){
@@ -16534,7 +16551,7 @@ cat:[
     V4ACT.timer = setTimeout(function(){ el.hidden = true; }, 220);
   }
   function v4ActTap(i){ var b = V4ACT.on && V4ACT.btns[i]; if (!b) return; v4ActHide(); b[1](); }
-  function v4ActTick(){ if (!V4ACT.on || typeof V4ACT.text !== 'function') return; var t = v4ActSay(); if (t && V4ACT.shown !== t) v4ActPaint(t); }
+  function v4ActTick(){ if (!V4ACT.on) return; v4ActRow(); if (typeof V4ACT.text !== 'function') return; var t = v4ActSay(); if (t && V4ACT.shown !== t) v4ActPaint(t); }
   function v4With(n){ n = v4NameSay(n); return n + (v4HasBatchim(n) ? '이랑' : '랑'); }   // 벅스랑 · 콩콩이랑
   /* 씨앗 알약 */
   var V4SEED_DO = { plant: '씨앗 심는 중', water: '물 주는 중', weed: '잡초 뽑는 중' };
@@ -16543,17 +16560,44 @@ cat:[
       return [b[0], function(){
         var why = v4GardenWhy(b[1]); if (why){ v4SeedAct(why); return; }   // 못 하는 까닭도 알약 안에서
         if (v4GardenGo(b[1]) && b[1] !== 'harvest') v4SeedAct(V4GDRUN.act ? '' : V4GDRUN.say || V4SEED_DO[b[1]]);
-      }];
+      }, function(){ return v4GardenDoing() === b[1] ? 'on' : ''; }];
     }));
+  }
+  function v4GardenDoing(){   // 지금 하고 있는 텃밭 일 ('' = 없음) · 산책 중에 들른 것도
+    if (V4GDRUN.act) return V4GDRUN.act;
+    if (V4GDRUN.go) return 'harvest';
+    var k = V4DETOUR.active ? V4DETOUR.kind : ''; return k === 'plot' ? (V4DETOUR.data && V4DETOUR.data.act) || '' : k === 'weed' ? 'weed' : '';
   }
   /* 발자국 알약 */
   function v4WalkSay(){
     if (!v4WalkActive()) return '누구랑 나갈까요?';
     var nm = ESCORT.phase !== 'idle' && (ESCORT.guestName || v4CareWalkingName()); if (!nm) return '산책 중이에요';
-    return ESCORT.phase === 'back' || ESCORT.phase === 'in' ? v4NameSay(nm) + ' 집에 데려다주는 중' : v4With(nm) + (S.strolling ? ' 산책 중' : ' 산책 출발');
+    if (ESCORT.phase === 'back' || ESCORT.phase === 'in') return v4NameSay(nm) + ' 집에 데려다주는 중';
+    if (!S.strolling) return v4With(nm) + ' 산책 출발';
+    var k = v4WalkDoing(), g = v4GardenDoing();   // 지금 둘이 하고 있는 일
+    return k === 'poop' ? (V4DETOUR.phase === 'work' ? '똥 치우는 중' : '똥 치우러 가는 중') : k === 'mouse' ? '들쥐 잡는 중' : V4SEED_DO[g] ? V4SEED_DO[g] : V4WALK_DO[k] ? v4NameSay(nm) + V4WALK_DO[k] : v4With(nm) + ' 산책 중';
+  }
+  var V4WALK_DO = { pet: ' 쓰다듬는 중', treat: '한테 간식 주는 중', rest: ' 앉아 쉬는 중', sniff: ' 냄새 맡는 중', greet: ' 눈 맞추는 중', stretch: ' 기지개 켜는 중', groom: ' 몸단장하는 중', squat: ' 볼일 보는 중' };
+  function v4WalkDoing(){   // 'pet' · 'treat' · 들른 일(poop · plot …) · 아이 혼자 하는 동작(sniff · rest …) · '' = 그냥 걷는 중
+    if (V4PET.cur && V4PET.cur.d === ESCORT.guest) return V4PET.cur.kind;
+    if (V4DETOUR.active) return V4DETOUR.kind === 'walk' ? '' : V4DETOUR.kind;
+    return V4STR.act ? V4STR.act.name : '';
+  }
+  function v4WalkBtns(){   // 지금 할 수 있는 것만: 아이와 걷는 중이면 쓰다듬기 · 간식 · 앉아, 치울 똥이 있으면 똥치우기
+    var g = ESCORT.guest, L = [], po = v4NearestOf((P2.poops || []).filter(function(p){ return p.alive; }));
+    var st = function(k){ return function(){ var c = v4WalkDoing(); return c === k ? 'on' : V4DETOUR.active && c && c !== 'pet' && c !== 'treat' ? 'off' : ''; }; };   // 들른 일은 마저 끝내고
+    var add = function(label, k, fn){ L.push([label, function(){ if (v4WalkDoing() !== k){ v4GardenRunStop(); fn(); } v4WalkAct(); }, st(k)]); };
+    if (S.strolling && MOVE_ON && g && g.ready){
+      add('쓰다듬기', 'pet', function(){ v4TapDog(g); });
+      add('간식주기', 'treat', function(){ if (!v4PetGo(g, 'treat')) v4TreatDog(g); });
+      add('앉아', 'rest', function(){ if (V4PET.cur) v4PetEnd(true); if (V4DETOUR.active) v4DetourResume(); v4StrollActEnd(); if (v4StrollAct('rest')) V4STR.actLast = 'rest'; });
+    }
+    if (po && !(v4WalkActive() && v4KenAt(po.x, po.z, 0))) add('똥치우기', 'poop', function(){ v4PoopGo(); if (V4.toastKey === 'poopgo') v4HideToast(); });   // 말로 '똥 치워줘' 와 같은 길
+    L.push(['아이 직접 정하기', function(){ v4PickOpen(); }]);
+    return L;
   }
   function v4WalkAct(text){
-    return v4ActShow(text || v4WalkSay, [['아이 직접 정하기', function(){ v4PickOpen(); }], ['똥치우기', function(){ if ((P2.poops || []).some(function(p){ return p.alive; })) v4PoopGo(); else v4WalkAct('지금은 치울 똥이 없어요'); }]]);   // 똥치우기 = 말로 '똥 치워줘' 와 같은 길
+    return v4ActShow(text || v4WalkSay, v4WalkBtns, 0, function(){ return S.strolling && /^(pet|treat|poop)$/.test(v4WalkDoing()); });
   }
 
   /* ---------- 아이 직접 정하기: 채팅 바를 검색창으로 · 이름 / 초성 / 비슷한 이름 ---------- */
@@ -17785,8 +17829,10 @@ cat:[
   }
   /* 2차 패치: 산책 자동 종료 — 걷는 시간만 재서 V4WALKT.MS 가 되면 기존 stopStroll()(견사까지 데려다주기 → 완료 보상)을 부른다.
      화면을 껐거나(탭 숨김) 같이 텃밭·소품에 들른 시간(strollPaused)은 세지 않는다. */
-  var V4WALKT = { MS: 120000, ms: 0, last: 0 };
+  var V4WALKT = { MS: 120000, ms: 0, last: 0, hi: false };
   function v4WalkAutoTick(now){
+    if (!S.strolling) V4WALKT.hi = false;
+    else if (!V4WALKT.hi && ESCORT.guest && ESCORT.guest.ready && !V4PICK.on) V4WALKT.hi = (V4ACT.on && V4ACT.src !== v4WalkBtns) || v4WalkAct();   // 함께 걷기 시작하면 할 수 있는 행동을 한 번 보여 준다
     if (!S.strolling && !(MOVE_ON && ESCORT.phase === 'out')){ V4WALKT.ms = 0; V4WALKT.last = 0; return; }   // 3차 모션: 견사에서 만난 순간부터 산책 시간
     var d = V4WALKT.last ? now - V4WALKT.last : 0; V4WALKT.last = now;
     if (S.strollPaused || v4WalkHeld()) return;
@@ -17804,6 +17850,8 @@ cat:[
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
       b.setAttribute('aria-label', on ? '산책 중' : '산책');
     }
+    var g = v4Dom('v4-garden-btn'), gon = !!v4GardenDoing();
+    if (g && g.__on !== gon){ g.__on = gon; g.classList.toggle('on', gon); }
   }
 
   /* ---------- v4.9: 회전 아이콘 — 전체화면 API(requestFullscreen) 0회 · 순수 CSS 전환 ----------
@@ -18010,6 +18058,7 @@ cat:[
     }
   }
   function v4PetAsk(d, nm){   // 쓰다듬은 뒤 '간식주기' — 누를 때만 준다 (할 일 알약 · 못 띄우는 화면이면 눌리는 토스트)
+    if (S.strolling && d === ESCORT.guest && v4WalkAct(nm + (v4HasBatchim(nm) ? '이가' : '가') + ' 좋아해요')) return;   // 산책 중 = 산책 알약에 간식주기가 있다
     var go = function(){ if (!v4PetGo(d, 'treat')) v4TreatDog(d); }, key = 'dog:' + (d.key || nm);
     if (typeof v4ActShow === 'function' && v4ActShow(nm + (v4HasBatchim(nm) ? '이가' : '가') + ' 좋아해요', [['간식주기', go]])){ if (V4.toastKey === key) v4HideToast(); return; }
     if (V4.toastKey && V4.toastKey !== key) v4ToastOff();
