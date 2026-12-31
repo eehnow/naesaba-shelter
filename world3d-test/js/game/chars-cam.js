@@ -100,8 +100,8 @@
     S.controls.zoomSpeed = 0.85;
     S.controls.panSpeed = 0.7;
     // #10: 위/아래 틸트 고정(50°, 45~52° 3/4 쿼터뷰) — polar 를 한 값으로 고정
-    S.controls.minPolarAngle = deg(CAM_VIEW_PHI - 26);   // v3.6 (#5): 위아래 스와이프 잠금 해제 — 기준 50° ±26° 안에서만, 손 떼면 50° 로 마그네틱 복귀
-    S.controls.maxPolarAngle = deg(CAM_VIEW_PHI + 26);
+    S.controls.minPolarAngle = deg(FREE_PITCH_MIN);   // 일반·완전 자유 모두 위아래 자유 (차이는 손 떼면 마그네틱 복귀 여부만)
+    S.controls.maxPolarAngle = deg(FREE_PITCH_MAX);
     S.controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };  // 핀치 = 줌만(팬 OFF)
     S.controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
     S.controls.addEventListener('start', function(){ S.cameraTween = null; });
@@ -152,8 +152,8 @@
     FREE.on = !!on;
     try {
       if (S.controls){
-        S.controls.minPolarAngle = deg(FREE.on ? FREE_PITCH_MIN : CAM_VIEW_PHI - 26);
-        S.controls.maxPolarAngle = deg(FREE.on ? FREE_PITCH_MAX : CAM_VIEW_PHI + 26);
+        S.controls.minPolarAngle = deg(FREE_PITCH_MIN);
+        S.controls.maxPolarAngle = deg(FREE_PITCH_MAX);
       }
       updateCameraLimits(S.fitRef || fitDist(S.viewKey));
       if (!FREE.on){   // 13차 ②: 끄는 순간 튀지 않게 — 지금 각도에서 2초 뒤 천천히 복귀 (틸트 한계도 지금 각도까지 넓혀 두고, 다 돌아오면 updateCamRubber 가 되돌린다)
@@ -213,29 +213,16 @@
       if (V52.camT){ var _lpT = v4LocalPt(e.clientX, e.clientY); CAMROT.x0 = _lpT.x; CAMROT.y0 = _lpT.y; CAMROT.baseDelta = CAMROT.delta; CAMROT.baseDphi = CAMROT.dphi; return; }   // 12차 ④: 방 시점으로 바뀌는 0.8초 동안은 회전을 쉬고, 끝난 자리부터 이어 돌린다
       var _lp1 = v4LocalPt(e.clientX, e.clientY); var dx = _lp1.x - CAMROT.x0, dy = _lp1.y - CAMROT.y0;   // v4.20: 가로 전체화면(v4-land/port)에서도 세로와 동일한 한 벌 로직
       if (!CAMROT.dragging){
-        if (FREE.on){
-          if (Math.hypot(dx, dy) > 5){ CAMROT.dragging = true; CAMROT.axis = 'free'; S.camDragging = true; S.cameraTween = null; }
-          else return;
-        } else if (Math.abs(dx) > 9 && Math.abs(dx) > Math.abs(dy) * 1.15){ CAMROT.dragging = true; CAMROT.axis = 'x'; S.camDragging = true; S.cameraTween = null; }
-        else if (Math.abs(dy) > 9 && Math.abs(dy) > Math.abs(dx) * 1.15){ CAMROT.dragging = true; CAMROT.axis = 'y'; S.camDragging = true; S.cameraTween = null; }   // v3.6 (#5): 위아래 스와이프 잠금 해제
+        if (Math.hypot(dx, dy) > 5){ CAMROT.dragging = true; CAMROT.axis = 'free'; S.camDragging = true; S.cameraTween = null; }
         else return;
       }
-      if (FREE.on){
-        // v3.7 (#59): 모든 방향 동시 자유 — 좌우 yaw ±∞(360°) · 위아래 pitch 4°~88° · 손 떼도 그 각도 그대로
-        var ndF = CAMROT.baseDelta - dx * CAM_ROT_K;
-        var nphAbs = deg(CAM_VIEW_PHI) + (CAMROT.baseDphi - dy * CAM_TILT_K);
-        nphAbs = Math.max(deg(FREE_PITCH_MIN), Math.min(deg(FREE_PITCH_MAX), nphAbs));
-        CAMROT.delta = ndF; CAMROT.dphi = nphAbs - deg(CAM_VIEW_PHI);
-        applyCamRot(CAMROT.delta, CAMROT.dphi);
-      } else if (CAMROT.axis === 'y'){
-        var nph = Math.max(-CAM_TILT_LIM, Math.min(CAM_TILT_LIM, CAMROT.baseDphi - dy * CAM_TILT_K));   // v3.6 (14:20 지시): 위로 슬라이드 → 위(하늘/멀리) 보기 · 아래로 → 아래(내려다보기)
-        CAMROT.dphi = nph; CAMROT.vel = 0; CAMROT.tSince = 0; applyCamRot(CAMROT.delta, nph);
-      } else {
-        var lim = ROTLOCK.on ? CAM_ROT_LIM : Math.PI * 2;
-        var nd = Math.max(-lim, Math.min(lim, CAMROT.baseDelta - dx * CAM_ROT_K));   // v3.6 (14:20 지시): 오른쪽 슬라이드 → 오른쪽 보기 · 왼쪽 → 왼쪽 보기
-        CAMROT.vel = 0; CAMROT.tSince = 0;   // 13차 ②: 관성 없음 · 돌리는 동안에는 절대 뺏지 않는다
-        CAMROT.delta = nd; applyCamRot(nd, CAMROT.dphi);
-      }
+      /* 일반·완전 자유 동일: 동시 사방팔방 (좌우 yaw 자유 · 위아래 pitch 4°~88°) — 차이는 손 뗀 뒤 마그네틱 복귀 여부만 */
+      var ndF = CAMROT.baseDelta - dx * CAM_ROT_K;
+      var nphAbs = deg(CAM_VIEW_PHI) + (CAMROT.baseDphi - dy * CAM_TILT_K);
+      nphAbs = Math.max(deg(FREE_PITCH_MIN), Math.min(deg(FREE_PITCH_MAX), nphAbs));
+      CAMROT.delta = ndF; CAMROT.dphi = nphAbs - deg(CAM_VIEW_PHI);
+      CAMROT.vel = 0; CAMROT.tSince = 0;
+      applyCamRot(CAMROT.delta, CAMROT.dphi);
       try { e.preventDefault(); } catch (err) {}
     }, { passive: false });
     function up(e){
@@ -265,7 +252,7 @@
     var k = Math.exp(-rdt * 1.9);   // 천천히 — τ≈0.53초 · 95%≈1.6초
     CAMROT.delta *= k; CAMROT.dphi *= k;
     if (Math.abs(CAMROT.delta) < 0.004) CAMROT.delta = 0;
-    if (Math.abs(CAMROT.dphi) < 0.004){ CAMROT.dphi = 0; S.controls.minPolarAngle = deg(CAM_VIEW_PHI - 26); S.controls.maxPolarAngle = deg(CAM_VIEW_PHI + 26); }
+    if (Math.abs(CAMROT.dphi) < 0.004) CAMROT.dphi = 0;
     applyCamRot(CAMROT.delta, CAMROT.dphi);
   }
   function updateCameraLimits(fit){
