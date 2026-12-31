@@ -28,6 +28,10 @@
     var f = v4Dom('v4bar'); if (!f) return;
     var open = (m !== 'idle'), was = V4.chatOpen;
     V4BAR.mode = m; V4.chatOpen = open; V4.kbLock = open;
+    try {   // 말로 시키는 동안 음악·빗소리는 부드럽게 줄였다가, 듣기가 끝나면 다시 올린다
+      if (m === 'listening'){ if (V4MIC.duck0 == null){ V4MIC.duck0 = V4SOUND.duck; v4Duck(0, 300); } }
+      else if (V4MIC.duck0 != null){ v4Duck(V4MIC.duck0, 800); V4MIC.duck0 = null; }
+    } catch (eDk) {}
     ['idle', 'typing', 'listening', 'pick'].forEach(function(k){ f.classList.toggle(k, k === m); });
     try { document.body.classList.toggle('v4-chat-open', open); } catch (eCb) {}
     if (open && !was) v4OvlAdd('chat');
@@ -544,14 +548,60 @@
   }
   /* 명령이면 바로 실행 · 아니면 채팅만. 글로 친 말은 로그인했으면 항상 채팅에도 올린다.
      quiet = 목소리·추천 말: 채팅에 올리지 않는다 — 명령은 내 화면에만 잠깐 말풍선, 명령이 아니면 입력칸에 넣어 직접 [↑] 로 보내게 한다 */
-  function v4VoiceRun(text, quiet){
+  /* 말로만: '아니야 · 아냐 · 취소' = 방금 말로 시킨 일 그만두기 (글로 친 채팅에는 적용하지 않는다) */
+  function v4VcIsCancel(t){
+    t = String(t || '').replace(/[.,!?~…]+/g, ' ').replace(/\s+/g, ' ').trim();
+    return /^(?:(?:아니(?:야|요|에요)?|아냐|취소(?:해|해\s*줘)?|그만(?:해|해\s*줘|둬)?|멈춰(?:\s*줘)?|스톱)(?:\s+|$))+$/.test(t);
+  }
+  function v4VcCancel(){
+    var last = V4VCLAST.at && performance.now() - V4VCLAST.at < 180000 ? V4VCLAST : null, did = false;
+    v4ActHide();
+    if (V4GDRUN.act || V4GDRUN.go){ v4GardenRunStop(); did = true; }
+    ['pendingPlot', 'pendingWeed', 'pendingMouse', 'pendingGift', 'pendingPoop', 'pendingPropAct', 'pendingPlotLook'].forEach(function(k){ if (S[k]){ S[k] = null; did = true; } });
+    if (V52.wantRoom){ V52.wantRoom = null; did = true; }
+    if (V4PET.cur){ v4PetEnd(true); did = true; }
+    if (MOVE_ON && v4WorkCancel()) did = true;
+    if (last && last.kind === 'walk' && !last.walking){   // 방금 말로 시작한 산책만 그만둔다 (전부터 걷던 산책은 그대로)
+      if (v4EscortCancelEarly('voice')) did = true; else if (S.strolling){ stopStroll(); did = true; }
+    } else if (V4DETOUR.active){ if (V4DETOUR.phase === 'work') v4DetourCancelWork(); v4DetourResume(); did = true; }
+    else if (S.tapActive && !S.strolling && !v4EscortActive()){
+      S.tapActive = false; S.tapTarget = null; S.tapRoute = null; S.tapGoal = null; S.stuck = null; S.escape = null; S.unstuck = null; S.blockT = 0; S.tapHumanSpd = 0;
+      if (MOVE_ON){ try { Movement.clearHuman(); } catch (eMv) {} }
+      S.mode = 'Idle'; applyMode(); updateUI(); did = true;
+    }
+    if (last){
+      if (last.kind === 'bgmoff' && !P2.bgm.on){ setBgm(true); try { v4SyncBgmPill(); } catch (e1) {} did = true; }
+      else if (last.kind === 'bgmon' && P2.bgm.on){ setBgm(false); try { v4SyncBgmPill(); } catch (e2) {} did = true; }
+      else if (last.kind === 'volup' || last.kind === 'voldown'){ setBgmVol(last.vol); did = true; }
+      else if (last.kind === 'map'){ try { v4Close2D(); did = true; } catch (e3) {} }
+    }
+    V4VCLAST.at = 0;
+    v4ToastNow(did ? '취소했어요' : '취소할 일이 없어요', null, 1800, 'vccancel');
+    return did;
+  }
+  /* 'ㅎ'이 잘 안 들려서 생기는 헷갈림: '순희'라고 말해도 '순이'로 들린다 → 둘 다 있으면 누구인지 물어본다 */
+  function v4VcTwins(name){
+    var key = function(n){ return String(n || '').replace(/[희히]/g, '이'); }, k = key(name), seen = {}, out = [];
+    v4VoiceDogs().on.forEach(function(d){ if (key(d.say) === k && !seen[d.name]){ seen[d.name] = 1; out.push(d); } });
+    return out;
+  }
+  function v4VcAskTwin(r, list){
+    v4ActShow(list.map(function(d){ return d.name; }).join(' · ') + ' 중 누구예요?', list.map(function(d){
+      return [d.name, function(){ var c = {}, q; for (q in r) c[q] = r[q]; c.name = d.name; c.dogId = d.id; c.room = d.room; c.gone = false; V4VCLAST = { kind: c.kind, at: performance.now(), walking: v4WalkActive(), vol: P2.bgm.vol }; try { v4VoiceAct(c); } catch (e) {} }];
+    }), 12000);
+  }
+  function v4VoiceRun(text, quiet, heard){
     var txt = String(text == null ? '' : text).trim().slice(0, 120), r = v4VoiceParse(txt), o = { ok: r.ok, kind: r.kind, dogId: r.dogId, name: r.name, sim: r.sim, via: r.via || '', done: false, sent: false };
     if (!txt) return o;
+    if (heard && v4VcIsCancel(txt)){ try { showBubble('human', txt.slice(0, 40), 1500); } catch (eCb) {} o.ok = true; o.kind = 'cancel'; o.done = v4VcCancel(); return o; }
     if (r.ok){
       try { v4ToastDropTips(); } catch (e0) {}
       if (quiet){ try { showBubble('human', txt.slice(0, 40), 1500); } catch (eQb) {} }
       var fd = v4VcFound(r), map = fd && window.Map2dLive && Map2dLive.isOpen();
       if (fd){ if (r.kind === 'info') v4ToastOver(fd, 1500, 'vcfound'); else if (!map) v4ToastFirst(fd, 1500, 'vcfound'); }
+      var tw = heard && r.name && !/희|히/.test(r.name) ? v4VcTwins(r.name) : [];
+      if (tw.length > 1){ try { v4VcAskTwin(r, tw); } catch (eTw) {} return o; }
+      V4VCLAST = { kind: r.kind, at: performance.now(), walking: v4WalkActive(), vol: P2.bgm.vol };
       try { o.done = !!v4VoiceAct(r); } catch (e) {}
       if (map && r.kind !== 'info'){ var mt = Map2dLive.probe().toast; v4Toast(fd + (mt ? ' · ' + mt : ''), null, 2600, 'vcfound'); }   // 2D 안내는 한 번에 한 줄이라 합쳐서
       if (!quiet && NET.loggedIn && NET.user){ try { o.sent = !!w3dChatSend(txt); } catch (e2) {} }   // 비로그인이면 행동만
@@ -582,9 +632,10 @@
   }
   function v4MicOpen(){ V4MIC.interim = ''; V4MIC.final = ''; v4MicLive(); v4BarMode('listening'); }
   function v4MicFinal(text){   // 말이 끝났다 → 평소 바로 돌아가고 바로 실행 (아이 찾는 중이면 그 이름으로 찾는다)
+    if (V4PICK.on && v4VcIsCancel(text)){ v4MicDrop(true); v4BarClose(false); return; }
     if (V4PICK.on){ v4MicDrop(true); v4PickOpen(text); return; }
     v4MicDrop(true); v4BarClose(false);
-    if (String(text || '').trim()) v4VoiceRun(text, true);
+    if (String(text || '').trim()) v4VoiceRun(text, true, true);
   }
   function v4MicStart(){
     if (V4BAR.mode === 'listening') return;
@@ -624,7 +675,7 @@
     var t = v4MicText(), tk = V4MIC.token; v4MicDrop(false);
     V4MIC.late = tk; V4MIC.lateText = t.slice(0, 120); v4BarType(t);
   }
-  function v4MicSend(){ var t = v4MicText(); v4MicDrop(false); if (V4PICK.on){ v4PickOpen(v4PickHeard([t])); return; } v4BarClose(false); if (t) v4VoiceRun(t, true); }   // [↑] 지금까지 들은 말로 바로
+  function v4MicSend(){ var t = v4MicText(); v4MicDrop(false); if (V4PICK.on){ v4PickOpen(v4PickHeard([t])); return; } v4BarClose(false); if (t) v4VoiceRun(t, true, true); }   // [↑] 지금까지 들은 말로 바로
   function v4BarInit(){
     var f = v4Dom('v4bar'), i = v4Dom('v4-chat-input'); if (!f || !i) return;
     /* 바 안 버튼을 누를 때 입력 포커스가 먼저 풀려 버튼이 바뀌는 것을 막는다 */

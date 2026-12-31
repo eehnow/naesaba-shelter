@@ -130,6 +130,7 @@
     var k = V4DETOUR.kind, data = V4DETOUR.data, now = performance.now();
     /* 5차 패치: 단순 이동(할 일 없음)은 작업 잠금·대기 0 — 도착한 프레임에 바로 산책으로 */
     if ((k === 'walk' || !data) && !S.pendingPropAct){ v4DetourResume(); return; }
+    if (k === 'gift'){ V4DETOUR.phase = 'work'; V4DETOUR.workAt = now + 2600; V4DETOUR.workUntil = now + 3200; if (MOVE_ON){ try { Movement.pushWork(); } catch (eMvG) {} } if (v4GiftDist() < 1.35) v4GiftTapNow(); return; }   // 산책 중에 들러 선물 열기
     V4DETOUR.phase = 'work'; V4DETOUR.workAt = now + 240; V4DETOUR.workUntil = now + 2200;
     if (MOVE_ON){ try { Movement.pushWork(); } catch (eMvW) {} }   // 1단계 코어: 사람 스택 top = 작업 잠금(lockYaw · 작업 응시만)
     try {
