@@ -122,6 +122,7 @@
       updateCamFollow(dt);   // v3.1: 캐릭터 이동 추적 (target + 카메라 같은 델타 lerp — 각도·거리 유지)
     }
     try { v4WheelZoomTick(dt); } catch (eWZ) {}
+    try { if (typeof acctInterp === 'function') acctInterp(dt); } catch (eAc) {}
     S.controls.update();
     updateBubbles(now);
     if (typeof updateNet === 'function') updateNet(dt);   // v3.3: 다른 접속자 아바타·펫·이름표
