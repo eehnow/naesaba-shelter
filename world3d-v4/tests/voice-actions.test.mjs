@@ -5,7 +5,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
-const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+// 함수는 index.html 과 js/ui · js/game 에 나뉘어 있다
+const root = new URL('../', import.meta.url);
+const html = ['index.html', ...['js/ui', 'js/game'].flatMap((d) => fs.readdirSync(new URL(d + '/', root)).map((n) => d + '/' + n))]
+  .map((n) => fs.readFileSync(new URL(n, root), 'utf8')).join('\n');
 function grab(start) {
   const i = html.indexOf(start); assert.ok(i >= 0, start);
   let d = 0, j = html.indexOf('{', i);
