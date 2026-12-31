@@ -222,7 +222,7 @@
     var ob = {}, hips = null, ok = true;
     gltf.scene.traverse(function(o){ if (o.isBone){ ob[o.name] = 1; if (!hips && /hips$/i.test(o.name || '')) hips = o; } });
     V4WR.pack.scene.traverse(function(o){ if (o.isBone && !ob[o.name]) ok = false; });
-    if (!ok || !hips){ v4WrGround(ch); return; }   // 비-mixamorig 의상은 기존 걸음 그대로
+    if (!ok || !hips) return;   // 비-mixamorig 의상은 기존 걸음 그대로
     var saved = hips.position.clone(), clips;
     if (ch.hipsRest) hips.position.fromArray(ch.hipsRest);   // 리타겟은 rest Hips 기준 (v4AnimAttach 와 같은 규칙)
     try { clips = retargetAnimPack(V4WR.pack, gltf); } finally { hips.position.copy(saved); }
@@ -231,21 +231,21 @@
     v4WrGround(ch);
   }
   /* 걷기·달리기 클립을 이 옷의 신발에 맞춰 바닥에 놓는다(ground_clip.js — 3D 스튜디오와 같은 규칙). 옷마다 한 번, 쉬는 틈에 하나씩 만들어 바꿔 끼우고
-     매 프레임 계산은 없다. 뼈대가 다른 옷(남자 2벌)은 풀 대신 자기 걸음(Walk)을 맞춘다. 아직 안 만든 클립은 원래 모션으로 걷고, 재생 중인 클립은 멈춘 뒤에 바꾼다. */
+     매 프레임 계산은 없다. 아직 안 만든 클립은 원래 모션으로 걷고, 재생 중인 클립은 멈춘 뒤에 바꾼다. */
   function v4WrGround(ch){
     if (!ch.footRuler) return;
-    var names = ch.__wr !== 'ok' ? ['Walk'] : Object.keys(V4WR_CLIPS).filter(function(k){
-      var c = V4WR_CLIPS[k]; return k === V4WR.fix.walk || k === V4WR.fix.run || (v4WrPass(k) && (c.g === 'a' || c.g === V37.gender)); }).map(function(k){ return 'WR_' + k; });
+    var keys = Object.keys(V4WR_CLIPS).filter(function(k){
+      var c = V4WR_CLIPS[k]; return k === V4WR.fix.walk || k === V4WR.fix.run || (v4WrPass(k) && (c.g === 'a' || c.g === V37.gender)); });
     ch.wrGrounded = [];
     (function step(){
       setTimeout(function(){
-        if (S.human !== ch || !names.length) return;
-        var k = names.shift(), old = ch.actions[k], clip;
-        if (old && old.isRunning()) names.push(k);
+        if (S.human !== ch || !keys.length) return;
+        var k = keys.shift(), old = ch.actions['WR_' + k], clip;
+        if (old && old.isRunning()) keys.push(k);
         else if (old) try {
           clip = groundClip(ch.footRuler, old.getClip());
           ch.mixer.uncacheAction(old.getClip());
-          (ch.actions[k] = ch.mixer.clipAction(clip)).setEffectiveTimeScale(old.getEffectiveTimeScale());
+          ch.actions['WR_' + k] = ch.mixer.clipAction(clip);
           ch.wrGrounded.push(k);
         } catch (e) { V4WR.errors.push('ground:' + k + ':' + (e && e.message || e)); }
         step();
@@ -767,8 +767,8 @@
         v37HideBar();
         if (pp === 'harvest'){ v4HarvestAsk(slot); return; }
         // #94/#95: 제자리 즉시 실행 ❌ → 실제 그 식물/밭 앞까지 걸어간 뒤 모션
-        S.pendingPlot = { slot: slot, act: pp, until: performance.now() + 90000 };   // 멀리서 눌러도 걸어갈 시간 충분히
-        walkToPlot(slot);
+        var pBar = { slot: slot, act: pp, until: performance.now() + 90000 };   // 멀리서 눌러도 걸어갈 시간 충분히
+        S.pendingPlot = walkToPlot(slot) ? pBar : null;
         return;
       }
       var a = b.getAttribute('data-rb');
@@ -1478,7 +1478,13 @@
     if (S.pendingMouse){ var m = S.pendingMouse; S.pendingMouse = null; if (m && m.alive) v37CatchMouse(m, true); }
     v4PetArrive();   // 12-30: 쓰다듬기 · 간식
     if (S.pendingGift){ S.pendingGift = null; if (v4GiftDist() < 1.35) v4GiftTapNow(); }   // 13차 ⑧
-    if (S.pendingPlot){ var p = S.pendingPlot; S.pendingPlot = null; if (p && p.slot) v37DoPlotAct(p.slot, p.act); }
+    if (S.pendingPlot){
+      var p = S.pendingPlot; S.pendingPlot = null;
+      if (p && p.slot){
+        var pst = null; try { pst = v4NearestPlotStand(p.slot); } catch (ePP0) {}
+        if (!pst || Math.hypot(H.x - pst.x, H.z - pst.z) < 0.9) v37DoPlotAct(p.slot, p.act);   // 그 밭 앞에 닿았을 때만 실행
+      }
+    }
     if (S.pendingPlotLook){ var pl = S.pendingPlotLook; S.pendingPlotLook = null; if (Math.hypot(H.x - pl.x, H.z - pl.z) < 0.7) v4PlotToast(pl.slot); }   // 다른 곳을 톡 해서 샜으면 안내하지 않는다
     if (S.pendingPropAct){ try { v4PropActOnArrive(); } catch (ePa) {} }
   }

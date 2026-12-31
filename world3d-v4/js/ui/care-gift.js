@@ -50,20 +50,16 @@
     return null;
   }
   function v4CareById(id){ var C = w3dCareExt(); if (C) return C.byId(id); var q = v4CareQueue(); for (var i = 0; i < q.length; i++) if (q[i] && q[i].id === id) return q[i]; return null; }
-  /* v4 QA Q7(12-28): 산책을 마친 아이만 낮잠 가능 · 최근 산책 못 한 아이 추천용 기록 (v:1 유지) */
+  /* 최근 산책 못 한 아이 추천용 기록 (v:1 유지) */
   function v4CareWalkedMap(){ var C = w3dCareExt(); if (C) return C.walkedMap(); try { if (!ST.data) stLoadLocal(); if (!ST.data.care.walkedAt || typeof ST.data.care.walkedAt !== 'object') ST.data.care.walkedAt = {}; return ST.data.care.walkedAt; } catch (e) { return {}; } }
   function v4CareMarkWalked(info){ var C = w3dCareExt(); if (C) return C.markWalked(info); try { var m = v4CareWalkedMap(), k = String((info && (info.dogId || info.name)) || '').trim(); if (!k) return; var t = Date.now(); m[k] = t; if (info && info.name && m[info.name] !== undefined) m[info.name] = t; else if (info && info.name) m[info.name] = t; try { if (ST.data) stSave(); } catch (e0) {} } catch (e) {} }
   function v4CareWasWalked(info){ var C = w3dCareExt(); if (C) return C.wasWalked(info); try { var m = v4CareWalkedMap(), k = String((info && (info.dogId || info.name)) || '').trim(); return !!(k && m[k]) || !!(info && info.name && m[info.name]); } catch (e) { return false; } }
-  /* ② 아이 ID 기준(견사 k.id 금지) — DB dogs.id 우선, 없으면 이름 · 낮잠 1회 권한 보유 여부 */
+  /* ② 아이 ID 기준(견사 k.id 금지) — DB dogs.id 우선, 없으면 이름 */
   function v4CareDogKey(dogId, name){
     var d = String(dogId || '').trim(), nm = String(name || '').trim();
     try { if (d && typeof ROSTER !== 'undefined' && ROSTER && ROSTER.kennels && ROSTER.kennels[d]) d = ''; } catch (e0) {}
     if (!d && nm && typeof v4DogByName === 'function'){ try { var r = v4DogByName(nm); if (r && r.id) d = String(r.id); } catch (e1) {} }
     return d || nm;
-  }
-  function v4CareCanNap(info){
-    var C = w3dCareExt(); if (C) return C.canNap(info);
-    try { var m = v4CareWalkedMap(), k = String((info && (info.dogId || info.name)) || '').trim(); return !!(k && m[k]) || !!(info && info.name && m[info.name]); } catch (e) { return false; }
   }
   function v4CareRandPick(){
     var C = w3dCareExt(); if (C) return C.randPick();
@@ -97,31 +93,56 @@
     } catch (e1) {}
   }
   function v4CareRandomWalk(){
-    var C = w3dCareExt(); if (C) return C.randomWalk();
     var d = v4CareRandPick();
     if (!d){ v4CareSay('추천할 아이를 찾지 못했어요 — [직접 선택]으로 골라 주세요'); return false; }
-    var q = v4CareQueue();
-    if (q.length >= 3){ v4CareSay('산책 · 낮잠은 3마리까지예요 — 끝난 아이부터 보상을 받아 주세요'); return false; }
-    if (v4CareFindDog(d.id, d.name)){ v4CareSay(d.name + '은(는) 이미 산책 중이에요'); return false; }
-    var ok = false; try { ok = v4CareEscort({ id: '', dogId: d.id, name: d.name, room: d.room }); } catch (e) {}
-    if (!ok){ v4CareSay(d.name + ' 쪽으로 지금은 갈 수 없어요 — 잠시 뒤 다시 해 주세요'); return false; }
-    return true;
+    return v4WalkAsk(d);
   }
   function v4CareAdd(kind, info){
     var C = w3dCareExt(); if (C) return C.add(kind, info);
-    info = info || {}; kind = (kind === 'nap') ? 'nap' : 'walk';
+    info = info || {};
     var nm = String(info.name || '').trim() || '아이', cur = v4CareFindDog(info.dogId, nm);
-    if (cur){ if (cur.kind === kind) return cur;   // v4 QA Q7: 같은 요청 중복 등록은 알림 없이 무시
-              v4CareSay(nm + '은(는) 이미 ' + (cur.kind === 'nap' ? '낮잠' : '산책') + ' 중이에요'); return null; }
-    if (kind === 'nap' && !v4CareWasWalked({ dogId: info.dogId, name: nm })){ v4CareSay(nm + '은(는) 산책을 마친 아이만 낮잠을 시작할 수 있어요'); return null; }   // v4 QA Q7(12-28): 산책 완료 아이만 낮잠
+    if (cur) return cur;   // 같은 아이 중복 등록은 알림 없이 무시
     var q = v4CareQueue();
-    if (q.length >= 3){ v4CareSay('산책 · 낮잠은 3마리까지예요 — 끝난 아이부터 보상을 받아 주세요'); return null; }
+    if (q.length >= 10){ v4CareSay('산책은 10마리까지예요 — 끝난 아이부터 이어서 산책해요'); return null; }
     var now = Date.now();
-    var e = { id: 'q' + now.toString(36) + '_' + (q.length + 1), kind: kind, dogId: String(info.dogId || nm), name: nm, room: String(info.room || ''), start_at: now, ready_at: now + (kind === 'nap' ? V4_CARE_NAP_MS : V4_CARE_WALK_MS), notified: false };
+    var e = { id: 'q' + now.toString(36) + '_' + (q.length + 1), kind: 'walk', dogId: String(info.dogId || nm), name: nm, room: String(info.room || ''), start_at: now, ready_at: now + V4_CARE_WALK_MS, notified: false, walkId: 'w:q' + now.toString(36) + '_' + (q.length + 1), status: 'queued', completedAt: 0 };
     q.push(e); v4CareSave();
-    v4Toast(nm + (kind === 'nap' ? ' 낮잠 시작 · 3시간 뒤 선물을 받아요' : ' 산책 대기열에 넣었어요 · 1시간'), null, 2400, 'careadd:' + e.id);
+    v4Toast(nm + ' 산책 대기열에 넣었어요 · 2분', null, 2400, 'careadd:' + e.id);
     try { v4Sfx('gift'); } catch (eS) {}
     return e;
+  }
+  /* 통합 산책 요청 — 한가하면 바로 출발, 산책 중이면 다음 순서(최대 10)로 (추천/직접/음성 모두 이 길) */
+  function v4WalkAsk(d){
+    if (!d || !d.name) return false;
+    var nm = v4NameSay(d.name) || '아이';
+    if (v4WalkActive()){
+      var cur = v4CareWalkingName();
+      if (cur && cur === d.name){ v4CareSay(nm + (v4HasBatchim(nm) ? '은' : '는') + ' 지금 산책 중이에요'); return false; }
+      var L = (V4WALKQ && V4WALKQ.list) || [];
+      for (var i = 0; i < L.length; i++){ if (L[i] && (L[i].name === d.name || (d.id && L[i].id === d.id))){ v4CareSay(nm + (v4HasBatchim(nm) ? '은' : '는') + ' 이미 산책 대기 중이에요'); return false; } }
+      if (L.length >= 10){ v4CareSay('산책은 10마리까지예요 — 끝난 아이부터 이어서 산책해요'); return false; }
+      L.push({ id: d.id || '', name: d.name, room: d.room || '' });
+      v4ToastFirst(nm + ' 이어서 산책할 아이로 넣었어요', 2400, 'vcwalk');
+      return true;
+    }
+    return v4WalkStartNow(d);
+  }
+  /* 지금 바로 한 아이와 산책 시작 (실제 견사 아이 해석은 v35EscortStart 가) */
+  function v4WalkStartNow(d){
+    if (v4WalkActive() || (typeof v4HardBusy === 'function' && v4HardBusy())) return false;
+    try { v4GardenRunStop(); } catch (eG) {}
+    var ok = false;
+    try { ok = v4CareEscort({ id: '', dogId: d.id, name: d.name, room: d.room }); } catch (eE) {}
+    if (ok) v4SyncWalkBtn();
+    return ok;
+  }
+  /* 산책이 끝나면 다음 아이로 이어서 (v4WalkAutoTick 이 부른다) */
+  function v4WalkQueueTick(now){
+    if (!V4WALKQ || !V4WALKQ.pending) return;
+    if (v4WalkActive() || (typeof v4WorkBusy === 'function' && v4WorkBusy())) return;
+    V4WALKQ.pending = false;
+    var next = (V4WALKQ.list || []).shift();
+    if (next){ try { v4WalkStartNow(next); } catch (eQ) {} }
   }
   /* 앱 열 때 1회 · 행동 직후 1회 · 복귀 30초 쿨다운 1회 — 폰 시계(Date.now)로만 계산 */
   function v4CareEval(talk){
@@ -135,7 +156,7 @@
       if (changed){ try { if (ST.data) stSave(); } catch (e0) {} }
       V4CARE.lastEval = now;
       if (talk && readyNow && !(V4.sheetOpen && V4.sheetKind === 'walkcare')){
-        v4Toast(readyNow.name + (readyNow.kind === 'nap' ? ' 낮잠이 끝났어요 — 선물을 받아 보세요 ›' : ' 산책이 끝났어요 — 보상을 받아 보세요 ›'), function(){ try { v4OpenWalkSheet(); } catch (e1) {} }, 3400, 'careready:' + readyNow.id);
+        v4Toast(readyNow.name + ' 산책이 끝났어요 — 보상을 받아 보세요 ›', function(){ try { v4OpenWalkSheet(); } catch (e1) {} }, 3400, 'careready:' + readyNow.id);
       }
       return readyNow;
     } catch (e) { return null; }
@@ -164,19 +185,36 @@
     try { var c = String(name || '').trim().slice(-1); if (!c) return '와'; var code = c.charCodeAt(0); if (code < 0xAC00 || code > 0xD7A3) return '와'; return ((code - 0xAC00) % 28) ? '과' : '와'; } catch (e) { return '와'; }
   }
   function v4CareSheetHtml(){
-    /* 1단계 대개편: 대기열 숨김 — 숫자·타이머 없이 한 번에 산책 시작 */
     var walking = v4WalkActive(), curName = v4CareWalkingName();
-    var h = '';
-    h += '<div class="v4-care-now"><div class="v4-cn-tx">' + (walking ? (escAttr(curName || '아이') + v4WithParticle(curName || '아이') + ' 산책하는 중') : '아이들이 알아서 산책하고 선물을 모아 둬요') +
-         '<small>' + (walking ? '다 돌면 알아서 돌아오고 동전 · 경험치를 받아요' : '바쁠 때는 들어오지 않아도 괜찮아요') + '</small></div></div>';
-    h += '<div class="v4-care-acts">' +
-         '<button type="button" class="v4-care-btn pick" data-care="add">직접 선택</button>' +
-         '<button type="button" class="v4-care-btn pri rand" data-care="randwalk">' + (walking ? '다른 아이 산책' : '최근 산책 못 한 아이') + '</button></div>';
-    h += '<p class="v4-care-note">오래 쉬는 동안 아이들이 산책 · 청소 · 텃밭을 돌보고 선물을 복귀 바구니에 차곡차곡 담아 둬요. 운동장 가운데 선물상자를 톡 누르면 한 번에 받을 수 있어요.</p>';
+    var rec = null; try { rec = v4CareRandPick(); } catch (eR) {}
+    var q = v4CareQueue();
+    var queued = q.filter(function(e){ return e && e.kind === 'walk' && e.status !== 'completed'; });
+    var rn = rec ? (v4NameSay(rec.name) || '아이') : '';
+    var h = '<div class="v4wk">';
+    if (walking) h += '<div class="v4wk-now"><i></i>' + escAttr((curName || '아이') + v4WithParticle(curName || '아이') + ' 산책 중이에요 · 끝나면 이어서 출발') + '</div>';
+    h += '<div class="v4wk-row">';
+    if (rec){
+      var sub = '최근 산책 못 한 아이';
+      if (walking && queued.length) sub += ' · 다음 ' + queued.slice(1, 3).map(function(e){ return escAttr(e.name); }).join(', ') + (queued.length > 3 ? ' 외' : '');
+      h += '<div class="v4wk-card v4wk-rec">' +
+           '<div class="v4wk-dog">' +
+             '<span class="v4wk-ava" aria-hidden="true"><svg viewBox="-24 -26 48 48" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M0 19 V-4"/><path d="M-15 19 H15"/><path d="M0 -3 C-16 -3 -22 -14 -20 -22 C-11 -23 -2 -16 0 -3 Z"/><path d="M0 1 C14 1 20 -9 18 -17 C10 -18 2 -11 0 1 Z"/></svg></span>' +
+             '<span class="v4wk-tx"><b>' + escAttr(rn) + '</b><small>' + sub + '</small></span>' +
+           '</div>' +
+           '<button type="button" class="v4wk-btn" data-care="recwalk" data-qid="' + escAttr(rec.id || '') + '" data-qname="' + escAttr(rec.name) + '" data-qroom="' + escAttr(rec.room || '') + '">' +
+             (walking ? '이어서 추천 아이랑 산책하기' : '추천 아이랑 산책하기') + '</button>' +
+           '</div>';
+    }
+    h += '<button type="button" class="v4wk-card v4wk-pick" data-care="add">' +
+           '<span class="v4wk-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 L21 21"/></svg></span>' +
+           '<b>아이 직접<br>고르기</b>' +
+         '</button>';
+    h += '</div></div>';
     return h;
   }
   function v4CareSheetSig(){
-    return (v4WalkActive() ? 'W' : '-') + '|' + v4CareWalkingName();
+    var q = v4CareQueue();
+    return (v4WalkActive() ? 'W' : '-') + '|' + v4CareWalkingName() + '|' + q.length;
   }
   function v4CareTickSheet(){
     if (!(V4.sheetOpen && V4.sheetKind === 'walkcare')) return;
@@ -187,7 +225,8 @@
     try { v4CloseDrawer(); v4CloseV3Sheets(''); if (V4.bgmOpen) v4BgmPopOpen(false); } catch (e0) {}
     V4CARE.addMode = false;
     V4.sheetKind = 'walkcare';
-    v4OpenSheet('산책', v4CareSheetHtml());
+    v4OpenSheet('우리 아이 고르기', v4CareSheetHtml());
+    var sh = v4Dom('v4sheet'); if (sh) sh.classList.add('wk-care');
     var body = v4Dom('v4s-body'); if (body) body.setAttribute('data-sig', v4CareSheetSig());
     if (!V4CARE.timer){ V4CARE.timer = setInterval(function(){ if (V4.sheetKind === 'walkcare' && V4.sheetOpen) v4CareTickSheet(); else { clearInterval(V4CARE.timer); V4CARE.timer = 0; } }, 1000); }
     try { v4CareEval(false); } catch (eE) {}
@@ -198,44 +237,11 @@
     if (Date.now() < e.ready_at){ v4Toast(e.name + ' 아직 ' + v4CareFmt(e.ready_at - Date.now()) + ' 남았어요', null, 2000, 'carewait'); return false; }
     var q = v4CareQueue(), i = q.indexOf(e); if (i >= 0) q.splice(i, 1);
     try { if (ST.data) stSave(); } catch (e0) {}
-    if (e.kind === 'walk'){
-      v4CareMarkWalked({ dogId: e.dogId, name: e.name });
-      var wr = null; try { wr = v4WalkRewardFinish({ names: [e.name] }); } catch (eWr) {}   // v4 QA Q7(12-28): 직접 산책과 같은 1시간 쿨타임 · 1회 지급
-      if (!wr){ v4Toast(e.name + ' 산책 완료!', null, 2200, 'carehw0'); }
-    } else {
-      v4NapHarvest(e);
-    }
+    v4CareMarkWalked({ dogId: e.dogId, name: e.name });
+    var wr = null; try { wr = v4WalkRewardFinish({ names: [e.name] }); } catch (eWr) {}
+    if (!wr){ v4Toast(e.name + ' 산책 완료!', null, 2200, 'carehw0'); }
     if (V4.sheetKind === 'walkcare' && V4.sheetOpen){ var body = v4Dom('v4s-body'); if (body) body.innerHTML = v4CareSheetHtml(); }
     return true;
-  }
-  function v4NapDropPool(){
-    var cat = NET.catalog || [], own = {}; try { own = ownedBaseSet(); } catch (e) {}
-    var out = [];
-    cat.forEach(function(it){
-      if (!it || own[it.id]) return;
-      if (it.id === 'lucky_gold_paw_pin' || it.id === 'lucky_gold_collar' || it.rare || it.legend) out.push(it);
-    });
-    return out;
-  }
-  function v4NapHarvest(e){
-    if (!ST.data) stLoadLocal();
-    var nm = e.name || '아이';
-    try { netAward(1, 1); } catch (e1) {}
-    var msg = nm + ' 낮잠 선물! ' + v4WonTx(1) + ' · 경험치 +1';
-    try {
-      var pool = v4NapDropPool();
-      if (pool.length){
-        var roll = Math.random(), pick = null;
-        var lg = pool.filter(function(x){ return !!x.legend; }), rg = pool.filter(function(x){ return !x.legend; });
-        if (lg.length && roll < 0.02) pick = lg[(Math.random() * lg.length) | 0];
-        else if (rg.length && roll < 0.12) pick = rg[(Math.random() * rg.length) | 0];
-        else if (lg.length && roll < 0.14) pick = lg[(Math.random() * lg.length) | 0];
-        if (pick){ v4LotGrantItem(pick.id); msg += ' · ' + (pick.legend ? '전설 ' : '희귀 ') + (pick.name || pick.id) + ' 획득!'; }
-      }
-    } catch (eD) {}
-    try { stSave(); } catch (eSv) {}
-    v4Toast(msg, null, 3200, 'naphw');
-    try { v4Sfx('coin'); } catch (eS) {}
   }
   function v4CareEscort(e){
     if (!e || !S.human) return false;
@@ -266,10 +272,11 @@
     v4Toast(e.name + ' 쪽으로 갈 수 없어요', null, 1800, 'careno');
     return false;
   }
-  function v4CareAct(act, qid){
+  function v4CareAct(act, qid, qname, qroom){
     if (act === 'add'){ V4CARE.addMode = true; v4OpenRoster(); return; }
     if (act === 'roster'){ V4CARE.addMode = false; v4OpenRoster(); return; }
-    if (act === 'randwalk'){ v4CareRandomWalk(); return; }   // v4 QA Q6(12-28): 최근 산책 못 한 아이 자동 추천 → 데리러 가기
+    if (act === 'recwalk'){ v4WalkAsk({ id: qid || '', name: qname, room: qroom }); return; }
+    if (act === 'randwalk'){ v4CareRandomWalk(); return; }   // 최근 산책 못 한 아이 자동 추천 → 데리러 가기
     if (act === 'harvest'){ v4CareHarvest(qid); return; }
     if (act === 'walk'){ var e2 = v4CareById(qid); if (e2) v4CareEscort(e2); return; }
   }

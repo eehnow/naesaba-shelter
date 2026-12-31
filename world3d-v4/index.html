@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
 <meta name="description" content="내사랑바둑이 1보호소(김포 누산리) 3D 월드">
 <title>내사바 3D · 내사랑바둑이 1보호소</title>
-<link rel="stylesheet" href="css/game.css?v=2">
+<link rel="stylesheet" href="css/game.css?v=3">
 </head>
 <body>
 <script>/* 2026-12-25: ?embed=1 이면 첫 페인트 전에 body.embed 를 붙여 중복 UI 깜빡임 0 */try{ if(new URLSearchParams(location.search).get('embed')==='1'){ document.documentElement.classList.add('embed-root'); document.body.classList.add('embed'); } }catch(e){}</script>
@@ -184,7 +184,6 @@
     <button class="btn" id="btn-shop" type="button">상점</button>
     <button class="btn on" id="btn-rotlock" type="button" aria-pressed="true" aria-label="카메라 회전 잠금" hidden style="display:none">회전 잠금</button>
     <button class="btn on" id="btn-bgm" type="button" aria-pressed="true">BGM 켬</button>
-    <button class="btn" id="btn-nap" type="button">낮잠</button>
     <span class="sep" aria-hidden="true" hidden style="display:none"></span>
     <button class="btn on" id="btn-freecam" type="button" aria-pressed="true">자유 카메라</button>
     <button class="btn" id="btn-operator" type="button" aria-pressed="false" hidden style="display:none">운영자</button>
@@ -296,8 +295,8 @@
 <script src="assets/anim/ground_clip.js?v=1230c"></script>
 <!-- 1단계 모듈 분리(2026-12-28): 일반 script 태그 · 저장 형식 v:1 유지 · 로드 실패/legacy 플래그 시 본문 폴백 -->
 <script src="js/core/store.js?v=p1c"></script>
-<script src="js/activity/care-machine.js?v=p1c"></script>
-<script src="js/activity/care-adapter.js?v=p1c"></script>
+<script src="js/activity/care-machine.js?v=p2a"></script>
+<script src="js/activity/care-adapter.js?v=p2a"></script>
 <!-- 1단계 코어(2026-12-29): 이동·회전 단일 기록자 movement.js · 기본 ON · ?move=0 이면 구코드로 즉시 롤백(?move=1 도 ON) -->
 <script>window.MOVEMENT_ON = (new URLSearchParams(location.search).get('move') !== '0');</script>
 <script src="js/movement.js?v=mv8"></script>
@@ -319,6 +318,7 @@
 <!-- 게임 자료표 (본문보다 먼저) -->
 <script src="js/data/shop-items.js?v=1"></script>
 <script src="js/data/outfits.js?v=1"></script>
+<script src="js/data/dog-skins.js?v=1"></script>
 <script src="js/data/dogs.js?v=1"></script>
 <script src="js/data/texts.js?v=1"></script>
 <!-- 화면 코드 (함수 선언만 · 본문보다 먼저) -->
@@ -326,25 +326,25 @@
 <script src="js/game/characters.js?v=1"></script>
 <script src="js/game/pathfinding.js?v=1"></script>
 <script src="js/ui/hud.js?v=1"></script>
-<script src="js/game/farm.js?v=1"></script>
-<script src="js/game/props.js?v=1"></script>
+<script src="js/game/farm.js?v=2"></script>
+<script src="js/game/props.js?v=2"></script>
 <script src="js/game/net-save.js?v=1"></script>
 <script src="js/game/online.js?v=1"></script>
-<script src="js/ui/account.js?v=1"></script>
-<script src="js/game/dogs.js?v=2"></script>
+<script src="js/ui/account.js?v=2"></script>
+<script src="js/game/dogs.js?v=4"></script>
 <script src="js/game/plants.js?v=1"></script>
 <script src="js/game/outfits.js?v=1"></script>
 <script src="js/game/weather-world.js?v=1"></script>
-<script src="js/game/yard.js?v=2"></script>
-<script src="js/ui/menu.js?v=1"></script>
-<script src="js/ui/chat-voice.js?v=2"></script>
-<script src="js/ui/touch.js?v=2"></script>
-<script src="js/ui/care-gift.js?v=2"></script>
+<script src="js/game/yard.js?v=3"></script>
+<script src="js/ui/menu.js?v=4"></script>
+<script src="js/ui/chat-voice.js?v=3"></script>
+<script src="js/ui/touch.js?v=7"></script>
+<script src="js/ui/care-gift.js?v=4"></script>
 <script src="js/ui/sound.js?v=1"></script>
-<script src="js/game/rooms.js?v=2"></script>
-<script src="js/ui/shop.js?v=2"></script>
+<script src="js/game/rooms.js?v=3"></script>
+<script src="js/ui/shop.js?v=3"></script>
 <script src="js/ui/lottery.js?v=1"></script>
-<script src="js/ui/records.js?v=1"></script>
+<script src="js/ui/records.js?v=2"></script>
 <script src="js/ui/map-screen.js?v=1"></script>
 <script>
 /* 화면 코드를 파일로 나눌 수 있게, 예전의 (function(){ … })() 감싸개를 벗겼습니다 (2026-12-31). 여기 선언한 이름은 js/ui/*.js 에서도 그대로 보입니다. */
@@ -1140,7 +1140,7 @@
   var V4WON = 1;   // 2026-12-31: 동전 1개 = 100원 (값은 예전 단위 그대로)
 
   // ------------------------------------------------------------
-  // 돌보기 — 산책(1시간 쿨타임) · 낮잠(3시간 쿨타임) · 가입 첫날 1회씩 체험(첫 쿨타임만 0)
+  // 돌보기(구 v3 버튼용 쿨타임 상수 — v4 산책은 care-machine.js 가 담당, 2분·쿨타임 없음)
   //   · 산책 공유 카드는 누적 50 · 100 · 200 · 300회 마일스톤에서만
   // ------------------------------------------------------------
   var CARE = { walkCd: 3600 * 1000, napCd: 3 * 3600 * 1000, milestones: [50, 100, 200, 300] };
@@ -2055,10 +2055,16 @@
     /* 들쥐 → 풀(나무만 빼고 전부) */
     for (var i1 = 0; i1 < hits0.length; i1++){
       var pk1 = hits0[i1].object.userData.pick; if (!pk1) continue;
-      if (pk1.type === 'mouse'){ var m = pk1.ref; if (!v4FeedIsOpen()) v4Toast('들쥐 쫓기 ›', function(){ if (S.strolling){ v4StrollDetourGo('mouse', m, m.x, m.z); return; } v4EscortCancelEarly('mouse'); if (!v4EscortActive() && v4HardBusy()) return; S.pendingMouse = m; v4WorkGo(m); }, 2600, 'mouse'); return true; }
+      if (pk1.type === 'mouse'){ var m = pk1.ref; if (!v4FeedIsOpen()) v4ToastNow('들쥐 쫓기 ›', function(){ if (S.strolling){ v4StrollDetourGo('mouse', m, m.x, m.z); return; } v4EscortCancelEarly('mouse'); if (!v4EscortActive() && v4HardBusy()) return; S.pendingMouse = m; v4WorkGo(m); }, 4000, 'mouse'); return true; }
     }
 
     var hits = P2.pick.length ? _ray.intersectObjects(P2.pick, false) : [], front = hits.filter(function(h){ return h.object.userData.pick && !/^(poop|dog|mouse|gate)$/.test(h.object.userData.pick.type); })[0];
+    /* 밭을 톡하면 주변(잡초·소품 등)과 상관없이 그 밭 안내를 바로 띄운다 */
+    for (var pi0 = 0; pi0 < hits.length; pi0++){
+      var hpk0 = hits[pi0].object.userData.pick; if (!hpk0 || hpk0.type !== 'plot') continue;
+      var sl0 = slotAtHit(hpk0.ref, hits[pi0].point);
+      if (sl0 && !v4FeedIsOpen()){ v4PlotToast(sl0); return true; }
+    }
     var wd = v4WeedAt(0, front ? front.distance : 1e9); if (wd) return v4WeedTap(wd);   // 견사·밭이 앞을 가리면 그쪽이 먼저
 
     /* 밭 · 견사 · 전설 식물 · 정문 · 파란 창고 */
@@ -2068,11 +2074,7 @@
         var hpk = hits[hi].object.userData.pick; if (!hpk) continue;
         if (hpk.type === 'poop' || hpk.type === 'dog') continue;   /* 위에서 이미 처리 */
         if (hpk.type === 'shed'){ shedSeen = true; continue; }   /* v4: 바로 앞 소품이 있으면 소품 우선 — 아래에서 판정 */
-        if (hpk.type === 'plot'){
-          var sl = slotAtHit(hpk.ref, hits[hi].point);
-          if (sl && !v4FeedIsOpen()){ var inf = v4PlotInfo(sl); if (inf.act === 'harvest') v4HarvestAsk(sl); else v4PlotGo(sl); }
-          return true;
-        }
+        if (hpk.type === 'plot') continue;   /* 위에서 바로 안내 */
         if (hpk.type === 'kennel'){
           if (gp && v4KwTap(gp)) return true;   // 11차 ⑥: 톡 한 바닥이 견사 칸·복도 안이면 거기로 걸어 들어간다
           v4TapKennel(hpk.ref);
@@ -2087,7 +2089,7 @@
     /* v4.11: 소품 짧은 1탭 = 토스트 0(무시 · 바닥 이동 우선!) · 같은 소품 두 번 탭일 때만 90° 회전 */
     try { var ok = (typeof opHit === 'function') ? opHit(cx, cy) : null; if (ok && v4PropTap(ok)) return true; } catch (eOp) {}
     /* v4.11: 파란 창고 탭 = 하단 연한 텍스트 토스트 1줄 → 그 토스트를 탭하면 창고 시트가 열린다 */
-    if (shedSeen){ var nStored = v4StoredList().length; v4Toast('파란 창고 · 보관 중인 소품 ' + nStored + '개 ›', function(){ v4OpenWarehouse(); }, 2800, 'shed'); return true; }
+    if (shedSeen){ var nStored = v4StoredList().length; v4ToastNow('파란 창고 · 보관 중인 소품 ' + nStored + '개 ›', function(){ v4OpenWarehouse(); }, 4000, 'shed'); return true; }
     if ((wd = v4WeedAt(18, 1e9))) return v4WeedTap(wd);   // 작은 풀은 손끝에서 조금 빗나가도 잡는다
     return false;   // 여기까지 없으면 → endPointer 가 y=0 평면 바닥 지점으로 바로 걸어간다
   };
@@ -2176,7 +2178,7 @@
       return;
     }
     var qad = t.closest('[data-qadd]');
-    if (qad){ e.preventDefault(); e.stopPropagation(); var e0 = v4CareAdd(qad.getAttribute('data-qadd'), { dogId: qad.getAttribute('data-qid'), name: qad.getAttribute('data-qname'), room: qad.getAttribute('data-qroom') }); if (e0){ V4CARE.addMode = false; try { v4OpenWalkSheet(); } catch (eWs0) {} } return; }
+    if (qad){ e.preventDefault(); e.stopPropagation(); var e0 = v4WalkAsk({ id: qad.getAttribute('data-qid') || '', name: qad.getAttribute('data-qname'), room: qad.getAttribute('data-qroom') }); if (e0){ V4CARE.addMode = false; try { v4OpenWalkSheet(); } catch (eWs0) {} } return; }
     var rs = t.closest('[data-rstat]');
     if (rs){ V4DOGS.status = (rs.getAttribute('data-rstat') === 'adopted') ? 'adopted' : 'all'; V4DOGS.filter = V4DOGS.status; if (V4DOGS.status === 'adopted') V4DOGS.room = 'all'; v4OpenRoster(); return; }
     var rr = t.closest('[data-rroom]');
@@ -2228,12 +2230,13 @@
   // ============================================================
   // v4.20 (2026-12-27 · 원희 님) — 73~80 · 84 · 86 · 87번
   //   · 73 펫·동작 더미 숨김 · 74 작업 말풍선 제거/도구 · 75 절차형 리액션 · 76 후원품 상호작용
-  //   · 77 산책 3마리 대기열 · 낮잠 3시간 오프라인 선물 · 꾸며주기/회수
+  //   · 77 산책 10마리 대기열 · 꾸며주기/회수
   //   · 79 복권/출석 제거 · 84 문구·탭 정리
   //   · 86 빗소리/ BGM 통합 페이드 · 똥 리젠 위치 · 산책 중 똥 싸기 · 87 문 열림 필터 · 소프트 우회
   // ============================================================
   var V4CODEX = { tab: 'all' };
   var V4CARE = { timer: 0, addMode: false, lastEval: 0, lastVis: 0, msg: '', msgAt: 0 };
+  var V4WALKQ = { pending: false, list: [] };   /* 산책 대기열 — 한 마리 끝나면 다음 아이 자동 출발 (최대 10) */
   var V4_REACT = { act: [], next: 0 };
   var V4SOUND = { duck: 1, sfxScale: 1 };
   var V4SFX = { ctx: null, master: null, noiseBuf: null, thunderAlt: 0, thunderAt: 0, log: [], last: '', lastAt: 0, fileLog: [] };   /* 1단계 대개편: 로우파이 SFX · 천둥 ①↔③ */
@@ -2243,8 +2246,8 @@
 
   /* ---------- 73: 실물 GLB 없는 더미 항목 숨김 ---------- */
 
-  /* ---------- 77: 산책 · 낮잠 대기열 (타임스탬프만 저장 — 주기 폴링 0) ---------- */
-  var V4_CARE_WALK_MS = 60 * 60 * 1000, V4_CARE_NAP_MS = 3 * 60 * 60 * 1000;
+  /* ---------- 77: 산책 대기열 (타임스탬프만 저장 — 주기 폴링 0) ---------- */
+  var V4_CARE_WALK_MS = 2 * 60 * 1000;
   /* ---------- 1단계 모듈 분리(2026-12-28): care-adapter 연결 (legacy 플래그/로드 실패 시 미사용 → 아래 본문 그대로) ---------- */
   try {
     if (typeof W3DCareAdapter !== 'undefined' && W3DCareAdapter && W3DCareAdapter.init) W3DCareAdapter.init({
@@ -2267,8 +2270,7 @@
       kennels: function(){ return (typeof ROSTER !== 'undefined' && ROSTER) ? ROSTER.kennels : null; },
       walkState: function(){ return V4WALK; },
       fmtLeftToast: function(left){ try { toast('산책 완료! 다음 산책 보상까지 ' + fmtLeft(left)); } catch (e) {} },
-      rewardToast: function(nm){ try { toast('산책 완료! ' + nm + '랑 산책 · ' + v4WonTx(1) + ' · 경험치 +2' + v4WalkSeedTx()); } catch (e) {} },
-      napHarvest: function(e){ v4NapHarvest(e); }
+      rewardToast: function(nm){ try { toast('산책 완료! ' + nm + '랑 산책 · ' + v4WonTx(2) + ' · 경험치 +2' + v4WalkSeedTx()); } catch (e) {} }
     });
   } catch (eCA0) {}
   try { document.addEventListener('visibilitychange', function(){ if (!document.hidden){ v4ResumeCalm(); var t = Date.now(); if (t - (V4CARE.lastVis || 0) > 30000){ V4CARE.lastVis = t; try { v4AutoSettle(true); } catch (eCvA) {} try { v4CareEval(true); } catch (eCv) {} } } }); } catch (eCv0) {}
@@ -2373,7 +2375,7 @@
     var gf = v4Dom('v4f-gift'); if (gf) gf.addEventListener('click', function(e){ e.preventDefault(); var d = V4FEED.dog; if (d) v4GiftOpen(d.name); });
     try { var sb = v4Dom('v4s-body'); if (sb) sb.addEventListener('click', function(e){
       var t = e.target && e.target.closest ? e.target : null; if (!t || !t.closest) return;
-      var care = t.closest('[data-care]'); if (care){ e.preventDefault(); e.stopPropagation(); v4CareAct(care.getAttribute('data-care'), care.getAttribute('data-qid')); return; }
+      var care = t.closest('[data-care]'); if (care){ e.preventDefault(); e.stopPropagation(); v4CareAct(care.getAttribute('data-care'), care.getAttribute('data-qid'), care.getAttribute('data-qname'), care.getAttribute('data-qroom')); return; }
       var gift = t.closest('[data-gift]'); if (gift){ e.preventDefault(); e.stopPropagation(); v4GiftAssign(gift.getAttribute('data-gname'), gift.getAttribute('data-gift')); return; }
     }); } catch (eSb) {}
   })();
