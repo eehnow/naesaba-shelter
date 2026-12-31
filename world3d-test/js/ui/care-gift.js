@@ -189,22 +189,27 @@
     var rec = null; try { rec = v4CareRandPick(); } catch (eR) {}
     var q = v4CareQueue();
     var queued = q.filter(function(e){ return e && e.kind === 'walk' && e.status !== 'completed'; });
-    var h = '';
-    h += '<div class="v4-care-now"><div class="v4-cn-tx">' + (walking ? (escAttr(curName || '아이') + v4WithParticle(curName || '아이') + ' 산책하는 중') : '우리 아이 고르기') +
-         '<small>' + (walking ? '다 돌면 이어서 다음 아이와 나가요' : '아이를 고르면 바로 산책을 시작해요 · 산책 2분') + '</small></div></div>';
+    var rn = rec ? (v4NameSay(rec.name) || '아이') : '';
+    var h = '<div class="v4wk">';
+    if (walking) h += '<div class="v4wk-now"><i></i>' + escAttr((curName || '아이') + v4WithParticle(curName || '아이') + ' 산책 중이에요 · 끝나면 이어서 출발') + '</div>';
+    h += '<div class="v4wk-row">';
     if (rec){
-      var rn = v4NameSay(rec.name) || '아이';
-      h += '<div class="v4-care-acts">' +
-           '<button type="button" class="v4-care-btn pri rand" data-care="recwalk" data-qid="' + escAttr(rec.id || '') + '" data-qname="' + escAttr(rec.name) + '" data-qroom="' + escAttr(rec.room || '') + '">추천 · ' + escAttr(rn) + (v4HasBatchim(rn) ? '이랑' : '랑') + ' 산책하기</button></div>';
+      var sub = '최근 산책 못 한 아이';
+      if (walking && queued.length) sub += ' · 다음 ' + queued.slice(1, 3).map(function(e){ return escAttr(e.name); }).join(', ') + (queued.length > 3 ? ' 외' : '');
+      h += '<div class="v4wk-card v4wk-rec">' +
+           '<div class="v4wk-dog">' +
+             '<span class="v4wk-ava" aria-hidden="true"><svg viewBox="-24 -26 48 48" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M0 19 V-4"/><path d="M-15 19 H15"/><path d="M0 -3 C-16 -3 -22 -14 -20 -22 C-11 -23 -2 -16 0 -3 Z"/><path d="M0 1 C14 1 20 -9 18 -17 C10 -18 2 -11 0 1 Z"/></svg></span>' +
+             '<span class="v4wk-tx"><b>' + escAttr(rn) + '</b><small>' + sub + '</small></span>' +
+           '</div>' +
+           '<button type="button" class="v4wk-btn" data-care="recwalk" data-qid="' + escAttr(rec.id || '') + '" data-qname="' + escAttr(rec.name) + '" data-qroom="' + escAttr(rec.room || '') + '">' +
+             (walking ? '이어서 추천 아이랑 산책하기' : '추천 아이랑 산책하기') + '</button>' +
+           '</div>';
     }
-    h += '<div class="v4-care-acts">' +
-         '<button type="button" class="v4-care-btn pick" data-care="add">아이 직접 고르기</button></div>';
-    if (queued.length){
-      var cur = queued[0], rest = queued.slice(1);
-      h += '<p class="v4-care-note">' + (walking ? '지금 산책 중: ' + escAttr(cur.name) : '다음: ' + escAttr(cur.name)) +
-           (rest.length ? ' · 다음: ' + rest.map(function(e){ return escAttr(e.name); }).join(', ') : '') + '</p>';
-    }
-    h += '<p class="v4-care-note">오래 쉬는 동안 아이들이 산책 · 청소 · 텃밭을 돌보고 선물을 복귀 바구니에 차곡차곡 담아 둬요. 운동장 가운데 선물상자를 톡 누르면 한 번에 받을 수 있어요.</p>';
+    h += '<button type="button" class="v4wk-card v4wk-pick" data-care="add">' +
+           '<span class="v4wk-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 L21 21"/></svg></span>' +
+           '<b>아이 직접<br>고르기</b>' +
+         '</button>';
+    h += '</div></div>';
     return h;
   }
   function v4CareSheetSig(){
@@ -221,6 +226,7 @@
     V4CARE.addMode = false;
     V4.sheetKind = 'walkcare';
     v4OpenSheet('우리 아이 고르기', v4CareSheetHtml());
+    var sh = v4Dom('v4sheet'); if (sh) sh.classList.add('wk-care');
     var body = v4Dom('v4s-body'); if (body) body.setAttribute('data-sig', v4CareSheetSig());
     if (!V4CARE.timer){ V4CARE.timer = setInterval(function(){ if (V4.sheetKind === 'walkcare' && V4.sheetOpen) v4CareTickSheet(); else { clearInterval(V4CARE.timer); V4CARE.timer = 0; } }, 1000); }
     try { v4CareEval(false); } catch (eE) {}
