@@ -22,7 +22,7 @@ const IMAGE_EXT = /\.(?:jpe?g|png|gif|webp|avif|bmp)(?:[?#].*)?$/i;
 function imageEntries(field) {
   if (!field) return [];
   return parseImageField(field).filter(function (e) {
-    return e && e.type === 'image' && /^https?:\/\//i.test(String(e.url || ''));
+    return e && e.type === 'image' && /^(https?:\/\/|data:image\/)/i.test(String(e.url || ''));
   });
 }
 
@@ -113,6 +113,20 @@ export async function resolvePostThumbs(rows) {
       if (r && r.id && r.image_url !== undefined) imageFieldById[String(r.id)] = r.image_url;
     });
   } catch (e) { /* 이미지 필드를 못 받아도 아래 영상 추출과 타일 폴백으로 동작 */ }
+
+  /* 카페 소식 글은 image_url 이 data:image(인라인 base64)로 올라오는 경우가 있어 따로 보충한다.
+     공지(수 MB base64)는 tag 로 제외되어 안 받는다. */
+  const cafeIds = need.filter(function (p) { return String((p && p.tag) || '') === '카페 소식'; }).map(function (p) { return String(p.id); });
+  if (cafeIds.length) {
+    try {
+      const pathD = 'board_posts?select=id,image_url&id=in.(' + cafeIds.map(encodeURIComponent).join(',') +
+        ')&tag=eq.' + encodeURIComponent('카페 소식') + '&image_url=like.data:image*';
+      const rowsD = await sbGet(pathD, { timeoutMs: 8000 });
+      (Array.isArray(rowsD) ? rowsD : []).forEach(function (r) {
+        if (r && r.id && r.image_url !== undefined && imageFieldById[String(r.id)] === undefined) imageFieldById[String(r.id)] = r.image_url;
+      });
+    } catch (eD) {}
+  }
 
   /* image_url 에 http 사진이 없는 글만: 영상 링크가 들어 있는 글의 body 만 서버가 먼저 걸러서 준다 */
   const pending = need.filter(function (p) {
