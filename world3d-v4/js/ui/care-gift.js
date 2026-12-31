@@ -401,11 +401,13 @@
     if (!V4GIFT.shown || !S.human || V52.active) return v4GiftTapNow();   // 상자가 아직 안 보이거나 방 안이면 12차 그대로 바로 받는다
     var dist = v4GiftDist();
     if (dist <= 1.05){ S.pendingGift = null; return v4GiftTapNow(); }
-    if (S.strolling || v4HardBusy()){ v4Toast('산책 끝나면 선물 상자를 열어요', null, 2200, 'giftwait'); return true; }
+    var back = ESCORT.phase === 'back';   // 산책 중 · 데려다주는 길에도 가서 연다
+    if (!S.strolling && !back && v4HardBusy()){ v4Toast('지금은 다른 동작 중이에요 — 잠시 뒤 다시 눌러 주세요', null, 2200, 'giftwait'); return true; }
     var H = S.human.root.position, sx = V4GIFT.x + (H.x - V4GIFT.x) / dist * 0.45, sz = V4GIFT.z + (H.z - V4GIFT.z) / dist * 0.45;
     if (NAV.ready && !navReachable(sx, sz)){ var ni = navNearestFree(sx, sz, 40, true); if (ni >= 0){ var np = navCellXZ(ni); sx = np.x; sz = np.z; } }
     v4GardenRunStop();
-    S.pendingGift = { until: performance.now() + 9000 };
+    if (S.strolling){ v4StrollDetourGo('gift', { gift: 1 }, sx, sz); v4Toast('같이 가서 선물 상자를 열어요', null, 2200, 'giftgo'); return true; }
+    S.pendingGift = { until: performance.now() + (back ? 30000 : 9000) };
     if (!startTapWalk(sx, sz, true)){ S.pendingGift = null; return v4GiftTapNow(); }   // 길이 없으면 바로 연다 (선물을 못 받는 일이 없게)
     v4Toast('선물 상자한테 걸어가는 중...', null, 2200, 'giftgo');
     return true;
