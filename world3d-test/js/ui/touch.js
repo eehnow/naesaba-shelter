@@ -397,11 +397,29 @@
   }
   function v4PlotInfo(slot){
     var rec = v36RecOf(slot), day = v36DayOf(rec);
-    if (!rec || !v4PlotPlanted(slot) || !isFinite(day) || day <= 0) return { act: 'plant', label: '텃밭 · 씨앗 심기 ›' };
-    if (day >= 7) return { act: 'harvest', label: '텃밭 · 수확하기 ›' };
-    var watered = !!(rec.w && rec.w.indexOf(dayKey()) >= 0);
-    if (!watered) return { act: 'water', label: '텃밭 · 물주기 ›' };
-    return { act: 'water', label: '텃밭 · 물 주는 날이에요 ›' };
+    if (!rec || !v4PlotPlanted(slot) || !isFinite(day) || day <= 0){ var n = 0; try { n = v4Seeds(); } catch (eSd) {} return { act: 'plant', label: '빈 밭 · 씨앗 ' + n + '알 · 심기 ›' }; }
+    var sp = slot.species || rec.sp, nm = sp ? v35PlantLabel(sp) : '새싹';
+    if (day >= 7) return { act: 'harvest', label: nm + ' 7/7일 · 수확하기 ›' };
+    var watered = !!(rec.w && rec.w.indexOf(dayKey()) >= 0), grow = nm + ' ' + day + '/7일 · ' + (7 - day) + '일 남음';
+    return { act: 'water', label: grow + (watered ? ' · 물 줬어요' : ' · 물주기 ›') };
+  }
+  function v4PlotToast(slot){   // 톡 한 바로 그 칸의 안내 — 누르면 그 칸에 심기·물주기
+    var inf = v4PlotInfo(slot);
+    V4.lastNear = 'plot:' + slot.id;
+    v4ToastNow(inf.label, function(){ v4PlotTap(slot, v4PlotInfo(slot).act); }, 8000, 'plot:' + slot.id);
+  }
+  function v4PlotGo(slot){   // 밭을 톡 → 그 칸 앞까지 걸어가서 안내를 띄운다
+    if (v4FeedIsOpen() || !S.human) return;
+    var sp = null; try { sp = v4NearestPlotStand(slot); } catch (e0) {}
+    var H = S.human.root.position;
+    if (!sp || Math.hypot(H.x - sp.x, H.z - sp.z) < 0.3){ v4PlotToast(slot); return; }
+    if (S.strolling){ try { v4StrollDetourGo('walk', null, sp.x, sp.z); } catch (e1) {} v4PlotToast(slot); return; }
+    v4EscortCancelEarly('plot');
+    if (v4WorkBusy() || (!v4EscortActive() && v4HardBusy())){ v4PlotToast(slot); return; }
+    v4GardenRunStop();
+    S.pendingPlot = null;
+    S.pendingPlotLook = { slot: slot, x: sp.x, z: sp.z };
+    if (!startTapWalk(sp.x, sp.z, true)){ S.pendingPlotLook = null; v4PlotToast(slot); }
   }
   function v4PlotAct(slot, act){
     if (v4FeedIsOpen()) return;

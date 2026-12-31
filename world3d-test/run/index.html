@@ -89,6 +89,19 @@
   #qaClear:disabled{opacity:.45; cursor:default;}
   @media (max-width:400px){ #qa button{padding:0 10px; font-size:12.5px;} }
   @media (max-width:350px){ #qa{gap:4px;} #qa button{padding:0 7px; font-size:12px;} }
+  #outfits, #breeds, #dclip{width:min(320px, calc(100vw - 24px)); justify-content:space-between;}
+  #otext, #btext, #dtext{flex:1 1 auto; justify-content:center; max-width:none; min-width:0; height:40px; align-items:center; cursor:pointer;}
+  #otext::after, #btext::after, #dtext::after{content:'▾'; color:var(--muted); font-size:11px;}
+  #cname{pointer-events:auto; cursor:pointer;}
+  #pick{position:fixed; inset:0; z-index:20; display:none; align-items:flex-end; justify-content:center; background:rgba(0,0,0,.28); padding:0 12px calc(env(safe-area-inset-bottom,0px) + 18px);}
+  #pick.show{display:flex;}
+  #pick .box{width:100%; max-width:380px; max-height:72vh; display:flex; flex-direction:column; background:#fff; border-radius:20px; padding:14px 12px 10px; box-shadow:var(--shadow); text-align:center;}
+  #pickTitle{margin:0 0 8px; font-weight:800; font-size:15px;}
+  #pickList{overflow-y:auto; -webkit-overflow-scrolling:touch; flex:1 1 auto; min-height:0;}
+  #pickList button{display:block; width:100%; appearance:none; font-family:inherit; font-weight:700; font-size:14.5px; min-height:46px; border:0; border-bottom:1px solid var(--line); background:transparent; color:var(--ink); cursor:pointer;}
+  #pickList button.on{background:var(--accent); color:var(--accent-ink); border-radius:12px;}
+  #pickClose{appearance:none; border:0; background:transparent; font-family:inherit; font-weight:800; font-size:14px; color:var(--muted); height:42px; cursor:pointer;}
+  #dclip.low{bottom:calc(env(safe-area-inset-bottom,0px) + 146px);}
   #toast{position:fixed; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom,0px) + 324px); max-width:calc(100vw - 28px); padding:9px 15px; border-radius:999px; background:rgba(29,40,34,.9); color:#fff; font-size:12.5px; font-weight:700; line-height:1.25; text-align:center; letter-spacing:.01em; opacity:0; pointer-events:none; transition:opacity .18s; z-index:9; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
   #toast.show{opacity:1;}
   #qaSheet{position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:rgba(20,30,24,.42); z-index:10; padding:18px;}
@@ -168,6 +181,8 @@
 </div>
 
 <div id="twSheet" role="dialog" aria-label="월드에서 보기"><div class="box"><p>월드 테스트에서 어떻게 볼까요?</p><button type="button" class="main" id="twBoth">사람 + 강아지</button><button type="button" id="twHuman">사람만</button><button type="button" class="x" id="twCancel">닫기</button></div></div>
+
+<div id="pick" role="dialog" aria-modal="true" aria-label="목록에서 고르기"><div class="box"><p id="pickTitle"></p><div id="pickList"></div><button type="button" id="pickClose">닫기</button></div></div>
 
 <div id="qa" aria-label="수정·삭제 요청">
   <button type="button" id="qaFix" aria-pressed="false">△ 수정</button>
@@ -487,7 +502,7 @@ var DEFS = [
   var outfitIdx = 0, outfitCache = {}, outfitLoading = {};      /* outfitIdx = 화면에 적용된 의상 · 캐시는 그 1벌만 */
   var outfitTarget = 0, outfitBusy = false, outfitDebounce = null;
 
-  /* ---------- 강아지: FeralMotion Labrador 리타게팅(RT_*) + 견종 원본(Walk·Jump·Sleep·Belly) · 파일엔 28클립 · ◀ 견종 ▶ 19종(7종 + ITHappy 전용 12종) ---------- */
+  /* ---------- 강아지: 견종 원본(Walk·Jump·Sleep·Belly) + ITHappy · ◀ 견종 ▶ 19종(7종 + ITHappy 전용 12종) ---------- */
   var DOG_DIR = 'dogs/';
   var DOG_V = 'sf18';
   var DOG_BREEDS = [
@@ -514,29 +529,10 @@ var DEFS = [
     { key: 'cat_chubby', name: '뚱냥이', ithOnly: true, cat: true }
   ];
   var DOG_URL = DOG_DIR + DOG_BREEDS[0].file + '?v=' + DOG_V;
-  /* 황금 레시피: Walk = 원본 Walk(기본) / Gallop = 황구 RT_Gallop 기준(황금).
-     수정 전후 두 벌이던 Trot·Sniff·Idle·Sit 은 RT(수정본)만 · Jump 는 견종별로 나은 쪽 하나만(hideOn) */
+  /* 2026-12-31: 래브라도 리타게팅(RT_*) 동작은 황구 RT 까지 전부 뺐다 — 원본 클립과 ITHappy 만 (GLB 파일은 원본 클립이 같이 들어 있어 그대로 둠) */
   var DOG_DEFS = [
     { key: 'Walk', g: 'move', golden: true, name: 'Walk · 원본 (기본)' },
-    { key: 'RT_Trot', g: 'move', rt: true, name: 'Trot · 래브라도 RT' },
-    { key: 'RT_Gallop', g: 'move', rt: true, golden: true, name: 'Gallop · 황금 (황구 RT)' },
-    { key: 'RT_Sniff', g: 'move', rt: true, name: 'Sniff · 래브라도 RT' },
-    { key: 'RT_Idle', g: 'act', rt: true, name: 'Idle · 래브라도 RT' },
-    { key: 'RT_Sit', g: 'rest', rt: true, name: 'Sit · 래브라도 RT' },
-    { key: 'RT_Jump', g: 'act', rt: true, hideOn: ['dachshund', 'husky_malamute'], name: 'Jump · 래브라도 RT' },
     { key: 'Jump', g: 'act', hideOn: ['baekgu', 'hwanggu', 'welsh_corgi', 'bichon', 'cat_cheese'], name: 'Jump · 원본' },
-    { key: 'RT_Sit_Idle', g: 'rest', rt: true, name: 'Sit Idle · 래브라도 RT' },
-    { key: 'RT_Lie', g: 'rest', rt: true, name: 'Lie Down · 래브라도 RT' },
-    { key: 'RT_Lie_Idle', g: 'rest', rt: true, name: 'Lie Idle · 래브라도 RT' },
-    { key: 'RT_Play_Bow', g: 'act', rt: true, name: 'Play Bow · 래브라도 RT' },
-    { key: 'RT_Shake', g: 'act', rt: true, name: 'Shake · 래브라도 RT' },
-    { key: 'RT_Bark', g: 'act', rt: true, name: 'Bark · 래브라도 RT' },
-    { key: 'RT_Attack', g: 'act', rt: true, name: 'Attack · 래브라도 RT' },
-    { key: 'RT_Bite', g: 'act', rt: true, name: 'Bite · 래브라도 RT' },
-    { key: 'RT_Bite_Up', g: 'act', rt: true, name: 'Bite Up · 래브라도 RT' },
-    { key: 'RT_Jump_Running', g: 'act', rt: true, name: 'Jump Running · 래브라도 RT' },
-    { key: 'RT_Death_Slow', g: 'act', rt: true, name: 'Death Slow · 래브라도 RT' },
-    { key: 'RT_Death_Fast', g: 'act', rt: true, name: 'Death Fast · 래브라도 RT' },
     { key: 'Sleep', g: 'rest', name: 'Sleep · 원본' },
     { key: 'Belly', g: 'rest', name: 'Belly · 원본' }
   ];
@@ -574,18 +570,10 @@ var DEFS = [
       return !d.hide && !(d.hideOn && d.hideOn.indexOf(bk) >= 0) && (g === 'all' || d.g === g || d.grp === g);
     });
   }
-  var DOG_SUB_DETAIL = {
-    RT_Sit: ' · 선 자세에서 앉기', RT_Jump: ' · 제자리(루트 무빙 제거)',
-    RT_Sit_Idle: ' · 앉아서 대기', RT_Lie: ' · Sit 끝 자세에서 엎드리기', RT_Lie_Idle: ' · 엎드려 대기',
-    RT_Play_Bow: ' · 놀이 청하기', RT_Shake: ' · 몸 털기', RT_Bark: ' · 머리·목 위주(리그에 턱뼈 없음)',
-    RT_Jump_Running: ' · 제자리(루트 무빙 제거)', RT_Death_Slow: ' · 천천히 쓰러짐', RT_Death_Fast: ' · 빠르게 쓰러짐'
-  };
   function dogSub(def){
     var b = DOG_BREEDS[breedIdx];
     if (def.g === 'ith') return 'ITHappy Pets Mini 리타겟 → ' + b.name;
     if (def.key === 'Walk') return '황금 레시피 · 원본 걷기 (기본) · ' + b.name + ' 원본 클립';
-    if (def.key === 'RT_Gallop') return '황금 레시피 · 황구 RT_Gallop → ' + b.name + ' 지면 접지';
-    if (def.rt) return '래브라도 → ' + b.name + ' 리타게팅' + (DOG_SUB_DETAIL[def.key] || '');
     if (b.rebased && def.key !== 'Walk') return '백구 원본 → ' + b.name + ' 체형 비율 보정';
     return b.name + ' 원본 클립';
   }
@@ -1131,7 +1119,7 @@ var DEFS = [
     if (dogFitCache[bKey]){ dogFit = dogFitCache[bKey]; return; }
     var box = new THREE.Box3(); var v = new THREE.Vector3();
     var probeKeys = dogSrc === 'ith' ? ['ITH_Walk', 'ITH_Run', 'ITH_Idle', 'ITH_Sit', 'ITH_Lie', 'ITH_AskToPlay', 'ITH_Flip', 'ITH_Stretch']
-                                     : ['RT_Walk', 'RT_Gallop', 'RT_Jump', 'RT_Attack', 'RT_Sit', 'RT_Lie'];
+                                     : ['Walk', 'Jump', 'Sleep', 'Belly'];
     var probe = probeKeys.map(function(k){ return dogActions[k]; }).filter(Boolean);
     var wasFrozen = frozen;
     frozen = true;
@@ -1468,6 +1456,7 @@ var DEFS = [
     $('outfits').style.display = (t === 'human') ? 'flex' : 'none';
     $('breeds').style.display = (t === 'dog' || t === 'cat' || t === 'coat') ? 'flex' : 'none';
     $('dclip').style.display = (t === 'dog' || t === 'cat' || t === 'motion') ? 'flex' : 'none';
+    $('dclip').className = t === 'motion' ? 'low' : '';   // 모션 탭엔 견종 줄이 없다 → 그 자리로 내려 수정·삭제 줄과 안 겹치게
     $('btext').querySelector('small').textContent = t === 'cat' ? '고양이' : (t === 'coat' ? '몸' : '견종');
     $('dtext').querySelector('small').textContent = t === 'motion' ? '모션' : '클립';
     if (!human && !breedOk(breedTarget)){ var set = breedSet(false); if (set.length) setBreed(set[0]); }
@@ -1493,7 +1482,7 @@ var DEFS = [
     } else if (tab === 'motion'){
       var set = breedSet(true), pos = set.indexOf(breedIdx);
       cidx.textContent = pos >= 0 ? String(pos + 1) : '–'; ctot.textContent = '/ ' + set.length;
-      clabel.textContent = DOG_BREEDS[breedIdx].name + ' · 같은 모션 다른 몸';
+      clabel.textContent = DOG_BREEDS[breedIdx].name.split('·')[0];
     }
   }
 
@@ -1897,13 +1886,39 @@ var DEFS = [
     else if (e.key === 'ArrowRight') next();
   });
 
+  /* 이름을 누르면 세로 목록 — 의상 · 견종(몸) · 동작 · 무늬 */
+  function openPick(kind){
+    if (!state.ready) return;
+    var title = '', rows = [], on = -1, go = null;
+    if (kind === 'outfit'){ title = '의상'; rows = OFFS.map(function(o){ return o.name; }); on = outfitTarget; go = setOutfit; }
+    else if (kind === 'breed'){ var set = breedSet(false); title = tab === 'cat' ? '고양이' : tab === 'coat' ? '몸' : '견종'; rows = set.map(function(i){ return DOG_BREEDS[i].name; }); on = set.indexOf(breedTarget); go = function(i){ setBreed(set[i]); }; }
+    else if (kind === 'coat'){ title = '무늬'; rows = coatList().map(function(c){ return c.name; }); on = coatIdx; go = function(i){ coatIdx = i; coatApply(); renderOnce(); }; }
+    else if (kind === 'clip'){ title = '동작'; rows = dList.map(function(d){ return d.name; }); on = dIdx; go = pickDog; }
+    else { title = '모션'; rows = list.map(function(d){ return d.name; }); on = idx; go = show; }
+    $('pickTitle').textContent = title;
+    var box = $('pickList'); box.textContent = '';
+    rows.forEach(function(name, i){
+      var b = document.createElement('button'); b.type = 'button'; b.textContent = name; if (i === on) b.className = 'on';
+      b.addEventListener('click', function(){ $('pick').className = ''; go(i); });
+      box.appendChild(b);
+    });
+    $('pick').className = 'show';
+    var cur = box.querySelector('.on'); if (cur) cur.scrollIntoView({ block: 'center' });
+  }
+  $('otext').addEventListener('click', function(){ openPick('outfit'); });
+  $('btext').addEventListener('click', function(){ openPick('breed'); });
+  $('dtext').addEventListener('click', function(){ openPick('clip'); });
+  cname.addEventListener('click', function(){ openPick(tab === 'outfit' ? 'outfit' : tab === 'coat' ? 'coat' : tab === 'human' ? 'human' : 'clip'); });
+  $('pickClose').addEventListener('click', function(){ $('pick').className = ''; });
+  $('pick').addEventListener('click', function(e){ if (e.target === $('pick')) $('pick').className = ''; });
+
   /* 좌우 스와이프로 후보 넘기기 */
   var tx0 = null, ty0 = null;
   var stage = $('stage');
   stage.addEventListener('touchstart', function(e){ if (e.touches.length === 1){ tx0 = e.touches[0].clientX; ty0 = e.touches[0].clientY; } }, { passive: true });
   stage.addEventListener('touchend', function(e){
     if (tx0 == null) return;
-    if (freeView){ tx0 = null; return; }                /* 자유 시점에서는 끌기가 회전이라 스와이프 넘기기 끔 */
+    if (freeView || tab === 'motion'){ tx0 = null; return; }   /* 자유 시점(끌기=회전)과 모션 탭에서는 스와이프로 넘기지 않음 */
     var t = e.changedTouches[0]; var dx = t.clientX - tx0, dy = t.clientY - ty0;
     tx0 = null;
     if (Math.abs(dx) >= 42 && Math.abs(dx) > Math.abs(dy) * 1.4){ if (dx < 0) next(); else prev(); }
