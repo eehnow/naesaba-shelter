@@ -16,6 +16,33 @@
     wall: '#fff7e8', wallD: '#e2d3b8', roofBlue: '#6d9fce', roofSky: '#a6cde0', roofCream: '#efe2c4', roofRed: '#d58d72', roofGray: '#aeb4b4', tunnel: '#e8f1ec', tunnelG: '#6fa883', wood: '#b28a5e', rail: '#efe9dc', trim: '#fffdf6', bedA: '#c39a63', bedB: '#d0a974', bedC: '#c8a06a', bedLine: '#8d673e', bedRow: '#93b45c', bedDip: '#a57d4c', pebble: '#a8804c', glass: '#9fcfe2', jar: '#8a5a3c',
     hillFoot: '#9ccf9a', hillA: '#a9cfc2', hillB: '#c0cde4', hillLite: '#d6ece4'
   });
+  /* 시안으로 만든 소품(js/data/map-models.js)의 고정색 */
+  var MD = window.V4MODELS || null, MO = {};
+  if (MD) Object.keys(MD.pal).forEach(function(n){ MD.pal[n].forEach(function(c, i){ K[n + '_' + i] = Object.keys(K).length; PAL[n + '_' + i] = c; }); });
+  function model(n){
+    if (MO[n]) return MO[n]; var d = MD.data[n], raw = function(s, A){ var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new A(u.buffer); };
+    var q = raw(d.p, Uint16Array), P = new Float32Array(q.length); for (var i = 0; i < q.length; i++) P[i] = d.lo[i % 3] + (d.hi[i % 3] - d.lo[i % 3]) * q[i] / 65535;
+    return (MO[n] = { P: P, N: raw(d.v, Int8Array), k: d.k && raw(d.k, Uint8Array), f: d.f && raw(d.f, Uint8Array), t: d.t && raw(d.t, Uint16Array), i: raw(d.i, Uint16Array) });
+  }
+  /* 모델 하나를 그릇에 담는다: ks = [잎색, 줄기색, 울타리색], s = [가로, 세로, 깊이] 배율 */
+  /* 그림을 입힌 소품(집·볏짚·허수아비)은 따로 모아 재질 1개로 그린다 */
+  var PIC = [];
+  function pic(n, x, z, s, a){ PIC.push([n, x, z, s, a]); }
+  function pics(scene){
+    if (!PIC.length) return; var T = window.THREE, by = {}; PIC.forEach(function(q){ (by[q[0]] = by[q[0]] || []).push(q); });
+    var tx = new T.TextureLoader().load('assets/props_map.webp?v=1'); tx.encoding = T.sRGBEncoding; tx.flipY = false; tx.anisotropy = 4;
+    var mt = new T.MeshLambertMaterial({ map: tx }), M = new T.Matrix4(), Q = new T.Quaternion(), Y = new T.Vector3(0, 1, 0);
+    Object.keys(by).forEach(function(n){ var m = model(n), g = new T.BufferGeometry(), N = new Float32Array(m.N.length), U = new Float32Array(m.t.length), i; for (i = 0; i < N.length; i++) N[i] = m.N[i] / 127; for (i = 0; i < U.length; i++) U[i] = m.t[i] / 65535;
+      g.setAttribute('position', new T.BufferAttribute(m.P, 3)); g.setAttribute('normal', new T.BufferAttribute(N, 3)); g.setAttribute('uv', new T.BufferAttribute(U, 2)); g.setIndex(new T.BufferAttribute(m.i, 1));
+      var im = new T.InstancedMesh(g, mt, by[n].length); by[n].forEach(function(q, j){ M.compose(new T.Vector3(q[1], 0, q[2]), Q.setFromAxisAngle(Y, q[4]), new T.Vector3(q[3][0], q[3][1], q[3][2])); im.setMatrixAt(j, M); }); im.name = 'v4prop_' + n; im.frustumCulled = false; im.matrixAutoUpdate = false; scene.add(im); });
+    PIC = [];
+  }
+  function setIn(B, n, x, y, z, s, a, ks, f0){
+    var m = model(n), c = Math.cos(a), d = Math.sin(a), b = B.k.length, pn = n.replace(/[01]$/, '');
+    for (var i = 0; i < m.k.length; i++){ var X = m.P[i * 3] * s[0], Z = m.P[i * 3 + 2] * s[2], u = m.N[i * 3] / 127 / s[0], w = m.N[i * 3 + 2] / 127 / s[2], v = m.N[i * 3 + 1] / 127 / s[1], l = Math.hypot(u, v, w) || 1;
+      B.v(x + X * c + Z * d, y + m.P[i * 3 + 1] * s[1], z - X * d + Z * c, (u * c + w * d) / l, v / l, (-u * d + w * c) / l, m.k[i] >= 10 ? K[pn + '_' + (m.k[i] - 10)] : ks[m.k[i]], m.f[i] / 128 * (f0 || 1)); }
+    for (i = 0; i < m.i.length; i++) B.i.push(b + m.i[i]);
+  }
   var PAL0 = {}; Object.keys(PAL).forEach(function(k){ PAL0[k] = PAL[k]; });   // 여름 = 기본표
   /* ---- 들판 자료 ---- */
   var HX = 13.95, HZ = 10.75;          // 판과 만나는 선. 원래 그림은 여기까지 그대로, 이 밖은 원래 선들의 각도 그대로 이어 그린다
@@ -122,7 +149,13 @@
     [-34.4, -40.4, 4, 5.6, 1.3, 2, 'roofBlue'], [-39.6, -37.8, 4, 3, 1.1, 2, 'roofCream'], [-35.6, -33.4, 5.4, 3.8, 1.3, 2, 'roofSky'], [-30.4, -32.9, 3.4, 2.6, 1.1, 0, 'roofBlue'],
     [-31, -26.8, 3.6, 6.2, 1.4, 0, 'roofBlue'], [-38.6, -26.6, 3.4, 6, 1.3, 0, 'roofCream'], [-20.6, -45.6, 4.4, 3.2, 1.2, -24, 'roofRed'], [-30.6, -18.4, 2.2, 2.2, 1, 0, 'roofSky'],
     [-41, -16, 3.6, 4.4, 1.2, 28, 'roofGray'], [-46.4, -25.4, 3.2, 6.6, 1.2, 24, 'roofSky'], [-49, -15, 2.6, 4.2, 1.1, 0, 'roofCream'], [-54.4, -29.4, 3.4, 5, 1.3, -16, 'roofBlue'], [-51, -40, 4.4, 3.6, 1.2, -16, 'roofSky'],
-    [13.2, -22.4, 3, 2.6, 1.2, -14, 'roofBlue'], [26, -25.2, 2.6, 3, 1.2, -14, 'roofCream'], [-5.7, 30.75, 2.4, 1.7, 1, 31.7, 'roofCream'], [-13.6, 28.6, 2.2, 1.8, 1, 31.7, 'roofRed'], [28, 53, 2, 2.4, 1, 6, 'roofSky']
+    [13.2, -22.4, 3, 2.9, 2.7, -14, 'farm'], [26, -25.2, 2.6, 3, 1.2, -14, 'roofCream'], [-5.7, 30.6, 2.4, 2.3, 2.2, 31.7, 'farm'], [-13.6, 28.6, 2.2, 1.8, 1, 31.7, 'roofRed'], [28, 53, 2.4, 2.3, 2.2, 6, 'farm']
+  ];
+  // 소품 [모양, x, z, 크기, 도, 이어 붙일 개수]
+  var PROPS = [
+    ['hedge', -14.1, 32.4, 1.5, 124.7, 6], ['hedge', 9.9, -20.6, 1.4, -14, 5], ['hedge', -2.6, 33.0, 1.3, 32, 4],
+    ['straw', 12.4, 17.4, 1.35, 20], ['straw', 14.0, 18.5, 1.15, 95], ['straw', 12.9, 19.4, 1.0, 200], ['straw', 0.4, 40.6, 1.3, 50], ['straw', -0.9, 42.4, 1.1, 130], ['straw', -26, -8.4, 1.4, 10], ['straw', -24.3, -8.0, 1.15, 80], ['straw', 20, -13.3, 1.25, 40],
+    ['scarecrow', 9.2, 22.4, 1.75, 12], ['scarecrow', -33.6, 22.5, 1.75, -30], ['scarecrow', 5.2, -33, 1.75, 10], ['scarecrow', -13.4, 42.6, 1.65, 30]
   ];
   // 비닐하우스 [x, z, 너비, 길이, 도, 종류]
   var TUNNELS = [[-4.4, -22.2, 1.5, 5.6, 90, 'tunnel'], [-4.4, -20.4, 1.5, 5.6, 90, 'tunnel'], [-15.4, 31, 1.5, 2.6, 32, 'tunnelG'], [21.2, 61.2, 2.2, 4.8, 30, 'tunnel'], [12.4, 59.6, 1.8, 3.6, 30, 'tunnelG'], [17.4, 47.4, 1.8, 2.8, 120, 'tunnelG'], [-3.6, -73, 1.8, 11, 4, 'tunnel'], [-52, -53, 1.4, 6, -24, 'tunnelG']];
@@ -282,6 +315,10 @@
     if (t === 'v'){ var fw = [K.flowA, K.flowB, K.flowC][(r() * 3) | 0]; for (var h = 0; h < 3; h++) blob(B, x + (h - 1) * 0.2 * s, (0.07 + r() * 0.05) * s, z + (h - 1) * 0.12 * s + (r() - 0.5) * 0.1 * s, (0.13 + r() * 0.05) * s, K.vine, sd + h, 0.85, 0.74, 1.08); var fi = FINE; FINE = 0; for (h = 0; h < 7; h++){ var fa = (h - 3) * 0.1 * s; blob(B, x + fa + (r() - 0.5) * 0.08 * s, (0.17 + r() * 0.09) * s, z + fa * 0.6 + (r() - 0.35) * 0.18 * s, 0.038 * s, fw, sd, 0.9, 0.92, 1.05); } FINE = fi; return; }
     if (t === 'r'){ for (var j = 0; j < 5; j++){ var a = r() * 6.28, d = r() * 0.34 * s, e0 = limb(B, x + Math.cos(a) * d * 0.4, 0, z + Math.sin(a) * d * 0.4, a, 1.2 + r() * 0.3, (0.5 + r() * 0.35) * s, 0.035 * s, K.reedS, 0.95 + r() * 0.1); limb(B, e0[0], e0[1] - 0.04 * s, e0[2], a, 0.95, 0.24 * s, 0.05 * s, K.reed, 1); } return; }
     if (t === 'p'){ cone(B, x, 0, 0.5 * s, z, 0.1 * s, 0.09 * s, 5, K.trunk, 1); [[0.35, 1.25, 0.62], [0.85, 1.75, 0.5], [1.35, 2.3, 0.36]].forEach(function(c, i){ cone(B, x, c[0] * s, c[1] * s, z, c[2] * s, 0.02, 7, K.pine, 0.84 + i * 0.1); }); return; }
+    if (MD && B.leaf && B.twig){   // 잎 있는 계절의 나무(세 종류)와 겨울나무를 따로 담아 두고 계절에 맞춰 켠다
+      var kind = L === ks[0] ? 'round' : L === ks[1] ? 'cherry' : 'ginkgo', lv = FINE > 1 ? '1' : '0', ra = r() * 6.28, h = 2.4 * s * (kind === 'ginkgo' ? 1.12 : 1);
+      setIn(B.leaf, kind + lv, x, 0, z, [h, h, h], ra, [L, K.trunk], 1.02); setIn(B.twig, 'bare' + lv, x, 0, z, [h * 0.95, h * 0.95, h * 1.25], ra, [L, K.trunk], 1); return;
+    }
     cone(B, x, 0, 0.95 * s, z, 0.13 * s, 0.08 * s, FINE > 1 ? 8 : 5, K.trunk, 1); branches(B.twig || B, x, z, s, r);
     var rot = r() * 6.28, bl = [[0, 1.42, 0.62, 0], [0.42, 1.12, 0.44, 0], [-0.4, 1.16, 0.42, 0], [0.04, 1.9, 0.4, 0]]; if (FINE > 1) bl.push([0.1, 1.3, 0.42, 0.42], [-0.06, 1.34, 0.4, -0.42], [0.3, 1.66, 0.34, 0.16]);
     bl.forEach(function(c, i){ blob(F, x + (Math.cos(rot) * c[0] - Math.sin(rot) * c[3]) * s, c[1] * s, z + (Math.sin(rot) * c[0] + Math.cos(rot) * c[3]) * s, c[2] * s, L, sd + i, 0.9, 0.7 + i * 0.03, i === 3 ? 1.14 : 1.06); });
@@ -386,11 +423,13 @@
     }
     /* (3) 소품 — 동서남북 4묶음 */
     var Q4 = [0, 1, 2, 3].map(function(){ return new Bag(new Bag(), new Bag()); }), nTree = 0; function sec(x, z){ return Q4[Math.abs(x) / hw > Math.abs(z) / hd ? (x > 0 ? 0 : 1) : (z > 0 ? 2 : 3)]; }
-    HOUSES.forEach(function(h, n){ house(sec(h[0], h[1]), h, lite, n); }); TUNNELS.forEach(function(t){ tunnel(sec(t[0], t[1]), t); }); bridge(Q4[0]);
+    HOUSES.forEach(function(h, n){ if (MD && h[6] === 'farm') pic('farm', h[0], h[1], [h[2], h[4], h[3]], -h[5] * Math.PI / 180); else house(sec(h[0], h[1]), h, lite, n); }); TUNNELS.forEach(function(t){ tunnel(sec(t[0], t[1]), t); }); bridge(Q4[0]);
+    if (MD) PROPS.forEach(function(p){ var a = -p[4] * Math.PI / 180, s = p[3]; if (p[0] === 'hedge'){ for (var e = 0; e < p[5]; e++){ var hx = p[1] + Math.cos(-a) * s * e * 0.985, hz = p[2] + Math.sin(-a) * s * e * 0.985; setIn(sec(hx, hz), 'hedge', hx, 0, hz, [s, s * 0.95, s * 0.8], a, [0, 0, K.bush]); } } else pic(p[0], p[1], p[2], [s, s, s], a); });
     var ROADS = STRIPS.filter(function(s){ return s[0] !== 'bank' && s[0] !== 'waterEdge'; }).map(function(s){ return { w: s[1] / 2 + 0.35, L: smooth(s[2], 2) }; });
     function free(x, z, t){ if (Math.abs(x) < hw + 0.5 && Math.abs(z) < hd + 0.5) return false; if (t !== 'r' && pip(x, z, BIG)) return false; return !ROADS.some(function(R){ for (var e = 1; e < R.L.length; e++){ var a = R.L[e - 1], b = R.L[e], dx = b[0] - a[0], dz = b[1] - a[1], u = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(x - a[0] - dx * u, z - a[1] - dz * u) < R.w) return true; } return false; }); }
     API.walk = { trees: [], water: STRIPS.filter(function(s){ return s[0] === 'stream'; }).map(function(s){ return { w: s[1], L: smooth(s[2], 1) }; }), rects: HOUSES.map(function(h){ return { x: h[0], z: h[1], w: h[2] + 0.4, d: h[3] + 0.4, a: h[5] * Math.PI / 180 }; }).concat(TUNNELS.map(function(t){ return { x: t[0], z: t[1], w: t[2], d: t[3], a: t[4] * Math.PI / 180 }; })) };   // 걷기 격자(js/outside.js)가 피할 것
-    TREES.forEach(function(t){ var step = t[1] * (lite ? 1.9 : 1), L = smooth(t[3], 0.5), run = 0; for (var e = 1; e < L.length; e++){ run += Math.hypot(L[e][0] - L[e - 1][0], L[e][1] - L[e - 1][1]); if (run < step) continue; run = -r() * step * 0.4; var x = L[e][0] + (r() - 0.5) * 2 * t[2], z = L[e][1] + (r() - 0.5) * 2 * t[2]; if (!free(x, z, t[0])) continue; tree(sec(x, z), t[0], x, z, (t[0] === 'b' ? 0.95 : 1) * (0.85 + r() * 0.5), r); nTree++; if (t[0] === 'b' || t[0] === 'p') API.walk.trees.push([x, z]); } });
+    TREES.forEach(function(t){ var step = t[1] * (lite ? 1.9 : 1), L = smooth(t[3], 0.5), run = 0; for (var e = 1; e < L.length; e++){ run += Math.hypot(L[e][0] - L[e - 1][0], L[e][1] - L[e - 1][1]); if (run < step) continue; run = -r() * step * 0.4; var x = L[e][0] + (r() - 0.5) * 2 * t[2], z = L[e][1] + (r() - 0.5) * 2 * t[2]; if (!free(x, z, t[0])) continue; tree(sec(x, z), t[0], x, z, (t[0] === 'b' ? 0.95 : 1) * (0.85 + r() * 0.5), r); nTree++; if (t[0] === 'b' || t[0] === 'p') API.walk.trees.push([x, z]); } }); if (MD) PROPS.forEach(function(p){ for (var e = 0; e < (p[5] || 1); e++) API.walk.trees.push([p[1] + Math.cos(p[4] * Math.PI / 180) * p[3] * e, p[2] + Math.sin(p[4] * Math.PI / 180) * p[3] * e]); });
+    if (MD) pics(ctx.scene);
     var pm = new T.MeshLambertMaterial({ vertexColors: true });
     Q4.forEach(function(b, n){ if (b.k.length) ctx.scene.add(b.mesh(pm, 'v4landprops' + n)); if (b.leaf.k.length) ctx.scene.add(leafy(b.leaf.mesh(pm, 'v4landleaf' + n))); if (b.twig.k.length) ctx.scene.add(leafy(b.twig.mesh(pm, 'v4landtwig' + n), true)); });
     /* (4) 먼 산 — 안쪽(보는 사람 쪽) 비탈만 그려서, 카메라 앞쪽 산은 저절로 안 보인다 */
@@ -408,7 +447,7 @@
     var B = new Bag(new Bag(), new Bag()), r = rng(611), g = new window.THREE.Group(); FINE = fine ? 2 : 1; list.forEach(function(q){ tree(B, q.t || 'b', q.x, q.z, q.s, r, q.k); }); FINE = 1;
     g.name = name || 'v4trees'; [B, B.leaf, B.twig].forEach(function(b, i){ if (!b.k.length) return; var m = b.mesh(API.last.mat, g.name + ['', 'leaf', 'twig'][i], true); m.castShadow = true; g.add(i ? leafy(m, i === 2) : m); }); return g;
   }
-  function bare(h){ var B = new Bag(), r = rng(Math.round(h * 977)), s = h / 1.95; FINE = 2; cone(B, 0, 0, 0.95 * s, 0, 0.15 * s, 0.08 * s, 8, K.trunk, 1); branches(B, 0, 0, s, r); FINE = 1; var m = B.mesh(API.last.mat, 'v4bare', true); m.castShadow = true; m.matrixAutoUpdate = true; return m; }
+  function bare(h){ var B = new Bag(), r = rng(Math.round(h * 977)), s = h / 1.95; if (MD){ setIn(B, 'bare1', 0, 0, 0, [h, h, h * 1.3], r() * 6.28, [0, K.trunk]); var bm = B.mesh(API.last.mat, 'v4bare', true); bm.castShadow = true; bm.matrixAutoUpdate = true; return bm; } FINE = 2; cone(B, 0, 0, 0.95 * s, 0, 0.15 * s, 0.08 * s, 8, K.trunk, 1); branches(B, 0, 0, s, r); FINE = 1; var m = B.mesh(API.last.mat, 'v4bare', true); m.castShadow = true; m.matrixAutoUpdate = true; return m; }
   function season(p, leaves){ Object.keys(PAL0).forEach(function(k){ PAL[k] = (p && p[k]) || PAL0[k]; }); LEAF_ON = !!leaves; LEAF.forEach(function(m){ m.visible = LEAF_ON !== m.userData.twig; }); ALL.forEach(colors); }
   var API = window.V4LAND = { trees: trees, bare: bare, season: season, last: null, walk: null, cells: [], build: build, PAL: PAL, info: null };
 })();
