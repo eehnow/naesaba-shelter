@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>게임 진행 초기화</title>
+<style>
+body{margin:0;padding:24px;background:#171a1f;color:#f4f4f4;font-family:system-ui,-apple-system,"Pretendard",sans-serif;line-height:1.5}
+.box{max-width:440px;margin:40px auto;background:#232830;border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:20px}
+h1{font-size:19px;margin:0 0 12px}
+p{font-size:14px;color:#c8cbd1;margin:0 0 12px}
+ul{font-size:13px;color:#c8cbd1;padding-left:18px;margin:0 0 16px}
+button{width:100%;height:48px;border:0;border-radius:12px;background:#ff5c5c;color:#fff;font-size:15px;font-weight:800;cursor:pointer}
+button:disabled{opacity:.5}
+.ok{color:#8fe3a4}.err{color:#ff9a9a}.muted{font-size:12px;color:#8b929c}
+</style></head><body><div class="box">
+<h1>게임 진행 초기화</h1>
+<p>유기견 TV를 처음 시작한 것처럼 <b>레벨·코인·상점 아이템·게임 저장</b>을 초기화합니다.</p>
+<ul><li>초기화: 레벨, 경험치, 코인, 상점 아이템, 밭·산책·옷장·돌봄 기록</li><li>유지: 내가 남긴 글·댓글·좋아요, 로그인</li></ul>
+<p id="st">확인 중…</p>
+<button id="go" disabled>초기화하기</button>
+<p class="muted" style="margin-top:14px">이 페이지는 로그인된 이 브라우저에서만 작동합니다.</p>
+<script>
+(function(){
+  var SB_URL = 'https://ujusyrttrgzbtxqcykwq.supabase.co', SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVqdXN5cnR0cmd6YnR4cWN5a3dxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgyNjI2MTcsImV4cCI6MjExMzgzODYxN30.Kod6uQ-O8xVBo9MHs96m1PoEwTRRP0bsAxO_XrncTYc';
+  var SKEY = 'naesaba_v4_session', SBAK = 'naesaba_v4_session_bak';
+  var st = document.getElementById('st'), btn = document.getElementById('go'), sess = null;
+  function loadSess(){ var out=null; [SKEY,SBAK].forEach(function(k){ if(out) return; try { var v=JSON.parse(localStorage.getItem(k)||'null'); if(v&&v.access_token) out=v; } catch(e){} }); return out; }
+  sess = loadSess();
+  if (!sess || !sess.user || !sess.user.id){ st.textContent='로그인이 필요합니다. 게임에 로그인한 브라우저에서 이 페이지를 열어 주세요.'; st.className='err'; return; }
+  st.textContent='로그인 확인됨 — 아래 버튼을 누르면 초기화합니다.'; st.className='muted'; btn.disabled=false;
+  function req(method, path, query, body, prefer){
+    var headers = { apikey: SB_KEY, Authorization: 'Bearer ' + sess.access_token };
+    if (prefer) headers['Prefer']=prefer;
+    if (body) headers['Content-Type']='application/json';
+    return fetch(SB_URL+'/rest/v1/'+path+(query?('?'+query):''), { method:method, headers:headers, body: body?JSON.stringify(body):undefined }).then(function(r){
+      return r.text().then(function(t){ if(!r.ok) throw new Error(r.status+' '+t); return t; });
+    });
+  }
+  function defaultState(){
+    return { v:1, slots:{}, poops:{}, ward:{ human:{ hair:false, hat:null, vest:false, scarf:false }, pet:{ neck:null, head:null, back:null } },
+      att:{ days:[] }, care:{ walkUsed:0, walkLast:0, napUsed:0, napLast:0, walks:0, shared:[], queue:[], walkedAt:{}, lastEval:0 },
+      legend:0, legends:[], rares:{}, rareCards:[], gifts:{}, legendSeeds:0, gardenBag:{}, gardenPlaced:[] };
+  }
+  btn.addEventListener('click', function(){
+    if (!confirm('레벨·코인·상점 아이템·게임 저장을 초기화할까요? (글·댓글·좋아요는 유지)')) return;
+    btn.disabled=true; st.textContent='초기화 중…'; st.className='muted';
+    var uid = sess.user.id;
+    var nowIso = new Date().toISOString();
+    Promise.resolve()
+      .then(function(){ return req('PATCH','profiles','id=eq.'+encodeURIComponent(uid), { exp:0, level:1, coins:0, owned_items:[], updated_at:nowIso }, 'return=minimal'); })
+      .then(function(){ return req('POST','world3d_state','on_conflict=user_id', { user_id:uid, data:defaultState(), updated_at:nowIso }, 'resolution=merge-duplicates,return=minimal'); })
+      .then(function(){
+        var rm=[]; for(var i=0;i<localStorage.length;i++){ var k=localStorage.key(i); if(k && k.indexOf('naesaba')===0 && k!==SKEY && k!==SBAK) rm.push(k); }
+        rm.forEach(function(k){ localStorage.removeItem(k); });
+        try { for(var j=sessionStorage.length-1;j>=0;j--){ var sk=sessionStorage.key(j); if(sk && sk.indexOf('naesaba')===0) sessionStorage.removeItem(sk); } } catch(e){}
+        st.textContent='초기화 완료! 게임으로 돌아가 새로고침해 주세요.'; st.className='ok';
+        btn.textContent='완료'; btn.disabled=true;
+      })
+      .catch(function(e){ st.textContent='실패: '+e.message; st.className='err'; btn.disabled=false; });
+  });
+})();
+</script>
+</div></body></html>
