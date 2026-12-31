@@ -340,9 +340,9 @@
 <script src="js/game/outfits.js?v=1"></script>
 <script src="js/game/weather-world.js?v=1"></script>
 <script src="js/game/yard.js?v=3"></script>
-<script src="js/ui/menu.js?v=2"></script>
+<script src="js/ui/menu.js?v=3"></script>
 <script src="js/ui/chat-voice.js?v=3"></script>
-<script src="js/ui/touch.js?v=5"></script>
+<script src="js/ui/touch.js?v=6"></script>
 <script src="js/ui/care-gift.js?v=3"></script>
 <script src="js/ui/sound.js?v=1"></script>
 <script src="js/game/rooms.js?v=3"></script>
@@ -2066,10 +2066,16 @@
     /* 들쥐 → 풀(나무만 빼고 전부) */
     for (var i1 = 0; i1 < hits0.length; i1++){
       var pk1 = hits0[i1].object.userData.pick; if (!pk1) continue;
-      if (pk1.type === 'mouse'){ var m = pk1.ref; if (!v4FeedIsOpen()) v4Toast('들쥐 쫓기 ›', function(){ if (S.strolling){ v4StrollDetourGo('mouse', m, m.x, m.z); return; } v4EscortCancelEarly('mouse'); if (!v4EscortActive() && v4HardBusy()) return; S.pendingMouse = m; v4WorkGo(m); }, 2600, 'mouse'); return true; }
+      if (pk1.type === 'mouse'){ var m = pk1.ref; if (!v4FeedIsOpen()) v4ToastNow('들쥐 쫓기 ›', function(){ if (S.strolling){ v4StrollDetourGo('mouse', m, m.x, m.z); return; } v4EscortCancelEarly('mouse'); if (!v4EscortActive() && v4HardBusy()) return; S.pendingMouse = m; v4WorkGo(m); }, 4000, 'mouse'); return true; }
     }
 
     var hits = P2.pick.length ? _ray.intersectObjects(P2.pick, false) : [], front = hits.filter(function(h){ return h.object.userData.pick && !/^(poop|dog|mouse|gate)$/.test(h.object.userData.pick.type); })[0];
+    /* 밭을 톡하면 주변(잡초·소품 등)과 상관없이 그 밭 안내를 바로 띄운다 */
+    for (var pi0 = 0; pi0 < hits.length; pi0++){
+      var hpk0 = hits[pi0].object.userData.pick; if (!hpk0 || hpk0.type !== 'plot') continue;
+      var sl0 = slotAtHit(hpk0.ref, hits[pi0].point);
+      if (sl0 && !v4FeedIsOpen()){ v4PlotToast(sl0); return true; }
+    }
     var wd = v4WeedAt(0, front ? front.distance : 1e9); if (wd) return v4WeedTap(wd);   // 견사·밭이 앞을 가리면 그쪽이 먼저
 
     /* 밭 · 견사 · 전설 식물 · 정문 · 파란 창고 */
@@ -2079,11 +2085,7 @@
         var hpk = hits[hi].object.userData.pick; if (!hpk) continue;
         if (hpk.type === 'poop' || hpk.type === 'dog') continue;   /* 위에서 이미 처리 */
         if (hpk.type === 'shed'){ shedSeen = true; continue; }   /* v4: 바로 앞 소품이 있으면 소품 우선 — 아래에서 판정 */
-        if (hpk.type === 'plot'){
-          var sl = slotAtHit(hpk.ref, hits[hi].point);
-          if (sl && !v4FeedIsOpen()) v4PlotGo(sl);   // 수확 포함 모든 밭 톡 = 그 칸 앞까지 달려가 안내 토스트 → 토스트 톡으로 실행
-          return true;
-        }
+        if (hpk.type === 'plot') continue;   /* 위에서 바로 안내 */
         if (hpk.type === 'kennel'){
           if (gp && v4KwTap(gp)) return true;   // 11차 ⑥: 톡 한 바닥이 견사 칸·복도 안이면 거기로 걸어 들어간다
           v4TapKennel(hpk.ref);
@@ -2098,7 +2100,7 @@
     /* v4.11: 소품 짧은 1탭 = 토스트 0(무시 · 바닥 이동 우선!) · 같은 소품 두 번 탭일 때만 90° 회전 */
     try { var ok = (typeof opHit === 'function') ? opHit(cx, cy) : null; if (ok && v4PropTap(ok)) return true; } catch (eOp) {}
     /* v4.11: 파란 창고 탭 = 하단 연한 텍스트 토스트 1줄 → 그 토스트를 탭하면 창고 시트가 열린다 */
-    if (shedSeen){ var nStored = v4StoredList().length; v4Toast('파란 창고 · 보관 중인 소품 ' + nStored + '개 ›', function(){ v4OpenWarehouse(); }, 2800, 'shed'); return true; }
+    if (shedSeen){ var nStored = v4StoredList().length; v4ToastNow('파란 창고 · 보관 중인 소품 ' + nStored + '개 ›', function(){ v4OpenWarehouse(); }, 4000, 'shed'); return true; }
     if ((wd = v4WeedAt(18, 1e9))) return v4WeedTap(wd);   // 작은 풀은 손끝에서 조금 빗나가도 잡는다
     return false;   // 여기까지 없으면 → endPointer 가 y=0 평면 바닥 지점으로 바로 걸어간다
   };
