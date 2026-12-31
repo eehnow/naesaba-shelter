@@ -4,7 +4,7 @@
    · 모든 DOM·토스트·보상 지급은 index.html 이 넘겨준 hooks 로만 한다. (Node 테스트에서는 가짜 hooks)
    ── ② 커밋 추가 ──
      · 아이 ID 기준(견사 k.id 금지): hooks.dogKey(dogId, name) 로 정규화해 대기열·기록을 아이 ID 로 통일
-     · completeWalk → 낮잠 1회 권한 → walkReward(walkId) 를 같은 완료 이벤트로 묶음(멱등 · 중복 지급 0)
+     · completeWalk → walkReward(walkId) 를 같은 완료 이벤트로 묶음(멱등 · 중복 지급 0)
      · eval 때 완료됐지만 보상 기록이 없는 산책(강제 종료)을 1회만 재개 */
 (function (root) {
   'use strict';
@@ -50,12 +50,6 @@
     info = info || {};
     try { return M.wasWalked(s, { dogId: dogKey(info.dogId, info.name), name: info.name }); } catch (e) { return false; }
   }
-  function canNap(info) {
-    var s = state(); if (!s) return false;
-    info = info || {};
-    try { return M.canNap(s, { dogId: dogKey(info.dogId, info.name), name: info.name }); } catch (e) { return false; }
-  }
-
   /* ---------- 저장 + 준비 완료 재확인 (기존 v4CareSave) ---------- */
   function saveAndEval() { save(); try { api.eval(false); } catch (e) {} }
 
@@ -87,8 +81,8 @@
     var d = randPick();
     if (!d) { say('추천할 아이를 찾지 못했어요 — [직접 선택]으로 골라 주세요'); return false; }
     var q = queue();
-    if (q.length >= M.MAX_QUEUE) { say('산책 · 낮잠은 3마리까지예요 — 끝난 아이부터 보상을 받아 주세요'); return false; }
-    if (findDog(d.id, d.name)) { say(d.name + '은(는) 이미 산책 중이에요'); return false; }
+    if (q.length >= M.MAX_QUEUE) { say('산책은 10마리까지예요 — 끝난 아이부터 이어서 산책해요'); return false; }
+    if (findDog(d.id, d.name)) { say(d.name + '은(는) 이미 산책 대기 중이에요'); return false; }
     var ok = false;
     try { ok = call('escort', { id: '', dogId: d.id, name: d.name, room: d.room }); } catch (e) {}
     if (!ok) { say(d.name + ' 쪽으로 지금은 갈 수 없어요 — 잠시 뒤 다시 해 주세요'); return false; }
@@ -101,22 +95,17 @@
     info = info || {};
     var nm = String(info.name || '').trim() || '아이';
     var dk = dogKey(info.dogId, nm);
-    var r = M.start(s, kind, { dogId: dk, name: nm, room: info.room }, Date.now());
+    var r = M.start(s, 'walk', { dogId: dk, name: nm, room: info.room }, Date.now());
     if (!r.ok) {
-      if (r.reason === 'busy') {
-        var o = r.other || {};
-        say(r.name + '은(는) 이미 ' + (o.kind === 'nap' ? '낮잠' : '산책') + ' 중이에요');
-      } else if (r.reason === 'nap_locked') {
-        say(r.name + '은(는) 산책을 마친 아이만 낮잠을 시작할 수 있어요');
-      } else if (r.reason === 'full') {
-        say('산책 · 낮잠은 3마리까지예요 — 끝난 아이부터 보상을 받아 주세요');
+      if (r.reason === 'full') {
+        say('산책은 10마리까지예요 — 끝난 아이부터 이어서 산책해요');
       }
       return null;
     }
     if (r.existing) return r.entry;
     var e = r.entry;
     saveAndEval();
-    toast(e.name + (e.kind === 'nap' ? ' 낮잠 시작 · 3시간 뒤 선물을 받아요' : ' 산책 대기열에 넣었어요 · 1시간'), null, 2400, 'careadd:' + e.id);
+    toast(e.name + ' 산책 대기열에 넣었어요 · 2분', null, 2400, 'careadd:' + e.id);
     call('sfx', 'gift');
     return e;
   }
@@ -137,7 +126,7 @@
     if (r.changed) save();
     call('setLastEval', now);
     if (talk && r.readyNow && !call('sheetOpenWalkcare')) {
-      toast(r.readyNow.name + (r.readyNow.kind === 'nap' ? ' 낮잠이 끝났어요 — 선물을 받아 보세요 ›' : ' 산책이 끝났어요 — 보상을 받아 보세요 ›'),
+      toast(r.readyNow.name + ' 산책이 끝났어요 — 보상을 받아 보세요 ›',
         function () { call('openWalkSheet'); }, 3400, 'careready:' + r.readyNow.id);
     }
     return r.readyNow;
@@ -180,19 +169,13 @@
     }
     var e = c.entry;
     save();
-    if (e.kind === 'walk') {
-      var wd = e.walkId || e.id;
-      try { M.completeWalk(s, { walkId: wd, name: e.name, dogId: e.dogId, room: e.room }, now); } catch (eCw) {}
-      save();
-      var wr = null;
-      try { wr = walkReward({ names: [e.name] }, e.name, wd); } catch (eW) {}
-      if (wr && wr.granted) { call('animPlayOnce', 'Clapping', 1600); }
-      else if (!wr) { toast(e.name + ' 산책 완료!', null, 2200, 'carehw0'); }
-    } else {
-      var nr = null;
-      try { nr = M.reward(s, 'nap', { id: e.id }, now); } catch (eNr) {}
-      if (!nr || !nr.duplicate) call('napHarvest', e);
-    }
+    var wd = e.walkId || e.id;
+    try { M.completeWalk(s, { walkId: wd, name: e.name, dogId: e.dogId, room: e.room }, now); } catch (eCw) {}
+    save();
+    var wr = null;
+    try { wr = walkReward({ names: [e.name] }, e.name, wd); } catch (eW) {}
+    if (wr && wr.granted) { call('animPlayOnce', 'Clapping', 1600); }
+    else if (!wr) { toast(e.name + ' 산책 완료!', null, 2200, 'carehw0'); }
     call('rerenderSheet', false);
     return true;
   }
@@ -239,7 +222,7 @@
     init: init, ready: ready,
     autoSettle: autoSettle, claimBundle: claimBundle, pendingBundle: pendingBundle,
     queue: queue, byId: byId, findDog: findDog,
-    walkedMap: walkedMap, markWalked: markWalked, wasWalked: wasWalked, canNap: canNap,
+    walkedMap: walkedMap, markWalked: markWalked, wasWalked: wasWalked,
     saveAndEval: saveAndEval,
     randPick: randPick, randomWalk: randomWalk,
     say: say, add: add, eval: evalCare,

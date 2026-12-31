@@ -126,7 +126,6 @@
   function initNetUI(){
     var hm = document.getElementById('hud-me'); if (hm) hm.addEventListener('click', function(){ openAcct(); });
     var bs = document.getElementById('btn-shop'); if (bs) bs.addEventListener('click', function(){ v4OpenShop(); });   // 5차 패치: 통합 시트로
-    var bn = document.getElementById('btn-nap'); if (bn) bn.addEventListener('click', function(){ doNap(); });
     var sc = document.getElementById('shop-close'); if (sc) sc.addEventListener('click', function(){ closeSheet('shop'); });
     var ac = document.getElementById('acct-close'); if (ac) ac.addEventListener('click', function(){ closeSheet('acct'); });
     var scc = document.getElementById('sc-close'); if (scc) scc.addEventListener('click', function(){ var el = document.getElementById('shareCard'); if (el) el.classList.remove('open'); if (typeof v4OvlDrop === 'function') v4OvlDrop('share'); v4SyncSheetBody(); });

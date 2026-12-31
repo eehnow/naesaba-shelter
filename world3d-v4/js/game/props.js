@@ -438,6 +438,9 @@
   }
   function startTapWalk(x, z, noMode){
     if (!S.human || !CO) return null;
+    // 새 목적지(다른 곳 톡)면 이전 목적지의 밭 도착 대기(안내·실행)를 버린다 — 같은 목적지 재경로(끼임 탈출·우회)는 유지
+    var _pg = S.tapGoal, _sameDest = !!(_pg && Math.hypot(_pg.x - x, _pg.z - z) < 0.3);
+    if (!_sameDest){ S.pendingPlot = null; S.pendingPlotLook = null; }
     // v4.20 (101935): 산책 중 바닥 탭 = 먹통 0 — 산책을 끊지 않고 강아지와 같이 걸어갔다가 다시 산책으로 복귀
     if (S.strolling && !S._v4NoDetour && !(typeof V4DETOUR !== 'undefined' && V4DETOUR.active && S.strollPaused)){
       try { return v4StrollDetourGo('walk', null, x, z); } catch (eDt) {}
@@ -751,10 +754,15 @@
   function v4TapPace(remain, dt, underStroll, goal){
     var P = TAPPACE, st = S.tapStam;
     var tNow = performance.now();
-    if (!st || !goal || Math.hypot(goal.x - st.gx, goal.z - st.gz) > 0.3){
+    var same = !!(st && goal && Math.hypot(goal.x - st.gx, goal.z - st.gz) <= 0.3);
+    if (!same){
       var idle = st && goal && S.tapCarry ? Math.max(0, (tNow - st.at) / 1000) : 1e9;
       st = S.tapStam = { run: Math.max(0, (st ? st.run : 0) - idle), rest: Math.max(0, (st ? st.rest : 0) - idle), gx: goal ? goal.x : 0, gz: goal ? goal.z : 0 };
       S.tapCarry = false;
+    } else {
+      // 같은 곳을 다시 톡 했을 때: 서 있던 시간만큼 숨이 돌아온다 (달리는 프레임 간격 0.12초 이하는 무시)
+      var gap = Math.max(0, (tNow - st.at) / 1000 - 0.12);
+      if (gap > 0){ st.run = Math.max(0, st.run - gap); st.rest = Math.max(0, st.rest - gap); }
     }
     st.at = tNow;
     var canRun = v4AnimCheck('Run').ok, want, phase;

@@ -349,7 +349,7 @@
   function v4VcPlaceGo(id, label){ v4EscortCancelEarly('place'); v4GardenRunStop(); return v4VcGo(function(){ return v4VcPlace(id); }, v4Ro(label) + ' 가요'); }
   function v4VcVisit(r, text){   // 아이가 사는 곳으로
     v4EscortCancelEarly('visit');   // 14차 ①
-    if (v4WalkActive() || v4HardBusy()){ v4WalkToggle(); return false; }   // 기존 '산책 중이에요' · '다른 동작 중' 안내
+    if (v4WalkActive() || v4HardBusy()){ v4Toast('지금은 산책 중이에요 — 잠시 뒤 다시 말해 주세요', null, 2200, 'vcbusy'); return false; }   // '산책 중이에요' · '다른 동작 중' 안내
     v4GardenRunStop();
     var k = ROSTER.kennels && ROSTER.kennels[r.room], rm = V52.rooms[r.room];
     return v4VcGo(function(){
@@ -485,7 +485,7 @@
     return true;
   }
   function v4VoiceAct(r){   // 알아들은 명령 실행 — 이미 있는 기능만 부른다
-    var busyWalk = v4WalkActive() || v4HardBusy(), ok = false;
+    var ok = false;
     if (r.gone){ v4Toast(v4NameSay(r.name) + (v4HasBatchim(v4NameSay(r.name)) ? '은' : '는') + ' 지금 보호소에 없어요', null, 2400, 'vcgone'); return false; }
     if (V4VC.DOGCMD.test(r.kind)) return v4VcDogDo(r);
     if (r.kind === 'call') return !!window.V4BOND && V4BOND.call(r);
@@ -497,16 +497,12 @@
     if (r.kind === 'volup' || r.kind === 'voldown'){ v4Toast('볼륨 ' + Math.round(setBgmVol((P2.bgm.vol || 0) + (r.kind === 'volup' ? 0.15 : -0.15)) * 100) + '%', null, 1800, 'vcvol'); return true; }
     if (/^(?:wardrobe|shop|codex|attend|lottery|roster)$/.test(r.kind)) return v4VcSheet(r.kind);
     if (r.kind === 'walk'){
-      if (busyWalk) return v4WalkToggle();   // 산책 중·바쁨 안내는 기존 문구 그대로
       v4GardenRunStop();
       if (r.name){
-        ok = v4CareEscort({ id: '', dogId: r.dogId, name: r.name, room: r.room }); v4SyncWalkBtn();
-        var gn = ok && ESCORT.phase && ESCORT.phase !== 'idle' ? ESCORT.guestName : '';   // 견사 앞에 나와 있지 않은 아이면 기존 규칙대로 같은 방 아이가 나온다 — 누구인지 알려 준다
-        if (gn && gn !== r.name) v4ToastFirst(v4NameSay(r.name) + ' 대신 같은 방 ' + v4NameSay(gn) + (v4HasBatchim(v4NameSay(gn)) ? '이랑' : '랑') + ' 나가요', 3000, 'vcwalk');
+        ok = v4WalkAsk({ id: r.dogId, name: r.name, room: r.room }); v4SyncWalkBtn();
         return ok;
       }
       ok = v4CareRandomWalk(); v4SyncWalkBtn();
-      if (ok){ var nm = v4NameSay(ESCORT.guestName || v4CareWalkingName() || '아이'); v4ToastFirst('오래 못 나간 ' + nm + (v4HasBatchim(nm) ? '이랑' : '랑') + ' 산책 출발!', 3200, 'vcwalk'); }
       return ok;
     }
     if (r.kind === 'poop'){
@@ -683,9 +679,8 @@
     v4Dom('v4-bar-close').addEventListener('click', function(){ v4ChatToggle(false); });
     i.defaultPlaceholder = i.placeholder;
     v4Dom('v4-garden-btn').addEventListener('click', function(){ v4GardenAuto(); });
-    v4Dom('v4-walk-btn').addEventListener('click', function(){   // 바로 출발 + 알약에서 아이 바꾸기 · 산책 중이면 알약만
-      if (!v4WalkActive()){ V4PICK.next = null; if (v4WalkToggle()) v4ToastDropCare(); v4SyncWalkBtn(); }
-      v4WalkAct();
+    v4Dom('v4-walk-btn').addEventListener('click', function(){   // 발바닥 = '우리 아이 고르기' 탭 열기 (산책은 고른 뒤 버튼으로)
+      v4WalkToggle();
     });
     v4Dom('v4act').addEventListener('click', function(e){ var b = e.target.closest('[data-act]'); if (b) v4ActTap(+b.getAttribute('data-act')); else if (V4ACT.btns.length === 1 && e.target.closest('#v4act-tx')) v4ActTap(0); });
     v4Dom('v4picks').addEventListener('mousedown', function(e){ e.preventDefault(); });

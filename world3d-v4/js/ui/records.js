@@ -198,7 +198,7 @@
       v4DogsLoad(true).then(function(r){ if (r && r.length){ var s2 = v4Dom('v4sheet'); if (s2 && s2.classList.contains('open') && V4.sheetKind === 'roster') v4OpenRoster(); } });
       return;
     }
-    html += addM ? '<p class="v4s-sub">산책할 아이를 한 줄 목록에서 골라요. 산책 1시간, 모두 3마리까지예요. 낮잠은 산책을 마친 아이만 시작할 수 있어요.</p>' : '<p class="v4s-sub">이름을 누르면 그 아이 쪽으로 걸어가며 인스타 피드가 열려요.</p>';
+    html += addM ? '<p class="v4s-sub">산책할 아이를 한 줄 목록에서 골라요. 산책 2분, 모두 10마리까지예요. 산책 중이면 이어서 산책할 아이로 넣어요.</p>' : '<p class="v4s-sub">이름을 누르면 그 아이 쪽으로 걸어가며 인스타 피드가 열려요.</p>';
     var sections = [];
     if (status === 'adopted'){
       if (active.length) sections.push({ label: '입양 간 아이', items: active.map(function(d){ return { d: d, info: v4RoomGroup(d.room) }; }) });
@@ -238,17 +238,12 @@
         var attr = (x.npc || !x.d.id) ? (' data-npc-name="' + escAttr(x.d.name) + '"') : (' data-dog-id="' + escAttr(x.d.id) + '"');
         var dbtn = '<button type="button" class="v4r-dog st-' + st + '"' + attr + '><b>' + escAttr(x.d.name || '이름 없음') + '</b><span>' + escAttr(sub) + '</span></button>';
         if (addM){
-          /* v4 QA Q6·Q7(12-28): 3열 카드 뭉개짐 삭제 — 한 줄에 이름·방·상태 + 넉넉한 [산책][낮잠] 버튼
-             · 낮잠 버튼은 산책을 마친 아이만 활성(산책 없이 바로 낮잠 대기열로 빠지던 버그 차단) */
           var qa = ' data-qid="' + escAttr(x.d.id || x.d.name || '') + '" data-qname="' + escAttr(x.d.name || '') + '" data-qroom="' + escAttr(x.d.room || '') + '"';
           var inQ = null; for (var qi = 0; qi < _qList.length; qi++){ if (_qList[qi] && (_qList[qi].name === x.d.name || (x.d.id && _qList[qi].dogId === x.d.id))){ inQ = _qList[qi]; break; } }
-          var canNap = v4CareCanNap({ dogId: x.d.id, name: x.d.name });
           var tag = '';
-          if (inQ) tag = '<span class="v4r-qtag' + (inQ.kind === 'nap' ? ' nap' : '') + ' wait">' + (inQ.kind === 'nap' ? '낮잠 중' : '산책 중') + '</span>';
-          else if (canNap) tag = '<span class="v4r-qtag nap">낮잠 가능</span>';
+          if (inQ) tag = '<span class="v4r-qtag wait">' + (v4CareWalkingName() === x.d.name ? '산책 중' : '대기') + '</span>';
           var wbtn = '<button type="button" class="v4r-qadd" data-qadd="walk"' + qa + (inQ ? ' disabled' : '') + '>산책</button>';
-          var nbtn = '<button type="button" class="v4r-qadd nap" data-qadd="nap"' + qa + ((!canNap || inQ) ? ' disabled' : '') + (canNap ? '' : ' title="산책을 마친 아이만 낮잠을 시작할 수 있어요"') + '>낮잠</button>';
-          html += '<div class="v4r-dogrow">' + dbtn + tag + wbtn + nbtn + '</div>';
+          html += '<div class="v4r-dogrow">' + dbtn + tag + wbtn + '</div>';
         } else html += dbtn;
       });
       html += '</div>';

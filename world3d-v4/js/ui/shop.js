@@ -260,7 +260,7 @@
       });
       h += '</div>';
     }
-    h += '<p class="v4-sheetnote">들쥐 잡기 · 텃밭 수확 · 잡초 뽑기 · 똥 치우기 · 산책으로 모은 황금 동전으로 꾸며 보세요. 희귀·전설 아이템은 산책·낮잠 보상에서 만나요.</p>';
+    h += '<p class="v4-sheetnote">들쥐 잡기 · 텃밭 수확 · 잡초 뽑기 · 똥 치우기 · 산책으로 모은 황금 동전으로 꾸며 보세요. 희귀·전설 아이템은 산책·텃밭 보상에서 만나요.</p>';
     box.innerHTML = h;
   }
   function v4scWorn(){   // 지금 입은(또는 막 갈아입는 중인) 옷
@@ -427,7 +427,7 @@
       if (hp) toggleHumanPart(hp); else if (pi) togglePetItem(pi); else if (v2) v35ToggleV2(w); else toast('옷장에서 착용할 수 있어요');
       return;
     }
-    if (it.rare || it.legend || !(Number(it.price) > 0)){ toast(it.name + ' — 산책·낮잠·텃밭 보상 전용 · ? ' + LEGEND_UNKNOWN_DESC); return; }
+    if (it.rare || it.legend || !(Number(it.price) > 0)){ toast(it.name + ' — 산책·텃밭 보상 전용 · ? ' + LEGEND_UNKNOWN_DESC); return; }
     shopBuy(it);
   }
   function v4CanBuy(it){

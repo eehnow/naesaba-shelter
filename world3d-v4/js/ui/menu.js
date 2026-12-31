@@ -105,7 +105,7 @@
   }
   function v4ToastOff(){   // 지금 표시 중인 토스트만 내린다
     if (V4TOAST_TIMER){ clearTimeout(V4TOAST_TIMER); V4TOAST_TIMER = null; }
-    V4.toastKey = ''; V4TQ.ms = 0; V4TQ.shownAt = 0; document.body.classList.remove('v4-toast-over');
+    V4.toastKey = ''; V4.tapHoldUntil = 0; V4.tapKey = ''; V4TQ.ms = 0; V4TQ.shownAt = 0; document.body.classList.remove('v4-toast-over');
     var t = v4Dom('v4toast'); if (!t) return;
     t.classList.remove('on', 'tap');
     t.onclick = null; t.__fn = null; t.__ng = false; t.__t0 = 0;
@@ -132,15 +132,23 @@
     if (V4SC.open){ v4scMsg(text); return; }
     if (v4ToastBlocked()){ if (!document.body.classList.contains('v4-toast-over')) v4ToastClear(); return; }
     var it = { text: String(text === undefined || text === null ? '' : text), fn: onTap || null, ms: (ms === undefined || ms === null) ? 2500 : ms, key: key || ('msg:' + text), ng: !!noGuard };
+    if (!onTap && V4.toastKey && V4.toastKey !== it.key && performance.now() < (V4.tapHoldUntil || 0)) return;   // 누른 토스트가 남아 있는 동안 다른 안내는 끼어들지 않는다
     if (!V4.toastKey || V4.toastKey === it.key){ v4ToastShow(it); return; }
     for (var i = 0; i < V4TQ.list.length; i++) if (V4TQ.list[i].key === it.key){ V4TQ.list[i] = it; return; }
     V4TQ.list.push(it);
     if (V4TQ.list.length > V4TQ.MAX) V4TQ.list.shift();
   }
-  function v4ToastNow(text, onTap, ms, key){   // 방금 톡 한 것의 안내 — 기다리지 않고 바로 (지나가다 뜬 안내는 비켜 준다)
-    V4TQ.list = V4TQ.list.filter(function(q){ return !q.fn; });
+  function v4ToastNow(text, onTap, ms, key, noGuard){   // 방금 톡 한 것의 안내 — 기다리지 않고 바로. 앞 토스트·대기열은 버리고 4초 이상 유지
+    var dur = Math.max(ms === undefined || ms === null ? 4000 : ms, 4000);
+    V4TQ.list.length = 0;
     if (V4.toastKey) v4ToastOff();
-    v4Toast(text, onTap, ms, key);
+    V4.tapHoldUntil = performance.now() + dur; V4.tapKey = key || '';
+    v4Toast(text, onTap, dur, key, noGuard);
+  }
+  function v4ToastAuto(text, onTap, ms, key){   // 가까이 가서 뜨는 안내 — 다른 토스트가 떠 있으면 겹치지 않게 생략
+    if (V4.toastKey) return;
+    if (window.Map2dLive && Map2dLive.toast(text, onTap, ms)) return;
+    v4ToastShow({ text: String(text === undefined || text === null ? '' : text), fn: onTap || null, ms: (ms === undefined || ms === null) ? 2500 : ms, key: key || ('msg:' + text), ng: false });
   }
   function v4ToastOver(text, ms, key){   // 13차 ⑥: 피드·도감처럼 화면을 덮는 창을 연 명령의 안내 — 그 창 위에 보여 준다
     var it = { text: String(text), fn: null, ms: ms || 1800, key: key, ng: false, over: true };
@@ -641,17 +649,14 @@
     v4BarClose(false); V4PICK.next = null;
     var cur = v4WalkActive() ? (ESCORT.guestName || '') : '';
     if (cur && cur === d.name && ESCORT.phase !== 'back' && ESCORT.phase !== 'in'){ v4WalkAct(); return true; }
-    if (!v4WalkActive() || v4EscortCancelEarly('pick')) return v4PickStart(d);
-    V4PICK.next = { d: d, until: performance.now() + 240000, sent: false };   // 이미 다른 아이와 걷는 중 → 그 아이를 데려다주고 이어서
-    v4WalkAct((cur ? v4NameSay(cur) + ' 데려다주고 ' : '이 산책 끝나고 ') + v4With(d.name) + ' 나가요');
-    return true;
+    return v4PickStart(d);   // v4WalkAsk 가 산책 중이면 대기열에 넣고, 한가하면 바로 출발
   }
   function v4PickStart(d){
     var nm = v4NameSay(d.name), room = v4PickRoom(d.room), ok = false;
     v4GardenRunStop(); v4ActHide();
     if (!v4PickCan(d)) return v4VcVisit({ name: d.name, room: room }, nm + (v4HasBatchim(nm) ? '은' : '는') + ' 운동장에 있어요 — 보러 갈게요');
-    ok = v4CareEscort({ id: '', dogId: d.id, name: d.name, room: room }); v4SyncWalkBtn();
-    if (ok){ v4ToastDropCare(); v4WalkAct(); }
+    ok = v4WalkAsk({ id: d.id, name: d.name, room: room }); v4SyncWalkBtn();
+    if (ok){ v4WalkAct(); }
     return ok;
   }
   function v4PickTick(now){
@@ -683,6 +688,7 @@
   function v4CloseDrawer(){ if (V4.drawerOpen) v4OpenDrawer(false); }
   function v4OpenSheet(title, html){
     var s = v4Dom('v4sheet'); if (!s) return;
+    s.classList.remove('wk-care');
     v4Dom('v4s-title').textContent = title || '';
     v4Dom('v4s-body').innerHTML = html || '';
     V4.sheetOpen = true;
@@ -695,7 +701,7 @@
   function v4CloseSheet(){
     var s = v4Dom('v4sheet'); if (!s) return;
     V4.sheetOpen = false;
-    s.classList.remove('open'); s.setAttribute('aria-hidden', 'true');
+    s.classList.remove('open', 'wk-care'); s.setAttribute('aria-hidden', 'true');
     setTimeout(function(){ if (!V4.sheetOpen) s.hidden = true; }, 240);
     v4OvlDrop('v4sheet');
   }

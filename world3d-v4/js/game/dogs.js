@@ -4,7 +4,13 @@
    · 함수 이름은 본문과 다른 파일이 부르므로 바꾸지 않습니다. 고치면 index.html 의 이 파일 ?v= 값을 올립니다. */
 'use strict';
   function v35Hash(s){ var h = 2166136261; for (var i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function v4DogSkinFor(name, kkey){
+    var T = (typeof V4_DOG_SKINS !== 'undefined') ? V4_DOG_SKINS : null; if (!T) return null;
+    var nm = String(name || '').replace(/\/.*$/, '');
+    return T[nm + '|' + (kkey || '')] || T[nm] || null;
+  }
   function v35PetTypeFor(name, kkey){
+    var sk = v4DogSkinFor(name, kkey); if (sk) return sk[0];
     if (name.indexOf('세모') >= 0) return 'golden_retriever';
     if (name.indexOf('비숑') >= 0) return 'bichon';
     if (name.indexOf('푸들') >= 0) return 'poodle';
@@ -288,6 +294,8 @@
     return h % 47 === 0 ? 'opal' : (h % 41 === 0 ? 'gold' : (h % 37 === 0 ? 'mint' : (h % 31 === 0 ? 'pearl' : '')));
   }
   function v35VariantFor(name, type, kkey){
+    var sk = v4DogSkinFor(name, kkey);
+    if (sk && window.PetCoats) return { id: sk[1], seed: sk[2] >>> 0 };
     if (!window.PetCoats) return null;
     if (!V4COAT){
       V4COAT = {}; var last = [];
@@ -779,24 +787,18 @@
   function v49WalkToKennel(k){   // 견사 탭 → 통로 코스로 걸어간다 (산책 시작 아님)
     if (!k) return null; v4EscortCancelEarly('visit'); if (v52EscWaiting()) v52EscCancel(); v49StartRoute(v49RouteToKennel(k), true); return v49KennelStand(k);
   }
-  function v4WalkRewardFinish(k, guestName, walkId){   // v4.9: 산책 완료 보상 — v3 doWalk 와 같은 규칙(1시간 쿨타임 · +1 코인/+2 경험치 · 50/100/200/300회 마일스톤)
+  function v4WalkRewardFinish(k, guestName, walkId){   // 산책 완료 보상 — 완료 1회당 +2 코인/+2 경험치 · 50/100/200/300회 마일스톤 (쿨타임 없음)
     var C0 = w3dCareExt(); if (C0) return C0.walkReward(k, guestName, walkId);
     try {
       if (!ST.data) stLoadLocal();
       var nm = guestName || ((k && k.names && k.names[0]) ? k.names[0] : '아이');
-      var left = 0; try { left = careLeft('walk'); } catch (e0) { left = 0; }
-      if (left > 0){
-        V4WALK.lastReward = { granted: false, left: left, at: Date.now() };
-        toast('산책 완료! 다음 산책 보상까지 ' + fmtLeft(left));
-        return V4WALK.lastReward;
-      }
       var c = ST.data.care;
       c.walkUsed = (c.walkUsed || 0) + 1; c.walkLast = Date.now(); c.walks = (c.walks || 0) + 1;
       try { stSave(); } catch (e1) {}
-      try { netAward(1, 2); } catch (e2) {}
+      try { netAward(2, 2); } catch (e2) {}
       V4WALK.rewarded++;
-      V4WALK.lastReward = { granted: true, coin: 1, exp: 2, walks: c.walks, at: Date.now() };
-      toast('산책 완료! ' + nm + '랑 산책 · ' + v4WonTx(1) + ' · 경험치 +2' + v4WalkSeedTx());
+      V4WALK.lastReward = { granted: true, coin: 2, exp: 2, walks: c.walks, at: Date.now() };
+      toast('산책 완료! ' + nm + '랑 산책 · ' + v4WonTx(2) + ' · 경험치 +2' + v4WalkSeedTx());
       var n = c.walks;
       if (CARE.milestones.indexOf(n) >= 0 && (c.shared || []).indexOf(n) < 0){ c.shared = (c.shared || []).concat([n]); stSave(); openShareCard(n, true); }
       return V4WALK.lastReward;
@@ -910,7 +912,7 @@
     var _gName = (_gItem && _gItem.name) || guestName || (k.names && k.names[0]) || '아이';
     guestName = _gName;
     ESCORT.phase = 'go'; ESCORT.k = k; ESCORT.t = 0; ESCORT.guestName = guestName; ESCORT.waitOut = 0;
-    /* ② 대기열 등록은 아이 ID 기준(견사 k.id 금지) · walkId 를 ESCORT 에 보관해 완료·보상·낮잠 권한을 한 이벤트로 묶는다 */
+    /* ② 대기열 등록은 아이 ID 기준(견사 k.id 금지) · walkId 를 ESCORT 에 보관해 완료·보상을 한 이벤트로 묶는다 */
     ESCORT.queued = V52ESC.queued = !!v4CareFindDog((_gItem && _gItem.id) || '', _gName);   // 12차 ① · 14차 ①(모든 견사): 원래 대기열에 있던 아이면 취소해도 남긴다
     try { var _ce = v4CareAdd('walk', { dogId: v4CareDogKey((_gItem && _gItem.id) || '', _gName), name: _gName, room: k.id }); ESCORT.walkId = (_ce && (_ce.walkId || _ce.id)) || ''; } catch (eCa0) { ESCORT.walkId = ''; }
     try { v37BarkFor(_gItem); } catch (eBk) {}   // 로우파이 울음 — 산책 시작 1회
@@ -1018,7 +1020,7 @@
     var k = ESCORT.k;
     var _pay = !MOVE_ON || (ESCORT.phase === 'in' && !!ESCORT.guest && Movement.work.once(ESCORT.walkId ? 'walk:' + ESCORT.walkId : ''));   // 3차 모션: 견사 안까지 데려다준 산책만 · 산책 1번당 정확히 1회
     var _gWalkName = (ESCORT.guest && ESCORT.guest.name) || ESCORT.guestName || '';   // v4 QA Q7(12-28): 실제로 산책한 그 아이 이름
-    var _gWalkId = ESCORT.walkId || '';   // ② 완료 이벤트(walkId) — 대기열 삭제·낮잠 1회 권한·코인 지급을 한 번만
+    var _gWalkId = ESCORT.walkId || '';   // ② 완료 이벤트(walkId) — 대기열 삭제·코인 지급을 한 번만
     if (ESCORT.guest){
       ESCORT.guest.dead = true;   // v4.16 (49번): 늦게 로드되는 비동기 모델 빌드 차단
       if (ESCORT.guest.root && ESCORT.guest.root.parent) ESCORT.guest.root.parent.remove(ESCORT.guest.root);
@@ -1036,6 +1038,7 @@
     S.mode = 'Idle'; applyMode(); updateUI();
     try { v4CareFinishWalk(_gWalkName, _gWalkId); } catch (eCf) {}
     if (_pay) try { v4WalkRewardFinish(k, _gWalkName, _gWalkId); } catch (eR) {}          // v4.9: 산책 완료 보상 (코인 · 경험치)
+    try { if (typeof V4WALKQ !== 'undefined') V4WALKQ.pending = true; } catch (eQ) {}   // 산책 개편: 끝나면 대기열 다음 아이로 이어서 출발
     try { if (k){ v49StartRoute(v49RouteFromKennel(k), false); V4DOORF.out = { side: v4SideOf(k), route: S.tapRoute }; } } catch (eOut) {}   // 사람도 같은 통로로 밖으로 걸어 나온다 (9차 ⑧: 그동안 반대쪽 통로 문 닫힘)
   }
   function v35OnHumanArrive(){
