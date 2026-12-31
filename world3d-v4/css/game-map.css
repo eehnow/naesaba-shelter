@@ -1,0 +1,126 @@
+/* world3d · css/game-map.css — 2D 배치도·채팅 로그·상점 확인 팝업 (game.css 에서 옮김, 2027-01-01 · 동작 변경 0) */
+  /* ===== v4.11 2D 배치도 — 핀치 줌 + 드래그 이동 + 라이브 이름/방 번호 ===== */
+  #v42d .v42d-head { flex-wrap: wrap; gap: 6px; }
+  .v42d-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .v42d-chip { appearance: none; height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(30, 60, 45, 0.18); background: rgba(255, 255, 255, 0.6); color: #3f544a; font: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; touch-action: manipulation; }
+  .v42d-chip.on { background: #1e6e5a; border-color: #1e6e5a; color: #fff; }
+  .v42d-chip:active { transform: scale(0.96); }
+  #v42d .v42d-view { position: relative; background: #fbf9f4; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; display: block; }
+  #v42d .v42d-view.drag { cursor: grabbing; }
+  .v42d-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+  .v42d-img { width: 100%; height: 100%; display: block; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+  .v42d-labels { position: absolute; inset: 0; pointer-events: none; --inv: 1; }
+  .v42d-lb { position: absolute; transform: translate(-50%, -50%) scale(var(--inv, 1)); transform-origin: center center; display: flex; flex-direction: column; align-items: center; gap: 0; padding: 1px 5px 2px; border-radius: 7px; background: rgba(255, 253, 246, 0.86); border: 1px solid rgba(40, 70, 55, 0.18); box-shadow: 0 1px 3px rgba(20, 30, 24, 0.16); color: #20362b; font-size: 11px; font-weight: 800; line-height: 1.14; letter-spacing: -0.02em; white-space: nowrap; pointer-events: none; }
+  .v42d-lb .v42d-n { font-size: 10px; font-weight: 800; color: #1e6e5a; }
+  .v42d-lb .v42d-nm { font-size: 11px; font-weight: 800; color: #20362b; }
+  .v42d-lb.n-only .v42d-n { font-size: 11px; }
+  .v42d-lb.compact { flex-direction: row; gap: 3px; padding: 0 4px 1px; border-radius: 5px; background: rgba(255, 253, 246, 0.90); box-shadow: 0 1px 2px rgba(20, 30, 24, 0.14); }
+  .v42d-lb.compact .v42d-n { font-size: 9.5px; line-height: 1.15; }
+  .v42d-lb.compact .v42d-nm { font-size: 9.5px; line-height: 1.15; }
+  .v42d-lb.has-dogs { pointer-events: auto; cursor: pointer; }
+  .v42d-lb.has-dogs:active { background: #e4f6ec; }
+  #v42d .v4d-note { text-align: center; }
+
+  /* =====================================================================
+     v4.16 (2026-12-27) 20건 묶음 — 플로팅 유리 알약 메뉴 · 최근 채팅 로그 · 구매 확인 · 2D 라벨
+     ===================================================================== */
+  /* 18/19번: [≡] 흰색 드로어 제거 → [≡] 바로 위 반투명 유리 알약 칩 (2D·♪ 와 같은 톤) */
+  #v4scrim { display: none !important; }
+  #v4drawer {
+    position: fixed; top: auto; left: auto; right: calc(10px + env(safe-area-inset-right)); bottom: calc(62px + env(safe-area-inset-bottom));
+    width: auto; max-width: none; z-index: 50; margin: 0; padding: 0;
+    background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none;
+    display: flex; flex-direction: column; align-items: flex-end; gap: 7px;
+    transform: none; transition: none; pointer-events: none;
+  }
+  #v4drawer[hidden] { display: none !important; }
+  #v4drawer.open { transform: none; }
+  #v4drawer h2, #v4drawer .v4d-note { display: none !important; }
+  #v4drawer .v4d-list { display: grid; grid-template-columns: repeat(3, max-content); width: max-content; align-items: stretch; gap: 7px; pointer-events: none; }   /* v4.19 (65번): 2행 × 3열 유리 알약 그리드 */
+  #v4drawer .v4d-item {
+    pointer-events: none; opacity: 0; transform: translateY(12px) scale(.90); transform-origin: 100% 100%;
+    transition: opacity .15s ease, transform .18s cubic-bezier(.2, 1.35, .4, 1);
+    appearance: none; -webkit-appearance: none; width: auto; min-width: 66px; min-height: 0; height: 40px; padding: 0 9px; margin: 0;
+    border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.55);
+    background: rgba(30, 38, 34, 0.36); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+    box-shadow: 0 2px 8px rgba(10, 18, 12, 0.22);
+    color: #fff; font: inherit; font-size: 13px; font-weight: 800; letter-spacing: -0.01em; line-height: 1;
+    text-shadow: 0 1px 3px rgba(18, 28, 20, 0.60); white-space: nowrap; display: inline-flex; align-items: center; justify-content: center;
+    box-sizing: border-box; text-align: center;
+  }
+  #v4drawer .v4d-item::after { content: none !important; }
+  #v4drawer .v4d-item:active { background: rgba(30, 38, 34, 0.56); }
+  #v4drawer.open .v4d-item { opacity: 1; transform: none; pointer-events: auto; }
+  #v4drawer.open .v4d-item:nth-child(1) { transition-delay: .02s; }
+  #v4drawer.open .v4d-item:nth-child(2) { transition-delay: .05s; }
+  #v4drawer.open .v4d-item:nth-child(3) { transition-delay: .08s; }
+  #v4drawer.open .v4d-item:nth-child(4) { transition-delay: .11s; }
+  #v4drawer.open .v4d-item:nth-child(5) { transition-delay: .14s; }
+  #v4drawer.open .v4d-item:nth-child(6) { transition-delay: .17s; }
+  body.v4-land #v4drawer { right: calc(10px + min(env(safe-area-inset-right), 8px)); bottom: calc(54px + min(env(safe-area-inset-bottom), 8px)); }
+  /* 18번: [≡] 버튼을 감싸는 앵커에 붙여 '≡ 바로 위'에서 쏙 펼쳐진다 (회전 가로에서도 정확) */
+  #v4menuwrap { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; pointer-events: auto; }
+  #v4menuwrap #v4drawer, body.v4-land #v4menuwrap #v4drawer {
+    position: absolute !important; left: auto !important; right: 0 !important; top: auto !important;
+    bottom: calc(100% + 9px) !important; transform: none !important;
+    align-items: flex-end; width: max-content; z-index: 60;   /* v4.19 (65번): 2×3 그리드를 [≡] 오른쪽 끝에 맞춰 왼쪽으로 펼침 (화면 밖 잘림 0) */
+  }
+  #v4menuwrap #v4drawer .v4d-list { align-items: stretch; }
+  @media (orientation: landscape) {
+    #v4drawer { right: calc(10px + min(env(safe-area-inset-right), 8px)); bottom: calc(54px + min(env(safe-area-inset-bottom), 8px)); }
+  }
+
+  /* 36번: 최근 채팅 로그 — 배경 없이 연한 글씨(text-shadow만) · 왼쪽 정렬 · 최근 3~5줄 · 30분 자동 삭제 */
+  #v4chatlog {
+    position: fixed; left: calc(12px + env(safe-area-inset-left)); bottom: calc(104px + env(safe-area-inset-bottom)); z-index: 35;
+    display: flex; flex-direction: column; align-items: flex-start; gap: 1px; max-width: min(64vw, 330px);
+    text-align: left; pointer-events: none; transition: opacity .25s ease;
+  }
+  #v4chatlog[hidden] { display: none !important; }
+  #v4chatlog .v4cl-line {
+    font-size: 12px; font-weight: 600; line-height: 1.4; letter-spacing: -0.01em;
+    color: rgba(255, 255, 255, 0.88);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.80), 0 0 6px rgba(0, 0, 0, 0.50);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+    transition: opacity .6s ease;
+  }
+  #v4chatlog .v4cl-line b { font-weight: 800; color: #fff7e0; margin-right: 4px; }
+  #v4chatlog .v4cl-line.old { opacity: .28; }
+  body.night #v4chatlog .v4cl-line { color: rgba(238, 244, 255, 0.92); }
+  body.v4-chat-open #v4chatlog, body.v4-sheet-open #v4chatlog, body.v4-v3sheet #v4chatlog { opacity: 0; }
+  body.v4-land #v4chatlog { left: calc(10px + min(env(safe-area-inset-left), 8px)); bottom: calc(96px + min(env(safe-area-inset-bottom), 8px)); }
+  @media (orientation: landscape) {
+    #v4chatlog { left: calc(10px + min(env(safe-area-inset-left), 8px)); bottom: calc(96px + min(env(safe-area-inset-bottom), 8px)); }
+  }
+
+  /* 45번: 상점 구매 전 확인 팝업 */
+  #v4confirm {
+    position: fixed; inset: 0; z-index: 72; display: flex; align-items: center; justify-content: center; padding: 20px;
+    background: rgba(12, 20, 16, 0.46); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .16s ease;
+  }
+  #v4confirm.open { opacity: 1; visibility: visible; pointer-events: auto; }
+  #v4confirm[hidden] { display: none !important; }
+  #v4confirm .v4cf-card { width: min(88vw, 330px); background: #fffdf7; border-radius: 20px; padding: 18px 16px 14px; box-shadow: 0 16px 40px rgba(10, 24, 18, 0.32); text-align: center; }
+  #v4confirm .v4cf-tt { margin: 0 0 8px; font-size: 16px; font-weight: 900; color: #17362a; letter-spacing: -0.02em; }
+  #v4confirm .v4cf-msg { margin: 0 0 4px; font-size: 14px; font-weight: 700; color: #3d4f47; line-height: 1.5; word-break: keep-all; }
+  #v4confirm .v4cf-bal { display: inline-flex; align-items: center; gap: 6px; margin: 8px 0 13px; padding: 7px 11px; border-radius: 12px; background: #fff4d9; border: 1.5px solid #efd9a2; color: #77530f; font-size: 13px; font-weight: 800; }
+  #v4confirm .v4cf-row { display: flex; gap: 8px; }
+  #v4confirm .v4cf-row button { flex: 1 1 0; height: 46px; border-radius: 14px; border: 0; font: inherit; font-size: 14.5px; font-weight: 800; cursor: pointer; touch-action: manipulation; }
+  #v4confirm .v4cf-cancel { background: #edf4f1; color: #2a4a41; }
+  #v4confirm .v4cf-ok { background: #1e6e5a; color: #fff; }
+  #v4confirm .v4cf-row button:active { transform: scale(.97); }
+
+  /* 42번: 2D 배치도 — 인라인 벡터 SVG(선명) + 8배 줌 + 전체 이름 라벨 */
+  .v42d-world { will-change: auto; }
+  .v42d-world svg.v42d-img { width: 100% !important; height: 100% !important; display: block; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+  .v42d-lb.full { padding: 2px 3px 2px; border-radius: 6px; max-width: none; }
+  .v42d-lb.full .v42d-n { font-size: 10px; line-height: 1.1; }
+  .v42d-lb.full .v42d-nm { font-size: 10px; font-weight: 800; line-height: 1.14; white-space: normal; word-break: keep-all; text-align: center; max-width: var(--mw, 86px); }
+  .v42d-lb.compact { padding: 0 4px 1px; }
+  .v42d-lb.tiny { font-size: 8.5px; padding: 0 3px; }
+  .v42d-lb.tiny .v42d-n, .v42d-lb.tiny .v42d-nm { font-size: 8.5px; }
+  /* 5차 패치: 숫자만 있는 칸은 더 작고 옅게 · 톡 한 방은 이름 전부 */
+  .v42d-lb.compact.num { padding: 0 2px; border-color: transparent; background: rgba(255, 253, 246, 0.72); box-shadow: none; }
+  .v42d-lb.compact.num .v42d-n { font-size: 9px; }
+  .v42d-lb.pick { z-index: 2; border-color: #1e6e5a; background: #fffdf6; }
+  .v42d-lb.pick .v42d-nm { white-space: normal; word-break: keep-all; text-align: center; width: max-content; max-width: 150px; }
