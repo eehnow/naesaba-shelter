@@ -171,11 +171,121 @@
       q.tag.style.transform = 'translate(' + sx.toFixed(1) + 'px,' + (sy - 6).toFixed(1) + 'px) translate(-50%,-100%)';
     }
   }
+  function acctDevId(){
+    try { var k = 'naesaba_v4_acct_dev', v = sessionStorage.getItem(k); if (!v){ v = 'd' + Math.random().toString(36).slice(2) + Date.now().toString(36); sessionStorage.setItem(k, v); } return v; } catch (e) { return 'd0'; }
+  }
+  function acctSt(){ if (!NET.ACCT) NET.ACCT = { dev: acctDevId(), moveTs: 0, lastPos: null, lastOut: '', lastSlots: '', lastProf: '', lastHello: 0 }; return NET.ACCT; }
+  function acctSend(msg){
+    try {
+      if (!NET.loggedIn || !NET.user || !CHAT_RT.ws || CHAT_RT.ws.readyState !== 1) return;
+      var A = acctSt(); msg.uid = NET.user.id; msg.dev = A.dev; msg.ts = Date.now();
+      chatRtSend({ topic: CHAT_RT.topic, event: 'broadcast', payload: { type: 'broadcast', event: 'acct', payload: msg }, ref: null });
+    } catch (e) {}
+  }
+  function acctSnapshot(){
+    var A = acctSt(), o = { t: 'full', moveTs: A.moveTs || 0 };
+    try { o.slots = (ST.data && ST.data.slots) || {}; } catch (e) {}
+    try { o.coin = P2.coin | 0; o.exp = P2.exp | 0; o.level = P2.level | 0; o.owned = (NET.owned || []).slice(); } catch (e2) {}
+    try { if (S.human && S.human.root){ o.x = +S.human.root.position.x.toFixed(2); o.z = +S.human.root.position.z.toFixed(2); o.y = +S.human.root.rotation.y.toFixed(3); } } catch (e3) {}
+    try { if (typeof V37 !== 'undefined'){ o.o = V37.outfit; o.g = V37.gender; } } catch (e4) {}
+    return o;
+  }
+  function acctMergeSlots(rs){
+    try {
+      if (!rs || typeof rs !== 'object') return;
+      if (!ST.data) stLoadLocal();
+      if (!ST.data) return;
+      if (!ST.data.slots) ST.data.slots = {};
+      var sl = ST.data.slots, ch = false;
+      Object.keys(rs).forEach(function(k){
+        var rv = rs[k], lv = sl[k];
+        if (!lv){ sl[k] = rv; ch = true; }
+        else if (rv && rv.p && lv && lv.p && rv.p < lv.p){ sl[k] = rv; ch = true; }   // 같은 칸 = 먼저 심은 쪽 유지
+      });
+      if (ch){ try { localStorage.setItem('naesaba-v4-slots-backup', JSON.stringify(sl)); } catch (e) {} try { stSave(); } catch (e2) {} try { stApplyAll(); } catch (e3) {} }
+    } catch (e) {}
+  }
+  function acctApplyProf(msg){
+    try {
+      if (typeof msg.coin === 'number') P2.coin = msg.coin | 0;
+      if (typeof msg.exp === 'number'){ P2.exp = msg.exp | 0; P2.level = levelFromExp(P2.exp); }
+      if (msg.level) P2.level = msg.level | 0;
+      if (Array.isArray(msg.owned)){ NET.owned = msg.owned.slice(); if (NET.profile) NET.profile.owned_items = NET.owned.slice(); }
+      if (NET.profile){ NET.profile.coins = P2.coin; NET.profile.exp = P2.exp; NET.profile.level = P2.level; }
+      try { updateHud(); } catch (e) {}
+      try { shopRender(); } catch (e2) {}
+    } catch (e) {}
+  }
+  function acctApplyOutfit(msg){
+    try {
+      if (!msg.o || typeof V37 === 'undefined') return;
+      V37.outfit = msg.o; if (msg.g) V37.gender = msg.g;
+      if (typeof v37ApplyHero === 'function') v37ApplyHero(V37.gender, V37.outfit, true);
+    } catch (e) {}
+  }
+  function acctApplyPos(msg){
+    try {
+      if (!S.human || !S.human.root) return;
+      var A = acctSt();
+      if (typeof msg.moveTs === 'number' && msg.moveTs <= (A.moveTs || 0)) return;
+      if (S.tapActive || S.strolling) return;   // 이 기기가 직접 조작 중이면 그쪽 우선
+      if (typeof msg.x !== 'number' || typeof msg.z !== 'number' || !isFinite(msg.x) || !isFinite(msg.z)) return;
+      A.moveTs = msg.moveTs || Date.now();
+      S.human.root.position.x = msg.x; S.human.root.position.z = msg.z;
+      if (typeof msg.y === 'number') S.human.root.rotation.y = msg.y;
+      if (MOVE_ON && window.Movement){ try { Movement.teleport('human', msg.x, msg.z, typeof msg.y === 'number' ? msg.y : S.human.root.rotation.y); } catch (e) {} }
+      A.lastPos = { x: msg.x, z: msg.z, y: typeof msg.y === 'number' ? msg.y : 0 };
+    } catch (e) {}
+  }
+  function acctApply(msg){
+    try {
+      if (!msg || !NET.user || msg.uid !== NET.user.id) return;
+      var A = acctSt(); if (msg.dev === A.dev) return;
+      if (msg.ts && Math.abs(Date.now() - msg.ts) > 15000) return;
+      if (msg.t === 'pos'){ acctApplyPos(msg); }
+      else if (msg.t === 'outfit'){ if (msg.o){ A.lastOut = msg.o + '|' + (msg.g || ''); acctApplyOutfit(msg); } }
+      else if (msg.t === 'prof'){ A.lastProf = [msg.coin, msg.exp, msg.level, (msg.owned || []).join(',')].join('|'); acctApplyProf(msg); }
+      else if (msg.t === 'slots'){ acctMergeSlots(msg.slots); try { A.lastSlots = JSON.stringify((ST.data && ST.data.slots) || {}); } catch (e) {} }
+      else if (msg.t === 'hello'){ if (Date.now() - A.lastHello > 1500){ A.lastHello = Date.now(); acctSend(acctSnapshot()); } }
+      else if (msg.t === 'full'){
+        if (msg.slots) acctMergeSlots(msg.slots);
+        acctApplyProf(msg); acctApplyOutfit(msg); acctApplyPos(msg);
+        try { A.lastSlots = JSON.stringify((ST.data && ST.data.slots) || {}); } catch (e) {}
+        try { A.lastProf = [P2.coin, P2.exp, P2.level, (NET.owned || []).join(',')].join('|'); } catch (e) {}
+        try { if (typeof V37 !== 'undefined') A.lastOut = V37.outfit + '|' + V37.gender; } catch (e) {}
+      }
+    } catch (e) {}
+  }
+  function acctTick(){
+    try {
+      if (!NET.loggedIn || !NET.user || !CHAT_RT.ws || CHAT_RT.ws.readyState !== 1) return;
+      var A = acctSt(), now = Date.now();
+      if (typeof S !== 'undefined' && S.human && S.human.root){
+        var H = S.human.root, p = { x: +H.position.x.toFixed(2), z: +H.position.z.toFixed(2), y: +H.rotation.y.toFixed(3) };
+        var moved = !A.lastPos || Math.hypot(p.x - A.lastPos.x, p.z - A.lastPos.z) > 0.015 || Math.abs(p.y - A.lastPos.y) > 0.06;
+        if (moved){ A.lastPos = p; A.moveTs = now; acctSend({ t: 'pos', x: p.x, z: p.z, y: p.y, moveTs: now }); }
+      }
+      if (typeof V37 !== 'undefined'){
+        var out = V37.outfit + '|' + V37.gender;
+        if (out !== A.lastOut){ A.lastOut = out; acctSend({ t: 'outfit', o: V37.outfit, g: V37.gender }); }
+      }
+      try {
+        var prof = [P2.coin, P2.exp, P2.level, (NET.owned || []).join(',')].join('|');
+        if (prof !== A.lastProf){ A.lastProf = prof; acctSend({ t: 'prof', coin: P2.coin | 0, exp: P2.exp | 0, level: P2.level | 0, owned: (NET.owned || []).slice() }); }
+      } catch (eP) {}
+      try {
+        var sls = (ST.data && ST.data.slots) || {};
+        var sig = JSON.stringify(sls);
+        if (sig !== A.lastSlots){ A.lastSlots = sig; acctSend({ t: 'slots', slots: sls }); }
+      } catch (eS) {}
+    } catch (e) {}
+  }
   function startRealtime(){
     if (NET.rtStarted || !NET.loggedIn) return;
     NET.rtStarted = true;
     try { v36PropsStart(); } catch (ePS) {}
     setInterval(function(){ if (!document.hidden){ presPoll(); } }, 10000);
+    setInterval(function(){ if (!document.hidden) acctTick(); }, 650);
     /* v4.25 (2026-12-29): 채팅은 실시간(Realtime)으로 새 글만 즉시 받는다. 10초마다 20개를 통째로 다시 받던 것을 없앴다.
        대비책: 실시간이 붙어 있으면 60초, 끊겼으면 15초마다 '새 글만' 확인 (보통 빈 응답이라 거의 0 바이트). */
     setInterval(function(){ if (document.hidden) return; var gap = CHAT_RT.ok ? 60000 : 15000; if (Date.now() - (NET.chatPolledAt || 0) >= gap) chatPoll(); }, 5000);
@@ -269,7 +379,11 @@
       if (!m || m.topic !== CHAT_RT.topic) return;
       if (m.event === 'phx_reply' && m.ref === CHAT_RT.joinRef){
         CHAT_RT.ok = !!(m.payload && m.payload.status === 'ok');
-        if (CHAT_RT.ok){ CHAT_RT.retry = 0; chatPoll(true); }   // 붙는 사이 빈 틈만 새 글로 메운다
+        if (CHAT_RT.ok){ CHAT_RT.retry = 0; chatPoll(true); try { acctSend({ t: 'hello' }); acctTick(); } catch (eAc) {} }   // 붙는 사이 빈 틈만 새 글로 메운다 + 기기 동기화
+        return;
+      }
+      if (m.event === 'broadcast'){
+        var bp = m.payload || {}; if (bp.event === 'acct'){ acctApply(bp.payload || {}); }
         return;
       }
       if (m.event === 'postgres_changes'){

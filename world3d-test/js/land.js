@@ -41,7 +41,15 @@
     var m = model(n), c = Math.cos(a), d = Math.sin(a), b = B.k.length, pn = n.replace(/[01]$/, '');
     for (var i = 0; i < m.k.length; i++){ var X = m.P[i * 3] * s[0], Z = m.P[i * 3 + 2] * s[2], u = m.N[i * 3] / 127 / s[0], w = m.N[i * 3 + 2] / 127 / s[2], v = m.N[i * 3 + 1] / 127 / s[1], l = Math.hypot(u, v, w) || 1;
       B.v(x + X * c + Z * d, y + m.P[i * 3 + 1] * s[1], z - X * d + Z * c, (u * c + w * d) / l, v / l, (-u * d + w * c) / l, m.k[i] >= 10 ? K[pn + '_' + (m.k[i] - 10)] : ks[m.k[i]], m.f[i] / 128 * (f0 || 1)); }
-    for (i = 0; i < m.i.length; i++) B.i.push(b + m.i[i]);
+    for (i = 0; i < m.i.length; i += 3){
+      var ia = m.i[i], ib = m.i[i + 1], ic = m.i[i + 2];
+      var ax = m.P[ia * 3], ay = m.P[ia * 3 + 1], az = m.P[ia * 3 + 2], bx = m.P[ib * 3], by = m.P[ib * 3 + 1], bz = m.P[ib * 3 + 2], cx2 = m.P[ic * 3], cy2 = m.P[ic * 3 + 1], cz2 = m.P[ic * 3 + 2];
+      var ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx2 - ax, vy = cy2 - ay, vz = cz2 - az;
+      var fnx = uy * vz - uz * vy, fny = uz * vx - ux * vz, fnz = ux * vy - uy * vx;
+      var vnx = m.N[ia * 3] + m.N[ib * 3] + m.N[ic * 3], vny = m.N[ia * 3 + 1] + m.N[ib * 3 + 1] + m.N[ic * 3 + 1], vnz = m.N[ia * 3 + 2] + m.N[ib * 3 + 2] + m.N[ic * 3 + 2];
+      if (fnx * vnx + fny * vny + fnz * vnz < 0) B.i.push(b + ia, b + ic, b + ib);   // 뒤집힌 삼각형 보정 (구멍 방지)
+      else B.i.push(b + ia, b + ib, b + ic);
+    }
   }
   var PAL0 = {}; Object.keys(PAL).forEach(function(k){ PAL0[k] = PAL[k]; });   // 여름 = 기본표
   /* ---- 들판 자료 ---- */

@@ -69,6 +69,17 @@
     try { b = (C && C.claimBundle) ? C.claimBundle() : null; } catch (e) { b = null; }
     if (!b){ v4GiftSync(); return true; }
     var seeds = 0; try { seeds = v4SeedDrop(V4_SEED_DROP.gift, 2); } catch (eSd) {}
+    /* 희귀 의상(3%) · 전설/이로치 변형(0.5%) 아이템 — 아직 없는 것만 */
+    try {
+      var own0 = {}; (NET.owned || []).forEach(function(x){ own0[String(x).split('::')[0]] = 1; });
+      var cat = (typeof NET !== 'undefined' && NET.catalog) || [];
+      var leg = cat.filter(function(it){ return it && it.legend && !own0[String(it.id)]; });
+      var rar = cat.filter(function(it){ return it && it.rare && !it.legend && !own0[String(it.id)]; });
+      var rr = Math.random(), pickIt = null;
+      if (leg.length && rr < 0.005) pickIt = leg[(Math.random() * leg.length) | 0];
+      else if (rar.length && rr < 0.035) pickIt = rar[(Math.random() * rar.length) | 0];
+      if (pickIt){ b.rareItem = pickIt; try { v4LotGrantItem(pickIt.id); } catch (eGi) {} }
+    } catch (eRi) {}
     try { v4GiftAnimStart(b, seeds); } catch (eAn) { v4GiftAnimEnd(); }
     try { v4SyncHud(); } catch (e1) {}
     try { updateHud(); } catch (e2) {}
@@ -107,6 +118,7 @@
     if (b.coin) tx.push('🪙 ' + v4WonTx(b.coin));
     if (b.exp) tx.push('XP +' + b.exp);
     if (seeds) tx.push('🌱 +' + seeds);
+    if (b.rareItem) tx.push((b.rareItem.legend ? '✨ 전설 ' : '★ 희귀 ') + (b.rareItem.name || b.rareItem.id));
     A.text = tx.join(' · ') || '선물을 받았어요';
     try { v4AudioCtx(); } catch (eC) {}   // 탭한 순간에 오디오를 깨워 둔다 (소리는 뚜껑이 열릴 때)
     var root = V4GIFT.root, z = V4GIFT.size; if (!root || !z) return;
