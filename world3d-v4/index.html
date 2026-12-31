@@ -424,7 +424,7 @@
 <script src="js/game/rooms-walk.js?v=1"></script>
 <script src="js/game/rooms-interact.js?v=1"></script>
 <script src="js/game/rooms-move.js?v=1"></script>
-<script src="js/game/rooms.js?v=1"></script>
+<script src="js/game/rooms.js?v=2"></script>
 <script src="js/ui/shop.js?v=3"></script>
 <script src="js/ui/lottery.js?v=1"></script>
 <script src="js/ui/records.js?v=2"></script>
@@ -904,7 +904,7 @@
   /* 개성 동작 — 냄새 맡기 · 휴식 · 눈맞춤. 사람도 함께 천천히 멈췄다가 같이 다시 걷는다 */
   var V4STR_ACTS = {
     sniff: { w: 0.24, dur: 2.8, react: 'sniff', clip: 'Sniff' },
-    rest: { w: 0.14, dur: 4.2, react: 'loaf', clip: 'Sit' },
+    rest: { w: 0.14, dur: 4.2, react: 'sit', clip: 'Sit' },
     greet: { w: 0.14, dur: 3.0, react: 'wag', clip: '' },
     /* 10차 ②: dur = 동작 길이 + 0.7초(멈춰 서는 시간 — v4StrollActTick 이 뺀다) */
     stretch: { w: 0.08, dur: 2.7, react: 'stretch', clip: '' },
@@ -2308,7 +2308,7 @@
   updateUI = function(){ _v4OrigUpdateUI(); try { v4SyncWalkBtn(); } catch (e) {} };
   toast = function(msg){ v4Toast(String(msg === undefined || msg === null ? '' : msg), null, 2500); };
   var _v4OrigV37Update = v37Update;
-  v37Update = function(dt, now){ _v4OrigV37Update(dt, now); try { v4Tick(dt, now); } catch (e) {} try { v4AOTick(); } catch (eAOt) {} try { v4GiftTick(dt, now); } catch (eGt) {} try { v4WalkAutoTick(performance.now()); } catch (eWa) {} try { v4GardenRunTick(performance.now()); } catch (eGr) {} try { v4ReactTick(dt, now); } catch (eR2) {} try { v4DetourTick(dt, now); } catch (eD2) {} try { v4SitTick(); } catch (eS2) {} try { v4WalkPoopTick(dt, now); } catch (eW2) {} try { v4AnimTick(dt, now); } catch (eA2) {} };
+  v37Update = function(dt, now){ _v4OrigV37Update(dt, now); try { v4Tick(dt, now); } catch (e) {} try { v4AOTick(); } catch (eAOt) {} try { v4GiftTick(dt, now); } catch (eGt) {} try { v4WalkAutoTick(performance.now()); } catch (eWa) {} try { v4GardenRunTick(performance.now()); } catch (eGr) {} try { v4DetourTick(dt, now); } catch (eD2) {} try { v4SitTick(); } catch (eS2) {} try { v4WalkPoopTick(dt, now); } catch (eW2) {} try { v4AnimTick(dt, now); } catch (eA2) {} };
 
   // ============================================================
   // v4.20 (2026-12-27 · 원희 님) — 73~80 · 84 · 86 · 87번
@@ -2393,6 +2393,7 @@
     paw: { dur: 1.2, fn: function(k){ var w = Math.sin(k.tt * Math.PI * 4); if (k.r.lf1) k.r.lf1.rotation.x += -0.45 * w * k.e; if (k.r.lf2) k.r.lf2.rotation.x += 0.2 * w * k.e; } },
     bow: { dur: 1.3, fn: function(k){ var s = Math.sin(k.tt * Math.PI) * k.e; if (k.r.spine) k.r.spine.rotation.x += 0.32 * s; if (k.r.head) k.r.head.rotation.x += 0.30 * s; if (k.r.lf1) k.r.lf1.rotation.x += -0.5 * s; if (k.r.rf1) k.r.rf1.rotation.x += -0.5 * s; } },
     loaf: { dur: 2.4, fn: function(k){ var s = Math.sin(k.tt * Math.PI) * k.e; if (k.r.spine) k.r.spine.rotation.x += 0.18 * s; if (k.r.head) k.r.head.rotation.x += 0.25 * s; if (k.r.lf1) k.r.lf1.rotation.x += 0.5 * s; if (k.r.rf1) k.r.rf1.rotation.x += 0.5 * s; if (k.r.lb1) k.r.lb1.rotation.x += -0.35 * s; if (k.r.rb1) k.r.rb1.rotation.x += -0.35 * s; } },
+    sit: { dur: 3.0, fn: function(k){ var s = Math.sin(Math.PI * Math.min(1, k.tt * 1.05)) * k.e; if (k.r.spine) k.r.spine.rotation.x += 0.30 * s; if (k.r.spine2) k.r.spine2.rotation.x += -0.18 * s; if (k.r.head) k.r.head.rotation.x += -0.10 * s; if (k.r.lb1) k.r.lb1.rotation.x += 0.85 * s; if (k.r.rb1) k.r.rb1.rotation.x += 0.85 * s; if (k.r.lb2) k.r.lb2.rotation.x += -0.75 * s; if (k.r.rb2) k.r.rb2.rotation.x += -0.75 * s; if (k.r.lf1) k.r.lf1.rotation.x += -0.12 * s; if (k.r.rf1) k.r.rf1.rotation.x += -0.12 * s; if (k.r.tails[0]) k.r.tails[0].rotation.x += -0.30 * s; } },
     pounce: { dur: 1.1, fn: function(k){ var s = Math.sin(k.tt * Math.PI); k.hopY = s * 0.22 * k.e; if (k.r.spine) k.r.spine.rotation.x += -0.25 * s * k.e; if (k.r.lf1) k.r.lf1.rotation.x += -0.5 * s * k.e; if (k.r.rf1) k.r.rf1.rotation.x += -0.5 * s * k.e; } },
     groom: { dur: 1.8, fn: function(k){ var b = Math.sin(k.tt * 20) * 0.12 * k.e; if (k.r.head){ k.r.head.rotation.x += 0.35 * k.e + b; k.r.head.rotation.y += 0.35 * k.e; } if (k.r.neck) k.r.neck.rotation.x += 0.2 * k.e; if (k.r.lf1) k.r.lf1.rotation.x += -0.35 * k.e; } },
     tailcurl: { dur: 1.6, fn: function(k){ var w = Math.sin(k.tt * 7) * 0.22 * k.e; (k.r.tails || []).forEach(function(t, i){ if (t) t.rotation.z += w * (0.4 + i * 0.2); }); if (k.r.head) k.r.head.rotation.z += w * 0.25; } },
