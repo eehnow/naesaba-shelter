@@ -403,6 +403,14 @@
     var watered = !!(rec.w && rec.w.indexOf(dayKey()) >= 0), grow = nm + ' ' + day + '/7일 · ' + (7 - day) + '일 남음';
     return { act: 'water', label: grow + (watered ? ' · 물 줬어요' : ' · 물주기 ›') };
   }
+  function v4PlotNearDist(slot, x, z){   // 가까이 안내 거리 — 여러 칸 화단은 칸 중심, 한 칸짜리 바깥 논밭은 밭 가장자리 기준
+    var bed = slot.bed;
+    if (!bed || !bed.slots || bed.slots.length !== 1 || !bed.w || !bed.d) return Math.hypot(x - slot.x, z - slot.z);
+    var a = (bed.rot || 0) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+    var dx = x - bed.center[0], dz = z - bed.center[1];
+    var u = dx * ca + dz * sa, v = -dx * sa + dz * ca;
+    return Math.hypot(Math.max(0, Math.abs(u) - bed.w / 2), Math.max(0, Math.abs(v) - bed.d / 2));
+  }
   function v4PlotToast(slot){   // 톡 한 바로 그 칸의 안내 — 누르면 그 칸에 심기·물주기
     var inf = v4PlotInfo(slot);
     V4.lastNear = 'plot:' + slot.id;
@@ -465,8 +473,9 @@
     } catch (eC) {}
     try {
       for (var pi = 0; pi < P2.slots.length; pi++){
-        var sl = P2.slots[pi]; var dp = Math.hypot(H.x - sl.x, H.z - sl.z);
-        if (dp < 0.8 && dp < bd){ var inf = v4PlotInfo(sl); bd = dp; best = { key: 'plot:' + sl.id, text: inf.label, fn: (function(sl2, act){ return function(){ v4PlotTap(sl2, act); }; })(sl, inf.act) }; }
+        var sl = P2.slots[pi], one = !!(sl.bed && sl.bed.slots && sl.bed.slots.length === 1);
+        var dp = v4PlotNearDist(sl, H.x, H.z), lim = one ? 0.5 : 0.8;
+        if (dp < lim && dp < bd){ var inf = v4PlotInfo(sl); bd = dp; best = { key: 'plot:' + sl.id, text: inf.label, fn: (function(sl2){ return function(){ v4PlotTap(sl2, v4PlotInfo(sl2).act); }; })(sl) }; }
       }
     } catch (ePl) {}
     try {
