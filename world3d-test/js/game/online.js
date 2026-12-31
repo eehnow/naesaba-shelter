@@ -324,14 +324,14 @@
     if (NET.rtStarted || !NET.loggedIn) return;
     NET.rtStarted = true;
     try { v36PropsStart(); } catch (ePS) {}
-    setInterval(function(){ if (!document.hidden){ presPoll(); } }, 2500);
+    setInterval(function(){ if (!document.hidden){ presPoll(); } }, 5000);
     setInterval(function(){ if (!document.hidden) acctTick(); }, 650);
-    setInterval(function(){ if (!document.hidden) acctPosTick(); }, 120);
+    setInterval(function(){ if (!document.hidden) acctPosTick(); }, 250);
     /* v4.25 (2026-12-29): 채팅은 실시간(Realtime)으로 새 글만 즉시 받는다. 10초마다 20개를 통째로 다시 받던 것을 없앴다.
        대비책: 실시간이 붙어 있으면 60초, 끊겼으면 15초마다 '새 글만' 확인 (보통 빈 응답이라 거의 0 바이트). */
     setInterval(function(){ if (document.hidden) return; var gap = CHAT_RT.ok ? 60000 : 15000; if (Date.now() - (NET.chatPolledAt || 0) >= gap) chatPoll(); }, 5000);
     chatRtStart();
-    setInterval(function(){ if (!document.hidden) presSend(); }, 3000);
+    setInterval(function(){ if (!document.hidden) presSend(); }, 5000);
     setInterval(function(){ var s = NET.session; if (s && (netSessionExp(s) - Date.now() / 1000) <= 300) netRefresh(); }, 60000);   // 세션 만료 5분 전 자동 갱신
     document.addEventListener('visibilitychange', function(){
       if (!document.hidden){ if (w3pVisOK()){ presSend(); presPoll(); chatPoll(); if (!CHAT_RT.ws) chatRtStart(); } var s = NET.session; if (s && (netSessionExp(s) - Date.now() / 1000) <= 300) netRefresh(); }
