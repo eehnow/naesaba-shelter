@@ -409,7 +409,16 @@
     var u = dx * ca + dz * sa, v = -dx * sa + dz * ca;
     return Math.hypot(Math.max(0, Math.abs(u) - bed.w / 2), Math.max(0, Math.abs(v) - bed.d / 2));
   }
+  function v4PlotCancelWalk(){   // 새 밭을 고르면 이전 밭으로 가던 길·도착 예약을 버린다 (엉뚱한 밭에 심기 방지)
+    if (!S.pendingPlot && !S.pendingPlotLook) return;
+    S.pendingPlot = null; S.pendingPlotLook = null;
+    if (S.tapActive || S.tapTarget){
+      S.tapTarget = null; S.tapActive = false; S.tapRoute = null; S.tapGoal = null; S.mode = 'Idle';
+      try { applyMode(); } catch (ePM) {}
+    }
+  }
   function v4PlotToast(slot){   // 톡 한 바로 그 칸의 안내 — 누르면 그 칸에 심기·물주기
+    v4PlotCancelWalk();
     var inf = v4PlotInfo(slot);
     V4.lastNear = 'plot:' + slot.id;
     v4ToastNow(inf.label, function(){ v4PlotTap(slot, v4PlotInfo(slot).act); }, 4000, 'plot:' + slot.id);
@@ -436,6 +445,7 @@
       return;
     }
     v4EscortCancelEarly('plot');   // 14차 ①
+    v4PlotCancelWalk();   // 밭 도착 예약을 새 밭 것으로 바꾼다
     if (!v4EscortActive() && (v4ActionBusy() || v4HardBusy())) return;   // 다른 동작 중에는 농사 진입 금지 (에스코트 중에는 허용)
     if (v4EscortActive() && S.tapActive) return;
     S.pendingPlotLook = null;
