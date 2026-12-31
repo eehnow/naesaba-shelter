@@ -36,9 +36,10 @@
     if (rec){
       var sub = '최근 산책 못 한 아이';
       if (walking && queued.length) sub += ' · 다음 ' + queued.slice(1, 3).map(function(e){ return escAttr(e.name); }).join(', ') + (queued.length > 3 ? ' 외' : '');
+      var ph = ''; try { var rd = rec.id ? rec : ((typeof v4DogByName === 'function') ? v4DogByName(rec.name) : null); if (rd && rd.id) ph = v4FeedPhotos(rd.id)[0] || ''; } catch (ePh) {}
       h += '<div class="v4wk-card v4wk-rec">' +
            '<div class="v4wk-dog">' +
-             '<span class="v4wk-ava" aria-hidden="true"><svg viewBox="-24 -26 48 48" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M0 19 V-4"/><path d="M-15 19 H15"/><path d="M0 -3 C-16 -3 -22 -14 -20 -22 C-11 -23 -2 -16 0 -3 Z"/><path d="M0 1 C14 1 20 -9 18 -17 C10 -18 2 -11 0 1 Z"/></svg></span>' +
+             '<span class="v4wk-ava" aria-hidden="true">' + (ph ? '<img src="' + escAttr(ph) + '" alt="" loading="lazy" onerror="this.remove()">' : '<svg viewBox="-24 -26 48 48" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M0 19 V-4"/><path d="M-15 19 H15"/><path d="M0 -3 C-16 -3 -22 -14 -20 -22 C-11 -23 -2 -16 0 -3 Z"/><path d="M0 1 C14 1 20 -9 18 -17 C10 -18 2 -11 0 1 Z"/></svg>') + '</span>' +
              '<span class="v4wk-tx"><b>' + escAttr(rn) + '</b><small>' + sub + '</small></span>' +
            '</div>' +
            '<button type="button" class="v4wk-btn" data-care="recwalk" data-qid="' + escAttr(rec.id || '') + '" data-qname="' + escAttr(rec.name) + '" data-qroom="' + escAttr(rec.room || '') + '">' +
@@ -113,7 +114,7 @@
     return false;
   }
   function v4CareAct(act, qid, qname, qroom){
-    if (act === 'add'){ V4CARE.addMode = true; v4OpenRoster(); return; }
+    if (act === 'add'){ V4CARE.addMode = false; v4CloseSheet(); v4PickOpen(); return; }
     if (act === 'roster'){ V4CARE.addMode = false; v4OpenRoster(); return; }
     if (act === 'recwalk'){ v4WalkAsk({ id: qid || '', name: qname, room: qroom }); return; }
     if (act === 'randwalk'){ v4CareRandomWalk(); return; }   // 최근 산책 못 한 아이 자동 추천 → 데리러 가기
