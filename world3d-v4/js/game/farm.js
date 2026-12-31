@@ -351,17 +351,9 @@
     if (S.camDragging) return;   // 사용자가 드래그로 회전·이동·줌하는 동안에는 추적을 잠시 멈춤 (조작 충돌 0)
     // OrbitControls.target 을 캐릭터로 부드럽게 lerp — 카메라 위치도 같은 델타 이동해 각도·거리 유지
     _folT.set(S.human.root.position.x, 0.26, S.human.root.position.z);
-    // v3.4 (#12): 최대로 줌아웃하면 타깃을 지도 중앙으로 부드럽게 옮겨 '보호소 전체'가 한 화면에 들어오게
-    var full = S.fullFit || fullFitDist();
-    var dist = S.camera.position.distanceTo(S.controls.target);
-    if (full > 0 && dist > full * 0.42){
-      var kw = Math.max(0, Math.min(1, (dist - full * 0.42) / (full * 0.52)));
-      kw = kw * kw * (3 - 2 * kw);
-      _folT.x += (0 - _folT.x) * kw; _folT.z += (0.20 - _folT.z) * kw;
-    }
+    /* v4: 줌 상태와 관계없이 항상 캐릭터를 화면 중앙에 (지도 중앙으로 끌어당기던 보정 제거 — 줌인 때 중앙이 튀던 어지러움 방지) */
     var ct = S.controls.target;
     var d = Math.hypot(_folT.x - ct.x, _folT.z - ct.z);
-    /* v4: 맵이 넓어져도 남쪽 끝에서 카메라 추적이 끊기지 않게 거리 제한 제거 — 항상 캐릭터(전체 보기 중앙)로 마그네틱 복귀 */
     if (d < 0.006 && Math.abs(_folT.y - ct.y) < 0.012) return;
     var k = 1 - Math.exp(-dt * 5.0);
     _folD.set((_folT.x - ct.x) * k, (_folT.y - ct.y) * k, (_folT.z - ct.z) * k);
