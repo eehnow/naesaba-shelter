@@ -1,0 +1,254 @@
+/* world3d · js/game/characters.js → js/game/chars-cam.js — 카메라 각도·줌·회전 (characters.js 에서 옮김, 2027-01-01 · 동작 변경 0)
+   · function 선언만 둡니다. 본문보다 먼저 불러옵니다. */
+'use strict';
+  function getCamAngles(key){
+    var c = CAMS[key] || CAMS.home;
+    return {
+      target: new THREE.Vector3(c.target[0], c.target[1], c.target[2]),
+      theta: THREE.MathUtils.degToRad(c.theta),
+      phi: THREE.MathUtils.degToRad(c.phi),
+      pad: c.pad || 1.012
+    };
+  }
+  function fitDistRaw(target, theta, phi, pad){
+    var cam = S.camera;
+    var ls = v4LayoutSize(), aspect = (ls.w || 1) / (ls.h || 1);   // 13차 ③: CSS 가로/세로 회전(v4-land · v4-port)이면 실제 그리는 비율로
+    var vHalf = THREE.MathUtils.degToRad(cam.fov) / 2;
+    var hHalf = Math.atan(Math.tan(vHalf) * aspect);
+    var tv = Math.tan(vHalf), th = Math.tan(hHalf);
+    var dir = new THREE.Vector3(Math.sin(phi) * Math.sin(theta), Math.cos(phi), Math.sin(phi) * Math.cos(theta));
+    var tmp = cam.clone();
+    tmp.position.copy(target).addScaledVector(dir, 100);
+    tmp.lookAt(target);
+    tmp.updateMatrixWorld(true);
+    var inv = new THREE.Matrix4().copy(tmp.matrixWorld).invert();
+    var W = CO.W / 2 + 0.15, D = CO.D / 2 + 0.15;
+    var pts = [];
+    [-W, W].forEach(function(x){ [-D, D].forEach(function(z){ [-0.9, 2.4].forEach(function(y){ pts.push(new THREE.Vector3(x, y, z)); }); }); });
+    var dist = 4;
+    pts.forEach(function(p){
+      var q = p.clone().applyMatrix4(inv);
+      var need = 100 + q.z + Math.max(Math.abs(q.x) / th, Math.abs(q.y) / tv);
+      if (need > dist) dist = need;
+    });
+    return dist * (pad || 1.012);
+  }
+  function fitDist(key){
+    var c = getCamAngles(key);
+    var d = fitDistRaw(c.target, c.theta, c.phi, c.pad);
+    /* v4: 세로(좁은 폭) 화면에서 운동장·건물·길·아이들이 여유 있게 보이도록 기본 거리를 1.3~1.4배로 */
+    try {
+      var ls = v4LayoutSize(), asp = (ls.w || 1) / (ls.h || 1);   // 13차 ③
+      if (asp < 0.9) d *= 1.02 + Math.min(0.16, (0.9 - asp) * 0.16);   // v4.11: 세로 390×844 → 약 1.09배 넓게 (여유 있는 기본 뷰 · 과한 크롭 0)
+    } catch (e0) {}
+    return d;
+  }
+  function setCamera(key, instant){
+    var c = getCamAngles(key);
+    var d = fitDist(key);
+    S.followActive = (key === 'home' && !Q.get('cam'));   // 13차 ①: 홈 시점 = 캐릭터를 늘 화면 중앙에 · 검수용 시점(?cam= · wide/top45/detail)은 추적 해제
+    CAMROT.delta = 0; CAMROT.dphi = 0; CAMROT.dragging = false;   // v3.4: 회전 델타 리셋 (12차 ④: 틸트도 — 이제 손 뗀 각도가 저절로 돌아오지 않는다)
+    S.fitRef = d; updateCameraLimits(d);   // v3.1: 직전 클로즈업의 maxDistance 에 카메라가 묶이지 않도록 먼저 한계 갱신
+    if (key === 'home' && S.human && !Q.get('cam')){
+      // #12: 첫 진입·시점 초기화는 캐릭터를 화면 정중앙에 (target = 캐릭터)
+      c.target.set(S.human.root.position.x, 0.26, S.human.root.position.z);
+    }
+    setCameraRaw(c.target, c.theta, c.phi, d, instant);
+    S.viewKey = key;
+    // 13차 ①: 각도(yaw·틸트)는 고정한 채 위치만 캐릭터를 따라간다 (updateCamFollow · 어지러움 0)
+  }
+  function zoomBy(f){
+    if (!S.controls || !S.camera) return false;
+    var t = S.controls.target;
+    var off = _zoomV.copy(S.camera.position).sub(t);
+    var len = off.length();
+    if (len < 1e-4) return false;
+    var nd = Math.max(S.controls.minDistance, Math.min(S.controls.maxDistance, len * f));
+    off.setLength(nd);
+    S.camera.position.copy(t).add(off);
+    S.controls.update();
+    return true;
+  }
+  function setCameraRaw(target, theta, phi, dist, instant){
+    if (typeof V52 !== 'undefined' && V52 && V52.camT){ V52.camT = null; if (!V52.active && !V52.kennel) V52.camSave = null; }   // 12차 ④: 방 시점 전환 중이면 새 시점이 우선
+    var pos = new THREE.Vector3(
+      target.x + dist * Math.sin(phi) * Math.sin(theta),
+      target.y + dist * Math.cos(phi),
+      target.z + dist * Math.sin(phi) * Math.cos(theta)
+    );
+    if (instant) {
+      S.camera.position.copy(pos);
+      S.controls.target.copy(target);
+      S.controls.update();
+      S.cameraTween = null;
+    } else {
+      S.cameraTween = {
+        t: 0, dur: 0.55,
+        fromPos: S.camera.position.clone(), toPos: pos,
+        fromTarget: S.controls.target.clone(), toTarget: target.clone()
+      };
+    }
+  }
+  function initControls(){
+    S.controls = new THREE.OrbitControls(S.camera, S.renderer.domElement);
+    S.controls.enableDamping = true;
+    S.controls.dampingFactor = 0.085;
+    S.controls.enablePan = false;                 // v3.4: 팬 없음 — 타깃은 캐릭터(줌아웃 시 중앙 보정)
+    S.controls.screenSpacePanning = false;
+    S.controls.enableRotate = false;              // v3.4: OrbitControls 회전 OFF — 좌우 살짝 회전은 initCamRot 이 담당
+    S.controls.rotateSpeed = 0.62;
+    S.controls.zoomSpeed = 0.85;
+    S.controls.panSpeed = 0.7;
+    // #10: 위/아래 틸트 고정(50°, 45~52° 3/4 쿼터뷰) — polar 를 한 값으로 고정
+    S.controls.minPolarAngle = deg(CAM_VIEW_PHI - 26);   // v3.6 (#5): 위아래 스와이프 잠금 해제 — 기준 50° ±26° 안에서만, 손 떼면 50° 로 마그네틱 복귀
+    S.controls.maxPolarAngle = deg(CAM_VIEW_PHI + 26);
+    S.controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };  // 핀치 = 줌만(팬 OFF)
+    S.controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+    S.controls.addEventListener('start', function(){ S.cameraTween = null; });
+    S.controls.addEventListener('end', function(){});
+    applyRotLock();   // v3.4: 기본 = 고무줄 회전(살짝 돌리고 손 떼면 복귀) · 핀치/휠 줌
+    initCamRot();
+  }
+  function applyRotLock(){
+    if (!ROTLOCK.on) CAMROT.dragging = false;
+    var b = document.getElementById('btn-rotlock');
+    if (b){ b.classList.toggle('on', ROTLOCK.on); b.setAttribute('aria-pressed', ROTLOCK.on ? 'true' : 'false'); b.textContent = ROTLOCK.on ? '회전 잠금' : '자유 시점'; }
+  }
+  function setRotLock(on, silent){
+    ROTLOCK.on = !!on;
+    applyRotLock();
+    if (!silent) toast(ROTLOCK.on ? '고무줄 시점 — 좌우로 살짝 돌리고 손 떼면 원래 각도로 돌아와요' : '자유 시점 — 좌우로 크게 돌릴 수 있어요 (위아래는 고정)');
+    return ROTLOCK.on;
+  }
+  function toggleRotLock(){ return setRotLock(!ROTLOCK.on); }
+  function applyFreeCam(on, silent){
+    FREE.on = !!on;
+    try {
+      if (S.controls){
+        S.controls.minPolarAngle = deg(FREE.on ? FREE_PITCH_MIN : CAM_VIEW_PHI - 26);
+        S.controls.maxPolarAngle = deg(FREE.on ? FREE_PITCH_MAX : CAM_VIEW_PHI + 26);
+      }
+      updateCameraLimits(S.fitRef || fitDist(S.viewKey));
+      if (!FREE.on){   // 13차 ②: 끄는 순간 튀지 않게 — 지금 각도에서 2초 뒤 천천히 복귀 (틸트 한계도 지금 각도까지 넓혀 두고, 다 돌아오면 updateCamRubber 가 되돌린다)
+        CAMROT.tSince = 0; CAMROT.vel = 0;
+        if (S.controls && CAMROT.dphi){
+          S.controls.minPolarAngle = Math.min(S.controls.minPolarAngle, deg(CAM_VIEW_PHI) + CAMROT.dphi);
+          S.controls.maxPolarAngle = Math.max(S.controls.maxPolarAngle, deg(CAM_VIEW_PHI) + CAMROT.dphi);
+        }
+      }
+    } catch (e) {}
+    var b = document.getElementById('btn-freecam');
+    if (b){ b.classList.toggle('on', FREE.on); b.setAttribute('aria-pressed', FREE.on ? 'true' : 'false'); }
+    var b2 = document.getElementById('freeCamBarBtn');
+    if (b2){ b2.style.background = FREE.on ? 'rgba(120,220,170,.95)' : 'rgba(255,255,255,.16)'; b2.style.color = FREE.on ? '#0f2d20' : '#fff'; b2.textContent = FREE.on ? '자유캠 ON' : '자유캠 OFF'; b2.classList.toggle('on', !!FREE.on); }
+    var b3 = document.getElementById('v4dFreeCam');   // 13차 ②: [≡] 메뉴 토글
+    if (b3){ b3.textContent = FREE.on ? '완전 자유 시점 켬' : '완전 자유 시점 끔'; b3.setAttribute('aria-checked', FREE.on ? 'true' : 'false'); b3.setAttribute('aria-pressed', FREE.on ? 'true' : 'false'); }
+    if (!silent) toast(FREE.on ? '완전 자유 시점 ON — 손을 떼도 돌린 각도 그대로 (360° · 거리 자유)' : '완전 자유 시점 OFF — 손 떼고 2초 뒤 기본 각도로 천천히 돌아와요');
+    return FREE.on;
+  }
+  function toggleFreeCam(){ return applyFreeCam(!FREE.on); }
+  function camHomeTheta(){ return getCamAngles('home').theta; }
+  function fullFitDist(){
+    // 보호소 전체(맵 경계 W/2·D/2 + 여유)가 홈 틸트·기본 각도에서 한 화면에 들어오는 거리
+    var t = new THREE.Vector3(0, 0.25, 0.20);
+    return fitDistRaw(t, camHomeTheta(), deg(CAM_VIEW_PHI), 1.06);
+  }
+  // 지금 카메라의 수평 회전각(theta)을 유지한 채 delta 만큼 돌린다 (y·반지름 유지 → 틸트 고정)
+  function applyCamRot(delta, dphi){
+    var ctl = S.controls, cam = S.camera; if (!ctl || !cam) return;
+    var t = ctl.target;
+    var dx = cam.position.x - t.x, dy = cam.position.y - t.y, dz = cam.position.z - t.z;
+    var r = Math.sqrt(dx * dx + dy * dy + dz * dz); if (r < 1e-5) return;
+    var th = camHomeTheta() + delta;
+    var ph = ((typeof V52 !== 'undefined' && V52 && (V52.active || V52.kennel)) ? deg(V52.camPhi) : deg(CAM_VIEW_PHI)) + (dphi || 0);   // v52: 방 안 시점은 살짝 더 위에서 내려다봄
+
+    var sp = Math.sin(ph);
+    cam.position.x = t.x + r * sp * Math.sin(th);
+    cam.position.y = t.y + r * Math.cos(ph);
+    cam.position.z = t.z + r * sp * Math.cos(th);
+    cam.lookAt(t);
+  }
+  function initCamRot(){
+    var el = S.renderer.domElement;
+    el.addEventListener('pointerdown', function(e){
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (OP && (OP.drag || (OP.on && OP.pressKey))) return;       // 운영자 소품 끌기 중에는 회전 금지
+      CAMROT.pts = (CAMROT.pts || 0) + 1;
+      if (CAMROT.pts === 1){
+        CAMROT.pid = e.pointerId; var _lp0 = v4LocalPt(e.clientX, e.clientY); CAMROT.x0 = _lp0.x; CAMROT.y0 = _lp0.y;
+        CAMROT.baseDelta = CAMROT.delta; CAMROT.baseDphi = CAMROT.dphi; CAMROT.dragging = false; CAMROT.axis = null;
+        CAMROT.vel = 0; CAMROT.moveT = 0; CAMROT.lastDelta = CAMROT.baseDelta; CAMROT.tSince = 0;
+      } else { CAMROT.pid = null; CAMROT.dragging = false; CAMROT.axis = null; S.camDragging = false; }        // 두 손가락(핀치)이면 회전 아님 (13차 ①: 돌리다 핀치로 바꿔도 추적이 멈춘 채 남지 않게)
+    });
+    el.addEventListener('pointermove', function(e){
+      if (CAMROT.pid !== e.pointerId) return;
+      if (OP && (OP.drag || (OP.on && OP.pressKey))) return;
+      if (V52.camT){ var _lpT = v4LocalPt(e.clientX, e.clientY); CAMROT.x0 = _lpT.x; CAMROT.y0 = _lpT.y; CAMROT.baseDelta = CAMROT.delta; CAMROT.baseDphi = CAMROT.dphi; return; }   // 12차 ④: 방 시점으로 바뀌는 0.8초 동안은 회전을 쉬고, 끝난 자리부터 이어 돌린다
+      var _lp1 = v4LocalPt(e.clientX, e.clientY); var dx = _lp1.x - CAMROT.x0, dy = _lp1.y - CAMROT.y0;   // v4.20: 가로 전체화면(v4-land/port)에서도 세로와 동일한 한 벌 로직
+      if (!CAMROT.dragging){
+        if (FREE.on){
+          if (Math.hypot(dx, dy) > 5){ CAMROT.dragging = true; CAMROT.axis = 'free'; S.camDragging = true; S.cameraTween = null; }
+          else return;
+        } else if (Math.abs(dx) > 9 && Math.abs(dx) > Math.abs(dy) * 1.15){ CAMROT.dragging = true; CAMROT.axis = 'x'; S.camDragging = true; S.cameraTween = null; }
+        else if (Math.abs(dy) > 9 && Math.abs(dy) > Math.abs(dx) * 1.15){ CAMROT.dragging = true; CAMROT.axis = 'y'; S.camDragging = true; S.cameraTween = null; }   // v3.6 (#5): 위아래 스와이프 잠금 해제
+        else return;
+      }
+      if (FREE.on){
+        // v3.7 (#59): 모든 방향 동시 자유 — 좌우 yaw ±∞(360°) · 위아래 pitch 4°~88° · 손 떼도 그 각도 그대로
+        var ndF = CAMROT.baseDelta - dx * CAM_ROT_K;
+        var nphAbs = deg(CAM_VIEW_PHI) + (CAMROT.baseDphi - dy * CAM_TILT_K);
+        nphAbs = Math.max(deg(FREE_PITCH_MIN), Math.min(deg(FREE_PITCH_MAX), nphAbs));
+        CAMROT.delta = ndF; CAMROT.dphi = nphAbs - deg(CAM_VIEW_PHI);
+        applyCamRot(CAMROT.delta, CAMROT.dphi);
+      } else if (CAMROT.axis === 'y'){
+        var nph = Math.max(-CAM_TILT_LIM, Math.min(CAM_TILT_LIM, CAMROT.baseDphi - dy * CAM_TILT_K));   // v3.6 (14:20 지시): 위로 슬라이드 → 위(하늘/멀리) 보기 · 아래로 → 아래(내려다보기)
+        CAMROT.dphi = nph; CAMROT.vel = 0; CAMROT.tSince = 0; applyCamRot(CAMROT.delta, nph);
+      } else {
+        var lim = ROTLOCK.on ? CAM_ROT_LIM : Math.PI * 2;
+        var nd = Math.max(-lim, Math.min(lim, CAMROT.baseDelta - dx * CAM_ROT_K));   // v3.6 (14:20 지시): 오른쪽 슬라이드 → 오른쪽 보기 · 왼쪽 → 왼쪽 보기
+        CAMROT.vel = 0; CAMROT.tSince = 0;   // 13차 ②: 관성 없음 · 돌리는 동안에는 절대 뺏지 않는다
+        CAMROT.delta = nd; applyCamRot(nd, CAMROT.dphi);
+      }
+      try { e.preventDefault(); } catch (err) {}
+    }, { passive: false });
+    function up(e){
+      if (e.pointerId != null && CAMROT.pts > 0) CAMROT.pts--;
+      if (CAMROT.pid === e.pointerId){
+        CAMROT.pid = null;
+        if (CAMROT.dragging){
+          CAMROT.dragging = false; S.camDragging = false; CAMROT.vel = 0;
+        }
+        CAMROT.tSince = 0;   // 13차 ②: 손 뗀 시점 — 2.0초 뒤 마그네틱 복귀 시작
+      }
+    }
+    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  }
+  // 13차 ②: 마그네틱 — 손으로 ±720° 까지 돌리고, 손을 떼면 2.0초 여유 뒤 가장 가까운 기본 각도(2π 배수)로 천천히 돌아온다. 관성 없음.
+  function updateCamRubber(dt){
+    if (FREE.on){ CAMROT.vel = 0; return; }   // 완전 자유 시점 ON = 복귀 0%
+    if (CAMROT.dragging) return;              // 돌리는 동안에는 절대 뺏지 않는다
+    if (V52.camT){ CAMROT.tSince = 0; return; }   // 방·견사 시점 전환(0.8초)과 겹치지 않게 — 끝난 뒤부터 센다
+    if (CAMROT.delta === 0 && CAMROT.dphi === 0){ CAMROT.vel = 0; return; }
+    var rdt = Math.min(0.1, dt || 0.033);
+    if (rdt <= 0) return;
+    CAMROT.tSince = (CAMROT.tSince || 0) + rdt;   // v4.11: 손 뗀 뒤 흐른 시간 (프레임 dt 누적 · 테스트에서도 결정적)
+    CAMROT.vel = 0;
+    if (CAMROT.tSince < 2.0) return;   // 손 떼고 2.0초 여유
+    CAMROT.delta -= Math.round(CAMROT.delta / (Math.PI * 2)) * Math.PI * 2;   // 가장 가까운 기본 yaw
+    var k = Math.exp(-rdt * 1.9);   // 천천히 — τ≈0.53초 · 95%≈1.6초
+    CAMROT.delta *= k; CAMROT.dphi *= k;
+    if (Math.abs(CAMROT.delta) < 0.004) CAMROT.delta = 0;
+    if (Math.abs(CAMROT.dphi) < 0.004){ CAMROT.dphi = 0; S.controls.minPolarAngle = deg(CAM_VIEW_PHI - 26); S.controls.maxPolarAngle = deg(CAM_VIEW_PHI + 26); }
+    applyCamRot(CAMROT.delta, CAMROT.dphi);
+  }
+  function updateCameraLimits(fit){
+    var full = fullFitDist();
+    if (FREE.on){
+      S.controls.minDistance = FREE_MIN_DIST;                 // v3.7 (#59): 초근접 얼굴 클로즈업까지
+      S.controls.maxDistance = Math.max(full * 1.9, 80);       // 월드 전체 조망까지
+    } else {
+      S.controls.minDistance = Math.max(2.6, fit * 0.14);
+      S.controls.maxDistance = Math.max(fit * 1.25, full * 1.02);   // #12 최대 줌아웃 = 보호소 전체 한 화면
+    }
+    S.fullFit = full;
+  }
