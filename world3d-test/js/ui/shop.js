@@ -175,7 +175,7 @@
     var id = String(it.id), m = v4Pet2dOf(it), ps = v4PetItemSrc(id);
     if (ps) return '<img src="' + ps + '" data-fb="' + escAttr(v4ArtUrl(id)) + '" alt="" loading="lazy" decoding="async">';
     if (!m) return '<img src="' + escAttr(v4ArtUrl(id)) + '" data-fb="" alt="" loading="lazy">';
-    return '<img src="../v4/assets/pets2d/' + m[0] + '.webp" data-fb="' + escAttr(v4ArtUrl(id)) + '" alt="" loading="lazy" decoding="async"' + (m[1] ? ' style="filter:' + m[1] + '"' : '') + '>';
+    return '<img src="' + (m[0].indexOf('/') >= 0 ? m[0] : '../v4/assets/pets2d/' + m[0]) + '.webp" data-fb="' + escAttr(v4ArtUrl(id)) + '" alt="" loading="lazy" decoding="async"' + (m[1] ? ' style="filter:' + m[1] + '"' : '') + '>';
   }
   /* 제목 숫자 = 탭 배지의 합 (목록이 아직 없으면 숫자 없이) */
   function v4ShopTotal(){
@@ -340,7 +340,7 @@
     im.setAttribute('data-fb', v4ArtUrl(it.id));
     im.style.filter = m[1] ? m[1] + ' drop-shadow(0 3px 4px rgba(40,70,55,.18))' : '';   // 색 보정이 없으면 CSS 그림자 그대로
     im.alt = it.name || it.id;
-    im.src = '../v4/assets/pets2d/' + m[0] + '.webp';
+    im.src = (m[0].indexOf('/') >= 0 ? m[0] : '../v4/assets/pets2d/' + m[0]) + '.webp';
   }
   function v4scRender(){
     if (!V4SC.open) return;
