@@ -104,10 +104,10 @@
     var _escG = (typeof ESCORT !== 'undefined' && ESCORT.guest) ? ESCORT.guest : null;
     try { v37BarkFor(d); } catch (e) {}
     if (v4PetGo(d, 'pet')){
-      if (d.npc && !S.strolling){   // 걸어가는 동안 피드 안내 1줄 — 다 쓰다듬으면 같은 자리에 '간식 주기'
+      if (d.name){   // 산책 중 동행견 포함 — 쓰다듬으면서 그 아이 피드 보기 안내 토스트
         var nmN = d.name || '아이';
         V4.lastNear = 'dog:' + (d.key || nmN);
-        v4ToastNow(nmN + ' · 피드 보기 ›', function(){ v4GoFeedByName(nmN); }, 4000, 'dog:' + (d.key || nmN));
+        v4ToastNow(v4NameSay(nmN) + ' · 피드 보기 ›', function(){ v4GoFeedByName(nmN); }, 4000, 'dog:' + (d.key || nmN));
       }
       return;
     }
