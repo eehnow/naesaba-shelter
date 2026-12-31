@@ -14,7 +14,7 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <script src="js/studio-trial.js?v=1"></script>
 <script src="js/test-extras.js?v=3" data-page="world" defer></script>
-<link rel="stylesheet" href="css/game.css?v=1">
+<link rel="stylesheet" href="css/game.css?v=2">
 </head>
 <body>
 <script>/* 2026-12-25: ?embed=1 이면 첫 페인트 전에 body.embed 를 붙여 중복 UI 깜빡임 0 */try{ if(new URLSearchParams(location.search).get('embed')==='1'){ document.documentElement.classList.add('embed-root'); document.body.classList.add('embed'); } }catch(e){}</script>
@@ -335,17 +335,17 @@
 <script src="js/game/net-save.js?v=1"></script>
 <script src="js/game/online.js?v=1"></script>
 <script src="js/ui/account.js?v=1"></script>
-<script src="js/game/dogs.js?v=1"></script>
+<script src="js/game/dogs.js?v=2"></script>
 <script src="js/game/plants.js?v=1"></script>
 <script src="js/game/outfits.js?v=1"></script>
 <script src="js/game/weather-world.js?v=1"></script>
-<script src="js/game/yard.js?v=1"></script>
+<script src="js/game/yard.js?v=2"></script>
 <script src="js/ui/menu.js?v=1"></script>
-<script src="js/ui/chat-voice.js?v=1"></script>
-<script src="js/ui/touch.js?v=1"></script>
-<script src="js/ui/care-gift.js?v=1"></script>
+<script src="js/ui/chat-voice.js?v=2"></script>
+<script src="js/ui/touch.js?v=2"></script>
+<script src="js/ui/care-gift.js?v=2"></script>
 <script src="js/ui/sound.js?v=1"></script>
-<script src="js/game/rooms.js?v=1"></script>
+<script src="js/game/rooms.js?v=2"></script>
 <script src="js/ui/shop.js?v=2"></script>
 <script src="js/ui/lottery.js?v=1"></script>
 <script src="js/ui/records.js?v=1"></script>
@@ -1968,7 +1968,8 @@
   /* ---------- 13차 ⑥: {아이 · 식물 · 아이템} 정보 보기 ---------- */
   /* ---------- 13차 ⑤: 달려 · 신나게 달려 · 앉아 · 쓰다듬기 · 간식 주기 ---------- */
   /* --- 마이크(Web Speech) --- */
-  var V4MIC = { rec: null, token: 0, interim: '', final: '', denied: false, sim: false };
+  var V4MIC = { rec: null, token: 0, interim: '', final: '', denied: false, sim: false, duck0: null };
+  var V4VCLAST = { kind: '', at: 0, walking: false, vol: 0 };   // 방금 말로 시킨 일 ('아니야' 로 취소)
 
   /* ---------- 산책 버튼 (바 안 발자국) ↔ 서랍 '산책시키기'(data-v4d=walk) 동기화 ---------- */
   /* 2차 패치: 산책 자동 종료 — 걷는 시간만 재서 V4WALKT.MS 가 되면 기존 stopStroll()(견사까지 데려다주기 → 완료 보상)을 부른다.
@@ -2080,7 +2081,7 @@
         if (hpk.type === 'shed'){ shedSeen = true; continue; }   /* v4: 바로 앞 소품이 있으면 소품 우선 — 아래에서 판정 */
         if (hpk.type === 'plot'){
           var sl = slotAtHit(hpk.ref, hits[hi].point);
-          if (sl && !v4FeedIsOpen()){ var inf = v4PlotInfo(sl); if (inf.act === 'harvest') v4HarvestAsk(sl); else v4Toast(inf.label, (function(sl2, act){ return function(){ v4PlotAct(sl2, act); }; })(sl, inf.act), 2600, 'plot:' + sl.id); }
+          if (sl && !v4FeedIsOpen()){ var inf = v4PlotInfo(sl); if (inf.act === 'harvest') v4HarvestAsk(sl); else v4PlotGo(sl); }
           return true;
         }
         if (hpk.type === 'kennel'){

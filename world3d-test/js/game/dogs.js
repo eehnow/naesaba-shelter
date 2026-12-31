@@ -1044,6 +1044,7 @@
   }
   function v35OnHumanArrive(){
     if (typeof V4DETOUR !== 'undefined' && V4DETOUR.active){ try { v4DetourArrive(); } catch (eDv) {} return; }
+    if (ESCORT.phase === 'back' && S.pendingGift && v4GiftDist() < 1.35){ S.pendingGift = null; v4GiftTapNow(); }   // 데려다주는 길에 들러 연 선물
     if (S.pendingPoop){
       var po0 = S.pendingPoop; S.pendingPoop = null;
       if (po0.alive && S.human && Math.hypot(S.human.root.position.x - po0.x, S.human.root.position.z - po0.z) < 0.6) v36StartPoopClean(po0);

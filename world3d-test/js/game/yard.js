@@ -1498,6 +1498,7 @@
     v4PetArrive();   // 12-30: 쓰다듬기 · 간식
     if (S.pendingGift){ S.pendingGift = null; if (v4GiftDist() < 1.35) v4GiftTapNow(); }   // 13차 ⑧
     if (S.pendingPlot){ var p = S.pendingPlot; S.pendingPlot = null; if (p && p.slot) v37DoPlotAct(p.slot, p.act); }
+    if (S.pendingPlotLook){ var pl = S.pendingPlotLook; S.pendingPlotLook = null; if (Math.hypot(H.x - pl.x, H.z - pl.z) < 0.7) v4PlotToast(pl.slot); }   // 다른 곳을 톡 해서 샜으면 안내하지 않는다
     if (S.pendingPropAct){ try { v4PropActOnArrive(); } catch (ePa) {} }
   }
   function v37TapDog(d){
