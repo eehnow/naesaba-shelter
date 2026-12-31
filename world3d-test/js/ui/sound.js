@@ -8,7 +8,7 @@
   function v4VolLoad(){
     try {
       var s = localStorage.getItem(V4VOL.KEY);
-      if (s !== null && s !== ''){ var n = parseInt(s, 10); if (isFinite(n)) return Math.max(0, Math.min(100, n)); }
+      if (s !== null && s !== ''){ var n = parseInt(s, 10); if (isFinite(n)){ n = Math.max(0, Math.min(100, n)); if (n > 0 && n <= 50){ n = V4VOL.DEF; try { localStorage.setItem(V4VOL.KEY, String(n)); } catch (e0) {} } return n; } }
       var o = localStorage.getItem(V4VOL.OLD);   // 진짜 게임의 예전 값 → 위치로 옮김 (기본값 10 은 새 기본 40)
       if (o !== null && o !== ''){ var on = parseInt(o, 10); if (isFinite(on) && on !== 10) return Math.max(0, Math.min(100, Math.round(Math.sqrt(Math.max(0, on) / 100 / V4VOL.MIG) * 100))); }
     } catch (e) {}

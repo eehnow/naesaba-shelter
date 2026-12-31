@@ -248,7 +248,7 @@
       S.controls.maxDistance = Math.max(full * 1.9, 80);       // 월드 전체 조망까지
     } else {
       S.controls.minDistance = Math.max(2.6, fit * 0.14);
-      S.controls.maxDistance = Math.max(fit * 1.25, full * 1.02);   // #12 최대 줌아웃 = 보호소 전체 한 화면
+      S.controls.maxDistance = Math.max(fit * 1.25, full * 1.08);   // #12 최대 줌아웃 = 보호소 전체 한 화면 (가로 전체화면 여유 포함)
     }
     S.fullFit = full;
   }
