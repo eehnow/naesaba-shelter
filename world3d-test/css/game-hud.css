@@ -1,0 +1,156 @@
+/* world3d · css/game-hud.css — v4 HUD·토스트·회전·실내 입장 (game.css 에서 옮김, 2027-01-01 · 동작 변경 0) */
+/* ---- v4worldcss ---- */
+  /* ===== world3d-v4 (#118) · 미니멀 HUD · B안 토스트 · Pretendard 통일 ===== */
+  html, body, button, input, textarea, select { font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", "Segoe UI", Roboto, sans-serif !important; }
+
+  /* 옛 UI 전부 숨김 (DOM·코드는 호환용으로 남겨 둔다) — 머리 위 이름표/알약 0개 */
+  #hud, #controls, #credit, #kTags, #nTags, #peers, #roomToast, #roomBar, #kCard, #walkBar, #toast, #chat,
+  #gearBtn, #gearPanel, #v36mini, #v36TestToggle, #opRotBtn, #opDupBtn, #opDelBtn, #opRotDeg, #freeCamBarBtn, #namePill1, #kTag1 {
+    display: none !important;
+  }
+  /* v4.9: v3 원래 시트(#shop 상점 · #acct 내 정보 · #wardrobe 아바타 옷장 · #codex 도감)는 HUD 닉네임·동전 → 그대로 연다 */
+  /* v4.9: v3 시트가 열려 있으면 아래쪽 3D 버튼(산책·채팅·회전)은 잠시 숨겨 시트 글씨를 가리지 않게 */
+  body.v4-v3sheet #v4botbar { visibility: hidden; opacity: 0; pointer-events: none; }
+
+  /* 회전 래퍼 (CSS 가로 모드 폴백 때만 회전) */
+  #v4rotwrap { position: fixed; inset: 0; z-index: 1; overflow: hidden; }
+  #stage { z-index: 1; }
+  #vignette { z-index: 2; }
+  #bubbles { z-index: 8; }
+  #loading { z-index: 90; }
+  body.v4-land #v4rotwrap { position: fixed; top: 50%; left: 50%; right: auto; bottom: auto; width: 100dvh; height: 100dvw; transform: translate(-50%, -50%) rotate(90deg); transform-origin: center center; overflow: hidden; }
+  /* v4.9: 실제 가로 화면에서 회전 버튼 → CSS 세로(v4-port) 로 세로 화면을 돌려 보여 준다 (전체화면 API 0회) */
+  body.v4-port #v4rotwrap { position: fixed; top: 50%; left: 50%; right: auto; bottom: auto; width: 100dvh; height: 100dvw; transform: translate(-50%, -50%) rotate(-90deg); transform-origin: center center; overflow: hidden; }
+  /* v4.9: 풀블리드 — 캔버스가 상태바 뒤까지 꽉 차고(viewport-fit=cover) 버튼은 safe-area 안에 머문다 */
+  html, body { width: 100%; height: 100dvh; }
+  #stage { position: fixed; inset: 0; width: 100%; height: 100%; }
+
+  /* ---------- 상단 HUD (v4.9: 세로·가로 모두 한 줄 [손님·Lv.1] [🪙 42] [♪]) ---------- */
+  #v4hud {
+    position: fixed; left: 0; right: 0; top: 0; z-index: 30; pointer-events: none;
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: calc(6px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 0 calc(10px + env(safe-area-inset-left));
+  }
+  /* 좌측 묶음은 '화면 절반 − 2D 알약 절반 − 여유' 를 넘지 않는다 → 390px 세로에서도 중앙 2D·우측 [‹ ≡] 와 겹침 0 */
+  .v4hud-left { pointer-events: none; display: flex; flex-direction: row; align-items: center; gap: 5px; min-width: 0; max-width: calc(50% - 30px); }
+  #v4-who, #v4-coin-btn {
+    pointer-events: auto; appearance: none; background: rgba(30, 38, 34, 0.34); border: 1px solid rgba(255, 255, 255, 0.52);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+    height: 34px; padding: 0 10px 0 9px; margin: 0; border-radius: 999px;
+    display: inline-flex; align-items: center; gap: 4px; cursor: pointer;
+    font: inherit; font-size: 12.5px; font-weight: 800; letter-spacing: -0.01em; line-height: 1; color: #fff;
+    text-shadow: 0 1px 3px rgba(18, 28, 20, 0.55); white-space: nowrap; touch-action: manipulation;
+  }
+  #v4-who { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+  #v4-coin-btn { flex: none; padding: 0 10px 0 8px; font-variant-numeric: tabular-nums; }
+  #v4-who:active, #v4-coin-btn:active { background: rgba(30, 38, 34, 0.52); }
+  /* v4 수정(2026-12-27): 2D 버튼 — 글씨는 '2D' 만, 화면 중앙 상단의 반투명 알약으로 (세로·가로 공통) */
+  #v4-2d-btn {
+    position: fixed; top: calc(8px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 31;
+    pointer-events: auto; appearance: none; display: inline-flex; align-items: center; justify-content: center;
+    height: 34px; padding: 0 15px; margin: 0; border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.52); background: rgba(30, 38, 34, 0.30);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+    color: #fff; font: inherit; font-size: 13px; font-weight: 800; letter-spacing: 0.01em; line-height: 1;
+    text-shadow: 0 1px 2px rgba(18, 28, 20, 0.55); cursor: pointer; touch-action: manipulation; white-space: nowrap;
+  }
+  #v4-2d-btn:active { background: rgba(30, 38, 34, 0.52); }
+  /* v4.9: ♪ 원형 버튼(34px) — 탭하면 바로 아래로 세로 볼륨 슬라이더가 펼쳐진다 (바깥 탭 · 3.5초 유휴 시 자동 접힘) */
+  .v4-bgm { position: relative; flex: none; pointer-events: auto; display: inline-flex; align-items: center; }
+  .v4-bgm-ico {
+    appearance: none; flex: none; width: 34px; height: 34px; padding: 0; margin: 0; border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.52); background: rgba(30, 38, 34, 0.34);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+    color: #fff; display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; touch-action: manipulation; box-shadow: 0 1px 3px rgba(10, 18, 12, 0.16);
+  }
+  .v4-bgm-ico:active { background: rgba(30, 38, 34, 0.55); }
+  .v4-bgm-ico svg { display: block; }
+  .v4-bgm-ico .v4-bgm-off { display: none; }
+  .v4-bgm.is-off .v4-bgm-ico { color: rgba(255, 255, 255, 0.78); }
+  .v4-bgm.is-off .v4-bgm-ico .v4-bgm-on { display: none; }
+  .v4-bgm.is-off .v4-bgm-ico .v4-bgm-off { display: block; }
+  /* v4.19 (60번): 슬림 세로 슬라이더 + % · 2026-12-30: 탭하면 열리고 막대를 직접 누르고 끌 수 있음 (v4BgmBindDrag 설명 참고) */
+  .v4-bgm-pop {
+    position: absolute; top: calc(100% + 6px); left: 50%; width: 36px; padding: 8px 0 7px;
+    display: flex; flex-direction: column; align-items: center; gap: 5px;
+    border-radius: 999px; background: rgba(30, 38, 34, 0.50); border: 1px solid rgba(255, 255, 255, 0.52);
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    box-shadow: 0 4px 14px rgba(10, 18, 12, 0.24);
+    transform: translate(-50%, -6px); opacity: 0; pointer-events: none;
+    transition: opacity 0.12s ease, transform 0.12s ease;
+  }
+  .v4-bgm-pop.on { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; touch-action: none; -webkit-user-select: none; user-select: none; }   /* 2026-12-30: 열린 막대를 직접 누르고 끌 수 있게 (예전엔 none 이라 터치가 안 됐음) */
+  .v4-bgm-pop[hidden] { display: none !important; }
+  .v4-bgm-pct { padding: 4px 4px; margin: -4px 0; cursor: pointer; font-size: 10px; font-weight: 800; line-height: 1; color: #fff; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(18, 28, 20, 0.55); white-space: nowrap; }
+  .v4-bgm-track { position: relative; width: 6px; height: 120px; border-radius: 3px; background: rgba(255, 255, 255, 0.32); flex: none; }
+  .v4-bgm-fill { position: absolute; left: 0; right: 0; bottom: 0; height: 40%; border-radius: 3px; background: #fff; }
+  .v4-bgm-thumb { position: absolute; left: 50%; bottom: 40%; width: 14px; height: 14px; margin-left: -7px; margin-bottom: -7px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
+  .v4-bgm.is-off .v4-bgm-fill { background: rgba(255, 255, 255, 0.55); }
+  .v4-bgm.is-off .v4-bgm-pct { color: rgba(255, 255, 255, 0.85); }
+  #v4-bgm-toggle { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  #v4-who-nick { overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 104px; }
+  #v4-who-lv { flex: none; }
+  #v4-who .v4dot { opacity: 0.72; font-weight: 700; flex: none; }
+  #v4-who .v4coin, #v4-coin-btn .v4coin { display: inline-flex; align-items: center; flex: none; }
+  #v4-who .v4coin svg, #v4-coin-btn .v4coin svg { display: block; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.25)); }
+  .v4hud-right { pointer-events: auto; display: flex; align-items: center; gap: 8px; flex: none; }
+  #v4-exit, #v4-menu-btn {
+    appearance: none; width: 44px; height: 44px; padding: 0; border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.62); background: rgba(30, 38, 34, 0.34);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: #fff;
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer; touch-action: manipulation;
+  }
+  #v4-exit:active, #v4-menu-btn:active { background: rgba(30, 38, 34, 0.55); }
+  #v4-exit svg, #v4-menu-btn svg { display: block; }
+
+  /* ---------- 좌하단: 화살표 없는 순수 직사각형 회전 아이콘 (세로·가로 모두 모서리에 딱 붙게) ---------- */
+  #v4-rot {
+    position: fixed; left: calc(6px + env(safe-area-inset-left)); bottom: calc(6px + env(safe-area-inset-bottom)); z-index: 32;
+    appearance: none; width: 44px; height: 44px; padding: 0; border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.6); background: rgba(30, 38, 34, 0.30);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer; touch-action: manipulation;
+  }
+  #v4-rot i { display: block; width: 21px; height: 13px; border: 2.2px solid #fff; border-radius: 3px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); }
+  body.v4-land #v4-rot { left: calc(6px + env(safe-area-inset-left)); bottom: calc(6px + env(safe-area-inset-bottom)); width: 44px; height: 44px; }
+  body.v4-land #v4-rot i { width: 13px; height: 21px; }
+  @media (orientation: landscape) {
+    #v4-rot { left: calc(6px + env(safe-area-inset-left)); bottom: calc(6px + env(safe-area-inset-bottom)); width: 44px; height: 44px; }
+    #v4-rot i { width: 13px; height: 21px; }
+  }
+
+  /* ---------- v4 수정: 토스트는 글자만 — 배경·그라디언트 스크림 없음 · 흰 Pretendard 13px + 옅은 text-shadow ---------- */
+  #v4toast {
+    position: fixed; left: 50%; bottom: calc(122px + env(safe-area-inset-bottom)); transform: translate(-50%, 6px); z-index: 38;
+    appearance: none; border: 0; outline: none; background: transparent; margin: 0;
+    min-height: 44px; display: inline-flex; align-items: center; justify-content: center;
+    padding: 6px 18px; border-radius: 0;
+    color: #fff; font-family: "Pretendard Variable", Pretendard, sans-serif; font-size: 13.5px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.78), 0 0 6px rgba(0, 0, 0, 0.50), 0 1px 10px rgba(0, 0, 0, 0.32);
+    white-space: nowrap; max-width: calc(100vw - 24px); overflow: hidden; text-overflow: ellipsis;
+    opacity: 0; pointer-events: none; cursor: default;
+    transition: opacity 0.3s ease, transform 0.3s ease;
+  }
+  #v4toast:not(.tap) { pointer-events: none !important; }
+  #v4toast.on { opacity: 1; transform: translate(-50%, 0); }
+  #v4toast.tap { pointer-events: auto; cursor: pointer; }
+  /* v52 (2026-12-27): 실내 출입 — 방 이름 · 나가기 (2D 알약 아래 중앙) */
+  #v52room {
+    position: fixed; top: calc(48px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 34;
+    display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 5px 0 14px; margin: 0;
+    border-radius: 999px; border: 1px solid rgba(255,255,255,.56); background: rgba(30,38,34,.42);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: 0 3px 12px rgba(10,18,12,.22);
+    color: #fff; font: inherit; font-size: 13px; font-weight: 800; letter-spacing: -0.01em; line-height: 1;
+    text-shadow: 0 1px 2px rgba(18,28,20,.55); white-space: nowrap; max-width: calc(100vw - 24px);
+  }
+  #v52room[hidden] { display: none !important; }
+  #v52room-cnt { font-weight: 700; opacity: .82; font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.4; }
+  #v52room-name { flex: none; }
+  #v52room-exit {
+    appearance: none; flex: none; height: 30px; padding: 0 12px; margin: 0; border-radius: 999px; border: 1px solid rgba(255,255,255,.9);
+    background: rgba(255,255,255,.94); color: #26362e; font: inherit; font-size: 12.5px; font-weight: 800; letter-spacing: -0.01em; line-height: 1;
+    cursor: pointer; touch-action: manipulation;
+  }
+  #v52room-exit:active { background: #e9efe9; }
+  body.v4-sheet-open #v52room { display: none !important; }
