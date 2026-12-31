@@ -641,17 +641,14 @@
     v4BarClose(false); V4PICK.next = null;
     var cur = v4WalkActive() ? (ESCORT.guestName || '') : '';
     if (cur && cur === d.name && ESCORT.phase !== 'back' && ESCORT.phase !== 'in'){ v4WalkAct(); return true; }
-    if (!v4WalkActive() || v4EscortCancelEarly('pick')) return v4PickStart(d);
-    V4PICK.next = { d: d, until: performance.now() + 240000, sent: false };   // 이미 다른 아이와 걷는 중 → 그 아이를 데려다주고 이어서
-    v4WalkAct((cur ? v4NameSay(cur) + ' 데려다주고 ' : '이 산책 끝나고 ') + v4With(d.name) + ' 나가요');
-    return true;
+    return v4PickStart(d);   // v4WalkAsk 가 산책 중이면 대기열에 넣고, 한가하면 바로 출발
   }
   function v4PickStart(d){
     var nm = v4NameSay(d.name), room = v4PickRoom(d.room), ok = false;
     v4GardenRunStop(); v4ActHide();
     if (!v4PickCan(d)) return v4VcVisit({ name: d.name, room: room }, nm + (v4HasBatchim(nm) ? '은' : '는') + ' 운동장에 있어요 — 보러 갈게요');
-    ok = v4CareEscort({ id: '', dogId: d.id, name: d.name, room: room }); v4SyncWalkBtn();
-    if (ok){ v4ToastDropCare(); v4WalkAct(); }
+    ok = v4WalkAsk({ id: d.id, name: d.name, room: room }); v4SyncWalkBtn();
+    if (ok){ v4WalkAct(); }
     return ok;
   }
   function v4PickTick(now){

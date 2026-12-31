@@ -188,7 +188,6 @@
     <button class="btn" id="btn-shop" type="button">상점</button>
     <button class="btn on" id="btn-rotlock" type="button" aria-pressed="true" aria-label="카메라 회전 잠금" hidden style="display:none">회전 잠금</button>
     <button class="btn on" id="btn-bgm" type="button" aria-pressed="true">BGM 켬</button>
-    <button class="btn" id="btn-nap" type="button">낮잠</button>
     <span class="sep" aria-hidden="true" hidden style="display:none"></span>
     <button class="btn on" id="btn-freecam" type="button" aria-pressed="true">자유 카메라</button>
     <button class="btn" id="btn-operator" type="button" aria-pressed="false" hidden style="display:none">운영자</button>
@@ -300,8 +299,8 @@
 <script src="assets/anim/ground_clip.js?v=1230c"></script>
 <!-- 1단계 모듈 분리(2026-12-28): 일반 script 태그 · 저장 형식 v:1 유지 · 로드 실패/legacy 플래그 시 본문 폴백 -->
 <script src="js/core/store.js?v=p1c"></script>
-<script src="js/activity/care-machine.js?v=p1c"></script>
-<script src="js/activity/care-adapter.js?v=p1c"></script>
+<script src="js/activity/care-machine.js?v=p2a"></script>
+<script src="js/activity/care-adapter.js?v=p2a"></script>
 <!-- 1단계 코어(2026-12-29): 이동·회전 단일 기록자 movement.js · 기본 ON · ?move=0 이면 구코드로 즉시 롤백(?move=1 도 ON) -->
 <script>window.MOVEMENT_ON = (new URLSearchParams(location.search).get('move') !== '0');</script>
 <script src="js/movement.js?v=mv8"></script>
@@ -335,21 +334,21 @@
 <script src="js/game/props.js?v=2"></script>
 <script src="js/game/net-save.js?v=1"></script>
 <script src="js/game/online.js?v=1"></script>
-<script src="js/ui/account.js?v=1"></script>
-<script src="js/game/dogs.js?v=3"></script>
+<script src="js/ui/account.js?v=2"></script>
+<script src="js/game/dogs.js?v=4"></script>
 <script src="js/game/plants.js?v=1"></script>
 <script src="js/game/outfits.js?v=1"></script>
 <script src="js/game/weather-world.js?v=1"></script>
 <script src="js/game/yard.js?v=3"></script>
-<script src="js/ui/menu.js?v=1"></script>
-<script src="js/ui/chat-voice.js?v=2"></script>
-<script src="js/ui/touch.js?v=4"></script>
-<script src="js/ui/care-gift.js?v=2"></script>
+<script src="js/ui/menu.js?v=2"></script>
+<script src="js/ui/chat-voice.js?v=3"></script>
+<script src="js/ui/touch.js?v=5"></script>
+<script src="js/ui/care-gift.js?v=3"></script>
 <script src="js/ui/sound.js?v=1"></script>
-<script src="js/game/rooms.js?v=2"></script>
-<script src="js/ui/shop.js?v=2"></script>
+<script src="js/game/rooms.js?v=3"></script>
+<script src="js/ui/shop.js?v=3"></script>
 <script src="js/ui/lottery.js?v=1"></script>
-<script src="js/ui/records.js?v=1"></script>
+<script src="js/ui/records.js?v=2"></script>
 <script src="js/ui/map-screen.js?v=1"></script>
 <script>
 /* 화면 코드를 파일로 나눌 수 있게, 예전의 (function(){ … })() 감싸개를 벗겼습니다 (2026-12-31). 여기 선언한 이름은 js/ui/*.js 에서도 그대로 보입니다. */
@@ -1145,7 +1144,7 @@
   var V4WON = 1;   // 2026-12-31: 동전 1개 = 100원 (값은 예전 단위 그대로)
 
   // ------------------------------------------------------------
-  // 돌보기 — 산책(1시간 쿨타임) · 낮잠(3시간 쿨타임) · 가입 첫날 1회씩 체험(첫 쿨타임만 0)
+  // 돌보기(구 v3 버튼용 쿨타임 상수 — v4 산책은 care-machine.js 가 담당, 2분·쿨타임 없음)
   //   · 산책 공유 카드는 누적 50 · 100 · 200 · 300회 마일스톤에서만
   // ------------------------------------------------------------
   var CARE = { walkCd: 3600 * 1000, napCd: 3 * 3600 * 1000, milestones: [50, 100, 200, 300] };
@@ -2188,7 +2187,7 @@
       return;
     }
     var qad = t.closest('[data-qadd]');
-    if (qad){ e.preventDefault(); e.stopPropagation(); var e0 = v4CareAdd(qad.getAttribute('data-qadd'), { dogId: qad.getAttribute('data-qid'), name: qad.getAttribute('data-qname'), room: qad.getAttribute('data-qroom') }); if (e0){ V4CARE.addMode = false; try { v4OpenWalkSheet(); } catch (eWs0) {} } return; }
+    if (qad){ e.preventDefault(); e.stopPropagation(); var e0 = v4WalkAsk({ id: qad.getAttribute('data-qid') || '', name: qad.getAttribute('data-qname'), room: qad.getAttribute('data-qroom') }); if (e0){ V4CARE.addMode = false; try { v4OpenWalkSheet(); } catch (eWs0) {} } return; }
     var rs = t.closest('[data-rstat]');
     if (rs){ V4DOGS.status = (rs.getAttribute('data-rstat') === 'adopted') ? 'adopted' : 'all'; V4DOGS.filter = V4DOGS.status; if (V4DOGS.status === 'adopted') V4DOGS.room = 'all'; v4OpenRoster(); return; }
     var rr = t.closest('[data-rroom]');
@@ -2240,12 +2239,13 @@
   // ============================================================
   // v4.20 (2026-12-27 · 원희 님) — 73~80 · 84 · 86 · 87번
   //   · 73 펫·동작 더미 숨김 · 74 작업 말풍선 제거/도구 · 75 절차형 리액션 · 76 후원품 상호작용
-  //   · 77 산책 3마리 대기열 · 낮잠 3시간 오프라인 선물 · 꾸며주기/회수
+  //   · 77 산책 10마리 대기열 · 꾸며주기/회수
   //   · 79 복권/출석 제거 · 84 문구·탭 정리
   //   · 86 빗소리/ BGM 통합 페이드 · 똥 리젠 위치 · 산책 중 똥 싸기 · 87 문 열림 필터 · 소프트 우회
   // ============================================================
   var V4CODEX = { tab: 'all' };
   var V4CARE = { timer: 0, addMode: false, lastEval: 0, lastVis: 0, msg: '', msgAt: 0 };
+  var V4WALKQ = { pending: false, list: [] };   /* 산책 대기열 — 한 마리 끝나면 다음 아이 자동 출발 (최대 10) */
   var V4_REACT = { act: [], next: 0 };
   var V4SOUND = { duck: 1, sfxScale: 1 };
   var V4SFX = { ctx: null, master: null, noiseBuf: null, thunderAlt: 0, thunderAt: 0, log: [], last: '', lastAt: 0, fileLog: [] };   /* 1단계 대개편: 로우파이 SFX · 천둥 ①↔③ */
@@ -2255,8 +2255,8 @@
 
   /* ---------- 73: 실물 GLB 없는 더미 항목 숨김 ---------- */
 
-  /* ---------- 77: 산책 · 낮잠 대기열 (타임스탬프만 저장 — 주기 폴링 0) ---------- */
-  var V4_CARE_WALK_MS = 60 * 60 * 1000, V4_CARE_NAP_MS = 3 * 60 * 60 * 1000;
+  /* ---------- 77: 산책 대기열 (타임스탬프만 저장 — 주기 폴링 0) ---------- */
+  var V4_CARE_WALK_MS = 2 * 60 * 1000;
   /* ---------- 1단계 모듈 분리(2026-12-28): care-adapter 연결 (legacy 플래그/로드 실패 시 미사용 → 아래 본문 그대로) ---------- */
   try {
     if (typeof W3DCareAdapter !== 'undefined' && W3DCareAdapter && W3DCareAdapter.init) W3DCareAdapter.init({
@@ -2279,8 +2279,7 @@
       kennels: function(){ return (typeof ROSTER !== 'undefined' && ROSTER) ? ROSTER.kennels : null; },
       walkState: function(){ return V4WALK; },
       fmtLeftToast: function(left){ try { toast('산책 완료! 다음 산책 보상까지 ' + fmtLeft(left)); } catch (e) {} },
-      rewardToast: function(nm){ try { toast('산책 완료! ' + nm + '랑 산책 · ' + v4WonTx(1) + ' · 경험치 +2' + v4WalkSeedTx()); } catch (e) {} },
-      napHarvest: function(e){ v4NapHarvest(e); }
+      rewardToast: function(nm){ try { toast('산책 완료! ' + nm + '랑 산책 · ' + v4WonTx(2) + ' · 경험치 +2' + v4WalkSeedTx()); } catch (e) {} }
     });
   } catch (eCA0) {}
   try { document.addEventListener('visibilitychange', function(){ if (!document.hidden){ v4ResumeCalm(); var t = Date.now(); if (t - (V4CARE.lastVis || 0) > 30000){ V4CARE.lastVis = t; try { v4AutoSettle(true); } catch (eCvA) {} try { v4CareEval(true); } catch (eCv) {} } } }); } catch (eCv0) {}
@@ -2385,7 +2384,7 @@
     var gf = v4Dom('v4f-gift'); if (gf) gf.addEventListener('click', function(e){ e.preventDefault(); var d = V4FEED.dog; if (d) v4GiftOpen(d.name); });
     try { var sb = v4Dom('v4s-body'); if (sb) sb.addEventListener('click', function(e){
       var t = e.target && e.target.closest ? e.target : null; if (!t || !t.closest) return;
-      var care = t.closest('[data-care]'); if (care){ e.preventDefault(); e.stopPropagation(); v4CareAct(care.getAttribute('data-care'), care.getAttribute('data-qid')); return; }
+      var care = t.closest('[data-care]'); if (care){ e.preventDefault(); e.stopPropagation(); v4CareAct(care.getAttribute('data-care'), care.getAttribute('data-qid'), care.getAttribute('data-qname'), care.getAttribute('data-qroom')); return; }
       var gift = t.closest('[data-gift]'); if (gift){ e.preventDefault(); e.stopPropagation(); v4GiftAssign(gift.getAttribute('data-gname'), gift.getAttribute('data-gift')); return; }
     }); } catch (eSb) {}
   })();
