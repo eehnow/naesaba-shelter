@@ -1,6 +1,6 @@
 /* 오늘의 볼거리 — 날짜만 보고 고른다. 서버·새 파일·코인 0, 전부 코드로 그린 작은 모형.
    · 매일 볼거리 2가지(약한 폰은 1가지) + '오늘의 발견' 1개. 차례를 섞어 돌아가므로 첫째 볼거리는 이틀 연속 같지 않다.
-   · 특별한 날: 12/18~1/3 밤 울타리 꼬마전구 · 12/31 밤과 1/1 불꽃 · 설날 무렵 연.
+   · 특별한 날: 12/18~1/3 밤 울타리 꼬마전구 · 12/31 밤과 1/1 불꽃.
    · 발견한 것은 이 폰에만 적어 둔다(naesaba-today-finds). 게임 저장(v:1)과는 무관.
    · 확인용: 테스트 페이지 메뉴의 '볼거리' 버튼 = 하루씩 넘겨 보기, ?day=2027-01-01 */
 (function(){
@@ -37,19 +37,6 @@
       var m = k.mesh(), f = r() * 6; m.scale.setScalar(0.92);
       return { o: m, tick: function(){ var u = Math.sin(t * 0.016 + f); m.position.set(2.6 + u * 5, 1.75 + Math.sin(t * 0.5) * 0.12, -5.6 + Math.sin(t * 0.021 + f) * 0.7); m.rotation.y = t * 0.06; m.rotation.z = Math.sin(t * 0.6) * 0.025; } };
     } },
-    kite: { say: '울타리 끝에 연이 날고 있어요', make: function(r){
-      var S = pick([['#e4574c', '#ffffff', '#3f7fbf'], ['#f0a63a', '#fff7df', '#d0503f'], ['#5aa9a0', '#ffffff', '#f2c14e']], r), g = new T.Group(), k = new Kit(), i, n = 14;
-      k.quad([0, 0.62, 0], [-0.5, 0.1, 0], [0, 0.1, 0.05], [0, 0.1, 0.05], S[0]).quad([0, 0.62, 0], [0, 0.1, 0.05], [0.5, 0.1, 0], [0.5, 0.1, 0], S[2]).quad([-0.5, 0.1, 0], [0, -0.55, 0], [0, 0.1, 0.05], [0, 0.1, 0.05], S[1]).quad([0.5, 0.1, 0], [0, 0.1, 0.05], [0, -0.55, 0], [0, -0.55, 0], S[1]);
-      k.add(new T.CircleGeometry(0.13, 14), S[0], 0, 0.02, 0.07); var body = k.mesh(); g.add(body);
-      var tg = new T.BufferGeometry(), pos = new Float32Array((n + 1) * 6), col = [], idx = [], cc = new T.Color(); for (i = 0; i <= n; i++){ cc.set(S[(i >> 1) % 3]); col.push(cc.r, cc.g, cc.b, cc.r, cc.g, cc.b); if (i < n) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); }
-      tg.setAttribute('position', new T.BufferAttribute(pos, 3)); tg.setAttribute('color', new T.Float32BufferAttribute(col, 3)); tg.setIndex(idx); var tail = new T.Mesh(tg, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })); tail.frustumCulled = false; g.add(tail);
-      var lg = new T.BufferGeometry(); lg.setAttribute('position', new T.BufferAttribute(new Float32Array(9 * 3), 3)); var line = new T.Line(lg, new T.LineBasicMaterial({ color: '#fffdf4', transparent: true, opacity: 0.8 })); line.frustumCulled = false; g.add(line);
-      var A = new T.Vector3(C.fence[3][0], 0.86, C.fence[3][1]), B = new T.Vector3();
-      return { o: g, tick: function(){
-        B.set(A.x - 3.3 + Math.sin(t * 0.42) * 0.7, 2.7 + Math.sin(t * 0.7) * 0.28, A.z - 0.6 + Math.sin(t * 0.31) * 0.4); body.position.copy(B); body.rotation.set(-0.45, 0.25, Math.sin(t * 0.9) * 0.22 + 0.15);
-        for (var j = 0; j <= n; j++){ var u = j / n, w = 0.05 * (1 - u * 0.6), x = B.x - u * 1.5 + Math.sin(t * 2.4 - j * 0.6) * 0.1 * u, y = B.y - 0.5 - u * 0.75 + Math.sin(t * 2 - j * 0.55) * 0.14 * u; pos[j * 6] = x; pos[j * 6 + 1] = y + w; pos[j * 6 + 2] = B.z; pos[j * 6 + 3] = x; pos[j * 6 + 4] = y - w; pos[j * 6 + 5] = B.z + 0.02; } tg.attributes.position.needsUpdate = true;
-        var a = lg.attributes.position; for (j = 0; j < 9; j++){ u = j / 8; a.setXYZ(j, A.x + (B.x - A.x) * u, A.y + (B.y - A.y) * u - Math.sin(u * Math.PI) * 0.22, A.z + (B.z - A.z) * u); } a.needsUpdate = true; } };
-    } },
     birds: { say: '새들이 줄지어 날아가요', make: function(r, season){
       var winter = season === 'winter' || season === 'autumn', c1 = winter ? '#8d7a68' : '#ffffff', c2 = winter ? '#5f5046' : '#eef3f6', g = new T.Group(), i, L = [[0, 0], [-0.7, 0.6], [-0.7, -0.6], [-1.4, 1.2], [-1.4, -1.2], [-2.1, 1.8], [-2.1, -1.8]], k = new Kit();
       L.forEach(function(q){ k.add(ball(7, 5), c1, q[0], 0, q[1], 0.2, 0.07, 0.075).add(ball(6, 4), c2, q[0] + 0.24, 0.03, q[1], 0.07, 0.045, 0.045).add(new T.ConeGeometry(0.02, 0.09, 4), '#e39a3c', q[0] + 0.34, 0.03, q[1], 1, 1, 1, 0, 0, -Math.PI / 2); });
@@ -83,7 +70,7 @@
       var m = k.mesh(); m.position.set(1.6, 0, -9.5); m.rotation.y = 0.1; return { o: m, tick: function(){} };
     } }
   };
-  var BY = { spring: ['kite', 'pinwheel', 'boat', 'rainbow', 'balloon', 'birds'], summer: ['rainbow', 'boat', 'birds', 'balloon', 'pinwheel'], autumn: ['balloon', 'birds', 'kite', 'boat', 'rainbow', 'pinwheel'], winter: ['snowdog', 'kite', 'birds', 'balloon', 'boat'] };
+  var BY = { spring: ['pinwheel', 'boat', 'rainbow', 'balloon', 'birds'], summer: ['rainbow', 'boat', 'birds', 'balloon', 'pinwheel'], autumn: ['balloon', 'birds', 'boat', 'rainbow', 'pinwheel'], winter: ['snowdog', 'birds', 'balloon', 'boat'] };
 
   /* ---- 울타리 꼬마전구 · 불꽃 ---- */
   function dot(){ T = T || window.THREE; var c = document.createElement('canvas'), g; c.width = c.height = 32; g = c.getContext('2d'); var q = g.createRadialGradient(16, 16, 0, 16, 16, 16); q.addColorStop(0, '#fff'); q.addColorStop(0.35, 'rgba(255,255,255,.95)'); q.addColorStop(0.5, 'rgba(255,255,255,.35)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 32, 32); return new T.CanvasTexture(c); }
@@ -95,11 +82,20 @@
     return { o: m, tick: function(){ var night = C.time() !== 'day', st = Math.floor(t * 1.4); if (st === last) return; last = st; m.material.size = (night ? 0.29 : 0.17) * C.pt; m.material.blending = night ? T.AdditiveBlending : T.NormalBlending; B.forEach(function(q, i){ var h = k[i % 5], f = night ? ((i + st) % 3 ? 1 : 0.45) : 0.92; c.setXYZ(i, h.r * f, h.g * f, h.b * f); }); c.needsUpdate = true; } };
   }
   function fireworks(){
-    var N = C.low ? 40 : 90, m = points(N * 2, 0.3), p = m.geometry.attributes.position, c = m.geometry.attributes.color, r = rng(77), S = [0, 1].map(function(j){ return { t: -j * 1.6, v: [], x: 0, y: 0, z: 0 }; }), P = ['#ffd24a', '#ff7d9c', '#7fd0ff', '#9be27f', '#ffffff'], k = new T.Color(); m.material.blending = T.AdditiveBlending;
-    function seed(s, j){ s.x = -3 + r() * 12; s.y = 2.2 + r() * 1.4; s.z = -7 + r() * 3; var h = pick(P, r); s.v = []; for (var i = 0; i < N; i++){ var a = r() * 6.283, b = Math.acos(2 * r() - 1), w = 1.1 + r() * 0.35; s.v.push([Math.sin(b) * Math.cos(a) * w, Math.cos(b) * w, Math.sin(b) * Math.sin(a) * w]); } s.c = new T.Color(h); }
-    S.forEach(seed); return { o: m, tick: function(dt){ m.visible = C.time() !== 'day'; if (!m.visible) return; S.forEach(function(s, j){ s.t += dt; if (s.t > 3.2){ s.t = 0; seed(s, j); } var u = Math.max(0, s.t), f = u <= 0 ? 0 : Math.max(0, 1 - u / 2.4), d = 1 - Math.exp(-u * 2.2); s.v.forEach(function(v, i){ var o = j * N + i; p.setXYZ(o, s.x + v[0] * d * 1.5, s.y + v[1] * d * 1.5 - u * u * 0.16, s.z + v[2] * d * 1.5); c.setXYZ(o, s.c.r * f, s.c.g * f, s.c.b * f); }); }); p.needsUpdate = true; c.needsUpdate = true; } };
+    var B = C.low ? 2 : 3, N = C.low ? 55 : 120, m = points(B * N, 0.42), p = m.geometry.attributes.position, c = m.geometry.attributes.color, r = rng(77), S = [], P = ['#ffd24a', '#ff7d9c', '#7fd0ff', '#9be27f', '#ffffff'], done = false;
+    for (var j = 0; j < B; j++) S.push({ t: -j * 1.15, v: [], x: 0, y: 0, z: 0 });
+    m.material.blending = T.AdditiveBlending;
+    function seed(s){ s.x = -4 + r() * 14; s.y = 2.8 + r() * 1.6; s.z = -8 + r() * 4; var h = pick(P, r); s.v = []; for (var i = 0; i < N; i++){ var a = r() * 6.283, b = Math.acos(2 * r() - 1), w = 1.9 + r() * 0.55; s.v.push([Math.sin(b) * Math.cos(a) * w, Math.cos(b) * w, Math.sin(b) * Math.sin(a) * w]); } s.c = new T.Color(h); }
+    S.forEach(seed);
+    return { o: m, tick: function(dt){
+      if (done) return;
+      m.visible = C.time() !== 'day'; if (!m.visible) return;
+      var alive = false;
+      S.forEach(function(s, j){ s.t += dt; if (s.t < 3.8) alive = true; var u = Math.max(0, s.t), f = (s.t < 0 || u > 2.4) ? 0 : Math.max(0, 1 - u / 2.4), d = s.t < 0 ? 0 : 1 - Math.exp(-u * 2.2); s.v.forEach(function(v, i){ var o = j * N + i; p.setXYZ(o, s.x + v[0] * d * 2.4, s.y + v[1] * d * 2.4 - u * u * 0.16, s.z + v[2] * d * 2.4); c.setXYZ(o, s.c.r * f, s.c.g * f, s.c.b * f); }); });
+      p.needsUpdate = true; c.needsUpdate = true;
+      if (!alive){ done = true; m.visible = false; }
+    } };
   }
-
   /* ---- 오늘의 발견 ---- */
   function petals(k, n, c1, c2, w){ for (var i = 0; i < n; i++){ var a = i / n * 6.283; k.add(ball(7, 5), c1, Math.cos(a) * 0.1, 0.06, Math.sin(a) * 0.1, 0.09, 0.03, w || 0.055, 0, -a, 0.25); } k.add(ball(7, 5), c2, 0, 0.085, 0, 0.05, 0.035, 0.05); }
   function leaf(k, c, n){ for (var i = 0; i < n; i++){ var a = (i - (n - 1) / 2) * 0.62; k.add(ball(7, 4), c, Math.sin(a) * 0.1, 0.05, -Math.cos(a) * 0.1, 0.045, 0.015, 0.12, 0, -a, 0); } k.add(cyl(0.012, 0.012, 0.16, 4), '#8a6238', 0, 0.045, 0.1, 1, 1, 1, Math.PI / 2); }
@@ -153,7 +149,6 @@
   function today(){
     var q = null; try { q = new URLSearchParams(location.search).get('day'); } catch (e) {} var ms = q && /^\d{4}-\d\d-\d\d$/.test(q) ? Date.parse(q + 'T00:00:00Z') : Date.now() + 9 * 3600000, d = new Date(ms + shift * 86400000), n = Math.floor(d.getTime() / 86400000), mo = d.getUTCMonth() + 1, da = d.getUTCDate();
     var season = window.V4SEASON ? window.V4SEASON.now() : 'summer', md = mo * 100 + da, two = turn(BY[season], n, 1), key = d.toISOString().slice(0, 10);
-    if (md === 101 || (key >= '2027-02-06' && key <= '2027-02-08')) two = ['kite', two[0] === 'kite' ? two[1] : two[0]];
     return { n: n, key: key, md: md, season: season, things: C.low ? two.slice(0, 1) : two, lights: md >= 1218 || md <= 103, fire: md === 1231 || md === 101 };
   }
   function drop(o){ o.traverse(function(q){ if (q.geometry) q.geometry.dispose(); if (q.material && q.material !== MAT){ if (q.material.map) q.material.map.dispose(); q.material.dispose(); } }); if (o.parent) o.parent.remove(o); }
