@@ -538,11 +538,15 @@
   }
   function walkToPlot(slot){
     v4EscortCancelEarly('plot');   // 14차 ①: 하단 바 [심기]·[물 주기]
-    if (typeof v4ActionBusy === 'function' && !S._arriving && v4ActionBusy()) return;
+    if (typeof v4ActionBusy === 'function' && !S._arriving && v4ActionBusy()) return false;
     var sp = v4NearestPlotStand(slot);
-    if (S.human && (S._arriving || !(typeof v4HardBusy === 'function' && v4HardBusy()))) startTapWalk(sp.x, sp.z, true);
+    if (!S.human || !(S._arriving || !(typeof v4HardBusy === 'function' && v4HardBusy()))) return false;
+    return !!startTapWalk(sp.x, sp.z, true);
   }
-  function tapSlot(slot){ v37ShowPlotPop(slot); }   // v3.8 (#94/#95): 1탭 팝업(남은 일수·[물 주기]/땅 정보·[씨앗 심기]) → 걸어가서 모션
+  function tapSlot(slot){   // 옛 팝업 바 대신 새 흐름(달려가서 안내 토스트 → 토스트 톡으로 실행) 하나로 통일
+    if (typeof v4PlotGo === 'function') v4PlotGo(slot);
+    else v37ShowPlotPop(slot);
+  }
   function v4PourBones(){
     var H = S.human; if (!H || !H.model) return null;
     if (V4POUR.model === H.model) return V4POUR;

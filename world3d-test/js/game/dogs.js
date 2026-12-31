@@ -4,7 +4,13 @@
    · 함수 이름은 본문과 다른 파일이 부르므로 바꾸지 않습니다. 고치면 index.html 의 이 파일 ?v= 값을 올립니다. */
 'use strict';
   function v35Hash(s){ var h = 2166136261; for (var i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function v4DogSkinFor(name, kkey){
+    var T = (typeof V4_DOG_SKINS !== 'undefined') ? V4_DOG_SKINS : null; if (!T) return null;
+    var nm = String(name || '').replace(/\/.*$/, '');
+    return T[nm + '|' + (kkey || '')] || T[nm] || null;
+  }
   function v35PetTypeFor(name, kkey){
+    var sk = v4DogSkinFor(name, kkey); if (sk) return sk[0];
     if (name.indexOf('세모') >= 0) return 'golden_retriever';
     if (name.indexOf('비숑') >= 0) return 'bichon';
     if (name.indexOf('푸들') >= 0) return 'poodle';
@@ -288,6 +294,8 @@
     return h % 47 === 0 ? 'opal' : (h % 41 === 0 ? 'gold' : (h % 37 === 0 ? 'mint' : (h % 31 === 0 ? 'pearl' : '')));
   }
   function v35VariantFor(name, type, kkey){
+    var sk = v4DogSkinFor(name, kkey);
+    if (sk && window.PetCoats) return { id: sk[1], seed: sk[2] >>> 0 };
     if (!window.PetCoats) return null;
     if (!V4COAT){
       V4COAT = {}; var last = [];

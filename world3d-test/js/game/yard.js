@@ -786,8 +786,8 @@
         v37HideBar();
         if (pp === 'harvest'){ v4HarvestAsk(slot); return; }
         // #94/#95: 제자리 즉시 실행 ❌ → 실제 그 식물/밭 앞까지 걸어간 뒤 모션
-        S.pendingPlot = { slot: slot, act: pp, until: performance.now() + 90000 };   // 멀리서 눌러도 걸어갈 시간 충분히
-        walkToPlot(slot);
+        var pBar = { slot: slot, act: pp, until: performance.now() + 90000 };   // 멀리서 눌러도 걸어갈 시간 충분히
+        S.pendingPlot = walkToPlot(slot) ? pBar : null;
         return;
       }
       var a = b.getAttribute('data-rb');
@@ -1497,7 +1497,13 @@
     if (S.pendingMouse){ var m = S.pendingMouse; S.pendingMouse = null; if (m && m.alive) v37CatchMouse(m, true); }
     v4PetArrive();   // 12-30: 쓰다듬기 · 간식
     if (S.pendingGift){ S.pendingGift = null; if (v4GiftDist() < 1.35) v4GiftTapNow(); }   // 13차 ⑧
-    if (S.pendingPlot){ var p = S.pendingPlot; S.pendingPlot = null; if (p && p.slot) v37DoPlotAct(p.slot, p.act); }
+    if (S.pendingPlot){
+      var p = S.pendingPlot; S.pendingPlot = null;
+      if (p && p.slot){
+        var pst = null; try { pst = v4NearestPlotStand(p.slot); } catch (ePP0) {}
+        if (!pst || Math.hypot(H.x - pst.x, H.z - pst.z) < 0.9) v37DoPlotAct(p.slot, p.act);   // 그 밭 앞에 닿았을 때만 실행
+      }
+    }
     if (S.pendingPlotLook){ var pl = S.pendingPlotLook; S.pendingPlotLook = null; if (Math.hypot(H.x - pl.x, H.z - pl.z) < 0.7) v4PlotToast(pl.slot); }   // 다른 곳을 톡 해서 샜으면 안내하지 않는다
     if (S.pendingPropAct){ try { v4PropActOnArrive(); } catch (ePa) {} }
   }

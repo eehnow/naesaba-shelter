@@ -418,14 +418,14 @@
     if (v4FeedIsOpen() || !S.human) return;
     var sp = null; try { sp = v4NearestPlotStand(slot); } catch (e0) {}
     var H = S.human.root.position;
+    S.pendingPlot = null; S.pendingPlotLook = null;   // 새 밭 톡 = 이전 대기(안내·실행) 버리기
     if (!sp || Math.hypot(H.x - sp.x, H.z - sp.z) < 0.3){ v4PlotToast(slot); return; }
     if (S.strolling){ try { v4StrollDetourGo('walk', null, sp.x, sp.z); } catch (e1) {} v4PlotToast(slot); return; }
     v4EscortCancelEarly('plot');
     if (v4WorkBusy() || (!v4EscortActive() && v4HardBusy())){ v4PlotToast(slot); return; }
     v4GardenRunStop();
-    S.pendingPlot = null;
+    if (!startTapWalk(sp.x, sp.z, true)){ v4PlotToast(slot); return; }   // startTapWalk 이 새 목적지가 아니면 남은 대기 상태를 비운다
     S.pendingPlotLook = { slot: slot, x: sp.x, z: sp.z };
-    if (!startTapWalk(sp.x, sp.z, true)){ S.pendingPlotLook = null; v4PlotToast(slot); }
   }
   function v4PlotAct(slot, act){
     if (v4FeedIsOpen()) return;
@@ -438,8 +438,10 @@
     v4EscortCancelEarly('plot');   // 14차 ①
     if (!v4EscortActive() && (v4ActionBusy() || v4HardBusy())) return;   // 다른 동작 중에는 농사 진입 금지 (에스코트 중에는 허용)
     if (v4EscortActive() && S.tapActive) return;
-    S.pendingPlot = { slot: slot, act: act, until: performance.now() + 90000 };
-    walkToPlot(slot);
+    S.pendingPlotLook = null;
+    S.pendingPlot = null;
+    var pAct = { slot: slot, act: act, until: performance.now() + 90000 };
+    if (walkToPlot(slot)) S.pendingPlot = pAct;   // 실제로 걸어가기 시작했을 때만 도착 실행을 예약한다
   }
   function v4Tick(dt, now){
     if (!S.ready || !S.human || !ROSTER) return;
