@@ -38,7 +38,7 @@
   function v4CloseSheet(){
     var s = v4Dom('v4sheet'); if (!s) return;
     V4.sheetOpen = false;
-    s.classList.remove('open', 'wk-care'); s.setAttribute('aria-hidden', 'true');
+    s.classList.remove('open'); s.setAttribute('aria-hidden', 'true');   // wk-care 는 닫히는 240ms 동안 유지 (하얀 배경 번쩍임 방지) — 다음에 열 때 v4OpenSheet 가 지운다
     setTimeout(function(){ if (!V4.sheetOpen) s.hidden = true; }, 240);
     v4OvlDrop('v4sheet');
   }
