@@ -11,3 +11,15 @@
 ```bash
 node --test world3d-v4/tests/care-machine.test.mjs
 ```
+
+## 3D 게임 파일 지도 (2026-12-31 파일 나누기 뒤)
+
+`world3d-v4/` 와 `world3d-test/` 는 같은 구조입니다. 고칠 때는 해당 파일만 읽고 고칩니다.
+
+- `index.html` : 화면 뼈대, 공용 값(변수), 시작 코드
+- `js/data/` : 상점 가격표 · 의상 목록 · 아이 명단 · 문구
+- `js/ui/` : 화면(상점, 도감, 배치도, 메뉴, 채팅, 터치, 선물, 소리 …)
+- `js/game/` : 지도, 캐릭터, 길찾기, 밭, 소품, 서버·저장, 강아지, 식물, 옷, 날씨, 운동장, 실내 방
+- `css/game.css` : 화면 모양
+
+`js/ui/`, `js/game/` 에는 function 선언만 둡니다 (본문보다 먼저 읽힙니다). 파일을 고치면 `index.html` 의 그 파일 `?v=` 값을 올립니다. 검사는 `node --test world3d-v4/tests/*.test.mjs`.
