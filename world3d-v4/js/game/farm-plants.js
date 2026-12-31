@@ -22,6 +22,7 @@
     try {
       if (typeof ST !== 'undefined' && ST.data && !ST.applying){
         if (slot.rec) ST.data.slots[slot.id] = slot.rec; else delete ST.data.slots[slot.id];
+        try { localStorage.setItem('naesaba-v4-slots-backup', JSON.stringify(ST.data.slots)); } catch (eBk) {}
         stSave();
       }
     } catch (e) {}

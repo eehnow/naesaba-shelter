@@ -79,7 +79,22 @@
   function load(storage) {
     var s = getStorage(storage), d = null;
     try { d = JSON.parse((s && s.getItem(KEY)) || 'null'); } catch (e) { d = null; }
-    return fix(d);
+    d = fix(d);
+    /* 밭(작물) 사라짐 보호: 저장이 다른 탭·동기화로 덮여도 최근 심은 기록을 백업에서 되살린다 */
+    try {
+      var b = JSON.parse((s && s.getItem('naesaba-v4-slots-backup')) || 'null');
+      if (b && typeof b === 'object') {
+        if (!isObj(d.slots)) d.slots = {};
+        var ch = false;
+        Object.keys(b).forEach(function (k) {
+          var cur = d.slots[k], old = b[k];
+          if (!cur) { d.slots[k] = clone(old); ch = true; }
+          else if (old && old.p && cur && cur.p && old.p > cur.p) { d.slots[k] = clone(old); ch = true; }
+        });
+        if (ch) { if (!isObj(d._ts)) d._ts = {}; d._ts.slots = Date.now(); }
+      }
+    } catch (eBk) {}
+    return d;
   }
 
   function save(data, storage) {
