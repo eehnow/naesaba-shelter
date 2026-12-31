@@ -470,6 +470,13 @@
     var hasLocal = !!(locG || locO);
     var remG = stAvatarGender(raw) || stAvatarGender(d);
     var remO = (raw && raw.avatar && v37HeroHasText(raw.avatar.outfit)) ? raw.avatar.outfit : null;
+    var remAv = (raw && raw.avatar && typeof raw.avatar === 'object') ? raw.avatar : ((d && d.avatar && typeof d.avatar === 'object') ? d.avatar : null);
+    var locT = (localAv && typeof localAv._ts === 'number') ? localAv._ts : 0;
+    var remT = (remAv && typeof remAv._ts === 'number') ? remAv._ts : 0;
+    if (remT > locT && (remG || remO)){   // 더 최근에 바꾼 성별·옷이 있으면 서버 쪽을 따른다 (기기 간 통일)
+      d.avatar = { gender: remG || 'f', outfit: remO || (typeof V37 !== 'undefined' && v37HeroHasText(V37.outfit) ? V37.outfit : 'hoodie_skyblue'), _ts: remT };
+      return d;
+    }
     if (!hasLocal && !remG && !remO) return d;          // 양쪽 다 없음 — 아무것도 덮어쓰지 않음
     if (hasLocal){
       var keepG = locG || (typeof V37 !== 'undefined' ? stSexToGender(V37.gender) : null) || 'f';
