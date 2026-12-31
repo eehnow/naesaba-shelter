@@ -108,6 +108,33 @@
     S.controls.addEventListener('end', function(){});
     applyRotLock();   // v3.4: 기본 = 고무줄 회전(살짝 돌리고 손 떼면 복귀) · 핀치/휠 줌
     initCamRot();
+    /* 맥 터치패드 핀치·휠 줌: 이벤트마다 즉시 튀지 않게 목표 거리만 바꾸고 프레임마다 부드럽게 따라간다 */
+    try {
+      window.addEventListener('wheel', function(e){
+        if (!S.renderer || e.target !== S.renderer.domElement) return;
+        e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+        var d = Number(e.deltaY) || 0;
+        if (e.deltaMode === 1) d *= 16; else if (e.deltaMode === 2) d *= 400;
+        d = Math.max(-120, Math.min(120, d));
+        var z = S.wheelZ || (S.wheelZ = { target: 0, on: false });
+        if (!z.on){ z.target = S.camera.position.distanceTo(S.controls.target); z.on = true; }
+        var f = Math.exp(d * (e.ctrlKey ? 0.006 : 0.0018));
+        var lo = S.controls.minDistance, hi = S.controls.maxDistance;
+        z.target = Math.max(lo, Math.min(hi, z.target * f));
+      }, { passive: false, capture: true });
+    } catch (eW) {}
+  }
+  function v4WheelZoomTick(dt){
+    var z = S && S.wheelZ; if (!z || !z.on || !S.controls || !S.camera) return;
+    var ct = S.controls.target, off = new THREE.Vector3().copy(S.camera.position).sub(ct), cur = off.length();
+    if (cur < 1e-4) return;
+    var lo = S.controls.minDistance, hi = S.controls.maxDistance;
+    z.target = Math.max(lo, Math.min(hi, z.target));
+    var diff = z.target - cur;
+    if (Math.abs(diff) < 0.08){ z.on = false; return; }
+    var k = 1 - Math.exp(-Math.max(0, Math.min(0.05, dt || 0.033)) * 9);
+    off.setLength(Math.max(lo, Math.min(hi, cur + diff * k)));
+    S.camera.position.copy(ct).add(off);
   }
   function applyRotLock(){
     if (!ROTLOCK.on) CAMROT.dragging = false;
