@@ -688,6 +688,7 @@
   function v4CloseDrawer(){ if (V4.drawerOpen) v4OpenDrawer(false); }
   function v4OpenSheet(title, html){
     var s = v4Dom('v4sheet'); if (!s) return;
+    s.classList.remove('wk-care');
     v4Dom('v4s-title').textContent = title || '';
     v4Dom('v4s-body').innerHTML = html || '';
     V4.sheetOpen = true;
@@ -700,7 +701,7 @@
   function v4CloseSheet(){
     var s = v4Dom('v4sheet'); if (!s) return;
     V4.sheetOpen = false;
-    s.classList.remove('open'); s.setAttribute('aria-hidden', 'true');
+    s.classList.remove('open', 'wk-care'); s.setAttribute('aria-hidden', 'true');
     setTimeout(function(){ if (!V4.sheetOpen) s.hidden = true; }, 240);
     v4OvlDrop('v4sheet');
   }
