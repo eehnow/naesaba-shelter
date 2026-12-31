@@ -105,7 +105,7 @@
   }
   function v4ToastOff(){   // 지금 표시 중인 토스트만 내린다
     if (V4TOAST_TIMER){ clearTimeout(V4TOAST_TIMER); V4TOAST_TIMER = null; }
-    V4.toastKey = ''; V4TQ.ms = 0; V4TQ.shownAt = 0; document.body.classList.remove('v4-toast-over');
+    V4.toastKey = ''; V4.tapHoldUntil = 0; V4.tapKey = ''; V4TQ.ms = 0; V4TQ.shownAt = 0; document.body.classList.remove('v4-toast-over');
     var t = v4Dom('v4toast'); if (!t) return;
     t.classList.remove('on', 'tap');
     t.onclick = null; t.__fn = null; t.__ng = false; t.__t0 = 0;
@@ -132,15 +132,23 @@
     if (V4SC.open){ v4scMsg(text); return; }
     if (v4ToastBlocked()){ if (!document.body.classList.contains('v4-toast-over')) v4ToastClear(); return; }
     var it = { text: String(text === undefined || text === null ? '' : text), fn: onTap || null, ms: (ms === undefined || ms === null) ? 2500 : ms, key: key || ('msg:' + text), ng: !!noGuard };
+    if (!onTap && V4.toastKey && V4.toastKey !== it.key && performance.now() < (V4.tapHoldUntil || 0)) return;   // 누른 토스트가 남아 있는 동안 다른 안내는 끼어들지 않는다
     if (!V4.toastKey || V4.toastKey === it.key){ v4ToastShow(it); return; }
     for (var i = 0; i < V4TQ.list.length; i++) if (V4TQ.list[i].key === it.key){ V4TQ.list[i] = it; return; }
     V4TQ.list.push(it);
     if (V4TQ.list.length > V4TQ.MAX) V4TQ.list.shift();
   }
-  function v4ToastNow(text, onTap, ms, key){   // 방금 톡 한 것의 안내 — 기다리지 않고 바로 (지나가다 뜬 안내는 비켜 준다)
-    V4TQ.list = V4TQ.list.filter(function(q){ return !q.fn; });
+  function v4ToastNow(text, onTap, ms, key, noGuard){   // 방금 톡 한 것의 안내 — 기다리지 않고 바로. 앞 토스트·대기열은 버리고 4초 이상 유지
+    var dur = Math.max(ms === undefined || ms === null ? 4000 : ms, 4000);
+    V4TQ.list.length = 0;
     if (V4.toastKey) v4ToastOff();
-    v4Toast(text, onTap, ms, key);
+    V4.tapHoldUntil = performance.now() + dur; V4.tapKey = key || '';
+    v4Toast(text, onTap, dur, key, noGuard);
+  }
+  function v4ToastAuto(text, onTap, ms, key){   // 가까이 가서 뜨는 안내 — 다른 토스트가 떠 있으면 겹치지 않게 생략
+    if (V4.toastKey) return;
+    if (window.Map2dLive && Map2dLive.toast(text, onTap, ms)) return;
+    v4ToastShow({ text: String(text === undefined || text === null ? '' : text), fn: onTap || null, ms: (ms === undefined || ms === null) ? 2500 : ms, key: key || ('msg:' + text), ng: false });
   }
   function v4ToastOver(text, ms, key){   // 13차 ⑥: 피드·도감처럼 화면을 덮는 창을 연 명령의 안내 — 그 창 위에 보여 준다
     var it = { text: String(text), fn: null, ms: ms || 1800, key: key, ng: false, over: true };

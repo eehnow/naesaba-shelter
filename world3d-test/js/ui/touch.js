@@ -74,7 +74,7 @@
     var px = pr.x, pz = pr.z;
     var dx = px - hx, dz = pz - hz, dd = Math.hypot(dx, dz) || 1;
     var nick = pr.nickname || '봉사자';
-    v4Toast(nick + ' 님 · 인사하기 ›', function(){ v4ChatToggle(true); }, 2800, 'peertap:' + (pr.uid || nick), true);
+    v4ToastNow(nick + ' 님 · 인사하기 ›', function(){ v4ChatToggle(true); }, 4000, 'peertap:' + (pr.uid || nick), true);
     if (dd > 0.5){
       v4EscortCancelEarly('peer');   // 14차 ①
       var tx = px - dx / dd * 0.46, tz = pz - dz / dd * 0.46;
@@ -98,14 +98,14 @@
       if (d.npc && !S.strolling){   // 걸어가는 동안 피드 안내 1줄 — 다 쓰다듬으면 같은 자리에 '간식 주기'
         var nmN = d.name || '아이';
         V4.lastNear = 'dog:' + (d.key || nmN);
-        v4Toast(nmN + ' · 피드 보기 ›', function(){ v4GoFeedByName(nmN); }, 2800, 'dog:' + (d.key || nmN));
+        v4ToastNow(nmN + ' · 피드 보기 ›', function(){ v4GoFeedByName(nmN); }, 4000, 'dog:' + (d.key || nmN));
       }
       return;
     }
     /* 다가갈 수 없을 때(견사 안 · 데리러 가는 중 · 막힌 자리): 그 자리에서 반응만 */
     if (d.inside) petDog(d);
     else { v4ReactPlay(d, 'wag', 1.6); showBubble(d === _escG ? 'guest' : d.key, '기분 좋아!', 1500, 'happy'); }
-    v4Toast((d.name || '아이') + ' 쓰다듬었어요', null, 1800, 'petstroll');
+    v4ToastNow((d.name || '아이') + ' 쓰다듬었어요', null, 4000, 'petstroll');
   }
   function v4PetBad(d){ return !d || !d.root || !d.root.parent || !d.actions || !!d.inside || !!d.room52; }   // 견사·방 안 아이는 벽 너머라 표시만
   /* 머리 모양 실측(품종마다 1번): 머리뼈에 붙은 정점에서 이마→뒤통수 선 · 입 · 가운데를 머리뼈 기준 좌표로 */
@@ -388,10 +388,10 @@
     else if (V52.kennel && V52.kennel.id === kk.id){ var nn = v52KenNearName(kk) || nms[0]; if (nn) v4GoFeedByName(nn); return; }   // 이미 들여다보는 중 → 톡 한 아이 피드
     /* 5차 패치: 그 견사 문 1개만 열고 앞 펜스를 옅게 · 카메라 줌 인 (산책·에스코트 중에는 기존 안내만) */
     if (v52KennelEnter(kk) && V4MAP.open){
-      v4Toast(lb + (nms.length ? ' · ' + nms.slice(0, 3).join(', ') + (nms.length > 3 ? ' 외' : '') : '') + ' · 들여다보기 ›', v4Close2D, 2600, 'k:' + kk.id);
+      v4ToastNow(lb + (nms.length ? ' · ' + nms.slice(0, 3).join(', ') + (nms.length > 3 ? ' 외' : '') : '') + ' · 들여다보기 ›', v4Close2D, 4000, 'k:' + kk.id);
       return;
     }
-    v4Toast(lb + (nms.length ? ' · ' + nms.slice(0, 3).join(', ') + (nms.length > 3 ? ' 외' : '') : '') + ' ›', (function(nm){ return function(){ v4GoFeedByName(nm); }; })(nms[0]), 2600, 'k:' + kk.id);
+    v4ToastNow(lb + (nms.length ? ' · ' + nms.slice(0, 3).join(', ') + (nms.length > 3 ? ' 외' : '') : '') + ' ›', (function(nm){ return function(){ v4GoFeedByName(nm); }; })(nms[0]), 4000, 'k:' + kk.id);
   }
   function v4PlotInfo(slot){
     var rec = v36RecOf(slot), day = v36DayOf(rec);
@@ -412,7 +412,7 @@
   function v4PlotToast(slot){   // 톡 한 바로 그 칸의 안내 — 누르면 그 칸에 심기·물주기
     var inf = v4PlotInfo(slot);
     V4.lastNear = 'plot:' + slot.id;
-    v4ToastNow(inf.label, function(){ v4PlotTap(slot, v4PlotInfo(slot).act); }, 8000, 'plot:' + slot.id);
+    v4ToastNow(inf.label, function(){ v4PlotTap(slot, v4PlotInfo(slot).act); }, 4000, 'plot:' + slot.id);
   }
   function v4PlotGo(slot){   // 밭을 톡 → 그 칸 앞까지 걸어가서 안내를 띄운다
     if (v4FeedIsOpen() || !S.human) return;
@@ -432,7 +432,7 @@
     if (v4WorkBusy() && slot && Movement.work.state().active === act + ':' + slot.id) return;   // 3차 모션: 같은 칸 연타 = 하던 작업 계속
     if (S.strolling){   // v4.20: 산책 중에도 강아지·목줄 맨 채 같이 가서 꽃 심기·물주기·수확 → 다시 산책
       var sp0 = null; try { sp0 = v4NearestPlotStand(slot); } catch (eP0) {}
-      if (sp0){ try { v4StrollDetourGo('plot', { slot: slot, act: act }, sp0.x, sp0.z); v4Toast('같이 가서 할게요', null, 1600, 'plotgo', true); } catch (eP1) {} }
+      if (sp0){ try { v4StrollDetourGo('plot', { slot: slot, act: act }, sp0.x, sp0.z); v4ToastNow('같이 가서 할게요', null, 4000, 'plotgo', true); } catch (eP1) {} }
       return;
     }
     v4EscortCancelEarly('plot');   // 14차 ①
@@ -521,7 +521,7 @@
     if (best){
       if (best.key !== V4.lastNear){
         V4.lastNear = best.key;
-        v4Toast(best.text, best.fn, 2500, best.key);
+        v4ToastAuto(best.text, best.fn, 2500, best.key);
       }
     } else {
       V4.lastNear = '';
