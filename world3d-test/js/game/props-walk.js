@@ -59,7 +59,6 @@
       if (P2.ready && pickInteractive(e.clientX, e.clientY)) return;   // v3.1: 밭·똥·강아지 탭 상호작용
       try { v37CloseTransient(); } catch (eTr) {}   // v3.8 (#71/#70): 빈 땅 탭 → ↻·통합바·팝업 즉시 숨김
       var gp = screenToGround(e.clientX, e.clientY);
-      if (gp) v4EscortCancelEarly('tap');   // 14차 ①
       if (gp){ var tw = startTapWalk(gp.x, gp.z); if (tw){ try { v4TapFxAt(isFinite(tw.x) ? tw.x : gp.x, isFinite(tw.z) ? tw.z : gp.z); } catch (eTfx) {} } }   // 9차 ⑤: 실제로 걸어가기 시작했을 때만
     }
     el.addEventListener('pointerup', endPointer);

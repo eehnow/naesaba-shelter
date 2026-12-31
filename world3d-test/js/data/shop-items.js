@@ -19,7 +19,7 @@
   var V4_WEAR_PRICE = { volunteer_vest: 100, shorts_tee: 250, leggings: 450, trackpants: 450, navy_sweat: 500, overalls: 700, overalls_tee: 800, quilted_vest: 700, cardigan: 500, shirt_slacks: 800,
     raincoat: 30000, coverall: 30000, kimjang_vest: 10000, puffer: 140000, dress: 60000 };   // 하늘색 후드티 = 기본(무료) · 같은 옷은 한 번 사면 여·남 함께
 
-  var V4_GIVE_PRICE = { food_bowl: 100, water_bowl: 100, rope_toy: 50, prop_feed_bag: 400, treat_bag: 60, prop_donut_bed: 200, prop_toy_basket: 150, prop_bowl_stand: 350, snowman: 100, prop_hose_reel: 650, prop_blue_tank: 400, prop_wood_bench: 1500, prop_cat_tower: 1700 };
+  var V4_GIVE_PRICE = { food_bowl: 100, water_bowl: 100, rope_toy: 50, prop_feed_bag: 400, prop_donut_bed: 200, prop_toy_basket: 150, prop_bowl_stand: 350, snowman: 100, prop_hose_reel: 650, prop_blue_tank: 400, prop_wood_bench: 1500, prop_cat_tower: 1700 };
 
   var V4_PET_PRICE = { dog: 500, cat: 500, pet_raincoat: 170, pet_jersey: 150, pet_flower_collar: 100, pet_check_knit: 170, pet_winter_coat: 300 };   // 입양비 · 펫 옷 (진짜 게임은 서버 목록 값이 정본 — 테스트 페이지에서만 덮어쓴다)
 
@@ -30,7 +30,7 @@
   /* ---------- 84: 후원품(오브제) 탭 목록 ---------- */
   var V4_DONATE_DEF = [
     ['prop_wood_bench', '야외 나무 벤치'], ['prop_cat_tower', '미니 캣타워'], ['prop_donut_bed', '도넛 방석'],
-    ['prop_bowl_stand', '2구 밥·물그릇 스탠드'], ['prop_feed_bag', '사료 포대'], ['treat_bag', '간식 한 봉지'], ['prop_blue_tank', '파란 대형 물통'],
+    ['prop_bowl_stand', '2구 밥·물그릇 스탠드'], ['prop_feed_bag', '사료 포대'], ['prop_blue_tank', '파란 대형 물통'],
     ['prop_hose_reel', '정원 호스 릴'], ['prop_toy_basket', '장난감 바구니'], ['snowman', '눈사람'],
     ['food_bowl', '밥그릇'], ['water_bowl', '물그릇'], ['rope_toy', '로프토이']
   ];
