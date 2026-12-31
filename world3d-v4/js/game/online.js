@@ -174,7 +174,7 @@
   function acctDevId(){
     try { var k = 'naesaba_v4_acct_dev', v = sessionStorage.getItem(k); if (!v){ v = 'd' + Math.random().toString(36).slice(2) + Date.now().toString(36); sessionStorage.setItem(k, v); } return v; } catch (e) { return 'd0'; }
   }
-  function acctSt(){ if (!NET.ACCT) NET.ACCT = { dev: acctDevId(), moveTs: 0, lastPos: null, lastOut: '', lastSlots: '', lastProf: '', lastHello: 0 }; return NET.ACCT; }
+  function acctSt(){ if (!NET.ACCT) NET.ACCT = { dev: acctDevId(), moveTs: 0, lastPos: null, lastOut: '', lastSlots: '', lastProf: '', lastHello: 0, remote: null, remoteAt: 0, lastPeerSent: 0 }; return NET.ACCT; }
   function acctSend(msg){
     try {
       if (!NET.loggedIn || !NET.user || !CHAT_RT.ws || CHAT_RT.ws.readyState !== 1) return;
@@ -231,15 +231,45 @@
       if (S.tapActive || S.strolling) return;   // 이 기기가 직접 조작 중이면 그쪽 우선
       if (typeof msg.x !== 'number' || typeof msg.z !== 'number' || !isFinite(msg.x) || !isFinite(msg.z)) return;
       A.moveTs = msg.moveTs || Date.now();
-      S.human.root.position.x = msg.x; S.human.root.position.z = msg.z;
-      if (typeof msg.y === 'number') S.human.root.rotation.y = msg.y;
-      if (MOVE_ON && window.Movement){ try { Movement.teleport('human', msg.x, msg.z, typeof msg.y === 'number' ? msg.y : S.human.root.rotation.y); } catch (e) {} }
+      A.remote = { x: msg.x, z: msg.z, yaw: typeof msg.y === 'number' ? msg.y : null };
+      A.remoteAt = Date.now();
       A.lastPos = { x: msg.x, z: msg.z, y: typeof msg.y === 'number' ? msg.y : 0 };
+    } catch (e) {}
+  }
+  /* 같은 계정 다른 기기 위치로 부드럽게 따라간다 (순간이동 방지) */
+  function acctInterp(dt){
+    try {
+      var A = NET.ACCT, T = A && A.remote; if (!T || !S.human || !S.human.root) return;
+      var dtt = Math.max(0, Math.min(0.05, dt || 0.033)), H = S.human.root;
+      var dx = T.x - H.position.x, dz = T.z - H.position.z, d = Math.hypot(dx, dz);
+      if (d < 0.012){ A.remote = null; return; }
+      var k = 1 - Math.exp(-dtt * 10); if (d > 5) k = 1;
+      var nx = H.position.x + dx * k, nz = H.position.z + dz * k;
+      H.position.x = nx; H.position.z = nz;
+      if (T.yaw != null){ var diff = T.yaw - H.rotation.y; diff = ((diff + Math.PI * 3) % (Math.PI * 2)) - Math.PI; H.rotation.y += diff * Math.min(1, dtt * 10); }
+      if (MOVE_ON && window.Movement){ try { Movement.teleport('human', nx, nz, H.rotation.y); } catch (e) {} }
+    } catch (e) {}
+  }
+  function peerBroadcastApply(msg){
+    try {
+      if (!NET.loggedIn || !msg || !msg.uid || msg.uid === (NET.user && NET.user.id)) return;
+      if (msg.dev && msg.dev === acctSt().dev) return;
+      var ts = msg.ts || Date.now(); if (Date.now() - ts > 15000) return;
+      if (typeof msg.x !== 'number' || typeof msg.z !== 'number' || !isFinite(msg.x) || !isFinite(msg.z)) return;
+      var id = String(msg.uid), p = NET.peers[id];
+      if (!p){
+        NET.peers[id] = { uid: id, nickname: String(msg.nick || '봉사자'), level: msg.level || 1, x: msg.x, z: msg.z, tx: msg.x, tz: msg.z, yaw: msg.y || 0, root: null, ch: null, loading: true, lastSeen: ts, state: msg.st || 'idle', pet: null, petId: '', petEquip: null, tag: null };
+        p = NET.peers[id]; peerLoad(id);
+      }
+      p.nickname = String(msg.nick || p.nickname); p.level = msg.level || p.level; p.lastSeen = ts; p.tx = msg.x; p.tz = msg.z; p.state = msg.st || p.state;
+      if (p.tag) p.tag.textContent = 'Lv.' + p.level + ' ' + p.nickname;
     } catch (e) {}
   }
   function acctApply(msg){
     try {
-      if (!msg || !NET.user || msg.uid !== NET.user.id) return;
+      if (!msg) return;
+      if (msg.t === 'peer'){ peerBroadcastApply(msg); return; }
+      if (!NET.user || msg.uid !== NET.user.id) return;
       var A = acctSt(); if (msg.dev === A.dev) return;
       if (msg.ts && Math.abs(Date.now() - msg.ts) > 15000) return;
       if (msg.t === 'pos'){ acctApplyPos(msg); }
@@ -260,11 +290,6 @@
     try {
       if (!NET.loggedIn || !NET.user || !CHAT_RT.ws || CHAT_RT.ws.readyState !== 1) return;
       var A = acctSt(), now = Date.now();
-      if (typeof S !== 'undefined' && S.human && S.human.root){
-        var H = S.human.root, p = { x: +H.position.x.toFixed(2), z: +H.position.z.toFixed(2), y: +H.rotation.y.toFixed(3) };
-        var moved = !A.lastPos || Math.hypot(p.x - A.lastPos.x, p.z - A.lastPos.z) > 0.015 || Math.abs(p.y - A.lastPos.y) > 0.06;
-        if (moved){ A.lastPos = p; A.moveTs = now; acctSend({ t: 'pos', x: p.x, z: p.z, y: p.y, moveTs: now }); }
-      }
       if (typeof V37 !== 'undefined'){
         var out = V37.outfit + '|' + V37.gender;
         if (out !== A.lastOut){ A.lastOut = out; acctSend({ t: 'outfit', o: V37.outfit, g: V37.gender }); }
@@ -280,12 +305,28 @@
       } catch (eS) {}
     } catch (e) {}
   }
+  function acctPosTick(){
+    try {
+      if (!NET.loggedIn || !NET.user || !CHAT_RT.ws || CHAT_RT.ws.readyState !== 1) return;
+      var A = acctSt(), now = Date.now();
+      if (A.remote) return;   // 다른 기기 따라가는 중 = 내 위치를 되보내지 않는다
+      if (!S || !S.human || !S.human.root) return;
+      var H = S.human.root, p = { x: +H.position.x.toFixed(2), z: +H.position.z.toFixed(2), y: +H.rotation.y.toFixed(3) };
+      var moved = !A.lastPos || Math.hypot(p.x - A.lastPos.x, p.z - A.lastPos.z) > 0.012 || Math.abs(p.y - A.lastPos.y) > 0.05;
+      if (moved){ A.lastPos = p; A.moveTs = now; acctSend({ t: 'pos', x: p.x, z: p.z, y: p.y, moveTs: now }); }
+      if (moved || now - (A.lastPeerSent || 0) > 2000){
+        A.lastPeerSent = now;
+        acctSend({ t: 'peer', x: p.x, z: p.z, y: p.y, nick: (NET.profile && NET.profile.nickname) || '', level: P2.level || 1, st: S.strolling ? 'stroll' : (S.tapActive ? 'walk' : 'idle') });
+      }
+    } catch (e) {}
+  }
   function startRealtime(){
     if (NET.rtStarted || !NET.loggedIn) return;
     NET.rtStarted = true;
     try { v36PropsStart(); } catch (ePS) {}
     setInterval(function(){ if (!document.hidden){ presPoll(); } }, 10000);
     setInterval(function(){ if (!document.hidden) acctTick(); }, 650);
+    setInterval(function(){ if (!document.hidden) acctPosTick(); }, 120);
     /* v4.25 (2026-12-29): 채팅은 실시간(Realtime)으로 새 글만 즉시 받는다. 10초마다 20개를 통째로 다시 받던 것을 없앴다.
        대비책: 실시간이 붙어 있으면 60초, 끊겼으면 15초마다 '새 글만' 확인 (보통 빈 응답이라 거의 0 바이트). */
     setInterval(function(){ if (document.hidden) return; var gap = CHAT_RT.ok ? 60000 : 15000; if (Date.now() - (NET.chatPolledAt || 0) >= gap) chatPoll(); }, 5000);
