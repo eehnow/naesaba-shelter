@@ -10,15 +10,13 @@
      따로 켜고 끄는 값이 없으므로 어떻게 닫아도 멈춘 채로 남지 않는다 · 산책 시간도 그동안은 세지 않는다 */
   function v4WalkHeld(){ return MOVE_ON && V4PICK.on && v4WalkActive(); }
   function v4WalkToggle(){
-    /* [산책] 한 번 = 최근 산책 못 한 아이 한 마리와 바로 산책 · 산책 중에 다시 누르면 안내만 (끝은 V4WALKT 타이머가 알아서) */
-    if (v4WalkActive()){ try { v4Toast((v4CareWalkingName() || '아이') + ' 산책 중이에요 — 다 돌면 알아서 집에 데려다줘요', null, 2000, 'walking'); } catch (eWt) {} return true; }
-    v4GardenRunStop();
-    if (typeof v4HardBusy === 'function' && v4HardBusy()){ try { v4Toast('지금은 다른 동작 중이에요 — 잠시 뒤 다시 눌러 주세요', null, 1800, 'walkbusy'); } catch (e0) {} return false; }
-    var ok = false; try { ok = v4CareRandomWalk(); } catch (e1) {}
+    /* 발바닥 = '우리 아이 고르기' 탭 열기 (산책은 고른 뒤 버튼으로 시작) */
+    try { v4OpenWalkSheet(); } catch (eW) {}
     v4SyncWalkBtn();
-    return ok;
+    return true;
   }
   function v4WalkAutoTick(now){
+    try { v4WalkQueueTick(now); } catch (eWq) {}   /* 산책 대기열 — 한 마리 끝나면 다음 아이 자동 출발 */
     if (!S.strolling) V4WALKT.hi = false;
     else if (!V4WALKT.hi && ESCORT.guest && ESCORT.guest.ready && !V4PICK.on) V4WALKT.hi = (V4ACT.on && V4ACT.src !== v4WalkBtns) || v4WalkAct();   // 함께 걷기 시작하면 할 수 있는 행동을 한 번 보여 준다
     if (!S.strolling && !(MOVE_ON && ESCORT.phase === 'out')){ V4WALKT.ms = 0; V4WALKT.last = 0; return; }   // 3차 모션: 견사에서 만난 순간부터 산책 시간

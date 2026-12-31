@@ -1,28 +1,23 @@
 /* world3d-v4 · activity/care-machine.js
-   1단계 모듈 분리 ①+② — 산책·낮잠 대기열의 순수 상태 머신.
+   1단계 모듈 분리 ①+② — 산책 대기열의 순수 상태 머신 (산책 전용 · 낮잠 제거).
    · DOM · toast · fetch · 타이머 없음. 넘겨받은 state(ST.data) 객체만 읽고 쓴다.
    · 저장 형식 v:1 유지 · 새 필드는 추가만 한다.
    · 노출 API: list · get · find · start · tick · claim · complete · reward
-     (+ completeWalk · pendingRewards · canNap · consumeNap · walkedAt · markWalked · wasWalked · careLeft · fmt · ensure)
-   ── ② 커밋에서 바뀐 규칙 ──
-     · 산책 완료(3D 산책 종료 또는 대기열 '보상 받기')는 walkId + status + completedAt 으로 한 번만 기록 → 낮잠 1회 권한 지급
-     · 보상은 walkId 기준 장부(care.rewarded)로 멱등 — 강제 종료/재시도에도 중복 지급 0 · 쿨타임에 막힌 건도 기록해 재시도 0
-     · 낮잠 시작은 아이 ID 기준 낮잠 권한(napLeft)을 1 소모 — 산책 전 거부 · 완료 후 1회 허용 · 두 번째 거부
-   ── 1단계 대개편 (AFK 방치 3축: 산책·청소·농사) 추가 ──
-     · autoSettle: 시간칸(날짜+시간칸+dogs.id+행동) 기반 멱등 자동 정산 + 대기열에 다 된 항목 자동 수령(쿨타임 거절로 버려지지 않음)
+     (+ completeWalk · pendingRewards · walkedAt · markWalked · wasWalked · careLeft · fmt · ensure)
+   ── 2026-12-31 산책 개편 ──
+     · 산책 1회 = 2분(실제 시간) · 대기열 최대 10마리 · 한 번에 한 마리씩
+     · 보상은 walkId 기준 장부(care.rewarded)로 멱등 — 완료 1회당 +2 코인/+2 경험치 (1시간 쿨타임 삭제)
+     · 낮잠(worldview · 권한 · 대기열 · 버튼) 완전 삭제 — 예전 저장에 남은 낮잠 항목은 autoSettle 이 한 번 수령하고 사라짐
+   ── 1단계 대개편 (AFK 방치 3축: 산책·청소·농사) 유지 ──
+     · autoSettle: 시간칸(날짜+시간칸+dogs.id+행동) 기반 멱등 자동 정산 + 대기열에 다 된 항목 자동 수령
      · 하루 상한(DAILY_HOURS) · 최대 24시간 되돌아보기 · away- 접두/입양/별이 된 아이 제외 · Trot 등 별도
-     · clampClock: 미래 walkLast/타임스탬프를 now 로 clamp (폰 시계 되돌리기로 25시간 잠김 0)
-     · compactRewarded: care.rewarded 무한 누적 방지 (최근 KEEP_DAYS 일만 보존 + 하드 상한)
-     · bundle / claimBundle: 복귀 선물 바구니(미수령 정산 누적 → 한 번에 수령) */
+     · clampClock: 미래 walkLast/타임스탬프를 now 로 clamp (폰 시계 되돌리기 방어)
+     · compactRewarded: care.rewarded 무한 누적 방지 · bundle / claimBundle: 복귀 선물 바구니 */
 (function (root) {
   'use strict';
 
-  var WALK_MS = 60 * 60 * 1000;
-  var NAP_MS = 3 * 60 * 60 * 1000;
-  var WALK_CD = 60 * 60 * 1000;
-  var NAP_CD = 3 * 60 * 60 * 1000;
-  var MAX_QUEUE = 3;
-  var MAX_NAP_CREDITS = 3;
+  var WALK_MS = 2 * 60 * 1000;   /* 산책 1회 = 2분 (실제 시간 기준 — 앱을 꺼도 이어서 셈) */
+  var MAX_QUEUE = 10;
   var MILESTONES = [50, 100, 200, 300];
   /* 1단계 대개편 · AFK 방치 3축 자동 정산 상수 (내부 전용 — UI 에 숫자·타이머 노출 0) */
   var AUTO = {
@@ -122,62 +117,24 @@
 
   function wasWalked(state, info) { return !!walkedRecord(state, info); }
 
-  function canNap(state, info) {
-    var r = walkedRecord(state, info);
-    return !!(r && r.rec && (r.rec.napLeft || 0) > 0);
-  }
-
-  /* 낮잠 1회 권한 소모 — 산책 1회 완료당 1회.
-     옛 세이브에서 이전된 항목(legacy:true)은 같은 완료 시각(at)을 가진 아이ID·이름 중복 키를 함께 소모한다. */
-  function consumeNap(state, info, now) {
-    var c = ensure(state);
-    var t = tnow(now);
-    var r = walkedRecord(state, info);
-    if (!r || !r.rec || !((r.rec.napLeft || 0) > 0)) return { ok: false, reason: 'nap_locked' };
-    if (r.rec.legacy) {
-      var at = r.rec.at;
-      Object.keys(c.walked).forEach(function (k) {
-        var x = c.walked[k];
-        if (x && x.legacy && x.at === at) x.napLeft = 0;
-      });
-    } else {
-      r.rec.napLeft = (r.rec.napLeft || 0) - 1;
-    }
-    r.rec.lastNapAt = t;
-    return { ok: true, key: r.key };
-  }
-
-  /* ---------- 시작 ---------- */
+  /* ---------- 시작 (산책 전용) ---------- */
   function start(state, kind, info, now) {
     info = info || {};
-    kind = (kind === 'nap') ? 'nap' : 'walk';
     var t = tnow(now);
     var nm = String(info.name || '').trim() || '아이';
     var dogKey = String(info.dogId || nm).trim();
     var cur = find(state, dogKey, nm);
-    if (cur) {
-      if (cur.kind === kind) return { ok: true, existing: true, entry: cur, reason: 'existing' };
-      return { ok: false, reason: 'busy', other: cur, name: nm };
-    }
-    if (kind === 'nap' && !canNap(state, { dogId: dogKey, name: nm })) {
-      return { ok: false, reason: 'nap_locked', name: nm };
-    }
+    if (cur) return { ok: true, existing: true, entry: cur, reason: 'existing' };   /* 이미 대기/산책 중인 아이 중복 등록 차단 */
     var q = list(state);
     if (q.length >= MAX_QUEUE) return { ok: false, reason: 'full', name: nm };
     var id = 'q' + t.toString(36) + '_' + (q.length + 1);
-    var walkId = (kind === 'walk') ? ('w:' + id) : '';
-    var e = { id: id, kind: kind, dogId: dogKey, name: nm, room: String(info.room || ''),
-      start_at: t, ready_at: t + (kind === 'nap' ? NAP_MS : WALK_MS), notified: false,
+    var walkId = 'w:' + id;
+    var e = { id: id, kind: 'walk', dogId: dogKey, name: nm, room: String(info.room || ''),
+      start_at: t, ready_at: t + WALK_MS, notified: false,
       walkId: walkId, status: 'queued', completedAt: 0 };   /* ② walkId + status + completedAt */
-    if (kind === 'nap') {
-      var cn = consumeNap(state, { dogId: dogKey, name: nm }, t);
-      if (!cn.ok) return { ok: false, reason: 'nap_locked', name: nm };
-    }
     q.push(e);
-    if (kind === 'walk') {
-      ensure(state).walkLog[walkId] = { walkId: walkId, kind: 'walk', dogId: dogKey, name: nm, room: e.room,
-        status: 'queued', startedAt: t, readyAt: e.ready_at, completedAt: 0, napCredited: false, reward: null };
-    }
+    ensure(state).walkLog[walkId] = { walkId: walkId, kind: 'walk', dogId: dogKey, name: nm, room: e.room,
+      status: 'queued', startedAt: t, readyAt: e.ready_at, completedAt: 0, reward: null };
     return { ok: true, entry: e, reason: 'started' };
   }
 
@@ -204,8 +161,8 @@
   }
 
   /* ---------- 산책 완료 이벤트 (walkId + status + completedAt) ----------
-     · 상태 전이 queued → completed 는 딱 1번만 (이미 completed 면 already:true, 낮잠 권한 재지급 0)
-     · 완료 1회당 care.walked[아이ID].napLeft +1 (최대 3) · care.walkedAt[아이ID] = completedAt 미러 */
+     · 상태 전이 queued → completed 는 딱 1번만 (이미 completed 면 already:true, 재지급 0)
+     · 완료 1회당 care.walkedAt[아이ID] = completedAt 미러 (최근 산책 순서 — 추천용) */
   function completeWalk(state, ref, now) {
     var c = ensure(state), t = tnow(now);
     ref = ref || {};
@@ -236,25 +193,15 @@
     var rec = existing || { walkId: walkId, kind: 'walk', dogId: dogKey, name: nm,
       room: (hit && hit.room) || String(ref.room || ''), status: 'queued',
       startedAt: hit ? hit.start_at : t, readyAt: hit ? hit.ready_at : 0,
-      completedAt: 0, napCredited: false, reward: null };
+      completedAt: 0, reward: null };
     c.walkLog[walkId] = rec;
     rec.status = 'completed'; rec.completedAt = t;
     rec.dogId = dogKey;
     if (nm) rec.name = nm;
     if (hit && idx >= 0) q.splice(idx, 1);
     if (hit) { hit.status = 'completed'; hit.completedAt = t; }
-    var credited = false;
-    if (!rec.napCredited && rec.dogId) {
-      var w = c.walked[rec.dogId];
-      if (!isObj(w)) w = { at: t, walkId: walkId, napLeft: 0 };
-      w.at = t; w.walkId = walkId; w.legacy = false;
-      w.napLeft = Math.min(MAX_NAP_CREDITS, (w.napLeft || 0) + 1);
-      c.walked[rec.dogId] = w;
-      rec.napCredited = true;
-      credited = true;
-    }
-    if (rec.dogId) c.walkedAt[rec.dogId] = t;
-    return { ok: true, completed: true, already: false, removed: !!hit, entry: hit, walkId: walkId, dogId: rec.dogId, name: rec.name, credited: credited };
+    if (rec.dogId) c.walkedAt[rec.dogId] = t;   /* 최근 산책 기록 — 추천용으로 유지 */
+    return { ok: true, completed: true, already: false, removed: !!hit, entry: hit, walkId: walkId, dogId: rec.dogId, name: rec.name };
   }
 
   /* 기존 이름 호환: complete(state, nameOrK, now) → completeWalk */
@@ -277,68 +224,46 @@
     return out;
   }
 
-  /* ---------- 쿨타임 ---------- */
-  function careLeft(state, kind, now) {
-    var c = ensure(state);
-    var t = tnow(now);
-    var last = kind === 'walk' ? c.walkLast : c.napLast;
-    if (typeof last === 'number' && last > t) last = t;   /* 1단계 대개편: 시계 되돌림 방어 — 미래 시각은 now 로 clamp */
-    var used = kind === 'walk' ? c.walkUsed : c.napUsed;
-    var cd = kind === 'walk' ? WALK_CD : NAP_CD;
-    if (!used) return 0;                      // 가입 첫날 1회 체험 — 첫 쿨타임만 0
-    return Math.max(0, cd - (t - last));
-  }
+  /* ---------- 쿨타임 (산책 쿨타임 삭제 — 항상 0) ---------- */
+  function careLeft() { return 0; }
 
   /* ---------- 보상 (멱등 장부 care.rewarded[walkId]) ----------
-     산책: 1시간 쿨타임 · +1 동전 / +2 경험치 · 50/100/200/300 마일스톤.
-     낮잠: 쿨타임 없이 +1 동전 / +1 경험치 (기존 v4NapHarvest 와 동일하게 상태 필드는 건드리지 않음). */
+     산책: 완료 1회당 +2 동전 / +2 경험치 · 50/100/200/300 마일스톤 · 쿨타임 없음 */
   function reward(state, kind, opts, now) {
     opts = opts || {};
     var c = ensure(state);
     var t = tnow(now);
-    if (kind === 'walk') {
-      var nm = opts.name || '';
-      var walkId = String(opts.walkId || '');
-      if (!walkId && nm) {
-        var pend = null;
-        Object.keys(c.walkLog).forEach(function (id) {
-          var r = c.walkLog[id];
-          if (r && r.status === 'completed' && !r.reward && r.name === nm) {
-            if (!pend || (r.completedAt || 0) >= (pend.completedAt || 0)) pend = r;
-          }
-        });
-        if (pend) walkId = pend.walkId;
-      }
-      if (!walkId && opts.id) walkId = String(opts.id);
-      if (walkId && c.rewarded[walkId]) {
-        var prev = c.rewarded[walkId];
-        return { granted: false, duplicate: true, alreadyGranted: !!prev.granted, coin: 0, exp: 0, at: t, walkId: walkId };
-      }
-      var left = careLeft(state, 'walk', t);
-      var rec = null;
-      if (walkId) {
-        rec = c.walkLog[walkId];
-        if (!rec) rec = c.walkLog[walkId] = { walkId: walkId, kind: 'walk', dogId: String(opts.dogId || ''), name: nm, room: '', status: 'completed', startedAt: t, readyAt: 0, completedAt: t, napCredited: false, reward: null };
-      }
-      if (left > 0) {
-        if (walkId) c.rewarded[walkId] = { granted: false, reason: 'cooldown', left: left, at: t };
-        if (rec) rec.reward = { granted: false, reason: 'cooldown', at: t };
-        return { granted: false, left: left, at: t, walkId: walkId };
-      }
-      c.walkUsed = (c.walkUsed || 0) + 1; c.walkLast = t; c.walks = (c.walks || 0) + 1;
-      var n = c.walks, milestone = null;
-      if (MILESTONES.indexOf(n) >= 0 && (c.shared || []).indexOf(n) < 0) {
-        c.shared = (c.shared || []).concat([n]);
-        milestone = n;
-      }
-      if (walkId) c.rewarded[walkId] = { granted: true, coin: 1, exp: 2, walks: n, milestone: milestone, at: t };
-      if (rec) rec.reward = { granted: true, coin: 1, exp: 2, walks: n, at: t };
-      return { granted: true, coin: 1, exp: 2, walks: n, milestone: milestone, at: t, walkId: walkId };
+    var nm = opts.name || '';
+    var walkId = String(opts.walkId || '');
+    if (!walkId && nm) {
+      var pend = null;
+      Object.keys(c.walkLog).forEach(function (id) {
+        var r = c.walkLog[id];
+        if (r && r.status === 'completed' && !r.reward && r.name === nm) {
+          if (!pend || (r.completedAt || 0) >= (pend.completedAt || 0)) pend = r;
+        }
+      });
+      if (pend) walkId = pend.walkId;
     }
-    var nid = String(opts.id || opts.walkId || '');
-    if (nid && c.rewarded[nid]) return { granted: false, duplicate: true, alreadyGranted: true, coin: 0, exp: 0, at: t };
-    if (nid) c.rewarded[nid] = { granted: true, coin: 1, exp: 1, at: t };
-    return { granted: true, coin: 1, exp: 1, at: t };
+    if (!walkId && opts.id) walkId = String(opts.id);
+    if (walkId && c.rewarded[walkId]) {
+      var prev = c.rewarded[walkId];
+      return { granted: false, duplicate: true, alreadyGranted: !!prev.granted, coin: 0, exp: 0, at: t, walkId: walkId };
+    }
+    var rec = null;
+    if (walkId) {
+      rec = c.walkLog[walkId];
+      if (!rec) rec = c.walkLog[walkId] = { walkId: walkId, kind: 'walk', dogId: String(opts.dogId || ''), name: nm, room: '', status: 'completed', startedAt: t, readyAt: 0, completedAt: t, reward: null };
+    }
+    c.walkUsed = (c.walkUsed || 0) + 1; c.walkLast = t; c.walks = (c.walks || 0) + 1;
+    var n = c.walks, milestone = null;
+    if (MILESTONES.indexOf(n) >= 0 && (c.shared || []).indexOf(n) < 0) {
+      c.shared = (c.shared || []).concat([n]);
+      milestone = n;
+    }
+    if (walkId) c.rewarded[walkId] = { granted: true, coin: 2, exp: 2, walks: n, milestone: milestone, at: t };
+    if (rec) rec.reward = { granted: true, coin: 2, exp: 2, walks: n, at: t };
+    return { granted: true, coin: 2, exp: 2, walks: n, milestone: milestone, at: t, walkId: walkId };
   }
 
   /* ============================================================
@@ -349,13 +274,11 @@
     var c = ensure(state), t = tnow(now), changed = false;
     function cv(v){ return (typeof v === 'number' && v > t) ? t : v; }
     if (typeof c.walkLast === 'number' && c.walkLast > t){ c.walkLast = t; changed = true; }
-    if (typeof c.napLast === 'number' && c.napLast > t){ c.napLast = t; changed = true; }
     if (isObj(c.auto) && typeof c.auto.last === 'number' && c.auto.last > t){ c.auto.last = t; changed = true; }
     Object.keys(c.walkedAt || {}).forEach(function (k){ if (typeof c.walkedAt[k] === 'number' && c.walkedAt[k] > t){ c.walkedAt[k] = t; changed = true; } });
     Object.keys(c.walked || {}).forEach(function (k){
       var w = c.walked[k]; if (!isObj(w)) return;
       if (typeof w.at === 'number' && w.at > t){ w.at = t; changed = true; }
-      if (typeof w.lastNapAt === 'number' && w.lastNapAt > t){ w.lastNapAt = t; changed = true; }
     });
     Object.keys(c.walkLog || {}).forEach(function (k){
       var r = c.walkLog[k]; if (!isObj(r)) return;
@@ -365,9 +288,8 @@
     });
     (c.queue || []).forEach(function (e){
       if (!isObj(e)) return;
-      var dur = (e.kind === 'nap') ? NAP_MS : WALK_MS;
       if (typeof e.start_at === 'number' && e.start_at > t){ var d = e.start_at - t; e.start_at = t; if (typeof e.ready_at === 'number') e.ready_at -= d; changed = true; }
-      if (typeof e.ready_at === 'number' && e.start_at && e.ready_at > e.start_at + dur){ e.ready_at = e.start_at + dur; changed = true; }
+      if (typeof e.ready_at === 'number' && e.start_at && e.ready_at > e.start_at + WALK_MS){ e.ready_at = e.start_at + WALK_MS; changed = true; }
     });
     return changed;
   }
@@ -520,12 +442,12 @@
   }
 
   root.W3DCareMachine = {
-    WALK_MS: WALK_MS, NAP_MS: NAP_MS, WALK_CD: WALK_CD, NAP_CD: NAP_CD, MAX_QUEUE: MAX_QUEUE, MAX_NAP_CREDITS: MAX_NAP_CREDITS, MILESTONES: MILESTONES,
+    WALK_MS: WALK_MS, MAX_QUEUE: MAX_QUEUE, MILESTONES: MILESTONES,
     ensure: ensure,
     list: list, get: get, find: find,
     start: start, tick: tick, claim: claim, complete: complete, completeWalk: completeWalk, reward: reward,
     pendingRewards: pendingRewards, getWalk: getWalk,
-    walkedAt: walkedAt, markWalked: markWalked, wasWalked: wasWalked, walkedRecord: walkedRecord, canNap: canNap, consumeNap: consumeNap,
+    walkedAt: walkedAt, markWalked: markWalked, wasWalked: wasWalked, walkedRecord: walkedRecord,
     careLeft: careLeft, fmt: fmt,
     AUTO: AUTO, clampClock: clampClock, compactRewarded: compactRewarded, autoSettle: autoSettle,
     awardSlot: awardSlot, claimBundle: claimBundle, bundleHas: bundleHas, bundleAdd: bundleAdd, autoEligible: autoEligible, isAwayRoom: isAwayRoom,
