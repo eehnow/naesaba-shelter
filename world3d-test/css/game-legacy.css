@@ -1,0 +1,102 @@
+/* world3d · css/game-legacy.css — v3.5~3.7 정렬·이름표·임베드·채팅 (game.css 에서 옮김, 2027-01-01 · 동작 변경 0) */
+/* ---- v3aligncss ---- */
+  /* 2026-12-25: 버튼·칩·배지·탭 가로·세로 정중앙 정렬 (+ − × 닫기 음량 아이콘 포함 · 글자 베이스라인 쏠림 없이) */
+  .hud-pill, .b-chip, .w-item, .op-btn, .c-toggle, .acct-btn, .sc-close, .w-close, #chat .c-form button, .btn, #hud-me {
+    display: inline-flex; align-items: center; justify-content: center; text-align: center; line-height: 1;
+  }
+  .coin-ico{ display: inline-block; vertical-align: middle; }
+
+/* ---- v35css ---- */
+  /* v3.5 (2026-12-25): 견사 이름표 알약(평소 0 · 가까이/탭 시 딱 1개) + 하단 미니 카드 · 날씨 칩 */
+  #kTags{position:fixed;inset:0;z-index:7;pointer-events:none;overflow:hidden}
+  .ktag{position:absolute;left:0;top:0;display:inline-flex;align-items:center;justify-content:center;line-height:1;padding:5px 11px;border-radius:13px;background:rgba(31,42,36,.84);color:#fff;font-size:11.5px;font-weight:800;letter-spacing:-.01em;white-space:nowrap;will-change:transform;box-shadow:0 3px 9px rgba(10,16,12,.28)}
+  .ktag::after{content:'';position:absolute;left:50%;bottom:-5px;width:9px;height:9px;margin-left:-4.5px;background:rgba(31,42,36,.84);transform:rotate(45deg);border-radius:2px}
+  body.night .ktag{background:rgba(24,34,58,.9)} body.night .ktag::after{background:rgba(24,34,58,.9)}
+  #kCard{position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(14px);z-index:11;min-width:190px;max-width:calc(100vw - 24px);padding:9px 12px 10px;border-radius:16px;background:rgba(255,253,245,.97);border:1px solid rgba(255,255,255,.85);box-shadow:0 8px 24px rgba(15,25,20,.28);opacity:0;pointer-events:none;transition:opacity .2s ease,transform .2s ease;text-align:center}
+  #kCard.on{opacity:1;transform:translateX(-50%) translateY(0);pointer-events:auto}
+  #kCard .kc-h{font-size:12.5px;font-weight:800;color:#1d3327;letter-spacing:-.02em}
+  #kCard .kc-names{font-size:11.5px;color:#4a5a50;margin-top:3px;line-height:1.45;word-break:keep-all}
+  #kCard .kc-row{display:flex;gap:6px;margin-top:8px;justify-content:center}
+  #kCard .kc-btn{display:inline-flex;align-items:center;justify-content:center;line-height:1;height:30px;padding:0 12px;border-radius:15px;border:1px solid rgba(30,110,90,.28);background:#fff;color:#1e6e5a;font-family:inherit;font-size:11.5px;font-weight:800;cursor:pointer;white-space:nowrap}
+  #kCard .kc-btn.primary{background:#1e6e5a;color:#fff;border-color:transparent}
+  body.night #kCard{background:rgba(30,40,64,.95);border-color:rgba(190,208,255,.3)}
+  body.night #kCard .kc-h{color:#eef2ff} body.night #kCard .kc-names{color:#c3d0ee}
+  /* v3.5: embed(메인 홈페이지 둥근 맵 창)에서도 견사 이름표 알약 · 미니 카드는 그대로 보인다 (부모가 담당하지 않음) */
+  #hud-wx{pointer-events:none}
+  #btn-time.on{font-weight:800}
+
+/* ---- embedcss ---- */
+  /* 2026-12-25: ?embed=1 — 원래 홈페이지(index.html)의 둥근 맵 창 안에 들어갈 때의 모드.
+     남기는 것: 3D 캔버스(#stage)·#vignette·머리 위 말풍선(#bubbles)·친구 이름표(#peers)·로딩(#loading)
+     숨기는 것: 홈페이지 틀과 겹치는 상단 HUD(#hud)·하단 조작 바(#controls)·채팅 패널(#chat)·크레딧(#credit)·토스트(#toast → 부모 홈페이지 토스트로 전달)·시트(#wardrobe/#shop/#acct/#shareCard → 부모가 담당) */
+  body.embed #hud, body.embed #controls, body.embed #chat,
+  body.embed #credit, body.embed #toast,
+  body.embed #wardrobe, body.embed #shop, body.embed #acct, body.embed #shareCard { display: none !important; }
+  /* v3.4 (2026-12-25): 운영자(admin)만 embed 에서도 '운영자' 버튼·바 사용 — 일반 유저는 body.admin 이 아니라 절대 안 보인다 */
+  body.embed.admin #controls{ display:flex !important; position:fixed; left:8px; top:calc(8px + env(safe-area-inset-top)); z-index:20;
+    padding:0; background:none; flex-direction:column; align-items:flex-start; gap:6px; }
+  body.embed.admin #controls .row{ background:none; padding:0; box-shadow:none; gap:0; }
+  body.embed.admin #controls .row > *:not(#btn-operator){ display:none !important; }
+  body.embed.admin #btn-operator{ height:32px; padding:0 12px; border-radius:16px; background:rgba(24,34,58,.88); color:#fff; border:1px solid rgba(255,255,255,.35); font-size:12px; }
+  /* v3.4 (06:04 수정): embed 운영자 모드에서 #op-bar 가 일반 흐름(static)으로 화면 한가운데를 덮어
+     밥그릇·물그릇·로프토이 위 터치를 가로채던 문제 → 운영자 칩 아래 작은 띠로 fixed 배치 + 띠 자체는 포인터 통과 */
+  body.embed #op-bar{ max-width:calc(100vw - 16px); }
+  body.embed.admin #op-bar{ position:fixed; left:8px; top:calc(46px + env(safe-area-inset-top)); z-index:20; margin:0;
+    padding:5px 8px; font-size:10.5px; pointer-events:none; background:rgba(24,34,58,.78); }
+  body.embed.admin #op-bar > *{ pointer-events:auto; }
+  body.embed.admin #op-bar .op-tip{ pointer-events:none; }
+
+/* ---- v36css ---- */
+  /* v3.6 (#11·#12): 이름 상시 표시(야외 NPC·내 아바타) + 견사 가까운 8마리 이름 알약 */
+  #nTags{position:fixed;inset:0;z-index:7;pointer-events:none;overflow:hidden}
+  .kpill{position:absolute;left:0;top:0;display:inline-flex;align-items:center;justify-content:center;line-height:1;padding:2px 8px;border-radius:9px;font-size:10px;font-weight:800;letter-spacing:-.01em;white-space:nowrap;will-change:transform;color:#22352b;background:rgba(255,253,246,.9);border:1px solid rgba(30,110,90,.28);box-shadow:0 2px 6px rgba(10,16,12,.18)}
+  body.night .kpill{background:rgba(30,40,64,.9);color:#e6ecff;border-color:rgba(190,208,255,.35)}
+  /* v3.7 (#43): 옛 야외 이름표 — 배경 박스 제거 · 동글동글 12px 흰 글자 + 얇은 웜 브라운 외곽(#4A3525) */
+  /* v3.7 (#56): 이름표는 다가가거나 탭한 순간 딱 1개만 — 떨림 0% 고정 자리 깔끔한 1탭 알약 */
+  .kpill{display:inline-flex;align-items:center;justify-content:center;line-height:1;padding:4px 11px!important;border-radius:13px!important;background:rgba(255,253,246,.94)!important;border:1px solid rgba(30,110,90,.30)!important;box-shadow:0 2px 8px rgba(10,16,12,.22)!important;color:#22352b!important;font-size:11.5px!important;font-weight:800!important;letter-spacing:-.01em!important;text-shadow:none!important}
+  .kpill::after{content:'';position:absolute;left:50%;bottom:-5px;width:9px;height:9px;margin-left:-4.5px;background:rgba(255,253,246,.94);border-right:1px solid rgba(30,110,90,.30);border-bottom:1px solid rgba(30,110,90,.30);transform:rotate(45deg);border-radius:2px}
+  body.night .kpill{background:rgba(36,48,74,.9)!important;border-color:rgba(190,208,255,.4)!important;color:#eef2ff!important}
+  body.night .kpill::after{background:rgba(36,48,74,.9);border-color:rgba(190,208,255,.4)}
+  /* v3.7 (#46): 풀스크린 CSS 필터(#stage canvas filter) 삭제 — M4 Pro 팬 발열 P0 원인 제거. 톤 보정은 #40 동물·오브제 머티리얼만 */
+  /* v3.7 (#55): 방·건물 라벨 — 평소 0개 → 가까이 가거나 탭할 때만 화면 하단 중앙 은은한 1줄 토스트 */
+  #roomToast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translate(-50%,6px);z-index:12;padding:8px 16px;border-radius:999px;background:rgba(255,252,245,.74);border:1px solid rgba(255,255,255,.82);box-shadow:0 3px 12px rgba(20,28,22,.14);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:#3d362a;font-size:12.5px;font-weight:800;letter-spacing:-.01em;white-space:nowrap;max-width:calc(100vw - 28px);overflow:hidden;text-overflow:ellipsis;opacity:0;pointer-events:none;transition:opacity .18s ease,transform .18s ease}
+  #roomToast.on{opacity:1;transform:translate(-50%,0)}
+  body.night #roomToast{background:rgba(30,40,64,.78);border-color:rgba(190,208,255,.3);color:#eef2ff}
+  body.embed #roomToast{bottom:calc(54px + env(safe-area-inset-bottom))}
+  /* v3.7 (#57): 소품 롱프레스 이동 중 옆에 뜨는 ↻ 90° 회전 버튼 */
+  #opRotBtn{position:fixed;left:0;top:0;z-index:70;display:none;align-items:center;justify-content:center;width:48px;height:48px;padding:0;border-radius:50%;border:1px solid rgba(255,255,255,.75);background:rgba(30,110,90,.95);color:#fff;font-family:inherit;font-size:22px;font-weight:800;line-height:1;box-shadow:0 5px 16px rgba(10,20,16,.35);cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+  #opRotBtn.on{display:inline-flex}
+  #opRotBtn:active{transform:scale(.94)}
+  /* v3.7 (#52): 실시간 채팅 — 밤/낮 무관 밝은 아이보리 유리 + 진한 차콜 글씨 · PC(≥900px) 크기 확대 */
+  #chat{background:rgba(255,252,245,.82)!important;border-color:rgba(255,255,255,.88)!important;color:#2f2c26!important;-webkit-backdrop-filter:blur(10px) saturate(1.1)!important;backdrop-filter:blur(10px) saturate(1.1)!important;box-shadow:0 5px 18px rgba(40,36,24,.18)!important}
+  body.night #chat{background:rgba(255,252,245,.82)!important;border-color:rgba(255,255,255,.88)!important;color:#2f2c26!important}
+  #chat .c-head{color:#1e6e5a!important}
+  body.night #chat .c-head{color:#1e6e5a!important}
+  #chat .c-list{color:#2f2c26!important}
+  body.night #chat .c-list{color:#2f2c26!important}
+  #chat .c-line b{color:#146a58!important}
+  body.night #chat .c-line b{color:#146a58!important}
+  #chat .c-empty{color:#847c6d!important}
+  #chat .c-form{border-top-color:rgba(120,100,70,.16)!important}
+  #chat .c-form input{background:rgba(255,255,255,.92)!important;color:#22221f!important;border-color:rgba(120,100,70,.24)!important}
+  body.night #chat .c-form input{background:rgba(255,255,255,.92)!important;color:#22221f!important}
+  #chat .c-form button{background:#1e6e5a!important;color:#fff!important}
+  @media (min-width:900px){
+    #chat{width:min(30vw,340px)!important;border-radius:16px!important;font-size:12.5px!important}
+    #chat .c-head{padding:7px 8px 7px 12px!important;font-size:13px!important}
+    #chat .c-toggle{height:26px!important;padding:0 11px!important;font-size:11.5px!important}
+    #chat .c-list{max-height:126px!important;padding:2px 11px 6px!important;line-height:1.6!important}
+    #chat .c-line{font-size:12.5px!important}
+    #chat .c-form{gap:6px!important;padding:6px 7px 7px!important}
+    #chat .c-form input{height:32px!important;font-size:12.5px!important;padding:0 10px!important;border-radius:10px!important}
+    #chat .c-form button{height:32px!important;font-size:12px!important;padding:0 12px!important;border-radius:10px!important}
+  }
+  /* v3.6 (14:27~14:29 지시): 산책 시작 안내 — 큰 카드/팝업 대신 화면 하단 중앙 은은한 반투명 1줄 바 (12~13px) */
+  #walkBar{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translate(-50%,6px);z-index:13;display:none;align-items:center;justify-content:center;gap:6px;height:32px;max-width:calc(100vw - 20px);padding:0 5px 0 14px;border-radius:999px;background:rgba(255,253,246,.80);border:1px solid rgba(255,255,255,.85);box-shadow:0 3px 12px rgba(20,28,22,.16);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:#22352b;font-size:12.5px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;pointer-events:none}
+  #walkBar.on{display:inline-flex;pointer-events:auto}
+  #walkBar .wb-tx{overflow:hidden;text-overflow:ellipsis;max-width:calc(100vw - 110px)}
+  body.night #walkBar{background:rgba(24,34,58,.78);border-color:rgba(190,208,255,.3);color:#e6ecff}
+  body.embed #walkBar{ bottom:12px; }
+  /* v3.6 (#3): 산책 공유 카드 — 오른쪽 아래 초록 메인 버튼 = 닫기 */
+  #shareCard .sc-box{display:flex;flex-direction:column}
+  #shareCard .sc-close{margin:14px 0 0 auto;display:inline-flex;align-items:center;justify-content:center;background:var(--emerald);color:#fff;min-width:96px}
