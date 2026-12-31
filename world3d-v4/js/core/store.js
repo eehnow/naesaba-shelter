@@ -211,6 +211,17 @@
         }
         return { data: merged, meta: { baseAt: row.updated_at || null, dirty: true, dirtyAt: meta.dirtyAt || now, uid: uid }, applied: 'merged', conflict: true, merged: true };
       }
+      if (local && sameOwner) {
+        /* 밭(작물) 보호: 로컬 slots 가 서버보다 새롭거나 서버에 없는 칸이면 합쳐서 올린다 */
+        var ls = local.slots || {}, rs = remote.slots || {}, lts = stampOf(local, 'slots'), rts = stampOf(remote, 'slots'), keep = {};
+        if (lts > rts) Object.keys(ls).forEach(function (k) { keep[k] = ls[k]; });
+        else if (lts === rts) Object.keys(ls).forEach(function (k) { if (!has(rs, k)) keep[k] = ls[k]; });
+        if (Object.keys(keep).length) {
+          var out = fix(clone(remote)); out.slots = out.slots || {};
+          Object.keys(keep).forEach(function (k) { out.slots[k] = clone(keep[k]); });
+          return { data: out, meta: { baseAt: row.updated_at || null, dirty: true, dirtyAt: meta.dirtyAt || now, uid: uid }, applied: 'merged', conflict: true, merged: true };
+        }
+      }
       return { data: remote, meta: { baseAt: row.updated_at || null, dirty: false, dirtyAt: 0, uid: uid }, applied: 'remote', conflict: false, merged: false };
     }
     var base = o.local ? fix(clone(o.local)) : defaults();

@@ -39,6 +39,17 @@
   }
   function v4Rotate(){
     if (V4.rot.busy) return;
+    /* 맥·PC(마우스) 크롬: CSS 세로 회전 대신 브라우저 전체화면만 전환 — 모니터를 돌리지 않아도 되게 */
+    var finePc = false; try { finePc = !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches && (navigator.maxTouchPoints || 0) === 0); } catch (eF) {}
+    if (finePc){
+      var fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+      try {
+        if (fsEl){ if (document.exitFullscreen) document.exitFullscreen(); else if (document.webkitExitFullscreen) document.webkitExitFullscreen(); }
+        else if (document.documentElement.requestFullscreen){ var pr = document.documentElement.requestFullscreen(); if (pr && pr.catch) pr.catch(function(){}); }
+        else if (document.documentElement.webkitRequestFullscreen) document.documentElement.webkitRequestFullscreen();
+      } catch (eFs) {}
+      return;
+    }
     V4.rot.busy = true;
     var inScreenLand = window.innerWidth > window.innerHeight;
     var wasRot = false; try { wasRot = document.body.classList.contains('v4-land') || document.body.classList.contains('v4-port'); } catch (eW0) {}
