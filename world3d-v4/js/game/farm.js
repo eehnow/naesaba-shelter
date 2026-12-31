@@ -356,12 +356,12 @@
     var dist = S.camera.position.distanceTo(S.controls.target);
     if (full > 0 && dist > full * 0.42){
       var kw = Math.max(0, Math.min(1, (dist - full * 0.42) / (full * 0.52)));
-      kw = kw * kw * (3 - 2 * kw) * 0.92;
+      kw = kw * kw * (3 - 2 * kw);
       _folT.x += (0 - _folT.x) * kw; _folT.z += (0.20 - _folT.z) * kw;
     }
     var ct = S.controls.target;
     var d = Math.hypot(_folT.x - ct.x, _folT.z - ct.z);
-    if (d > 9) return;            // 검수용 시점(placeCamera)처럼 멀리 있는 카메라는 건드리지 않음
+    /* v4: 맵이 넓어져도 남쪽 끝에서 카메라 추적이 끊기지 않게 거리 제한 제거 — 항상 캐릭터(전체 보기 중앙)로 마그네틱 복귀 */
     if (d < 0.006 && Math.abs(_folT.y - ct.y) < 0.012) return;
     var k = 1 - Math.exp(-dt * 5.0);
     _folD.set((_folT.x - ct.x) * k, (_folT.y - ct.y) * k, (_folT.z - ct.z) * k);
