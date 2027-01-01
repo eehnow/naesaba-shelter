@@ -254,7 +254,7 @@
     function gap(){ var k = Object.keys(pts), a = pts[k[0]], b = pts[k[1]]; return Math.hypot(a.x - b.x, a.y - b.y); }
     el.addEventListener('pointerdown', function(e){
       if (e.pointerType === 'mouse' && e.button !== 0) return;
-      if (OP && (OP.drag || (OP.on && OP.pressKey))) return;   // 운영자 소품 끌기 중에는 카메라 손대지 않음
+      if (OP && OP.drag) return;   // 소품을 끄는 중에만 카메라 손대지 않음 (소품 위에서 시작한 쓸기도 화면 돌리기)
       if (e.isPrimary) pts = {};   // 놓친 손가락 기록 청소
       pts[e.pointerId] = v4LocalPt(e.clientX, e.clientY);
       CAMRIG.lastDrag = performance.now(); CAMROT.dragging = false; S.camDragging = false; CAMROT.tSince = 0;

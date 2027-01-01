@@ -26,7 +26,7 @@
       walk: 0.55, tap: 0.64, jog: 1.42,
       accel: 4.0, decel: 7.0,
       maxYawWalk: 3.6, maxYawRun: 5.0, maxYawWork: 1.8,
-      maxYawStick: 8.0,   // 조이스틱 = 빠릿하게 (반대쪽까지 약 0.4초)
+      maxYawStick: 20.0, accelStick: 16.0,   // 조이스틱 = 누른 쪽으로 바로 돌고 바로 출발
       idleEnter: 0.08, walkEnter: 0.16, runEnter: 1.05, runExit: 0.85,
       hold: 0.22, stop: 0.02, R: 0.24, basisYawRate: 3.2
     },
@@ -397,7 +397,7 @@
     var wantYaw = dist > 1e-6 ? Math.atan2(dx, dz) : yaw;
     var yawErr = Math.abs(wrapPi(wantYaw - yaw));
     var turn = maxY;
-    if (t.quick){ maxY = sp.maxYawStick; turn = Math.min(maxY, yawErr * 16 + 1); }   // 끝은 부드럽게
+    if (t.quick){ maxY = sp.maxYawStick; turn = Math.min(maxY, yawErr * 20 + 2); }   // 끝은 부드럽게
     if (dist > 1e-4 && yawErr > 0.005) yaw = approachYaw(yaw, wantYaw, turn, dt);
     yawErr = Math.abs(wrapPi(wantYaw - yaw));
     /* 등지고 있으면(yawErr > 2.1) 제자리 선회 우선 → 뒷걸음(문워크) 0. cos² 로 앞을 볼수록 가속 */
@@ -406,7 +406,7 @@
     if (yawErr > 2.1) face = 0;
     var want = t.want || 0;
     var targetSpd = (dist > 1e-4) ? want * face * face : 0;
-    a.speed = clamp(a.speed + clamp(targetSpd - a.speed, -sp.decel * dt, sp.accel * dt), 0, 10);
+    a.speed = clamp(a.speed + clamp(targetSpd - a.speed, -sp.decel * dt, (t.quick ? sp.accelStick : sp.accel) * dt), 0, 10);
     var step = (face > 0.001) ? Math.min(dist, a.speed * dt) : 0;
     var nx = px, nz = pz;
     if (dist > 1e-6 && step > 0){ nx = px + dx / dist * step; nz = pz + dz / dist * step; }
