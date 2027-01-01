@@ -224,7 +224,7 @@
       var basePhiD = deg(v4CamBasePhiDeg());
       var nphAbs = basePhiD + (CAMROT.baseDphi - dy * CAM_TILT_K);
       nphAbs = Math.max(deg(FREE_PITCH_MIN), Math.min(deg(FREE_PITCH_MAX), nphAbs));
-      CAMROT.delta = ndF; CAMROT.dphi = nphAbs - deg(CAM_VIEW_PHI);
+      CAMROT.delta = ndF; CAMROT.dphi = nphAbs - deg(CAM_VIEW_PHI); try { if (window.V4ZELDA) V4ZELDA.lastUser = performance.now(); } catch (eLu) {}
       CAMROT.vel = 0; CAMROT.tSince = 0;
       applyCamRot(CAMROT.delta, CAMROT.dphi);
       try { e.preventDefault(); } catch (err) {}
@@ -311,7 +311,7 @@
     var cur = S.camera.position.distanceTo(S.controls.target);
     if (!(cur > 0.01)) return false;
     var fit = (S.fitRef && S.fitRef > 0) ? S.fitRef : cur;
-    var factor = kind === 'feed' ? 0.63 : kind === 'bond' ? 0.56 : (strong ? 0.62 : 0.80);
+    var factor = kind === 'feed' ? 0.50 : kind === 'bond' ? 0.50 : (strong ? 0.50 : 0.75);
     var want = Math.min(cur * 0.98, fit * factor);
     var lo = (S.controls.minDistance || 2.6), hi = (S.controls.maxDistance || 80);
     want = Math.max(lo, Math.min(hi, want));
@@ -319,7 +319,7 @@
     V4CUT.active = true; V4CUT.phase = 'in'; V4CUT.t = 0;
     V4CUT.from = cur; V4CUT.to = want; V4CUT.fromOut = cur;
     V4CUT.holdT = kind === 'feed' ? 30.0 : kind === 'bond' ? 22.0 : (strong ? 15.0 : 0.8);
-    V4CUT.durInCur = kind === 'bond' ? 2.4 : V4CUT.durIn;
+    V4CUT.durInCur = kind === 'bond' ? 2.0 : (kind === 'light' ? 1.0 : V4CUT.durIn);
     V4CUT.lastKind = kind || 'strong';
     V4CUT.coolUntil = pn + 15000;
     return true;
@@ -373,16 +373,21 @@
     return best;
   }
   function v4CampPresets(){ return [
-    { n: 1, name: '마을', phi: 50, fov: 9, dist: 1.00, fwd: 0, ty: 0.26, yaw: 0 },
+    { n: 1, name: '마을', phi: 48, fov: 10, dist: 0.90, fwd: 0, ty: 0.26, yaw: 0 },
     { n: 2, name: '넓은 들판', phi: 72, fov: 26, dist: 0.46, fwd: 2.6, ty: 0.9, yaw: 0 },
     { n: 3, name: '먼 지평선', phi: 82, fov: 38, dist: 0.38, fwd: 2.0, ty: 1.4, yaw: 0 },
-    { n: 4, name: '바람길', phi: 66, fov: 30, dist: 0.55, fwd: 2.2, ty: 0.7, yaw: -6 }
+    { n: 4, name: '뒤따라가기', phi: 75, fov: 45, dist: 0.25, fwd: 2.3, ty: 0.95, yaw: 0 },
+    { n: 5, name: '신나게 달리기', phi: 70, fov: 55, dist: 0.28, fwd: 2.2, ty: 0.9, yaw: 0 },
+    { n: 6, name: '위에서 보기', phi: 15, fov: 9, dist: 1.00, fwd: 0, ty: 0.26, yaw: 0 }
   ]; }
   function v4CampInit(){
     if (V4ZELDA.campInit) return; V4ZELDA.campInit = 1;
-    try { var v = parseInt(localStorage.getItem('naesaba-v4-campreset'), 10); V4ZELDA.preset = (v >= 0 && v < 4) ? v : 1; } catch (e) { V4ZELDA.preset = 1; }
+    try {
+      var v = parseInt(localStorage.getItem('naesaba-v4-campreset'), 10); V4ZELDA.preset = (v >= 0 && v < 6) ? v : 2;
+      if (localStorage.getItem('naesaba-v4-campyaw') === '0') V4ZELDA.autoYaw = false;
+    } catch (e) { V4ZELDA.preset = 2; }
   }
-  function v4CampPreset(){ v4CampInit(); var L = v4CampPresets(); var i = V4ZELDA.preset | 0; return L[Math.max(0, Math.min(L.length - 1, i))] || L[1]; }
+  function v4CampPreset(){ v4CampInit(); var L = v4CampPresets(); var i = V4ZELDA.preset | 0; return L[Math.max(0, Math.min(L.length - 1, i))] || L[2]; }
   function v4CampSet(i){
     var L = v4CampPresets(); i = ((i % L.length) + L.length) % L.length;
     V4ZELDA.preset = i; try { localStorage.setItem('naesaba-v4-campreset', String(i)); } catch (e) {}
@@ -393,9 +398,10 @@
   function v4CamBasePhiDeg(){ return v4CampBasePhiDeg(); }
   function v4ZeldaEnabled(){ v4CampInit(); return true; }
   function v4ZeldaApplyBtn(){
-    try { var b = document.getElementById('v4dCamName'); if (!b) return; var p = v4CampPreset(); b.textContent = p.n + '. ' + p.name; } catch (e) {}
+    try { var b = document.getElementById('v4dCamName'); if (!b) return; var p = v4CampPreset(); b.textContent = p.n + '. ' + p.name; var yb = document.getElementById('v4dCampYaw'); if (yb){ yb.textContent = V4ZELDA.autoYaw ? '천천히 도는 회전 켬' : '천천히 도는 회전 끔'; yb.setAttribute('aria-checked', V4ZELDA.autoYaw ? 'true' : 'false'); yb.setAttribute('aria-pressed', V4ZELDA.autoYaw ? 'true' : 'false'); } } catch (e) {}
   }
   function v4ZeldaToggle(){ return true; }
+  function v4CampYawToggle(){ v4CampInit(); V4ZELDA.autoYaw = !V4ZELDA.autoYaw; try { localStorage.setItem('naesaba-v4-campyaw', V4ZELDA.autoYaw ? '1' : '0'); } catch (e) {} v4ZeldaApplyBtn(); return V4ZELDA.autoYaw; }
   function v4ZeldaTick(dt){
     if (!S.human || !S.camera || !S.controls || !FENCE_POLY || !FENCE_POLY.length) return;
     var st = V4ZELDA; v4ZeldaEnabled();
@@ -427,6 +433,7 @@
     else st.blend = target;
     if (st.blend < 0.0005 && st.prev < 0.0005) return;
     var p = v4CampPreset(), cam = S.camera, ct = S.controls.target, b = st.blend;
+    if (st.autoYaw !== false && (st.preset === 3 || st.preset === 4) && b > 0.9 && !S.camDragging && !CAMROT.dragging && nowZ - (st.lastUser || 0) > 2500) CAMROT.delta += 0.045 * Math.max(0, Math.min(0.1, dt || 0.016));
     applyCamRot(CAMROT.delta, CAMROT.dphi);
     var th = v4CamBaseTheta() + CAMROT.delta;
     var tx = H.x - Math.sin(th) * p.fwd * b, tz = H.z - Math.cos(th) * p.fwd * b, ty = 0.26 + (p.ty - 0.26) * b;
