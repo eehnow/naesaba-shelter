@@ -71,7 +71,7 @@
       if (Math.hypot(H.x - V37BAR.hx, H.z - V37BAR.hz) > 0.6) v37HideBar();   // #106: 다른 곳으로 걸어가면 자연스럽게 닫힘
     }
   }
-  function v4GradeTx(g){ return g === '희귀' ? '' : g; }   // 희귀 표시는 잠시 숨김 — 되살리려면 g 를 그대로 돌려주면 됩니다
+  function v4GradeTx(g){ return g; }   // 2027-01-02 등급을 다시 정해서 희귀 표시를 다시 켭니다
   function v37GradeOf(k){
     if (V37GRADE[k]) return V37GRADE[k];
     if (k.indexOf('lg_') === 0 || /ult_/.test(k)) return '전설';
