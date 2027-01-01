@@ -26,7 +26,7 @@
       if (typeof V4 !== 'undefined' && V4 && (V4.sheetOpen || V4.chatOpen)) return true;   // 메뉴(≡) 열려 있을 때는 조이스틱 크기 조절을 보며 할 수 있게 숨기지 않음
       if (window.V4SHARE && V4SHARE.active) return true;
       if (typeof v4FeedIsOpen === 'function' && v4FeedIsOpen()) return true;
-      if (typeof V52 !== 'undefined' && V52 && (V52.active || V52.kennel)) return true;
+      if (typeof V52 !== 'undefined' && V52 && V52.kennel) return true;   // 방 안에서도 조이스틱으로 걸어 나온다 (견사 들여다보기만 숨김)
       if (window.Map2dLive && Map2dLive.isOpen()) return true;
       if (document.body && (document.body.classList.contains('v4-sheet-open') || document.body.classList.contains('v4-chat-open') || document.body.classList.contains('no-ui'))) return true;
     } catch (e) {}
@@ -102,7 +102,8 @@
   function v4StickHeading(th){
     var a = Math.atan2(V4STK.vx, V4STK.vy), lk = V4STK.lock, drag = typeof CAMROT !== 'undefined' && CAMROT.dragging;
     if (lk && (drag || Math.abs(Math.atan2(Math.sin(a - lk.a), Math.cos(a - lk.a))) > 0.35)) lk = V4STK.lock = null;
-    if (!lk && !drag && typeof CAMROT !== 'undefined' && CAMROT.back) lk = V4STK.lock = { th: V4STK.lastTh != null && V4STK.moving ? V4STK.lastTh : th, a: a };
+    var roomTurn = typeof V52 !== 'undefined' && V52 && V52.camT && V4STK.moving;   // 방을 드나들며 화면이 도는 동안에도 걷던 방향 그대로
+    if (!lk && !drag && ((typeof CAMROT !== 'undefined' && CAMROT.back) || roomTurn)) lk = V4STK.lock = { th: V4STK.lastTh != null && V4STK.moving ? V4STK.lastTh : th, a: a };
     return (V4STK.lastTh = lk ? lk.th : th);
   }
   function v4StickTick(dt){
