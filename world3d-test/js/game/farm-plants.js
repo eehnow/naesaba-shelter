@@ -21,10 +21,11 @@
   function v36SaveSlot(slot){
     try {
       if (typeof ST !== 'undefined' && ST.data && !ST.applying){
-        if (slot.rec){ ST.data.slots[slot.id] = slot.rec; if (ST.data.slotDel) delete ST.data.slotDel[slot.id]; }
+        if (slot.rec){ slot.rec.u = Date.now(); ST.data.slots[slot.id] = slot.rec; if (ST.data.slotDel) delete ST.data.slotDel[slot.id]; }
         else { delete ST.data.slots[slot.id]; if (!ST.data.slotDel) ST.data.slotDel = {}; ST.data.slotDel[slot.id] = Date.now(); }
         try { localStorage.setItem('naesaba-v4-slots-backup', JSON.stringify(ST.data.slots)); } catch (eBk) {}
         stSave();
+        try { if (typeof v4GsPushSoon === 'function') v4GsPushSoon(); } catch (eGs) {}
       }
     } catch (e) {}
   }
