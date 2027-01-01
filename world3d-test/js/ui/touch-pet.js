@@ -126,7 +126,7 @@
     var key = gst ? 'guest' : d.key, nm = v4NameSay(d.name) || '아이';
     if (c.kind === 'treat'){
       v4TreatYum(d);
-      v4Toast(nm + '에게 간식 줬어요', null, 2000, 'dog:' + (d.key || nm));
+      try { v4BondPillShow(d, nm + '에게 간식을 줬어요', 4500); } catch (eBt) { v4Toast(nm + '에게 간식 줬어요', null, 2000, 'dog:' + (d.key || nm)); }
     } else {
       if (window.V4BOND && V4BOND.react(d, 'pet')){}   // 말투(성격)에 맞는 동작 3~4개 중 하나
       else if (gst || !d.npc) v4ReactPlay(d, 'wag', 1.6); else petDog(d);
@@ -289,40 +289,26 @@
   }
   /* 산책 중인 아이도 3D 에서 톡 할 수 있게 — 판정 구 1개를 지금 나온 아이에게 붙인다 */
 
-  /* ---------- 아이 머리 위 검정 리퀴드 알약(쓰다듬기·간식 주기·산책하기) ---------- */
-  function v4BondPillEnsure(){
-    var el = document.getElementById('v4bact'); if (!el) return null;
-    if (!V4BONDA.bound){ V4BONDA.bound = 1; el.addEventListener('click', function(e){
-      var b = e.target && e.target.closest ? e.target.closest('[data-bact]') : null; if (!b) return;
-      e.preventDefault(); e.stopPropagation();
-      var act = b.getAttribute('data-bact'), d = V4BONDA.d; if (!d) return;
-      v4BondPillHide();
-      if (act === 'pet'){ try { v4TapDog ? v4TapDog(d) : v4PetGo(d, 'pet'); } catch (e1) {} }
-      else if (act === 'treat'){ try { if (!v4PetGo(d, 'treat')) v4TreatDog(d); } catch (e2) {} }
-      else if (act === 'walk'){ try { var room = ''; try { if (window.V4BOND && V4BOND._t && V4BOND._t.R && V4BOND._t.R.k) room = V4BOND._t.R.k.id; } catch (eR) {} v4WalkAsk({ id: d.id || '', name: d.name, room: room }); } catch (e3) {} }
-    }); }
-    return el;
+  /* ---------- 채팅 바 위 토스트 자리 · 검정 리퀴드 3버튼 알약 + 꿈틀 상태 글씨 ---------- */
+  function v4BondActList(){
+    return [
+      ['쓰다듬기', function(){ var d = V4BONDA.d; if (!d) return; try { v4TapDog ? v4TapDog(d) : v4PetGo(d, 'pet'); } catch (e) {} }],
+      ['간식 주기', function(){ var d = V4BONDA.d; if (!d) return; try { if (!v4PetGo(d, 'treat')) v4TreatDog(d); } catch (e) {} }],
+      ['산책하기', function(){ var d = V4BONDA.d; if (!d) return; try { var room = ''; try { if (window.V4BOND && V4BOND._t && V4BOND._t.R && V4BOND._t.R.k) room = V4BOND._t.R.k.id; } catch (eR) {} v4WalkAsk({ id: d.id || '', name: d.name, room: room }); } catch (e) {} }]
+    ];
   }
   function v4BondPillShow(d, tx, ms){
-    var el = v4BondPillEnsure(); if (!el || !d || !d.root) return false;
-    V4BONDA.d = d; V4BONDA.tx = String(tx || ''); V4BONDA.until = performance.now() + (ms || 12000);
-    var t = document.getElementById('v4bact-tx'); if (t) t.textContent = V4BONDA.tx;
-    el.hidden = false; el.classList.add('on'); v4BondPillTick(0, performance.now());
-    return true;
+    if (!d) return false;
+    V4BONDA.d = d; V4BONDA.tx = String(tx || ''); V4BONDA.until = performance.now() + (ms || 20000);
+    document.body.classList.add('v4-bond-act');
+    var ok = v4ActShow(V4BONDA.tx, v4BondActList(), ms || 20000);
+    if (!ok) document.body.classList.remove('v4-bond-act');
+    return ok;
   }
   function v4BondPillHide(){
-    var el = document.getElementById('v4bact'); if (el){ el.hidden = true; el.classList.remove('on'); }
-    if (!(V4PET.cur && V4PET.cur.phase === 'wait')) V4BONDA.d = null;
+    try { document.body.classList.remove('v4-bond-act'); if (V4ACT.on && V4BONDA.d) v4ActHide(); } catch (e) {}
   }
   function v4BondPillTick(dt, now){
-    var d = V4BONDA.d, el = document.getElementById('v4bact'); if (!el || !d) { if (el) el.hidden = true; return; }
-    if (!V4PET.cur && now > V4BONDA.until && window.V4BOND && !(V4BOND._t && V4BOND._t.R && V4BOND._t.R.d === d)){ v4BondPillHide(); return; }
-    if (!d.root || !d.root.parent || !S.camera){ el.hidden = true; return; }
-    var p = d.root.position, y = p.y + (d.height || 0.45) * 1.08 + 0.12;
-    var v = new THREE.Vector3(p.x, y, p.z).project(S.camera);
-    var ls = v4LayoutSize(), LW = ls.w || window.innerWidth, LH = ls.h || window.innerHeight;
-    var sx = (v.x * 0.5 + 0.5) * LW, sy = (-v.y * 0.5 + 0.5) * LH;
-    if (v.z > 1 || v.z < -1 || sx < -80 || sx > LW + 80 || sy < -80 || sy > LH + 60){ el.hidden = true; return; }
-    sx = Math.max(130, Math.min(LW - 130, sx)); sy = Math.max(110, Math.min(LH - 60, sy));
-    el.hidden = false; el.style.transform = 'translate3d(' + Math.round(sx) + 'px,' + Math.round(sy) + 'px,0) translate(-50%,-100%)';
+    if (!V4BONDA.d) return;
+    if (!V4BONDA.d.root || !V4BONDA.d.root.parent){ V4BONDA.d = null; v4BondPillHide(); return; }
   }

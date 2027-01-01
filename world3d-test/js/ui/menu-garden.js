@@ -56,7 +56,7 @@
   }
   function v4ActHide(){
     var el = v4Dom('v4act'); if (!el || !V4ACT.on) return;
-    clearTimeout(V4ACT.timer); V4ACT.on = false; V4ACT.text = null; el.classList.remove('on'); document.body.classList.remove('v4-act-on');
+    clearTimeout(V4ACT.timer); V4ACT.on = false; V4ACT.text = null; el.classList.remove('on'); document.body.classList.remove('v4-act-on'); try { document.body.classList.remove('v4-bond-act'); } catch (eBc) {}
     V4ACT.timer = setTimeout(function(){ el.hidden = true; }, 220);
   }
   function v4ActTap(i){ var b = V4ACT.on && V4ACT.btns[i]; if (!b) return; v4ActHide(); b[1](); }
