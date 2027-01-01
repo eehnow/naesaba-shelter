@@ -239,6 +239,8 @@
         try { if (S.camera.fov !== 9){ S.camera.fov = 9; S.camera.updateProjectionMatrix(); } } catch (eFv) {}
         try { if (window.V4ZELDA){ V4ZELDA.blend = 0; V4ZELDA.prev = 0; } } catch (eZl) {}
         try { if (window.V4CUT){ V4CUT.active = false; V4CUT.phase = ''; V4CUT.t = 0; } } catch (eCt) {}
+        try { if (typeof FREE !== 'undefined' && FREE.on) applyFreeCam(false, true); } catch (eFr) {}
+        try { if (typeof ROTLOCK !== 'undefined' && !ROTLOCK.on) setRotLock(true, true); } catch (eRl) {}
         S.camera.position.set(tg.x + Math.sin(th) * Math.sin(ph) * d, tg.y + Math.cos(ph) * d, tg.z + Math.cos(th) * Math.sin(ph) * d);
         S.controls.target.copy(tg);
         S.followActive = true;   // 13차 ①: 복원 뒤에도 캐릭터를 따라간다
