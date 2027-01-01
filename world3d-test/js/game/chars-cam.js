@@ -376,18 +376,18 @@
     { n: 1, name: '마을', phi: 48, fov: 10, dist: 0.90, fwd: 0, ty: 0.26, yaw: 0 },
     { n: 2, name: '넓은 들판', phi: 72, fov: 26, dist: 0.34, fwd: 2.6, ty: 0.9, yaw: 0 },
     { n: 3, name: '먼 지평선', phi: 82, fov: 38, dist: 0.28, fwd: 2.0, ty: 1.4, yaw: 0 },
-    { n: 4, name: '뒤따라가기', phi: 75, fov: 45, dist: 0.25, fwd: 2.3, ty: 0.95, yaw: 0 },
+    { n: 4, name: '뒤따라가기', phi: 75, fov: 45, dist: 0.16, fwd: 1.2, ty: 0.75, yaw: 0 },
     { n: 5, name: '신나게 달리기', phi: 70, fov: 55, dist: 0.28, fwd: 2.2, ty: 0.9, yaw: 0 },
     { n: 6, name: '위에서 보기', phi: 15, fov: 9, dist: 1.00, fwd: 0, ty: 0.26, yaw: 0 }
   ]; }
   function v4CampInit(){
     if (V4ZELDA.campInit) return; V4ZELDA.campInit = 1;
     try {
-      var v = parseInt(localStorage.getItem('naesaba-v4-campreset'), 10); V4ZELDA.preset = (v >= 0 && v < 6) ? v : 2;
+      var v = parseInt(localStorage.getItem('naesaba-v4-campreset'), 10); V4ZELDA.preset = (v >= 0 && v < 6) ? v : 3;
       if (localStorage.getItem('naesaba-v4-campyaw') === '0') V4ZELDA.autoYaw = false;
-    } catch (e) { V4ZELDA.preset = 2; }
+    } catch (e) { V4ZELDA.preset = 3; }
   }
-  function v4CampPreset(){ v4CampInit(); var L = v4CampPresets(); var i = V4ZELDA.preset | 0; return L[Math.max(0, Math.min(L.length - 1, i))] || L[2]; }
+  function v4CampPreset(){ v4CampInit(); var L = v4CampPresets(); var i = V4ZELDA.preset | 0; return L[Math.max(0, Math.min(L.length - 1, i))] || L[3]; }
   function v4CampSet(i){
     var L = v4CampPresets(); i = ((i % L.length) + L.length) % L.length;
     V4ZELDA.preset = i; try { localStorage.setItem('naesaba-v4-campreset', String(i)); } catch (e) {}
