@@ -126,7 +126,7 @@
     var key = gst ? 'guest' : d.key, nm = v4NameSay(d.name) || '아이';
     if (c.kind === 'treat'){
       v4TreatYum(d);
-      try { v4BondPillShow(d, nm + '에게 간식을 줬어요', 4500); } catch (eBt) { v4Toast(nm + '에게 간식 줬어요', null, 2000, 'dog:' + (d.key || nm)); }
+      v4Toast(nm + '에게 간식을 줬어요', null, 2000, 'dog:' + (d.key || nm));
     } else {
       if (window.V4BOND && V4BOND.react(d, 'pet')){}   // 말투(성격)에 맞는 동작 3~4개 중 하나
       else if (gst || !d.npc) v4ReactPlay(d, 'wag', 1.6); else petDog(d);
@@ -298,7 +298,7 @@
     return [
       ['쓰다듬기', function(){ var d = V4BONDA.d; if (!d) return; v4BondActBark(d); try { v4TapDog ? v4TapDog(d) : v4PetGo(d, 'pet'); } catch (e) {} }],
       ['간식 주기', function(){ var d = V4BONDA.d; if (!d) return; v4BondActBark(d); try { if (!v4PetGo(d, 'treat')) v4TreatDog(d); } catch (e) {} }],
-      ['산책하기', function(){ var d = V4BONDA.d; if (!d) return; v4BondActBark(d); try { var room = ''; try { if (window.V4BOND && V4BOND._t && V4BOND._t.R && V4BOND._t.R.k) room = V4BOND._t.R.k.id; } catch (eR) {} v4WalkAsk({ id: d.id || '', name: d.name, room: room }); } catch (e) {} }]
+      ['산책하기', function(){ var d = V4BONDA.d; if (!d) return; v4BondActBark(d); try { if (window.V4BOND && V4BOND.startWalk && V4BOND.startWalk(d)) return; } catch (eSw) {} try { var room = ''; try { if (window.V4BOND && V4BOND._t && V4BOND._t.R && V4BOND._t.R.k) room = V4BOND._t.R.k.id; } catch (eR) {} v4WalkAsk({ id: d.id || '', name: d.name, room: room }); } catch (e) {} }]
     ];
   }
   function v4BondPillShow(d, tx, ms){

@@ -180,7 +180,15 @@
     return true;
   }
   function v35EscortReturn(){
-    if (ESCORT.phase === 'idle' || !ESCORT.k) return false;
+    if (ESCORT.phase === 'idle') return false;
+    if (!ESCORT.k && ESCORT.phase === 'stroll'){
+      try { if (ESCORT.guest){ ESCORT.guest.waitU = 1500; ESCORT.guest.tgt = null; } } catch (eNk0) {}
+      ESCORT.guest = null; ESCORT.guestName = null; ESCORT.phase = 'idle'; ESCORT.path = null; ESCORT.greet = null; ESCORT.walkId = ''; ROSTER.guest = null; S.edgeDog = null; S.strollGuest = null;
+      try { if (MOVE_ON) Movement.clearHuman(); } catch (eNk1) {}
+      if (typeof stopStrollPlain === 'function') stopStrollPlain();
+      return true;
+    }
+    if (!ESCORT.k) return false;
     var k = ESCORT.k;
     if (k.room52 && ESCORT.phase === 'go'){ v52EscCancel(); v4WalkStop(); return true; }   // 12차 ①
     if (S.strolling) stopStrollPlain();

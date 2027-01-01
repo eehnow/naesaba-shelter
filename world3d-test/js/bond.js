@@ -262,6 +262,22 @@
     R.ask = nm + (G.batchim(nm) ? '이가' : '가') + ' 알아보고 뛰어왔어요';
     if (G.ask3) G.ask3(d, R.ask, 12000); else G.ask(R.ask, '쓰다듬기', function(){ if (d.bond) G.tap(d); }, 12000);
   }
+  function startWalkWith(d){
+    var r = R; if (!r || r.d !== d) return false;
+    var k = r.k; if (r.ask) G.unask(r.ask);
+    R = null; d.bond = false; try { d.waitU = 999999; d.tgt = null; } catch (e0) {}
+    try {
+      if (typeof ESCORT !== 'undefined'){
+        ESCORT.k = k || null; ESCORT.guest = d; ESCORT.guestName = d.name || ''; ESCORT.phase = 'stroll'; ESCORT.path = null; ESCORT.greet = null; ESCORT.t = 0; ESCORT.walkId = ''; ESCORT.queued = true;
+        S.edgeDog = d; S.strollGuest = d;
+      }
+      if (k){ k.guestOut = true; (k.items || []).forEach(function(it){ it.root.visible = false; }); }
+      if (typeof v4WalkRewardStart === 'function'){} 
+      if (typeof startStrollPlain === 'function') startStrollPlain();
+      try { if (typeof v4SyncWalkBtn === 'function') v4SyncWalkBtn(); } catch (e1) {}
+    } catch (e) { return false; }
+    return true;
+  }
   /* 하루 한 번 (테스트 페이지는 들어올 때마다) — 화면이 한가할 때 */
   function slow(now){
     if (!T.t0) T.t0 = now;
@@ -313,7 +329,7 @@
 
   window.V4BOND = {
     init: function(g){ G = g; var s = document.createElement('style'); s.textContent = '#bubbles .bubble.bond{white-space:normal!important;border-radius:16px!important;padding:6px 12px 7px!important;background:rgba(52,44,34,.72)!important}#bubbles .bubble.bond .bub-tx{white-space:normal!important;width:max-content;max-width:min(230px,62vw);text-align:center;word-break:keep-all}'; document.head.appendChild(s); },
-    tick: tick, tone: tone, react: react, prep: prep, call: call,
+    tick: tick, tone: tone, react: react, prep: prep, call: call, startWalk: startWalkWith,
     line: function(d, ev){ return say(d, ev); },
     at: function(key){ return key === 'bond:at' ? spotAt : null; },
     busy: function(){ return !!R || performance.now() - T.call < 8000 && T.call > 0; },
