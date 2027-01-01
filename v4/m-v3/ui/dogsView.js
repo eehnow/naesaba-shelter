@@ -134,15 +134,17 @@ export function init(panelEl) {
       feedCard.refreshCard(el.feed, what.slice(5));
     } else if (what && what.indexOf('comment:') === 0) {
       feedCard.refreshCard(el.feed, what.slice(8));
-    } else if (what && what.indexOf('photo:') === 0) {
-      /* v4.15(30번): 순서는 세션 동안 고정 — 사진이 생기면 카드만 다시 그리고, 무사진 보기 중이면 목록을 다시 만든다 */
-      const id = what.slice(6);
-      if (filter === 'nophoto') rebuild();
-      else { feedCard.refreshCard(el.feed, id); renderChips(); renderStrip(); }
-    } else if (what && what.indexOf('photo-del:') === 0) {
-      const id = what.slice(10);
-      if (filter === 'nophoto') rebuild();
-      else { feedCard.refreshCard(el.feed, id); renderChips(); renderStrip(); }
+    } else if (what && (what.indexOf('photo:') === 0 || what.indexOf('photo-del:') === 0)) {
+      /* v4.15(30번): 순서는 세션 동안 고정 — 사진이 생기거나 지워지면 카드만 다시 그린다.
+         무사진 보기에서도 보고 있던 아이는 목록에서 빼지 않는다(개수 글씨만 바꾼다). */
+      const added = what.indexOf('photo:') === 0;
+      const id = what.slice(what.indexOf(':') + 1);
+      const listed = ordered.some(function (d) { return String(d.id) === id; });
+      if (filter !== 'nophoto') { feedCard.refreshCard(el.feed, id); renderChips(); renderStrip(); }
+      else if (listed && isShowing()) {
+        if (added) keptNoPhoto.add(id);
+        feedCard.refreshCard(el.feed, id); renderChips(); renderStamp();
+      } else rebuild();
     } else if (what === 'db-photos') {
       /* v4.16(56번): DB 최신 사진 캐시 도착 — 카드·스토리·무사진 개수를 바로 맞춘다 */
       if (filter === 'nophoto') rebuild();
@@ -275,6 +277,16 @@ function adoptedDogs() {
 function noPhotoDogs() {
   return activeDogs().filter(function (d) { return !feed.hasPhoto(d.id); });
 }
+/* 사진 없는 목록을 보다가 사진을 올린 아이 — 다른 칸을 고르기 전까지는 그 자리에 남긴다 */
+const keptNoPhoto = new Set();
+function noPhotoListDogs() {
+  return activeDogs().filter(function (d) { return !feed.hasPhoto(d.id) || keptNoPhoto.has(String(d.id)); });
+}
+/* 아이들 탭이 화면에 보이는 중인지 */
+function isShowing() {
+  const box = el && el.feed && el.feed.parentElement;
+  return !!box && !(box.closest && box.closest('[hidden]'));
+}
 function roomCounts() {
   const counts = {};
   activeDogs().forEach(function (d) {
@@ -312,6 +324,7 @@ function renderNoPhotoLink() {
 function setFilter(k) {
   if (filter === k) return;
   filter = k;
+  keptNoPhoto.clear();
   renderChips();
   applyFilter();
   try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, 0); }
@@ -320,7 +333,7 @@ function setFilter(k) {
 /* v4.15(30번): 방별 목록 정렬 = 세션 단위 랜덤 셔플 (사진 없는 아이 포함 · 새로 열 때만 섞이고 쓰는 동안 고정) */
 function filteredDogs() {
   if (filter === 'adopted') return feed.sessionShuffle(adoptedDogs(), 'adopted');
-  if (filter === 'nophoto') return feed.sessionShuffle(noPhotoDogs(), 'nophoto');
+  if (filter === 'nophoto') return feed.sessionShuffle(noPhotoListDogs(), 'nophoto');
   const base = activeDogs();
   const rows = filter === 'all' ? base : base.filter(function (d) { return roomGroupKey(d.room_id) === filter; });
   return feed.sessionShuffle(rows, filter);
@@ -508,7 +521,7 @@ function renderStamp() {
     const photoN = ordered.filter(function (d) { return feed.hasPhoto(d.id); }).length;
     if (filter === 'adopted') right = '입양 간 아이 ' + ordered.length + '마리';
     else if (filter === 'all') right = (ROOM_FILTER_LABELS.all || '방 전체') + ' ' + ordered.length + '마리 · 사진 있는 아이 ' + photoN + '마리';
-    else if (filter === 'nophoto') right = '사진 없는 아이 ' + ordered.length + '마리 · 첫 사진을 올려 주세요';
+    else if (filter === 'nophoto') right = '사진 없는 아이 ' + noPhotoDogs().length + '마리 · 첫 사진을 올려 주세요';
     else right = (ROOM_FILTER_LABELS[filter] || filter) + ' ' + ordered.length + '마리';
   }
   link.setSubline({ left: todayLabel(), right: right });
