@@ -14,7 +14,7 @@
    - beforeinstallprompt 는 여기 한 곳에서만 잡는다(내 정보 탭의 '지금 설치' 버튼도 이걸 쓴다) */
 import * as overlayManager from '../../m-v1/ui/overlayManager.js';
 
-export const BROWSER_OPEN_URL = 'https://eehnow.github.io/naesaba-shelter/';
+export const BROWSER_OPEN_URL = 'https://naesaba.com/';
 export const KAKAOTALK_EXTERNAL_SCHEME = 'kakaotalk://web/openExternal?url=';
 
 let deferred = null;

@@ -4,7 +4,7 @@
      1) LOADING 화면으로 시작 (authMachine 초기 상태 = LOADING)
      2) 오버레이 관리자 · 로그인 뷰 · 셸(4탭) · 뷰 4개를 준비하고 auth 구독은 앱 전체에서 딱 1번만 등록
      3) initAuth() → 세션 복원이 끝난 뒤에만 GUEST / LOGGED_IN / NEEDS_REAUTH 로 이동
-     4) v4 전용 Service Worker 등록 (scope: /naesaba-shelter/v4/, updateViaCache: 'none') */
+     4) v4 전용 Service Worker 등록 (scope: /v4/, updateViaCache: 'none') */
 import * as authMachine from '../m-v1/auth/authMachine.js';
 import * as authService from '../m-v1/auth/authService.js';
 import * as cache from '../m-v1/data/cache.js';
@@ -90,7 +90,7 @@ function registerServiceWorker() {
   let regPromise;
   try {
     regPromise = navigator.serviceWorker.register('./sw.js', {
-      scope: '/naesaba-shelter/v4/',
+      scope: '/v4/',
       updateViaCache: 'none',
     });
   } catch (err) {
