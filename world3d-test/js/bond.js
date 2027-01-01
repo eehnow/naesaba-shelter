@@ -235,7 +235,7 @@
       R.ok = true; d.root.visible = true; if (R.item) R.item.root.visible = false;
     }
     var pet = G.V4PET.cur && G.V4PET.cur.d === d;
-    if (pet){ R.phase = R.phase === 'home' ? 'stay' : R.phase; R.until = Math.max(R.until, now + 11000); if (R.phase === 'come') R.phase = 'stay'; return; }   // 쓰다듬는 동안은 그쪽이 움직인다
+    if (pet){ if (R.phase === 'come' || R.phase === 'follow') R.phase = 'stay'; else if (R.phase === 'home') R.phase = 'stay'; R.until = Math.max(R.until, now + 11000); return; }   // 쓰다듬는 동안은 그쪽이 움직인다
     if (R.phase !== 'home' && (G.S.strolling || G.ESCORT.phase !== 'idle' || G.V52.active)){ goHome(); return; }
     if (R.phase === 'come'){
       if (R.k && !R.k.room52){
@@ -244,6 +244,9 @@
         if (R.leftK && !R.rerouted && G.inCorridor && !G.inCorridor(_px, _pz)){
           R.rerouted = true; var _sp = spot(d.root.position);
           if (_sp){ R.goal = _sp; R.path = leg(d.root.position, _sp); R.i = 0; R.re = 0; }
+        } else if (R.rerouted && G.inCorridor && !G.inCorridor(_px, _pz) && now > (R.re || 0)){
+          R.re = now + 700;
+          if (Math.hypot(h.x - R.goal.x, h.z - R.goal.z) > 0.9){ var _sp2 = spot(d.root.position); if (_sp2){ R.goal = _sp2; R.path = leg(d.root.position, _sp2); R.i = 0; } }
         }
       }
       if (R.t > 45){ goHome(); return; }
@@ -263,7 +266,22 @@
         if (G.S && G.S.camera){ var _cy = Math.atan2(G.S.camera.position.x - d.root.position.x, G.S.camera.position.z - d.root.position.z), _dy = ((_cy - _hy + Math.PI * 3) % (Math.PI * 2)) - Math.PI; _hy += Math.max(-0.7, Math.min(0.7, _dy)) * 0.62; }
         var q = turn(d, _hy, dt); if (!R.greet && q < 0.25) hello(now);
       }
-      if (now > R.until && !d.trick || Math.hypot(h.x - d.root.position.x, h.z - d.root.position.z) > 2.2) goHome();
+      var _sd = Math.hypot(h.x - d.root.position.x, h.z - d.root.position.z);
+      if (_sd > 2.1 && !d.trick){ R.phase = 'follow'; R.followUntil = now + 5000; try { if (R.ask) G.unask(R.ask); } catch (eFu) {} }
+      else if (now > R.until && !d.trick) goHome();
+      return;
+    }
+    if (R.phase === 'follow'){
+      if (now > R.followUntil){ goHome(); return; }
+      var hx = h.x, hz = h.z, hyaw = S.human.root.rotation.y;
+      var tx = hx - Math.sin(hyaw) * 0.75 + Math.cos(hyaw) * 0.28, tz = hz - Math.cos(hyaw) * 0.75 - Math.sin(hyaw) * 0.28;
+      var fdx = tx - d.root.position.x, fdz = tz - d.root.position.z, fdd = Math.hypot(fdx, fdz);
+      var fdist = Math.hypot(hx - d.root.position.x, hz - d.root.position.z);
+      if (fdist > 1.15 && fdd > 0.05){
+        var fsp = Math.min(fdd, 1.25 * dt);
+        d.root.position.x += fdx / fdd * fsp; d.root.position.z += fdz / fdd * fsp;
+        turn(d, Math.atan2(fdx, fdz), dt); anim(d, true, dt);
+      } else { anim(d, false, dt); turn(d, Math.atan2(hx - d.root.position.x, hz - d.root.position.z), dt); }
       return;
     }
     if (move(dt)){ anim(d, false, dt); drop(); } else anim(d, true, dt);
