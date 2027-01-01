@@ -431,24 +431,41 @@
     return best;
   }
   function v4CampPresets(){ return [
-    { n: 1, name: '마을', phi: 48, fov: 10, dist: 0.90, fwd: 0, ty: 0.26, yaw: 0 },
-    { n: 2, name: '넓은 들판', phi: 72, fov: 26, dist: 0.46, fwd: 2.6, ty: 0.9, yaw: 0 },
-    { n: 3, name: '먼 지평선', phi: 82, fov: 38, dist: 0.38, fwd: 2.0, ty: 1.4, yaw: 0 },
-    { n: 4, name: '뒤따라가기', phi: 75, fov: 45, dist: 0.25, fwd: 1.2, ty: 0.75, yaw: 0 },
-    { n: 5, name: '신나게 달리기', phi: 70, fov: 55, dist: 0.28, fwd: 1.2, ty: 0.75, yaw: 0 },
-    { n: 6, name: '위에서 보기', phi: 15, fov: 9, dist: 1.00, fwd: 0, ty: 0.26, yaw: 0 }
+    { n: 1, name: '마을', phi: 48, fov: 10, dist: 0.90, fwd: 0, ty: 0.38, yaw: 0 },
+    { n: 2, name: '넓은 들판', phi: 72, fov: 26, dist: 0.46, fwd: 0, ty: 0.38, yaw: 0 },
+    { n: 3, name: '디아블로 이모탈', phi: 38, fov: 32, dist: 0.16, fwd: 0, ty: 0.38, yaw: 0 },
+    { n: 4, name: '원신', phi: 74, fov: 44, dist: 0.10, fwd: 0, ty: 0.38, yaw: 0 }
   ]; }
   function v4CampInit(){
     if (V4ZELDA.campInit) return; V4ZELDA.campInit = 1;
     try {
-      var v = parseInt(localStorage.getItem('naesaba-v4-campreset'), 10); V4ZELDA.preset = (v >= 0 && v < 6) ? v : 2;
+      var v = parseInt(localStorage.getItem('naesaba-v4-campreset2'), 10); V4ZELDA.preset = (v >= 0 && v < 4) ? v : 1;
       V4ZELDA.autoYaw = localStorage.getItem('naesaba-v4-campyaw') === '1';   // 기본 OFF(멀미 방지) — 원할 때만 켜기
     } catch (e) { V4ZELDA.preset = 2; }
   }
-  function v4CampPreset(){ v4CampInit(); var L = v4CampPresets(); var i = V4ZELDA.preset | 0; return L[Math.max(0, Math.min(L.length - 1, i))] || L[2]; }
+  function v4CampPreset(){ v4CampInit(); var L = v4CampPresets(); var i = V4ZELDA.preset | 0; return L[Math.max(0, Math.min(L.length - 1, i))] || L[1]; }
+  function v4CampResetView(){
+    var cam = S.camera, ctl = S.controls, H = S.human && S.human.root && S.human.root.position; if (!cam || !ctl || !H) return;
+    CAMROT.delta = 0; CAMROT.dphi = 0; CAMROT.vel = 0; CAMROT.tSince = 0; CAMROT.dragging = false; S.camDragging = false;
+    if (S.wheelZ) S.wheelZ.on = false;
+    try { v4CutStop(); } catch (eC) {}
+    v4CampInit();
+    var b = V4ZELDA.blend || 0, p = v4CampPreset(), phi = CAM_VIEW_PHI + b * (p.phi - CAM_VIEW_PHI), fov = 9 + (p.fov - 9) * b;
+    var th = camHomeTheta() + b * deg(p.yaw || 0);
+    var fit = S.fitRef || fitDist(S.viewKey || 'home');
+    var d = fit * (1 + ((p.dist || 1) - 1) * b);
+    ctl.target.set(H.x, 0.38, H.z);
+    var pr = deg(phi);
+    cam.position.set(H.x + d * Math.sin(pr) * Math.sin(th), 0.38 + d * Math.cos(pr), H.z + d * Math.sin(pr) * Math.cos(th));
+    cam.fov = fov; cam.updateProjectionMatrix();
+    try { updateCameraLimits(fit); } catch (eL) {}
+    V4ZELDA.prevF = 1 + ((p.dist || 1) - 1) * b; V4ZELDA.prev = b; V4ZELDA.lastUser = performance.now();
+    try { ctl.update(); cam.updateMatrixWorld(true); } catch (eU) {}
+  }
   function v4CampSet(i){
     var L = v4CampPresets(); i = ((i % L.length) + L.length) % L.length;
-    V4ZELDA.preset = i; try { localStorage.setItem('naesaba-v4-campreset', String(i)); } catch (e) {}
+    V4ZELDA.preset = i; try { localStorage.setItem('naesaba-v4-campreset2', String(i)); } catch (e) {}
+    try { v4CampResetView(); } catch (eRv) {}   // 프리셋을 바꾸면 스와이프·줌 등 조작값을 모두 초기화(처음 상태)
     v4ZeldaApplyBtn(); return L[i];
   }
   function v4CampBasePhiDeg(){ var p = v4CampPreset(); return CAM_VIEW_PHI + V4ZELDA.blend * (p.phi - CAM_VIEW_PHI); }
@@ -499,7 +516,7 @@
     else st.blend = target;
     if (st.blend < 0.0005 && st.prev < 0.0005) return;
     var cam = S.camera, ct = S.controls.target, b = st.blend, bv = v4CamBaseView();
-    if (st.autoYaw !== false && (st.preset === 3 || st.preset === 4) && b > 0.9 && !S.camDragging && !CAMROT.dragging && nowZ - (st.lastUser || 0) > 2500) CAMROT.delta += 0.045 * Math.max(0, Math.min(0.1, dt || 0.016));
+    if (st.autoYaw !== false && st.preset === 1 && b > 0.9 && !S.camDragging && !CAMROT.dragging && nowZ - (st.lastUser || 0) > 2500) CAMROT.delta += 0.045 * Math.max(0, Math.min(0.1, dt || 0.016));
     applyCamRot(CAMROT.delta, CAMROT.dphi);   // 회전은 하나의 알고리즘(기본각 + 사용자 delta/dphi)
     if (Math.abs(bv.distFactor - (st.prevF || 1)) > 1e-6){   // 프리셋 전환 중에만 기본 거리 배율을 부드럽게 맞춤 (조작 거리는 그대로)
       var off = new THREE.Vector3().copy(cam.position).sub(ct), len = off.length();
@@ -518,6 +535,7 @@
   function v4CameraFrame(dt){
     try { updateCamRubber(dt); } catch (e1) {}
     try { v4ZeldaTick(dt); } catch (e5) {}
+    try { if (typeof v4StickTick === 'function') v4StickTick(dt); } catch (eStk) {}
     try { if (S.controls && S.camera && !S.camDragging) S.controls.minDistance = v4CamMinDist(); } catch (eMd) {}   // 화각·각도에 맞춰 최소 거리 갱신(모든 줌 공통)
     var tw = S.cameraTween;
     if (tw){
