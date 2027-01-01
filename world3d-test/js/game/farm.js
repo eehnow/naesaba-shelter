@@ -246,7 +246,7 @@
           }
           if (pk.type === 'legend'){ return v35PickLegend(pk.ref); }
           if (pk.type === 'gift'){ v4GiftTap(); return true; }   /* 1단계 대개편 B4-2: 복귀 선물상자 */
-          if (pk.type === 'gate'){ v37GateToggle(); return true; }   // #99
+          if (pk.type === 'gate'){ return false; }   // 정문은 저절로 열려요: 그냥 걸어간다
         }
       }
     }

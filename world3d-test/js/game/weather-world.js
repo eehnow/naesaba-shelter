@@ -237,7 +237,7 @@
       if (!n.tgt){
         var a = Math.random() * Math.PI * 2, r = 0.25 + Math.random() * 0.5;
         n.tgt = { x: n.home.x + Math.cos(a) * r, z: n.home.z + Math.sin(a) * r };
-        if (NAV.ready && !navReachable(n.tgt.x, n.tgt.z)) n.tgt = null;
+        if (NAV.ready && (!navReachable(n.tgt.x, n.tgt.z) || v4WallBetween(n.root.position.x, n.root.position.z, n.tgt.x, n.tgt.z))) n.tgt = null;   // 벽 너머로는 안 간다
         n.waitU = 500;
         return;
       }

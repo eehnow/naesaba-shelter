@@ -41,6 +41,19 @@
     for (var i = COLL.segs.length - 1; i >= 0; i--) if (COLL.segs[i] && (COLL.segs[i].gate || COLL.segs[i].tag === 'gate')) COLL.segs.splice(i, 1);
     return 0;
   }
+  function v4GateWant(isOpen){   // 정문: 다가가면 저절로 열리고, 사람과 목줄 아이가 둘 다 지나가 멀어져야 닫힌다
+    var s = GATE.segs; if (!s || s.length < 2 || !S.human) return true;
+    var ax = s[0].ax, az = s[0].az, bx = s[1].ax, bz = s[1].az, H = S.human.root.position;
+    function dist(p){ return segPtDist(p.x, p.z, ax, az, bx, bz); }
+    function side(p){ return (bx - ax) * (p.z - az) - (bz - az) * (p.x - ax) > 0; }
+    if (dist(H) < (isOpen ? 2.3 : 1.8)) return true;
+    var mine = [ESCORT.phase !== 'idle' && ESCORT.guest, S.strolling && S.strollGuest];
+    for (var i = 0; i < mine.length; i++){
+      var d = mine[i]; if (!d || !d.root || !d.root.visible) continue;
+      if (dist(d.root.position) < 1.3 || (isOpen && side(d.root.position) !== side(H))) return true;   // 아직 건너오는 중
+    }
+    return ROSTER.npcs.some(function(n){ return n.root.visible && dist(n.root.position) < (isOpen ? 1.1 : 0.8); });
+  }
   function v37GateToggle(){
     if (typeof GATE === 'undefined' || !GATE || !GATE.doors || !GATE.doors.length) return;
     var nowMs = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
