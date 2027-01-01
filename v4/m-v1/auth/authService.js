@@ -22,12 +22,12 @@ let refreshing = null;
 let authBusy = false;
 let autoTimer = null;
 
-/* 간편 로그인 (카카오·구글 OAuth PKCE) 상태 */
+/* 간편 로그인 (구글 OAuth PKCE) 상태 */
 const OAUTH_PKCE_KEY = 'naesaba_v4_oauth_pkce';
 const OAUTH_PKCE_MAX_AGE_MS = 15 * 60 * 1000;
 const OAUTH_SETTINGS_TTL_MS = 60 * 1000;
-const OAUTH_PROVIDERS = ['kakao', 'google'];
-let oauthSettings = { ok: false, kakao: null, google: null, checkedAt: 0 };
+const OAUTH_PROVIDERS = ['google'];
+let oauthSettings = { ok: false, google: null, checkedAt: 0 };
 let oauthPendingNotice = '';
 let oauthStarting = false;
 
@@ -574,7 +574,7 @@ export async function signOut() {
 }
 
 /* ======================================================================
-   간편 로그인 — 카카오·구글 OAuth (PKCE)
+   간편 로그인 — 구글 OAuth (PKCE)
    - 제공자가 켜져 있는지 /auth/v1/settings 로 먼저 확인한다(꺼져 있으면 이동하지 않고 not_enabled).
    - 돌아온 ?code= 는 /auth/v1/token?grant_type=pkce 로 세션 교환 → 기존 세션 저장소(V4_SESS_KEY)에 저장.
    - 아이디+비밀번호 계정과 같은 세션 구조를 쓰므로 로그인 상태는 언제나 하나다.
@@ -771,7 +771,7 @@ async function handleOAuthRedirect() {
   return { handled: true, ok: true, provider: provider };
 }
 
-/* 제공자 설정 확인(읽기 전용 · 비밀 없음) — 카카오·구글 OAuth 가 켜져 있는지 */
+/* 제공자 설정 확인(읽기 전용 · 비밀 없음) — 구글 OAuth 가 켜져 있는지 */
 export async function checkOAuthProviders(opts) {
   const o = opts || {};
   const now = Date.now();
@@ -783,16 +783,15 @@ export async function checkOAuthProviders(opts) {
       headers: { apikey: SB_KEY, Accept: 'application/json' },
     }, PROFILE_TIMEOUT_MS);
   } catch (e) {
-    return oauthSettings.checkedAt ? oauthSettings : { ok: false, kakao: null, google: null, checkedAt: 0 };
+    return oauthSettings.checkedAt ? oauthSettings : { ok: false, google: null, checkedAt: 0 };
   }
   let j = null;
   try { j = await res.json(); } catch (e) {}
   if (!res.ok || !j || !j.external) {
-    return oauthSettings.checkedAt ? oauthSettings : { ok: false, kakao: null, google: null, checkedAt: 0 };
+    return oauthSettings.checkedAt ? oauthSettings : { ok: false, google: null, checkedAt: 0 };
   }
   oauthSettings = {
     ok: true,
-    kakao: j.external.kakao === true,
     google: j.external.google === true,
     checkedAt: Date.now(),
   };
@@ -843,7 +842,7 @@ async function ensureOAuthProfile(uid, session, provider) {
     const local = String(user.email || '').split('@')[0];
     nick = loginIdNorm(local).slice(0, 20);
   }
-  if (!nick) nick = (prov === 'google' ? '구글' : prov === 'kakao' ? '카카오' : '회원') + String(uid).slice(0, 4);
+  if (!nick) nick = (prov === 'google' ? '구글' : '회원') + String(uid).slice(0, 4);
   if (isReservedName(nick)) nick = (nick.slice(0, 15) + '_' + String(uid).slice(0, 4)).slice(0, 20);
   let taken = false;
   try {
