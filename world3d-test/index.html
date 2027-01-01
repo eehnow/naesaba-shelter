@@ -97,6 +97,7 @@
     <button type="button" class="v4d-item" data-v4d="codex" role="menuitem">도감</button>
     <button type="button" class="v4d-item" data-v4d="me" role="menuitem">내 정보</button>
     <button type="button" class="v4d-item" data-v4d="freecam" id="v4dFreeCam" role="menuitemcheckbox" aria-checked="false" aria-pressed="false" aria-label="완전 자유 시점 켜고 끄기">완전 자유 시점 끔</button>
+    <button type="button" class="v4d-item" data-v4d="closeup" id="v4dCloseup" role="menuitemcheckbox" aria-checked="true" aria-pressed="true" aria-label="액션 클로즈업 켜고 끄기">액션 클로즈업 켬</button>
   </div>
 </nav>
 <div id="v4sheet" class="v4sheet" aria-hidden="true" hidden>
@@ -349,7 +350,7 @@
 <script src="js/game/wb-night.js?v=1"></script>
 <script src="js/game/wb-webgl.js?v=2"></script>
 <script src="js/game/world-build.js?v=1"></script>
-<script src="js/game/chars-cam.js?v=4"></script>
+<script src="js/game/chars-cam.js?v=5"></script>
 <script src="js/game/chars-load.js?v=1"></script>
 <script src="js/game/characters.js?v=2"></script>
 <script src="js/game/chars-stroll.js?v=1"></script>
@@ -377,18 +378,18 @@
 <script src="js/game/dogs-route.js?v=1"></script>
 <script src="js/game/dogs-guest.js?v=2"></script>
 <script src="js/game/dogs.js?v=5"></script>
-<script src="js/game/plants.js?v=1"></script>
+<script src="js/game/plants.js?v=2"></script>
 <script src="js/game/outfits.js?v=1"></script>
 <script src="js/game/weather-world.js?v=1"></script>
 <script src="js/game/yard-hero.js?v=1"></script>
 <script src="js/game/yard-anim.js?v=1"></script>
 <script src="js/game/yard-cape.js?v=1"></script>
 <script src="js/game/yard-npc.js?v=1"></script>
-<script src="js/game/yard-bar.js?v=2"></script>
+<script src="js/game/yard-bar.js?v=3"></script>
 <script src="js/game/yard-ops.js?v=1"></script>
 <script src="js/game/yard-gate.js?v=1"></script>
 <script src="js/game/yard-bark.js?v=1"></script>
-<script src="js/game/yard-weed.js?v=1"></script>
+<script src="js/game/yard-weed.js?v=2"></script>
 <script src="js/game/yard-critters.js?v=1"></script>
 <script src="js/game/yard-gear.js?v=1"></script>
 <script src="js/game/yard-mini.js?v=1"></script>
@@ -399,18 +400,18 @@
 <script src="js/ui/menu-hud.js?v=1"></script>
 <script src="js/ui/menu-garden.js?v=1"></script>
 <script src="js/ui/menu-pick.js?v=1"></script>
-<script src="js/ui/menu.js?v=6"></script>
+<script src="js/ui/menu.js?v=7"></script>
 <script src="js/ui/voice-chat.js?v=1"></script>
 <script src="js/ui/voice-parse.js?v=1"></script>
 <script src="js/ui/voice-vc.js?v=1"></script>
 <script src="js/ui/voice-act.js?v=1"></script>
 <script src="js/ui/chat-voice.js?v=4"></script>
 <script src="js/ui/touch-walk.js?v=3"></script>
-<script src="js/ui/touch-pet.js?v=1"></script>
+<script src="js/ui/touch-pet.js?v=2"></script>
 <script src="js/ui/touch-act.js?v=3"></script>
 <script src="js/ui/touch-tick.js?v=1"></script>
-<script src="js/ui/touch.js?v=8"></script>
-<script src="js/ui/care-donate.js?v=1"></script>
+<script src="js/ui/touch.js?v=9"></script>
+<script src="js/ui/care-donate.js?v=2"></script>
 <script src="js/ui/care-walk.js?v=4"></script>
 <script src="js/ui/care-auto.js?v=1"></script>
 <script src="js/ui/care-gift.js?v=7"></script>
@@ -428,10 +429,10 @@
 <script src="js/game/rooms-walk.js?v=1"></script>
 <script src="js/game/rooms-interact.js?v=1"></script>
 <script src="js/game/rooms-move.js?v=1"></script>
-<script src="js/game/rooms.js?v=4"></script>
+<script src="js/game/rooms.js?v=5"></script>
 <script src="js/ui/shop.js?v=3"></script>
 <script src="js/ui/lottery.js?v=1"></script>
-<script src="js/ui/records.js?v=2"></script>
+<script src="js/ui/records.js?v=3"></script>
 <script src="js/ui/map-screen.js?v=3"></script>
 <script>
 /* 화면 코드를 파일로 나눌 수 있게, 예전의 (function(){ … })() 감싸개를 벗겼습니다 (2026-12-31). 여기 선언한 이름은 js/ui/*.js 에서도 그대로 보입니다. */
@@ -2071,6 +2072,7 @@
      · 손은 매 프레임 실제 머리뼈를 따라간다 → 체급·자세가 달라도 닿는다. 걸음은 startTapWalk 한 곳(속도 규칙 공용)
      · 산책 중에는 들르기(V4DETOUR 'pet')로 잠깐 멈췄다가 그대로 이어서 걷는다 */
   var V4PET = { cur: null, head: {}, left: [], food: {}, hit: null, DELTA: 0.87, LOW: 0.37, PET_T: 4.3, TREAT_T: 3.4 };
+  var V4CUT = { init: 0, on: true, active: false, phase: '', t: 0, from: 0, to: 0, fromOut: 0, holdT: 1.5, durIn: 0.45, durOut: 0.6, coolUntil: 0, lastUser: 0, lastKind: '' };
   var V4PET_UP = new THREE.Vector3(0, 1, 0);
   var _petV = new THREE.Vector3();
 
@@ -2235,9 +2237,10 @@
     { k: 'kkomul', t: '꼬물이방' },
     { k: 'cat', t: '고양이방' },
     { k: 'yard', t: '운동장' },
+    { k: 'tray', t: '임시 대기' },
     { k: 'office', t: '사무실' }
   ];
-  var V4_ROOM_LABEL = { all: '방 전체', left: '견사(좌)', right: '견사(우)', jjokomi: '쪼꼬미방', kkomul: '꼬물이방', cat: '고양이방', yard: '운동장', office: '사무실', away: '외출 · 병원', star: '별이 된 아이', adopted: '입양 간 아이', none: '기타' };
+  var V4_ROOM_LABEL = { all: '방 전체', left: '견사(좌)', right: '견사(우)', jjokomi: '쪼꼬미방', kkomul: '꼬물이방', cat: '고양이방', yard: '운동장', office: '사무실', tray: '임시 대기', away: '외출 · 병원', star: '별이 된 아이', adopted: '입양 간 아이', none: '기타' };
   var V4_YARD_IDS = ['yard', 'gani', 'gani2', '2-1', '2-2', '3-1', '3-2', '3-3', 'mungkeu'];
   var V4_ROOM_SUB = { gani: '간이견사 1', gani2: '간이견사 2', mungkeu: '뭉크방', '2-1': '외부 2칸 1번', '2-2': '외부 2칸 2번', '3-1': '외부 3칸 1번', '3-2': '외부 3칸 2번', '3-3': '외부 3칸 3번', yard: '운동장' };
   /* 도감 · 아이 명단 · 사진 팝업 화면 함수 → js/ui/records.js */

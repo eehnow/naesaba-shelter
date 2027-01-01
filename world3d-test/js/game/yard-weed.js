@@ -118,6 +118,7 @@
     if (!w || w.pulled) return;
     if (!S._arriving && v4ActionBusy()) return;   // v4.16 (48번): 산책·동행·이동·다른 동작 중에는 딴짓 금지
     if (MOVE_ON && !v4WorkBegin('weed:' + w.id, V4PULL_T + v4WorkTurn(w), function(){ v37WeedDone(w); })) return;   // 뽑히는 순간 1회 지급
+    try { v4CutStart('light'); } catch (eCwd) {}
     if (S.human) mvFaceTo(w.x, w.z);   // 1단계 코어: Movement 작업 응시
     try { v36PlayTool('weed', w, 1.55); } catch (eT) {}
     if (!MOVE_ON) v37WeedDone(w);

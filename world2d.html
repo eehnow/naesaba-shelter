@@ -2467,7 +2467,7 @@ addCell({id:"3-2",group:GRP.EXT3,label:"3-2",kind:"ext",pts:[[353.49,306.07],[37
 addCell({id:"3-3",group:GRP.EXT3,label:"3-3",kind:"ext",pts:[[343.26,322.66],[361.69,334.02],[351.47,350.61],[333.04,339.25]],rot:0,special:"ext",labP:[347.37,333.63],numP:[347.37,340.63]});
 [
 ['away-hospital','병원'],['away-academy','대표님 학원'],['away-ceo-home','대표님 집'],['away-vice-home','부대표님 집']
-].forEach(([id,label])=>{addCell({id,group:GRP.AWAY,label,full:'부재중 · '+label,kind:'away',special:'away',offmap:true,pts:[]});});addCell({id:'star',group:GRP.STAR,label:'별이 된 아이',full:'별이 된 아이',kind:'away',special:'away',offmap:true,pts:[]});addCell({id:'adopted',group:GRP.ADOPTED,label:'입양간 아이',full:'입양간 아이',kind:'away',special:'away',offmap:true,pts:[]});function cellFull(id){const c=CMAP[id];if(c.full)return c.full;if(c.kind==='room'||c.kind==='yard')return c.label;if(c.kind==='ext')return c.group+' · '+c.label;return c.group+' '+c.label;}
+].forEach(([id,label])=>{addCell({id,group:GRP.AWAY,label,full:'부재중 · '+label,kind:'away',special:'away',offmap:true,pts:[]});});addCell({id:'star',group:GRP.STAR,label:'별이 된 아이',full:'별이 된 아이',kind:'away',special:'away',offmap:true,pts:[]});addCell({id:'adopted',group:GRP.ADOPTED,label:'입양간 아이',full:'입양간 아이',kind:'away',special:'away',offmap:true,pts:[]});function cellFull(id){if(id==='__TRAY__')return '임시 대기';const c=CMAP[id];if(c.full)return c.full;if(c.kind==='room'||c.kind==='yard')return c.label;if(c.kind==='ext')return c.group+' · '+c.label;return c.group+' '+c.label;}
 function cellCount(id){let n=0;for(const d of state.dogs)if(d.cell===id)n++;return n;}
 function cellDogs(id){return state.dogs.filter(d=>d.cell===id);}
 function groupCount(g){let n=0;for(const d of state.dogs)if(CMAP[d.cell]&&CMAP[d.cell].group===g)n++;return n;}
@@ -2822,7 +2822,7 @@ async function detectSB(){
   SB.online=false;return false;
 }
 function parseZone(zone){let m={};if(!zone)return m;const s=String(zone).trim();if(s.charAt(0)==='{'){try{const o=JSON.parse(s);if(o&&typeof o==='object')m=o;}catch(e){}}else if(s){m={sex:s};}return m;}
-function dogFromRow(r){const m=parseZone(r.zone);let cell=r.room_id;if(!CMAP[cell])cell=(cell==='star'||cell==='adopted')?cell:'office';const np=splitDogName(r.name||'');let note=String(r.memo||'').trim();np.notes.forEach(t=>{if(note.indexOf(t)<0)note=note?note+' · '+t:t;});return {id:String(r.id),name:np.name,sex:m.sex||'',age_m:(typeof m.age_m==='number'?m.age_m:null),birth:m.birth||'',note:note,cell};}
+function dogFromRow(r){const m=parseZone(r.zone);let cell=r.room_id;if(!CMAP[cell])cell=(cell==='star'||cell==='adopted'||cell==='__TRAY__')?cell:'office';const np=splitDogName(r.name||'');let note=String(r.memo||'').trim();np.notes.forEach(t=>{if(note.indexOf(t)<0)note=note?note+' · '+t:t;});return {id:String(r.id),name:np.name,sex:m.sex||'',age_m:(typeof m.age_m==='number'?m.age_m:null),birth:m.birth||'',note:note,cell};}
 function dogToRow(d){const meta={};if(d.sex)meta.sex=d.sex;if(d.age_m!=null)meta.age_m=d.age_m;if(d.birth)meta.birth=d.birth;const c=CMAP[d.cell];const isAway=!!(c&&c.group===GRP.AWAY);return {id:d.id,name:d.name,room_id:d.cell,zone:Object.keys(meta).length?JSON.stringify(meta):'',memo:d.note||'',absent:isAway,absent_note:isAway?c.label:'',updated_at:new Date().toISOString()};}
 function applyDogRows(rows){const out=[];state.dogPhotosDB=state.dogPhotosDB||{};(rows||[]).forEach(r=>{const d=dogFromRow(r);if(d.id&&r.game_walk_count!=null){state.walkCounts[d.id]=Math.max(Number(r.game_walk_count)||0,Number(state.walkCounts[d.id])||0);}if(d.id&&d.name)out.push(d);let ph=r.photos;if(typeof ph==='string'){try{ph=JSON.parse(ph);}catch(e){ph=null;}}if(Array.isArray(ph)){const arr=ph.map(String).filter(Boolean);state.dogPhotosDB[d.id]=arr;if(arr.length)state.photos[d.id]=arr;}});state.dogs=out;}
 function applyWalkRows(rows){const by={};(rows||[]).forEach(r=>{if(!r||!r.walk_date)return;const ds=String(r.walk_date).slice(0,10);const e=by[ds]||(by[ds]={checks:{},memo:''});if(r.cell_id==='__memo__'){e.memo=r.note||'';}else if(r.status==='done'&&r.cell_id){e.checks[r.cell_id]=true;}});walk.byDate=by;}
@@ -3208,7 +3208,7 @@ function selectCell(id){if(!CMAP[id])return;returnToCell=null;state.selected=id;
 function sheetHead(title,sub){const back=returnToCell?'뒤로':'닫기';return'<div class="sheet-head"><div><div class="sheet-title" id="sheetTitle">'+esc(title)+'</div>'+(sub?'<div class="sheet-sub" id="sheetSub">'+esc(sub)+'</div>':'')+'</div><button type="button" class="closebtn" data-act="close">'+back+'</button></div>';}
 function drawCellSheet(){const id=sheetCellId;if(!id||!CMAP[id])return;sheetMode='cell';sheetDogId=null;const dogs=dogListOfCell(id);const n=dogs.length;let b='<div class="sheet-body">';if(!n)b+='<div class="empty">이 칸은 비어 있어요.</div>';else{b+='<div class="rows">';dogs.forEach(d=>{b+=rowHtml(d,'',true);});b+='</div>';}
 b+='<div class="gap12"></div><button type="button" class="btn block" data-act="addhere">이 칸에 아이 추가</button></div>';openSheet(sheetHead(cellFull(id),n?n+'마리':'비어 있음')+b);}
-function cellOptions(sel){let h='';[GRP.L,GRP.R,GRP.KKOMUL,GRP.JJOKOMI,GRP.CAT,GRP.OFFICE,GRP.GANI,GRP.YARD,GRP.MUNGKEU,GRP.EXT2,GRP.EXT3,GRP.AWAY].forEach(g=>{const cs=CELLS.filter(c=>c.group===g);if(!cs.length)return;h+='<optgroup label="'+esc(g)+'">';cs.forEach(c=>{const n=cellCount(c.id);h+='<option value="'+c.id+'"'+(c.id===sel?' selected':'')+'>'+esc(c.label)+' · '+(n?n+'마리':'빈칸')+'</option>';});h+='</optgroup>';});return h;}
+function cellOptions(sel){let h='<option value="__TRAY__"'+(sel==='__TRAY__'?' selected':'')+'>임시 대기</option>';[GRP.L,GRP.R,GRP.KKOMUL,GRP.JJOKOMI,GRP.CAT,GRP.OFFICE,GRP.GANI,GRP.YARD,GRP.MUNGKEU,GRP.EXT2,GRP.EXT3,GRP.AWAY].forEach(g=>{const cs=CELLS.filter(c=>c.group===g);if(!cs.length)return;h+='<optgroup label="'+esc(g)+'">';cs.forEach(c=>{const n=cellCount(c.id);h+='<option value="'+c.id+'"'+(c.id===sel?' selected':'')+'>'+esc(c.label)+' · '+(n?n+'마리':'빈칸')+'</option>';});h+='</optgroup>';});return h;}
 function likeOf(id){const l=state.likes[id];return l?{n:l.n||0,me:!!l.me}:{n:0,me:false};}
 function timeAgo(ts){const s=Math.max(0,Math.floor((Date.now()-(ts||0))/1000));if(s<60)return'방금';if(s<3600)return Math.floor(s/60)+'분 전';if(s<86400)return Math.floor(s/3600)+'시간 전';const d=new Date(ts);return(d.getMonth()+1)+'월 '+d.getDate()+'일';}
 function canModifyDogComment(c){if(!c)return false;if(typeof isAdmin==='function'&&isAdmin())return true;const uid=auth.user&&auth.user.id;if(uid&&c.u&&String(c.u)===String(uid))return true;return (typeof canModifyAuthor==='function')&&canModifyAuthor(c.a||c.author_name||'');}
@@ -3337,7 +3337,7 @@ async function delIGComment(cid){
   catch(e){toast('댓글을 삭제하지 못했어요');if(backup&&arr.indexOf(backup)<0){arr.splice(i,0,backup);state.comments[d.id]=arr;updateOpenDogComments();}}
 }
 function openAdd(cellId){
-  sheetMode='add';sheetDogId=null;returnToCell=cellId&&CMAP[cellId]?cellId:null;let def=cellId;if(!def){if(state.filter){const c=CELLS.find(x=>x.group===state.filter);def=c?c.id:'office';}else def='office';}
+  sheetMode='add';sheetDogId=null;returnToCell=cellId&&CMAP[cellId]?cellId:null;let def=cellId;if(!def)def='__TRAY__';
   let b='<div class="sheet-body">';
   b+='<div class="field"><label class="flabel" for="fName">이름</label><input class="input" id="fName" type="text" autocomplete="off" placeholder="아이 이름" value=""><div class="errmsg" id="addErr">이름을 입력해 주세요.</div></div>';
   b+='<div class="field"><span class="flabel">성별</span><div class="seg" id="fSex">'+['','수','암'].map(v=>'<button type="button" data-sex="'+v+'" class="'+(v===''?'on':'')+'">'+(v||'미상')+'</button>').join('')+'</div></div>';
@@ -3350,7 +3350,7 @@ async function addDogFromForm(){
   const fn=$('fName'),fa=$('fAge'),fc=$('fCell');
   const name=fn?fn.value.trim():'';if(!name){const er=$('addErr');if(er)er.classList.add('on');if(fn)fn.focus();return;}
   const sexBtn=sheetEl.querySelector('#fSex [data-sex].on');const sex=sexBtn?sexBtn.dataset.sex:'';
-  const cell=fc&&CMAP[fc.value]?fc.value:'office';
+  const cell=fc&&(CMAP[fc.value]||fc.value==='__TRAY__')?fc.value:'__TRAY__';
   let age_m=null;if(fa&&fa.value!==''&&!isNaN(+fa.value))age_m=Math.max(0,Math.round(+fa.value));
   const dog={id:'x'+Date.now().toString(36)+Math.floor(Math.random()*36).toString(36),name,sex,note:'',cell,age_m,birth:age_m!=null?todayYmd():''};
   try{if(SB.online)await sbCall('POST','dogs','',dogToRow(dog),'return=minimal');else offlineSave('dogs');}catch(e){toast('등록하지 못했어요');return;}

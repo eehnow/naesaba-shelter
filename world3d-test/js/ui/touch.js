@@ -43,6 +43,7 @@
       else if (act === 'garden'){ v4CloseDrawer(); v4OpenGardenMini(); }
       else if (act === 'lottery'){ v4CloseDrawer(); v4LotteryOpen(); }
       else if (act === 'freecam'){ v4CloseDrawer(); toggleFreeCam(); }
+      else if (act === 'closeup'){ v4CloseDrawer(); v4CutToggle(); }
     });
     v4scBind();
     var sclose = v4Dom('v4s-close'); if (sclose) sclose.addEventListener('click', v4CloseSheet);

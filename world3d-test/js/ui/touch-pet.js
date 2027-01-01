@@ -101,6 +101,7 @@
     var k = v4ReactPlay(c.d, c.kind === 'treat' ? 'munch' : 'petted', c.kind === 'treat' ? V4PET.TREAT_T : V4PET.PET_T);
     if (k) k.side = c.p.side;
     showBubble(c.d === ESCORT.guest ? 'guest' : c.d.key, c.kind === 'treat' ? '킁킁, 맛있는 냄새!' : window.V4BOND ? V4BOND.line(c.d, 'pet') : v4BubIsCat(c.d) ? '그르릉~' : '기분 좋아!', c.kind === 'treat' ? 1800 : 3800, 'happy bond');
+    try { v4CutStart('strong'); } catch (eCut) {}
   }
   function v4PetEnd(cancel){
     var c = V4PET.cur; if (!c) return; V4PET.cur = null;
@@ -114,6 +115,7 @@
     if (!gst) d.waitU = 1200;
     var key = gst ? 'guest' : d.key, nm = v4NameSay(d.name) || '아이';
     if (c.kind === 'treat'){
+      try { v4CutEarlyEnd(); } catch (eCutE) {}
       v4TreatYum(d);
       v4Toast(nm + '에게 간식 줬어요', null, 2000, 'dog:' + (d.key || nm));
     } else {

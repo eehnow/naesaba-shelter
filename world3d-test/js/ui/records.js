@@ -134,6 +134,7 @@
     if (/^away-/.test(r)) return { g: 'away', sub: '', status: 'away', sort: 0 };
     if (r === 'star') return { g: 'star', sub: '', status: 'star', sort: 0 };
     if (r === 'adopted') return { g: 'adopted', sub: '', status: 'adopted', sort: 0 };
+    if (r === '__TRAY__') return { g: 'tray', sub: '', status: 'protected', sort: 0 };
     return { g: 'none', sub: '', status: 'protected', sort: 0 };
   }
   function v4DogsCacheLoad(){
@@ -186,7 +187,7 @@
         return '<button type="button" class="v4r-chip' + (status === x[0] ? ' on' : '') + '" data-rstat="' + x[0] + '">' + x[1] + ' ' + x[2] + '</button>';
       }).join('') + '</div>';
     if (status !== 'adopted'){
-      html += '<div class="v4r-tabs v4r-rooms" role="tablist" aria-label="방 배치별">' + V4_ROOM_GROUPS.map(function(x){
+      html += '<div class="v4r-tabs v4r-rooms" role="tablist" aria-label="방 배치별">' + V4_ROOM_GROUPS.filter(function(x){ return x.k !== 'tray' || (cntRoom.tray || 0) > 0; }).map(function(x){
         var n = x.k === 'all' ? active.length : (cntRoom[x.k] || 0);
         return '<button type="button" class="v4r-chip v4r-room' + (room === x.k ? ' on' : '') + '" data-rroom="' + x.k + '">' + x.t + ' ' + n + '</button>';
       }).join('') + '</div>';
@@ -203,9 +204,9 @@
     if (status === 'adopted'){
       if (active.length) sections.push({ label: '입양 간 아이', items: active.map(function(d){ return { d: d, info: v4RoomGroup(d.room) }; }) });
     } else {
-      var keys = (room === 'all') ? ['left', 'right', 'jjokomi', 'kkomul', 'cat', 'yard', 'office'] : [room];
+      var keys = (room === 'all') ? ['tray', 'left', 'right', 'jjokomi', 'kkomul', 'cat', 'yard', 'office'] : [room];
       var groups = {};
-      active.forEach(function(d){ var info = v4RoomGroup(d.room); if (info.g !== 'left' && info.g !== 'right' && info.g !== 'jjokomi' && info.g !== 'kkomul' && info.g !== 'cat' && info.g !== 'yard' && info.g !== 'office') return; (groups[info.g] = groups[info.g] || []).push({ d: d, info: info }); });
+      active.forEach(function(d){ var info = v4RoomGroup(d.room); if (info.g !== 'tray' && info.g !== 'left' && info.g !== 'right' && info.g !== 'jjokomi' && info.g !== 'kkomul' && info.g !== 'cat' && info.g !== 'yard' && info.g !== 'office') return; (groups[info.g] = groups[info.g] || []).push({ d: d, info: info }); });
       if (room !== 'all') groups = groups;
       var dbNames = {}; rows.forEach(function(d){ if (d.name) dbNames[d.name] = true; });
       keys.forEach(function(gk){
@@ -242,7 +243,7 @@
           var inQ = null; for (var qi = 0; qi < _qList.length; qi++){ if (_qList[qi] && (_qList[qi].name === x.d.name || (x.d.id && _qList[qi].dogId === x.d.id))){ inQ = _qList[qi]; break; } }
           var tag = '';
           if (inQ) tag = '<span class="v4r-qtag wait">' + (v4CareWalkingName() === x.d.name ? '산책 중' : '대기') + '</span>';
-          var wbtn = '<button type="button" class="v4r-qadd" data-qadd="walk"' + qa + (inQ ? ' disabled' : '') + '>산책</button>';
+          var wbtn = (String(x.d.room || '') === '__TRAY__') ? '' : '<button type="button" class="v4r-qadd" data-qadd="walk"' + qa + (inQ ? ' disabled' : '') + '>산책</button>';
           html += '<div class="v4r-dogrow">' + dbtn + tag + wbtn + '</div>';
         } else html += dbtn;
       });
