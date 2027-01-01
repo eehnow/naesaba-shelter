@@ -7,7 +7,7 @@
     cx: 0, cy: 0, r: 56, sx: 0, sy: 0, vx: 0, vy: 0, moving: false, cfgIdx: -1, pts: {} };
   function v4StickKey(idx){ return 'naesaba-v4-stick-' + (idx | 0); }
   function v4StickLoad(idx){
-    var d = { x: Math.round((window.innerWidth || 390) * 0.24), y: Math.round((window.innerHeight || 800) * 0.78), r: 56 };
+    var d = { x: Math.round((window.innerWidth || 390) * 0.24), y: Math.round((window.innerHeight || 800) * 0.68), r: 56 };   // 기본 위치를 조금 위로 (토스트 안 가리게)
     try { var j = JSON.parse(localStorage.getItem(v4StickKey(idx)) || 'null'); if (j && isFinite(j.x)){ d.x = +j.x; d.y = +j.y; } } catch (e) {}
     d.r = 56;   // 크기는 기본 고정 (조정은 나중에 설정창에서)
     return d;
@@ -44,15 +44,15 @@
       try { e.setPointerCapture(ev.pointerId); } catch (eP) {}
       clearTimeout(V4STK.lp);
       V4STK.lp = setTimeout(function(){   // 길게 누르면 = 조이스틱 자체를 옮기는 모드 (크기 조절 아님)
-        if (V4STK.pid !== ev.pointerId || V4STK.moved) return;
-        V4STK.mode = 'move'; V4STK.vx = 0; V4STK.vy = 0; v4StickApply();
+        if (V4STK.pid !== ev.pointerId) return;
+        V4STK.mode = 'move'; V4STK.moved = true; V4STK.vx = 0; V4STK.vy = 0; v4StickApply();
         e.classList.add('adj');
-      }, 380);
+      }, 320);
     });
     e.addEventListener('pointermove', function(ev){
       if (V4STK.pid !== ev.pointerId) return;
       var dx = ev.clientX - V4STK.x0, dy = ev.clientY - V4STK.y0;
-      if (!V4STK.moved && Math.hypot(dx, dy) > 8){ V4STK.moved = true; clearTimeout(V4STK.lp); }
+      if (V4STK.mode === 'drag' && !V4STK.moved && Math.hypot(dx, dy) > 14){ V4STK.moved = true; clearTimeout(V4STK.lp); }
       if (V4STK.mode === 'move'){
         V4STK.cx = V4STK.sx + dx; V4STK.cy = V4STK.sy + dy; v4StickApply(); return;
       }
@@ -74,11 +74,16 @@
       if (V4STK.moving){ V4STK.moving = false; v4StickStopMove(); }
     }
     e.addEventListener('pointerup', endStick); e.addEventListener('pointercancel', endStick);
+    e.addEventListener('contextmenu', function(ev){ ev.preventDefault(); });
   }
   function v4StickStopMove(){
     try {
       if (S.tapActive && S.tapTarget && S.tapJoystick){ S.tapActive = false; S.tapTarget = null; S.tapGoal = null; S.tapRoute = null; S.tapJoystick = false; }
       if (MOVE_ON && window.Movement) Movement.endTap();
+      if (V4STK.strollHold){
+        V4STK.strollHold = false;
+        if (S.strolling && typeof v4DetourResume === 'function'){ try { v4DetourResume(); return; } catch (eDr) {} }   // 조이스틱을 떼면 그 자리에서 다시 랜덤 산책
+      }
       if (S.mode === 'Walk'){ S.mode = 'Idle'; try { applyMode(); } catch (e) {} try { updateUI(); } catch (e2) {} }
     } catch (e) {}
   }
@@ -98,7 +103,16 @@
       V4STK.cx = d.x; V4STK.cy = d.y; V4STK.r = d.r; V4STK.vx = 0; V4STK.vy = 0; v4StickApply();
     }
     var mag = Math.hypot(V4STK.vx, V4STK.vy);
-    if (mag > 0.2 && S.human && S.human.root && !S.strolling && !S.tapBlock){
+    if (mag > 0.2 && S.strolling && !S.strollPaused && !(typeof V4DETOUR !== 'undefined' && V4DETOUR.active)){
+      /* 산책 중 조이스틱을 움직이면 그때부터 유저 조작 — 잠시 산책 자동 이동을 멈추고(동행견은 heel 로 따라옴) 뗄 때 다시 산책 */
+      try {
+        if (MOVE_ON) v4StrollActEnd();
+        V4STR.join = null;
+        V4DETOUR.active = true; V4DETOUR.kind = 'walk'; V4DETOUR.data = null; V4DETOUR.phase = 'go'; V4DETOUR.startedAt = performance.now();
+        S.strollPaused = true; S.tapRoute = null; S.tapTarget = null; S.tapActive = false; V4STK.strollHold = true;
+      } catch (eSp) {}
+    }
+    if (mag > 0.2 && S.human && S.human.root && !S.tapBlock && !(S.strolling && !S.strollPaused)){
       try {
         var cam = S.camera, ct = S.controls.target;
         var th = Math.atan2(cam.position.x - ct.x, cam.position.z - ct.z);
