@@ -77,7 +77,7 @@
   }
 
   /* ---------- 4가지 스타일 ---------- */
-  var CAMRIG = { zoom: 1, zoomTo: 1, tall: false, lastX: null, lastZ: null, lastDrag: 0 };
+  var CAMRIG = { zoom: 1, zoomTo: 1, wall: 1, wallTo: 1, wallV: 0, wallHold: 0, tall: false, lastX: null, lastZ: null, lastDrag: 0 };
   var CAM_SPAN_MIN = 1.1, CAM_SPAN_MAX = 65;   // 화면 세로에 보이는 월드 높이(wu)의 최소·최대 (사람 키 0.8 · 맵 29×22)
   /* 값 조절은 여기 한 곳에서만: span = 기본 줌에서 화면 세로에 보이는 높이(작을수록 가까움) · phi = 바로 위(0°)에서 잰 각도 · fov = 화각
      spin: peek = 살짝 돌렸다 손 떼면 복귀 / free = 돌린 그대로 / none = 고정 */
@@ -122,7 +122,7 @@
   function v4CampResetView(){
     var H = S.human && S.human.root; if (!S.camera || !S.controls || !H || Q.get('cam')) return false;
     var p = v4CampPreset();
-    CAMRIG.zoom = CAMRIG.zoomTo = 1; CAMRIG.lastX = null;
+    CAMRIG.zoom = CAMRIG.zoomTo = 1; CAMRIG.wall = CAMRIG.wallTo = 1; CAMRIG.wallV = 0; CAMRIG.lastX = null;
     CAMROT.delta = 0; CAMROT.dphi = 0; CAMROT.vel = 0; CAMROT.tSince = 0; CAMROT.dragging = false; S.camDragging = false;
     v4CutStop();
     V4ZELDA.baseTheta = p.behind ? H.rotation.y + Math.PI : null;   // 원신·로블록스 = 캐릭터 등 뒤에서 시작
@@ -329,7 +329,7 @@
      그 장면(쓰다듬기·간식 등) 동안에는 클로즈업을 다시 시작하지 않는다 */
   function v4CutHandToUser(){
     var pn = performance.now();
-    if (V4CUT.active && v4CamRigOn()){   // 지금 보이는 거리를 그대로 사용자 줌으로
+    if (V4CUT.active && v4CamRigOn() && CAMRIG.wall > 0.999){   // 지금 보이는 거리를 그대로 사용자 줌으로
       var dn = v4CamDist(), cur0 = S.camera.position.distanceTo(S.controls.target);
       if (dn > 0 && cur0 > 0) CAMRIG.zoom = CAMRIG.zoomTo = v4CamClampZoom(CAMRIG.zoom * cur0 / dn);
     }
@@ -420,39 +420,39 @@
   }
 
   /* ---------- 벽 가림 ---------- */
-  function v4CamWallH(tag){
-    tag = String(tag || '');
-    if (tag.indexOf('furn') === 0 || tag.indexOf('bed') === 0 || tag.indexOf('plot') === 0) return 0.25;
-    if (tag === 'fence') return 1.15;
-    if (tag.indexOf('kennel') === 0 || tag.indexOf('ext') === 0) return 1.45;
-    if (tag.indexOf('kennel ') === 0) return 1.45;
-    return 2.6;
-  }
-  /* 원신·로블록스: 캐릭터와 카메라 사이를 벽이 가리면 벽 앞으로 당긴다 */
-  function v4CamWallClamp(){
+  /* 원신·로블록스: 큰 건물만 카메라를 당긴다. 울타리·견사 철창·바깥 견사·강·가구·작은 창고는 카메라를 움직이지 않음 (어지럼 방지) */
+  function v4CamBigWall(tag){ return /^(office|wc|cat|kkomul|jjokomi|bigroom|blueshed)$/.test(String(tag || '')); }
+  function v4CamWallClamp(dt){
     try {
-      if (!v4CampPreset().wall || !v4CamRigOn()) return;
-      if (typeof COLL === 'undefined' || !COLL.segs || !COLL.segs.length || !S.camera || !S.controls) return;
+      if (!v4CampPreset().wall || !v4CamRigOn()){ CAMRIG.wall = CAMRIG.wallTo = 1; CAMRIG.wallV = 0; return; }
+      if (typeof COLL === 'undefined' || !COLL.segs) return;
       var ct = S.controls.target, cam = S.camera;
-      var ox = ct.x, oz = ct.z, dx = cam.position.x - ox, dz = cam.position.z - oz, L = Math.hypot(dx, dz);
-      if (L < 1e-4) return;
-      var best = 1, bestWall = null, i, seg;
+      var off = _zoomV.copy(cam.position).sub(ct), len = off.length();
+      if (len < 1e-4) return;
+      var full = v4CamDist(), k = full / len, ox = ct.x, oz = ct.z, dx = off.x * k, dz = off.z * k, dy = off.y * k;
+      var best = 1, i, seg;
       for (i = 0; i < COLL.segs.length; i++){
-        seg = COLL.segs[i]; var ex = seg.bx - seg.ax, ez = seg.bz - seg.az, den = dx * ez - dz * ex;
+        seg = COLL.segs[i]; if (!v4CamBigWall(seg.tag)) continue;
+        var ex = seg.bx - seg.ax, ez = seg.bz - seg.az, den = dx * ez - dz * ex;
         if (Math.abs(den) < 1e-9) continue;
         var t = ((seg.ax - ox) * ez - (seg.az - oz) * ex) / den;
         if (t <= 0.02 || t >= best) continue;
         var u = ((seg.ax - ox) * dz - (seg.az - oz) * dx) / den;
         if (u < 0 || u > 1) continue;
-        var yAt = ct.y + (cam.position.y - ct.y) * t;
-        if (yAt > v4CamWallH(seg.tag)) continue;   // 카메라가 벽 위로 넘어 보면 가림 아님
+        if (ct.y + dy * t > 2.6) continue;   // 지붕 위로 넘어 보면 가림 아님
         best = t;
       }
-      if (best < 0.98){
-        var off = _zoomV.copy(cam.position).sub(ct), len = off.length();
-        var want = Math.max((S.controls.minDistance || 0.9), len * best - 0.12);
-        if (want < len){ off.setLength(want); cam.position.copy(ct).add(off); }
-      }
+      /* 들어갈 땐 바로 목표를 잡고, 나올 땐 0.8초 트인 뒤에 — 들락날락 방지. 많아도 절반쯤까지만 */
+      var to = best < 0.98 ? Math.max(0.45, best - 0.12 / full) : 1;
+      var step = Math.max(0, Math.min(0.05, dt || 0.033));
+      if (to <= CAMRIG.wallTo){ CAMRIG.wallTo = to; CAMRIG.wallHold = 0; }
+      else { CAMRIG.wallHold += step; if (CAMRIG.wallHold > 0.8) CAMRIG.wallTo = to; }
+      /* 천천히 출발해 천천히 멈추는 한 번의 움직임 */
+      var w = CAMRIG.wallTo < CAMRIG.wall ? 3.2 : 2.2;
+      CAMRIG.wallV += (w * w * (CAMRIG.wallTo - CAMRIG.wall) - 2 * w * CAMRIG.wallV) * step;
+      CAMRIG.wall = Math.max(0.45, Math.min(1, CAMRIG.wall + CAMRIG.wallV * step));
+      var want = full * CAMRIG.wall;
+      if (want < len){ off.setLength(want); cam.position.copy(ct).add(off); }
     } catch (e) {}
   }
 
@@ -479,6 +479,6 @@
     }
     try { v4CutTick(dt); } catch (e4) {}
     try { S.controls.update(); } catch (e6) {}
-    try { v4CamWallClamp(); } catch (eCl) {}
+    try { v4CamWallClamp(dt); } catch (eCl) {}
     try { S.camera.updateMatrixWorld(true); S.camera.matrixWorldInverse.copy(S.camera.matrixWorld).invert(); } catch (e7) {}
   }
