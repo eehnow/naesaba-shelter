@@ -433,9 +433,10 @@
     return best;
   }
   function v4CampPresets(){ return [
-    { n: 1, name: '마을', phi: 48, fov: 10, dist: 0.90, fwd: 0, ty: 0.38, yaw: 0 },
-    { n: 2, name: '디아블로 이모탈', phi: 38, fov: 32, dist: 0.26, fwd: 0, ty: 0.38, yaw: 0 },
-    { n: 3, name: '원신', phi: 74, fov: 44, dist: 0.10, fwd: 0, ty: 0.38, yaw: 0 }
+    /* 줌(FOV 32·거리 0.26)은 2번으로 통일, 각도만 높이 순서: 1번(가장 높음 38°) > 2번(48°) > 3번(가장 낮음 74°) */
+    { n: 1, name: '마을', phi: 38, fov: 32, dist: 0.26, fwd: 0, ty: 0.38, yaw: 0 },
+    { n: 2, name: '디아블로 이모탈', phi: 48, fov: 32, dist: 0.26, fwd: 0, ty: 0.38, yaw: 0 },
+    { n: 3, name: '원신', phi: 74, fov: 32, dist: 0.26, fwd: 0, ty: 0.38, yaw: 0 }
   ]; }
   function v4CampInit(){
     if (V4ZELDA.campInit) return; V4ZELDA.campInit = 1;
