@@ -95,7 +95,7 @@
   }
   function initControls(){
     S.controls = new THREE.OrbitControls(S.camera, S.renderer.domElement);
-    S.controls.enableDamping = true;
+    S.controls.enableDamping = false;
     S.controls.dampingFactor = 0.085;
     S.controls.enablePan = false;                 // v3.4: 팬 없음 — 타깃은 캐릭터(줌아웃 시 중앙 보정)
     S.controls.screenSpacePanning = false;
@@ -136,8 +136,8 @@
     var lo = S.controls.minDistance, hi = S.controls.maxDistance;
     z.target = Math.max(lo, Math.min(hi, z.target));
     var diff = z.target - cur;
-    if (Math.abs(diff) < 0.08){ z.on = false; return; }
-    var k = 1 - Math.exp(-Math.max(0, Math.min(0.05, dt || 0.033)) * 9);
+    if (Math.abs(diff) < (z.slow ? 0.015 : 0.08)){ z.on = false; return; }
+    var k = 1 - Math.exp(-Math.max(0, Math.min(0.05, dt || 0.033)) * (z.slow ? 2.8 : 9));
     off.setLength(Math.max(lo, Math.min(hi, cur + diff * k)));
     S.camera.position.copy(ct).add(off);
   }
@@ -160,12 +160,24 @@
         S.controls.minPolarAngle = deg(FREE_PITCH_MIN);
         S.controls.maxPolarAngle = deg(FREE_PITCH_MAX);
       }
-      updateCameraLimits(S.fitRef || fitDist(S.viewKey));
-      if (!FREE.on){   // 13차 ②: 끄는 순간 튀지 않게 — 지금 각도에서 2초 뒤 천천히 복귀 (틸트 한계도 지금 각도까지 넓혀 두고, 다 돌아오면 updateCamRubber 가 되돌린다)
+      if (FREE.on){ updateCameraLimits(S.fitRef || fitDist(S.viewKey)); }
+      else {
+        /* 자유 시점 끌 때 거리 한계가 갑자기 조여 카메라가 튀지 않게: 지금 거리를 유지한 채 1.9초에 걸쳐 부드럽게 기본 거리로 */
+        var fit0 = S.fitRef || fitDist(S.viewKey || 'home'), full0 = fullFitDist();
+        var nmin = Math.max(1.35, fit0 * 0.03), nmax = Math.max(fit0 * 1.25, full0 * 1.08);
+        if (S.controls && S.camera){
+          var cur = S.camera.position.distanceTo(S.controls.target);
+          S.controls.minDistance = Math.min(nmin, cur);
+          S.controls.maxDistance = Math.max(nmax, cur);
+          var want = Math.max(nmin, Math.min(nmax, cur));
+          if (Math.abs(want - cur) > 0.02) S.wheelZ = { target: want, on: true, slow: true };
+          if (S._freeSettleT) clearTimeout(S._freeSettleT);
+          S._freeSettleT = setTimeout(function(){ if (!FREE.on && S.controls){ S._freeSettleT = 0; updateCameraLimits(S.fitRef || fitDist(S.viewKey || 'home')); } }, 1900);
+        } else updateCameraLimits(fit0);
         CAMROT.tSince = 0; CAMROT.vel = 0;
         if (S.controls && CAMROT.dphi){
-          S.controls.minPolarAngle = Math.min(S.controls.minPolarAngle, deg(CAM_VIEW_PHI) + CAMROT.dphi);
-          S.controls.maxPolarAngle = Math.max(S.controls.maxPolarAngle, deg(CAM_VIEW_PHI) + CAMROT.dphi);
+          S.controls.minPolarAngle = Math.min(S.controls.minPolarAngle, deg(v4CamBasePhiDeg()) + CAMROT.dphi);
+          S.controls.maxPolarAngle = Math.max(S.controls.maxPolarAngle, deg(v4CamBasePhiDeg()) + CAMROT.dphi);
         }
       }
     } catch (e) {}
@@ -454,4 +466,24 @@
     if (Math.abs(cam.fov - fov) > 0.01){ cam.fov = fov; cam.updateProjectionMatrix(); }
     if (cam.position.y < ct.y + 0.6) cam.position.y = ct.y + 0.6;
     st.prev = b;
+  }
+
+  /* ---------- 카메라 단일 프레임: 모든 카메라 이동을 이 한 곳에서 순서대로 처리 ---------- */
+  function v4CameraFrame(dt){
+    try { updateCamRubber(dt); } catch (e1) {}
+    var tw = S.cameraTween;
+    if (tw){
+      tw.t = Math.min(1, tw.t + dt / tw.dur);
+      var e = 1 - Math.pow(1 - tw.t, 3);
+      S.camera.position.lerpVectors(tw.fromPos, tw.toPos, e);
+      S.controls.target.lerpVectors(tw.fromTarget, tw.toTarget, e);
+      if (tw.t >= 1) S.cameraTween = null;
+    } else if (S.followOn !== false){
+      try { updateCamFollow(dt); } catch (e2) {}
+    }
+    try { v4WheelZoomTick(dt); } catch (e3) {}
+    try { v4CutTick(dt); } catch (e4) {}
+    try { v4ZeldaTick(dt); } catch (e5) {}
+    try { S.controls.update(); } catch (e6) {}
+    try { S.camera.updateMatrixWorld(true); S.camera.matrixWorldInverse.copy(S.camera.matrixWorld).invert(); } catch (e7) {}
   }

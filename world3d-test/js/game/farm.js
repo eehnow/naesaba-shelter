@@ -354,12 +354,11 @@
     _folT.set(S.human.root.position.x, _fy, S.human.root.position.z);
     /* v4: 줌 상태와 관계없이 항상 캐릭터를 화면 중앙에 (지도 중앙으로 끌어당기던 보정 제거 — 줌인 때 중앙이 튀던 어지러움 방지) */
     var ct = S.controls.target;
-    var d = Math.hypot(_folT.x - ct.x, _folT.z - ct.z);
-    if (d < 0.006 && Math.abs(_folT.y - ct.y) < 0.012) return;
-    var k = 1 - Math.exp(-dt * 5.0);
-    _folD.set((_folT.x - ct.x) * k, (_folT.y - ct.y) * k, (_folT.z - ct.z) * k);
-    ct.add(_folD);
-    S.camera.position.add(_folD);
+    var dx = _folT.x - ct.x, dy = _folT.y - ct.y, dz = _folT.z - ct.z;
+    if (Math.abs(dx) < 0.0005 && Math.abs(dy) < 0.0005 && Math.abs(dz) < 0.0005) return;
+    /* 캐릭터 중심 정확 고정 — 타겟 지연(lerp)을 없애 회전·줌이 캐릭터 중심에서 안 흔들리게 */
+    ct.x = _folT.x; ct.y = _folT.y; ct.z = _folT.z;
+    S.camera.position.x += dx; S.camera.position.y += dy; S.camera.position.z += dz;
   }
   function initBubbles(){
     // #bubbles 레이어는 HTML 에 이미 있음 — 여기서는 특별한 초기화 없음
