@@ -128,7 +128,7 @@
       var artId = ({ hoodie_skyblue: 'cloth_old_hoodie', coverall: 'outfit_suit', overalls_tee: 'cloth_maid_apron', shorts_tee: 'outfit_tshirt', volunteer_vest: 'outfit_vest' })[p[0]] || 'outfit_tshirt';
       /* 67번: 전 24벌 2D 모델 포즈 WebP 1:1 (work/thumbs_pose/webp24 → assets/thumbs_pose) */
       var _imgSrc = 'assets/thumbs_pose/' + V37.gender + '_' + p[0] + '.webp?v=p24';
-      b.innerHTML = '<img src="' + _imgSrc + '" alt="" loading="lazy"><span>' + escAttr(p[1] + (p[2] === '일반' || !v4GradeTx(p[2]) ? '' : ' · ' + p[2])) + '</span>';   // #86 노란 우비 등 등급 표기
+      b.innerHTML = '<img src="' + _imgSrc + '" alt="" loading="lazy"><span>' + escAttr(p[1] + (p[2] === '일반' ? '' : ' · ' + p[2])) + '</span>';   // #86 노란 우비 등 등급 표기
       b.setAttribute('data-v37o', p[0]); b.setAttribute('data-v37g', V37.gender);
       b.addEventListener('click', function(){ v4WearTry(null, p[0]); });
       lb.appendChild(b);
