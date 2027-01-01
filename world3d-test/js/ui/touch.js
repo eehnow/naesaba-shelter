@@ -5,6 +5,7 @@
 'use strict';
   function v4WorldInit(){
     try { v4WrapRot(); } catch (e0) {}
+    try { v4StickInit(); } catch (eSk) {}
     var who = v4Dom('v4-who'); if (who) who.addEventListener('click', v4OpenMe);           // v4.9: v3 내 정보 · 아바타 · 도감
     var coinBtn = v4Dom('v4-coin-btn'); if (coinBtn) coinBtn.addEventListener('click', v4OpenShop);   // v4.9: v3 상점
     var cb = v4Dom('v4-closet-btn'); if (cb) cb.addEventListener('click', function(){ v4OpenShop('cloth'); });   // 옷장·상점 통합 버튼 (쇼핑백) → 통합 시트 의상 탭
