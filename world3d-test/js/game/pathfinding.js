@@ -38,10 +38,21 @@
       if (hi > cur + 0.004) mk(cur, hi);
     }
     sides.forEach(side);
+    if (opts.door) gaps.forEach(function(g){   // 견사 문틈: 문이 닫혀 있는 동안은 벽 (COLL.segs 와 따로 — 카메라·시선 판정은 그대로)
+      var ns = g.side === 'n' || g.side === 's', e = g.side === 's' ? hd : g.side === 'n' ? -hd : g.side === 'e' ? hw : -hw;
+      var A = ns ? wp(g.pos - g.w / 2, e) : wp(e, g.pos - g.w / 2), B = ns ? wp(g.pos + g.w / 2, e) : wp(e, g.pos + g.w / 2);
+      COLL.doors.push({ ax: A[0], az: A[1], bx: B[0], bz: B[1], tag: opts.door, cx: cxW, cz: czW, ca: ca, sa: sa, hw: hw, hd: hd });
+    });
+  }
+  function v4DoorSolid(s, x, z, R){   // 지금 자리(x,z)에서 이 문틈이 막혀 있나 — 칸 안에 있으면 언제나 나갈 수 있다
+    var dx = x - s.cx, dz = z - s.cz, pad = Math.min(R, 0.085) - 0.015;
+    if (Math.abs(dx * s.ca + dz * s.sa) <= s.hw + pad && Math.abs(-dx * s.sa + dz * s.ca) <= s.hd + pad) return false;
+    return !(typeof v4DoorAllowed === 'function' && v4DoorAllowed(s));   // 산책 갈 아이의 문 · 똥 치우러 여는 문만 통과
   }
   function buildColliders(){
     if (!L) return;
     COLL.segs.length = 0;
+    COLL.doors = [];
     var F = L.fence, gi = F.gateIndex;
     for (var i = 0; i < F.polygon.length - 1; i++){
       if (i === gi) continue;   // 대문 통로 — 정문 자동문(GATE.segs)이 닫혔을 때만 막는다
@@ -58,12 +69,12 @@
         w = wl(c.w); d = wl(c.d);
         var top = (c.id || '').indexOf('-T') >= 0;
         gaps = [{ side: top ? 's' : 'n', pos: 0, w: Math.max(0.33, Math.min(0.36, w * 0.64)) }];   // v3.4 (#19): 문틈 0.28→0.33 — 문 경첩·프레임에 발밑 반지름이 스칠 여유(±0.075) 확보
-        addColRectW(wx(c.center[0]), wz(c.center[1]), c.axisU_deg, w, d, { gaps: gaps }, 'kennel ' + c.id);
+        addColRectW(wx(c.center[0]), wz(c.center[1]), c.axisU_deg, w, d, { gaps: gaps, door: 'kennel:' + c.id }, 'kennel ' + c.id);
       } else if (c.kind === 'ext' || c.id === 'gani' || c.id === 'gani2'){
         w = wl(c.w); d = wl(c.d);
         var dc = EXT_DOOR[c.id] || { wall: 'n', pos: 0, w: Math.min(0.30, w * 0.5) };
         gaps = dc.wall === 'w' ? [{ side: 'w', pos: dc.pos, w: dc.w }] : [{ side: 'n', pos: dc.pos, w: dc.w }];
-        addColRectW(wx(c.center[0]), wz(c.center[1]), c.axisU_deg, w, d, { gaps: gaps }, 'ext ' + c.id);
+        addColRectW(wx(c.center[0]), wz(c.center[1]), c.axisU_deg, w, d, { gaps: gaps, door: 'kennel:' + c.id }, 'ext ' + c.id);
       } else if (c.kind === 'room'){
         w = wl(c.w); d = wl(c.d);
         if (c.id === 'mungkeu'){
@@ -123,7 +134,7 @@
       var uMid = (uA + uB) / 2, wTot = Math.abs(uB - uA) + wl((bigA.w + bigB.w) / 2), dTot = wl(bigA.d);
       var pw = kWorld(uMid, vA);
       var kAng = Math.atan2(KB.uy, KB.ux) * 180 / Math.PI;
-      addColRectW(pw[0], pw[1], kAng, wTot, dTot, { gaps: [{ side: 'n', pos: -wTot / 4, w: 0.44 }] }, 'bigroom');
+      addColRectW(pw[0], pw[1], kAng, wTot, dTot, { gaps: [{ side: 'n', pos: -wTot / 4, w: 0.44 }], door: 'room:R-B11' }, 'bigroom');
       var ka = deg(kAng), kca = Math.cos(ka), ksa = Math.sin(ka);
       var bigPt = function(u, v){ return [pw[0] + u * kca - v * ksa, pw[1] + u * ksa + v * kca]; };
       var zc = -0.14, fz = dTot / 2 - 0.055;
@@ -148,9 +159,11 @@
   }
   function collideMove(x, z, nx, nz, R){
     var px = nx, pz = nz;
+    var shut = (COLL.doors || []).filter(function(g){ return Math.hypot(g.ax - x, g.az - z) < 1.5 && v4DoorSolid(g, x, z, R); });
+    var segs = shut.length ? COLL.segs.concat(shut) : COLL.segs;
     for (var it = 0; it < 3; it++){
-      for (var i = 0; i < COLL.segs.length; i++){
-        var s = COLL.segs[i];
+      for (var i = 0; i < segs.length; i++){
+        var s = segs[i];
         var dx = s.bx - s.ax, dz = s.bz - s.az;
         var L2 = dx * dx + dz * dz;
         if (L2 < 1e-9) continue;

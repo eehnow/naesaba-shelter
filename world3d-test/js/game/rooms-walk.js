@@ -22,6 +22,7 @@
     if (V4PK.phase) v4PkEnd();
     if (MOVE_ON && v4WorkCancel()) toast('하던 일을 멈췄어요');
     var H = S.human.root.position, k0 = v4KenAt(H.x, H.z);
+    if (k && k !== k0 && v4KenHasDoor(k)){ var st = v49KennelStand(k); x = st.x; z = st.z; k = null; cor = true; }   // 닫힌 견사 칸 톡 = 문 앞까지만
     V4KW.k = k; V4KW.from = (k0 && k0 !== k) ? k0 : null;
     V4KW.goal = k ? v4KwClamp(k, x, z) : { x: x, z: v49CorrZ(x) + Math.max(-0.2, Math.min(0.2, z - v49CorrZ(x))) };
     var pts = v4KwRoute();
@@ -42,7 +43,7 @@
   function v4KwEnd(){   // 도착·취소: 내가 연 문만 원래대로 (들여다보는 견사가 있으면 그 문)
     V4KW.on = false; V4KW.from = null;
     var f = V4DOORF.force;
-    if (!V4PK.phase && f && V4KW.tag && f.tag === V4KW.tag && !(V52.kennel && v52KenDoorTag(V52.kennel.id) === f.tag)) V4DOORF.force = null;
+    if (!V4PK.phase && f && V4KW.tag && f.tag === V4KW.tag) V4DOORF.force = null;
     V4KW.tag = '';
   }
   function v4KwTick(){
