@@ -524,4 +524,5 @@
     try { S.controls.update(); } catch (e6) {}
     try { v4CamWallClamp(dt); } catch (eCl) {}
     try { S.camera.updateMatrixWorld(true); S.camera.matrixWorldInverse.copy(S.camera.matrixWorld).invert(); } catch (e7) {}
+    try { if (typeof v4SeeThroughTick === 'function') v4SeeThroughTick(dt); } catch (e8) {}   // 가리는 나무·창살·작은 물건 비치게
   }
