@@ -98,7 +98,7 @@
     if (!V4STK.el) return;
     var idx = (typeof V4ZELDA !== 'undefined' && V4ZELDA) ? (V4ZELDA.preset | 0) : -1;
     var b = (typeof V4ZELDA !== 'undefined' && V4ZELDA) ? (V4ZELDA.blend || 0) : 0;
-    var show = (idx === 2 || idx === 3) && !v4StickModal();   // 3·4는 모든 공간(견사·방 안 등 제외)에서
+    var show = (idx >= 0 && idx <= 2) && !v4StickModal();   // 1 마을·2 이모탈·3 원신 모두 조이스틱 (견사·방 안 등 제외)
     if (!show){
       if (!V4STK.el.hidden) V4STK.el.hidden = true;
       if (V4STK.moving){ V4STK.moving = false; V4STK.vx = 0; V4STK.vy = 0; V4STK.mode = ''; V4STK.pid = null; v4StickApply(); v4StickStopMove(); }
