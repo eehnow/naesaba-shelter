@@ -74,8 +74,26 @@
       return true;
     } catch (e) { return false; }
   }
+  function v4SceneTexHeal(){
+    try {
+      if (!S.scene) return;
+      var seen = [], n = 0;
+      S.scene.traverse(function(o){
+        if (!o || !o.material) return; var ms = Array.isArray(o.material) ? o.material : [o.material];
+        ms.forEach(function(m){
+          if (!m || seen.indexOf(m) >= 0) return; seen.push(m);
+          ['map', 'alphaMap', 'emissiveMap', 'normalMap'].forEach(function(k){ var t = m[k]; if (t && t.needsUpdate !== true){ t.needsUpdate = true; n++; } });
+          m.needsUpdate = true;
+        });
+      });
+      try { if (window.PetCoats && PetCoats.reset) PetCoats.reset(); } catch (eP) {}
+      finalTexts = n;
+    } catch (e) {}
+  }
+  var finalTexts = 0;
   function v4GroundHealSoon(reason){   // 바로 한 번 + 조금 뒤 한 번 더(복귀 직후에는 아직 멀쩡해 보이다 비는 기기가 있다)
     if (!S.ready || document.hidden) return;
+    if (/visible|pageshow|focus|online|ctx/.test(String(reason || ''))) { try { v4SceneTexHeal(); } catch (eT) {} }
     v4GroundHeal(reason);
     clearTimeout(V4GH.soon); V4GH.soon = setTimeout(function(){ if (!document.hidden) v4GroundHeal(reason + '+'); }, 120);
   }
