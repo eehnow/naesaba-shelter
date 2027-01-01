@@ -36,18 +36,10 @@
   }
   /* v4.16 (19번): 항상-열림 문짝 2개를 실제 충돌 세그먼트로 등록 (관통 0% · 끼임 0%) */
   function v37SyncGateCols(){
+    /* 정문 문짝은 항상 활짝 열린 장식 — 충돌 세그먼트를 넣지 않는다 (사람·강아지 끼임 0, 목줄 끊김 0) */
     if (typeof COLL === 'undefined' || !COLL || typeof GATE === 'undefined' || !GATE) return 0;
-    for (var i = COLL.segs.length - 1; i >= 0; i--) if (COLL.segs[i] && COLL.segs[i].gate) COLL.segs.splice(i, 1);
-    var n = 0;
-    (GATE.doors || []).forEach(function(d){
-      if (!d.ready || !d.leaf) return;
-      var len = d.gateLen || 0.8;
-      var angW = d.root.rotation.y + d.base + d.dir * d.ang;
-      var bx = d.hx + len * Math.cos(angW), bz = d.hz - len * Math.sin(angW);
-      COLL.segs.push({ ax: d.hx, az: d.hz, bx: bx, bz: bz, tag: 'gate', gate: true });
-      n++;
-    });
-    return n;
+    for (var i = COLL.segs.length - 1; i >= 0; i--) if (COLL.segs[i] && (COLL.segs[i].gate || COLL.segs[i].tag === 'gate')) COLL.segs.splice(i, 1);
+    return 0;
   }
   function v37GateToggle(){
     if (typeof GATE === 'undefined' || !GATE || !GATE.doors || !GATE.doors.length) return;

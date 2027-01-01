@@ -152,7 +152,8 @@
   function v4LeashBlocked(a, b){   // 손 ↔ 목 사이를 충돌 선분(견사·운동장 펜스·벽)이 가로막는가
     for (var i = 0; i < COLL.segs.length; i++){
       var s = COLL.segs[i];
-      if (s.tag !== 'river' && segCross(a.x, a.z, b.x, b.z, s.ax, s.az, s.bx, s.bz)) return true;
+      if (s.gate || s.tag === 'gate' || s.tag === 'river') continue;
+      if (segCross(a.x, a.z, b.x, b.z, s.ax, s.az, s.bx, s.bz)) return true;
     }
     return false;
   }
