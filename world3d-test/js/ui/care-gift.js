@@ -118,7 +118,7 @@
     if (b.coin) tx.push('🪙 ' + v4WonTx(b.coin));
     if (b.exp) tx.push('XP +' + b.exp);
     if (seeds) tx.push('🌱 +' + seeds);
-    if (b.rareItem) tx.push((b.rareItem.legend ? '✨ 전설 ' : '★ 희귀 ') + (b.rareItem.name || b.rareItem.id));
+    if (b.rareItem) tx.push((b.rareItem.legend ? '✨ 전설 ' : '★ ') + (b.rareItem.name || b.rareItem.id));
     A.text = tx.join(' · ') || '선물을 받았어요';
     try { v4AudioCtx(); } catch (eC) {}   // 탭한 순간에 오디오를 깨워 둔다 (소리는 뚜껑이 열릴 때)
     var root = V4GIFT.root, z = V4GIFT.size; if (!root || !z) return;

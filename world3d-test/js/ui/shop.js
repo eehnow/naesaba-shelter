@@ -214,9 +214,9 @@
     buyList.forEach(function(it){
       var rare = !!(it.rare || it.legend) || !(Number(it.price) > 0);
       var locked = rare;                      // 미보유 희귀·전설 = ? 가림 카드
-      var name = locked ? '? ' + (it.legend ? '전설' : '희귀') + ' 아이템' : (it.name || it.id);
+      var name = locked ? '? ' + (it.legend ? '전설 ' : '') + '아이템' : (it.name || it.id);
       var sub, btn, btnCls;
-      if (locked){ sub = it.legend ? '전설 · ? 가림' : '희귀 · ? 가림'; btn = '보상 전용'; btnCls = 'gray'; }
+      if (locked){ sub = it.legend ? '전설 · ? 가림' : '? 가림'; btn = '보상 전용'; btnCls = 'gray'; }
       else { sub = v4CoinTx(it.price); btn = '구매'; btnCls = 'gold'; }
       h += '<button type="button" class="v4-card' + (locked ? ' locked' : '') + '" data-shop="' + escAttr(it.id) + '"' + (locked ? '' : ' data-disc="1"') + '>' +
            (locked ? '<span class="v4-noimg" aria-hidden="true"></span>' : v4PetImgHtml(it)) +   // 5차 패치: 잠긴 카드는 그림을 넣지 않는다 (실루엣 0)
@@ -239,7 +239,7 @@
       });
       h += '</div>';
     }
-    h += '<p class="v4-sheetnote">들쥐 잡기 · 텃밭 수확 · 잡초 뽑기 · 똥 치우기 · 산책으로 모은 황금 동전으로 꾸며 보세요. 희귀·전설 아이템은 산책·텃밭 보상에서 만나요.</p>';
+    h += '<p class="v4-sheetnote">들쥐 잡기 · 텃밭 수확 · 잡초 뽑기 · 똥 치우기 · 산책으로 모은 황금 동전으로 꾸며 보세요. 전설 아이템은 산책·텃밭 보상에서 만나요.</p>';
     box.innerHTML = h;
   }
   function v4scWorn(){   // 지금 입은(또는 막 갈아입는 중인) 옷
@@ -288,12 +288,12 @@
       v4Outfits24().forEach(function(o){
         if (!all && o.g !== V4SC.g) return;
         var on = o.g === w.g && o.oid === w.oid, ok = v4WearOwned(o.oid);
-        (ok ? own : not).push(v4scCard((ok ? ' own' : ' not') + (on ? ' equipped' : '') + (o.oid === V4SC.oid && o.g === V4SC.g ? ' sel' : ''), 'data-outfit="' + escAttr(o.id) + '" aria-pressed="' + on + '"', im(o.img), o.name, o.grade, on ? '착용 중' : ok ? '입기' : v4CoinTx(V4_WEAR_PRICE[o.oid]), on ? 'on' : ok ? '' : 'gold'));
+        (ok ? own : not).push(v4scCard((ok ? ' own' : ' not') + (on ? ' equipped' : '') + (o.oid === V4SC.oid && o.g === V4SC.g ? ' sel' : ''), 'data-outfit="' + escAttr(o.id) + '" aria-pressed="' + on + '"', im(o.img), o.name, v4GradeTx(o.grade), on ? '착용 중' : ok ? '입기' : v4CoinTx(V4_WEAR_PRICE[o.oid]), on ? 'on' : ok ? '' : 'gold'));
       });
     } else if (V4SHOP.tab === 'donate' || V4SHOP.tab === 'tool'){
       v4Goods(V4SHOP.tab === 'tool' ? 'tool' : 'give').forEach(function(it){
         var ok = v4GoodsOwn(it, mine), on = ok && it.kind === 'tool' && v4ToolOn(it);
-        (ok ? own : not).push(v4scCard((ok ? ' own' : ' not') + (on ? ' equipped' : ''), 'data-goods="' + escAttr(it.id) + '"', im(it.img), it.name, it.grade, on ? '쓰는 중' : !ok ? v4CoinTx(it.price) : it.kind === 'tool' ? '쓰기' : '보러 가기', on ? 'on' : ok ? '' : 'gold'));
+        (ok ? own : not).push(v4scCard((ok ? ' own' : ' not') + (on ? ' equipped' : ''), 'data-goods="' + escAttr(it.id) + '"', im(it.img), it.name, v4GradeTx(it.grade), on ? '쓰는 중' : !ok ? v4CoinTx(it.price) : it.kind === 'tool' ? '쓰기' : '보러 가기', on ? 'on' : ok ? '' : 'gold'));
       });
     } else {
       var have = ownedBaseSet(), kinds = V4_SHOP_TABS[1].kinds;
@@ -304,7 +304,7 @@
           on = v4WearOn(it.id);
           own.push(v4scCard(' own' + (on ? ' equipped' : ''), at, v4PetImgHtml(it), it.name || it.id, '', on ? '착용 중' : (WEAR_MAP[it.id] ? '착용하기' : '보유 중'), on ? 'on' : ''));
         } else if (it.rare || it.legend || !(Number(it.price) > 0)){
-          lock.push(v4scCard(' not locked', at, '<span class="v4-noimg"></span><span class="v4-q" aria-hidden="true">?</span>', '? ' + (it.legend ? '전설' : '희귀') + ' 아이템', '', '보상 전용', 'gray'));
+          lock.push(v4scCard(' not locked', at, '<span class="v4-noimg"></span><span class="v4-q" aria-hidden="true">?</span>', '? ' + (it.legend ? '전설 ' : '') + '아이템', '', '보상 전용', 'gray'));
         } else not.push(v4scCard(' not', at, v4PetImgHtml(it), it.name || it.id, '', v4CoinTx(it.price), 'gold'));
       });
       if (!(own.length + not.length + lock.length)) return '<p class="v4r-empty">상점 목록을 불러오는 중이에요</p>';
