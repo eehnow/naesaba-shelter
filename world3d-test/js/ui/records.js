@@ -165,7 +165,11 @@
     if (!V4DOGS.rows || typeof ROSTER === 'undefined' || !ROSTER.kennels) return;
     var byRoom = {};
     V4DOGS.rows.forEach(function(d){ if (!d.room || d.room === 'star' || d.room === 'adopted' || /^away-/.test(d.room)) return; (byRoom[d.room] = byRoom[d.room] || []).push(d.name); });
-    Object.keys(ROSTER.kennels).forEach(function(room){ if (byRoom[room] && byRoom[room].length) ROSTER.kennels[room].names = byRoom[room].slice(); });
+    Object.keys(ROSTER.kennels).forEach(function(room){
+      var nm = (byRoom[room] || []).slice();
+      if (room === 'R-B11' && byRoom['R-B12']) nm = nm.concat(byRoom['R-B12']);
+      ROSTER.kennels[room].names = nm;
+    });
   }
   function v4DogById(id){ var r = V4DOGS.rows || []; for (var i = 0; i < r.length; i++) if (r[i].id === id) return r[i]; return null; }
   function v4DogByName(name){ var n = String(name || '').trim(); var r = V4DOGS.rows || []; for (var i = 0; i < r.length; i++) if (r[i].name === n) return r[i]; return null; }

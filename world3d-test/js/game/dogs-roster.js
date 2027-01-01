@@ -157,11 +157,7 @@
     cells.forEach(function(c){
       if (c.id === 'R-B12' && KENNEL_ROSTER['R-B11'] && KENNEL_ROSTER['R-B11'].length) return;   // 큰 방 = R-B11 하나로 합쳐 3마리
       var all = KENNEL_ROSTER[c.id] || [];
-      var names;
-      if (c.id === 'R-B11') names = all.slice(0, 3);
-      else if (all.length >= 2) names = all.slice(0, 2);
-      else names = all.slice(0, 1);
-      if (!names.length) names = ['백구'];
+      var names = all.slice(0, 3);   // 한 방에 최대 3마리까지 표시 (빈 방은 표시 안 함)
       var k = { id: c.id, full: c.full || (c.label + ' 견사') || c.id, names: names, allNames: all, cell: c, cx: wx(c.center[0]), cz: wz(c.center[1]), items: [], guestOut: false };
       var a = deg(c.axisU_deg || 0), top = (c.id || '').indexOf('-T') >= 0;
       var dHalf = wl(c.d) / 2, side = top ? 1 : -1;
