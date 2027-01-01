@@ -308,7 +308,7 @@
     return ok;
   }
   function v4BondPillHide(){
-    try { document.body.classList.remove('v4-bond-act'); if (V4ACT.on && V4BONDA.d) v4ActHide(); } catch (e) {}
+    try { document.body.classList.remove('v4-bond-act'); if (V4ACT.on) v4ActHide(); V4BONDA.d = null; } catch (e) {}
   }
   function v4BondPillTick(dt, now){
     if (!V4BONDA.d) return;
