@@ -5,7 +5,16 @@
 'use strict';
   function initBgm(){
     try { localStorage.removeItem('naesaba-v4-world-bgm'); } catch (e) {}
-    P2.bgm.on = true;   // 앱을 새로 열면 음악은 항상 켜진 상태로 시작
+    /* 음악 켜짐/꺼짐: 앱을 완전히 종료했다 새로 실행할 때만 켜짐. 새로고침·복귀·화면잠금 등은 사용자가 끈 상태 유지.
+       sessionStorage 는 탭/앱 세션 동안만 남아 새로고침으로 지워지지 않고, 앱을 완전히 닫으면 지워진다. */
+    var freshBgm = true, savedBgm = null;
+    try {
+      freshBgm = !sessionStorage.getItem('naesaba-v4-bgm-seen');
+      savedBgm = sessionStorage.getItem('naesaba-v4-bgm-user');
+      sessionStorage.setItem('naesaba-v4-bgm-seen', '1');
+      if (freshBgm) sessionStorage.setItem('naesaba-v4-bgm-user', '1');
+    } catch (eS) { freshBgm = true; }
+    P2.bgm.on = freshBgm || savedBgm !== '0';
     // v3.4 (#16): OST 알약 볼륨(% · naesaba_bgm_vol)을 게임 내 `<audio>.volume` 에 그대로 연결
     try { P2.bgm.vol = v4VolLoad() / 100; } catch (e) {}   // 2026-12-29 소리 다듬기: 화면 % = 슬라이더 위치 (기본 40%) · 실제 크기는 v4VolGain 곡선
     /* 2026-12-29 v2: 음악을 <audio> 가 아니라 미리 풀어 둔 버퍼로 오디오 엔진에서 직접 튼다.
@@ -70,6 +79,7 @@
   }
   function _bgmPlayGuarded(a, targetVol, dur){
     if (!a) return null;
+    if (!(P2 && P2.bgm && P2.bgm.on)) return null;   // 꺼짐 상태에서는 어떤 경로도 재생하지 않는다
     var gen = ++BGMGEN.n, pr = null;
     try { pr = a.play(); } catch (e0) {}
     if (pr && typeof pr.then === 'function'){
@@ -121,6 +131,7 @@
   }
   function setBgm(on){
     P2.bgm.on = !!on;
+    try { sessionStorage.setItem('naesaba-v4-bgm-seen', '1'); sessionStorage.setItem('naesaba-v4-bgm-user', P2.bgm.on ? '1' : '0'); } catch (eS) {}
 
     var a = P2.bgm.audio;
     if (P2.bgm.on){
@@ -243,22 +254,20 @@
     if (_bubP.z > 1 || _bubP.z < -1 || sx < -80 || sx > LW + 80 || sy < -80 || sy > LH + 80){
       b.el.style.display = 'none'; return;
     }
-    /* 아이 말풍선이 사람 얼굴을 가리지 않게: 겹치면 옆/위로 비킨다 */
+    /* 말풍선은 사람+아이 가운데 더 높은 머리 위에 고정. 옆으로 피하지 않고 화면 가장자리만 안쪽으로 잡는다.
+       사람 얼굴과 겹치면 위로만 올린다 (클로드 의견). */
+    var ebw = b.el.offsetWidth || 60, ebh = b.el.offsetHeight || 30;
+    sx = Math.max(ebw / 2 + 6, Math.min(LW - ebw / 2 - 6, sx));
+    sy = Math.max(ebh + 10, Math.min(LH - 10, sy));
     if (b.key !== 'human' && S.human && S.human.root){
       try {
         var hp = S.human.root.position, hv = b._hv || (b._hv = new THREE.Vector3());
         hv.set(hp.x, hp.y + (S.human.height || 0.8) * 0.82, hp.z).project(S.camera);
         if (hv.z > -1 && hv.z < 1){
           var hx = (hv.x * 0.5 + 0.5) * LW, hy = (-hv.y * 0.5 + 0.5) * LH;
-          var bw = b.el.offsetWidth || 60, bh = b.el.offsetHeight || 30;
-          var bl = sx - bw / 2, br = sx + bw / 2, bt = sy - 5 - bh, bb = sy - 5;
+          var bl = sx - ebw / 2, br = sx + ebw / 2, bt = sy - 5 - ebh, bb = sy - 5;
           var fl = hx - 42, fr = hx + 42, ft = hy - 52, fb = hy + 48;
-          if (bl < fr && br > fl && bt < fb && bb > ft){
-            var lx = fl - bw / 2 - 8, rx = fr + bw / 2 + 8;
-            sx = Math.abs(sx - lx) < Math.abs(sx - rx) ? lx : rx;
-            sx = Math.max(bw / 2 + 4, Math.min(LW - bw / 2 - 4, sx));
-            if (sx - bw / 2 < fr && sx + bw / 2 > fl){ sy = ft - 4; if (sy - bh < 4) sy = fb + bh + 8; }
-          }
+          if (bl < fr && br > fl && bt < fb && bb > ft) sy = Math.max(ebh + 10, ft - 6);   // 위로만
         }
       } catch (eBf) {}
     }
