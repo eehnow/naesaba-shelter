@@ -9,10 +9,16 @@
        sessionStorage 는 탭/앱 세션 동안만 남아 새로고침으로 지워지지 않고, 앱을 완전히 닫으면 지워진다. */
     var freshBgm = true, savedBgm = null;
     try {
-      freshBgm = !sessionStorage.getItem('naesaba-v4-bgm-seen');
+      var nowB0 = Date.now(), alive0 = +(localStorage.getItem('naesaba-v4-bgm-alive') || 0);
+      var seenB = sessionStorage.getItem('naesaba-v4-bgm-seen');
       savedBgm = sessionStorage.getItem('naesaba-v4-bgm-user');
+      /* 같은 탭의 새로고침·back 은 4초 안에 다시 열린다(상태 유지), 앱을 완전히 껐다 켠 경우는 끊긴 시간이 길어 새 실행으로 본다.
+         sessionStorage 가 앱 재실행 뒤에도 남아 있는 폰 브라우저에서도 '새 실행 = 켜짐'을 지키기 위함. */
+      freshBgm = !seenB || !alive0 || (nowB0 - alive0 > 4000);
       sessionStorage.setItem('naesaba-v4-bgm-seen', '1');
       if (freshBgm) sessionStorage.setItem('naesaba-v4-bgm-user', '1');
+      localStorage.setItem('naesaba-v4-bgm-alive', String(nowB0));
+      setInterval(function(){ try { if (!document.hidden) localStorage.setItem('naesaba-v4-bgm-alive', String(Date.now())); } catch (eHb0) {} }, 1000);
     } catch (eS) { freshBgm = true; }
     P2.bgm.on = freshBgm || savedBgm !== '0';
     // v3.4 (#16): OST 알약 볼륨(% · naesaba_bgm_vol)을 게임 내 `<audio>.volume` 에 그대로 연결
@@ -29,8 +35,10 @@
     a.addEventListener('error', function(){ P2.bgm.error = true; });
     var unlock = function(){
       if (!P2.bgm.on) return;
+      var wasRunning = false; try { wasRunning = !V4SFX.ctx || V4SFX.ctx.state === 'running'; } catch (eRs0) {}
       try { v4AudioCtx(); } catch (eR0) {}   // 터치 안에서 오디오 엔진 깨우기 (폰이 멈춰 둔 경우 포함)
-      if (a.paused){
+      if (a._src && !wasRunning){ try { a.pause(); } catch (ePz) {} }   // 멈춰 있던 엔진에서 시작된 소리는 정리하고 다시 시작
+      if (a.paused || !a._src || !wasRunning){
         try { _bgmZero(); } catch (eU0) {}
         try { v4ApplyMaster(0.7); } catch (eM0) {}
         _bgmPlayGuarded(a, v4BgmDuck(), 700);   // 0.7초 페이드인 (v2: 크기는 마스터가 맡으니 여기선 음악 줄 1.0 — v1 은 볼륨을 두 번 곱하던 실수)
@@ -45,6 +53,7 @@
   }
   // v3.4 (2026-12-25 06:21): 앱이 백그라운드로 가면 음악 정지 · 다시 돌아오면 사용자가 BGM 켜 둔 상태(P2.bgm.on)일 때만 자동 재개
   function bgmPauseForBg(){
+    try { localStorage.setItem('naesaba-v4-bgm-alive', String(Date.now())); } catch (eAl) {}
     try { _bgmGenCancel(); } catch (eG0) {}   /* 뒤늦게 끝나는 play() 무효화 */
     /* 2026-12-29: 소리를 한 번에 0 으로 끊으면 '틱' 팝이 난다 → 오디오 엔진에서 0.06초 램프로 0 → 0.09초 뒤 정지·엔진 쉬기
        (폰이 그보다 먼저 페이지를 얼리면 램프는 못 듣는다 — 코드로는 못 막는 부분) */
@@ -66,6 +75,7 @@
       var a = P2.bgm.audio; if (!a) return;
       if (document.hidden){ bgmPauseForBg(); }
       else if (P2.bgm.on){
+        try { localStorage.setItem('naesaba-v4-bgm-alive', String(Date.now())); } catch (eAl2) {}
         V4VOL.bgTok++;   // 나가는 중이던 정지 예약 취소
         if (V4VOL.resumedN === V4VOL.hideN) return;   // 복귀 이벤트(visibilitychange·pageshow)가 겹쳐 와도 play() 는 한 번만 (겹치면 앞 play 가 뒤 play 를 끊음)
         V4VOL.resumedN = V4VOL.hideN;
