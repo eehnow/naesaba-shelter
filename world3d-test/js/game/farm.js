@@ -348,6 +348,7 @@
   function updateCamFollow(dt){
     if (!S.human || !S.controls || S.cameraTween || !S.followActive) return;
     if (V52.camT) return;   // 13차 ①: 방·견사에서 나오는 0.8초 전환이 끝난 뒤부터 이어서 따라간다
+    if (typeof V4ZELDA !== 'undefined' && V4ZELDA && (V4ZELDA.blend || 0) > 0.001) return;   // 밖 프리셋 추적은 v4ZeldaTick 이 담당 — 조작 중 타겟이 사람으로 튀지 않게
     if (S.camDragging) return;   // 사용자가 드래그로 회전·이동·줌하는 동안에는 추적을 잠시 멈춤 (조작 충돌 0)
     // OrbitControls.target 을 캐릭터로 부드럽게 lerp — 카메라 위치도 같은 델타 이동해 각도·거리 유지
     _folT.set(S.human.root.position.x, 0.26, S.human.root.position.z);

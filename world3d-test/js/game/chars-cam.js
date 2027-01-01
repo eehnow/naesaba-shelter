@@ -116,7 +116,7 @@
         var d = Number(e.deltaY) || 0;
         if (e.deltaMode === 1) d *= 16; else if (e.deltaMode === 2) d *= 400;
         d = Math.max(-120, Math.min(120, d));
-        try { if (V4CUT.active) v4CutHandToUser(); else v4CutUserTouched(); } catch (eCT) {}
+        try { if (V4CUT.active) v4CutHandToUser(); else v4CutUserTouched(); CAMROT.tSince = 0; if (window.V4ZELDA) V4ZELDA.lastUser = performance.now(); } catch (eCT) {}
         var z = S.wheelZ || (S.wheelZ = { target: 0, on: false });
         if (!z.on){ z.target = S.camera.position.distanceTo(S.controls.target); z.on = true; }
         var f = Math.exp(d * (e.ctrlKey ? 0.006 : 0.0018));
@@ -231,12 +231,13 @@
         if (Math.hypot(dx, dy) > 5){ CAMROT.dragging = true; CAMROT.axis = 'free'; S.camDragging = true; S.cameraTween = null; try { v4CutUserTouched(); v4CutStop(); } catch (eCD) {} }
         else return;
       }
-      /* 일반·완전 자유 동일: 동시 사방팔방 (좌우 yaw 자유 · 위아래 pitch 4°~88°) — 차이는 손 뗀 뒤 마그네틱 복귀 여부만 */
+      /* 일반·완전 자유 동일: 동시 사방팔방 (좌우 yaw 자유 · 위아래 pitch 4°~88°) — 차이는 손 뗀 뒤 마그네틱 복귀 여부만.
+         dphi 는 현재 기본각(basePhi) 기준 상대값 — 밖 프리셋(phi 82° 등)에서도 두 번 더해지지 않게 */
       var ndF = CAMROT.baseDelta - dx * CAM_ROT_K;
       var basePhiD = deg(v4CamBasePhiDeg());
-      var nphAbs = basePhiD + (CAMROT.baseDphi - dy * CAM_TILT_K);
+      var nphAbs = basePhiD + CAMROT.baseDphi - dy * CAM_TILT_K;
       nphAbs = Math.max(deg(FREE_PITCH_MIN), Math.min(deg(FREE_PITCH_MAX), nphAbs));
-      CAMROT.delta = ndF; CAMROT.dphi = nphAbs - deg(CAM_VIEW_PHI); try { if (window.V4ZELDA) V4ZELDA.lastUser = performance.now(); } catch (eLu) {}
+      CAMROT.delta = ndF; CAMROT.dphi = nphAbs - basePhiD; try { if (window.V4ZELDA) V4ZELDA.lastUser = performance.now(); } catch (eLu) {}
       CAMROT.vel = 0; CAMROT.tSince = 0;
       applyCamRot(CAMROT.delta, CAMROT.dphi);
       try { e.preventDefault(); } catch (err) {}
@@ -258,18 +259,38 @@
     if (FREE.on){ CAMROT.vel = 0; return; }   // 완전 자유 시점 ON = 복귀 0%
     if (CAMROT.dragging) return;              // 돌리는 동안에는 절대 뺏지 않는다
     if (V52.camT){ CAMROT.tSince = 0; return; }   // 방·견사 시점 전환(0.8초)과 겹치지 않게 — 끝난 뒤부터 센다
-    if (CAMROT.delta === 0 && CAMROT.dphi === 0){ CAMROT.vel = 0; return; }
+    var hasRot = CAMROT.delta !== 0 || CAMROT.dphi !== 0;
+    var outB = (typeof V4ZELDA !== 'undefined' && V4ZELDA) ? (V4ZELDA.blend || 0) : 0;
+    var hasDist = outB > 0.01;
+    if (!hasRot && !hasDist){ CAMROT.vel = 0; return; }
     var rdt = Math.min(0.1, dt || 0.033);
     if (rdt <= 0) return;
     CAMROT.tSince = (CAMROT.tSince || 0) + rdt;   // v4.11: 손 뗀 뒤 흐른 시간 (프레임 dt 누적 · 테스트에서도 결정적)
     CAMROT.vel = 0;
     if (CAMROT.tSince < 8.0) return;   // 손 떼고 8초 여유 — 잠깐 자유 시점처럼 감상할 수 있게
-    CAMROT.delta -= Math.round(CAMROT.delta / (Math.PI * 2)) * Math.PI * 2;   // 가장 가까운 기본 yaw
     var k = Math.exp(-rdt * 0.9);   // 아주 천천히 — τ≈1.1초 · 95%≈3.3초
-    CAMROT.delta *= k; CAMROT.dphi *= k;
-    if (Math.abs(CAMROT.delta) < 0.004) CAMROT.delta = 0;
-    if (Math.abs(CAMROT.dphi) < 0.004) CAMROT.dphi = 0;
-    applyCamRot(CAMROT.delta, CAMROT.dphi);
+    if (hasRot){
+      CAMROT.delta -= Math.round(CAMROT.delta / (Math.PI * 2)) * Math.PI * 2;   // 가장 가까운 기본 yaw
+      CAMROT.delta *= k; CAMROT.dphi *= k;
+      if (Math.abs(CAMROT.delta) < 0.004) CAMROT.delta = 0;
+      if (Math.abs(CAMROT.dphi) < 0.004) CAMROT.dphi = 0;
+      applyCamRot(CAMROT.delta, CAMROT.dphi);
+    }
+    /* 밖 프리셋: 사용자가 당기거나 줄인 거리도 8초 뒤 프리셋 기본 거리로 천천히 복귀 */
+    if (hasDist && !S.camDragging && !(S.wheelZ && S.wheelZ.on) && !S.cameraTween && !(typeof V4CUT !== 'undefined' && V4CUT && V4CUT.active)){
+      try {
+        var fitR = S.fitRef || 0;
+        if (fitR > 0 && typeof v4CampPreset === 'function'){
+          var pd = v4CampPreset(), wantD = fitR * (1 + ((pd.dist || 1) - 1) * outB);
+          wantD = Math.max(S.controls.minDistance || 2.6, Math.min(S.controls.maxDistance || 80, wantD));
+          var offR = _zoomV.copy(S.camera.position).sub(S.controls.target), curR = offR.length();
+          if (curR > 1e-4){
+            offR.setLength(curR + (wantD - curR) * (1 - k));
+            S.camera.position.copy(S.controls.target).add(offR);
+          }
+        }
+      } catch (eDm) {}
+    }
   }
   function updateCameraLimits(fit){
     var full = fullFitDist();
@@ -462,7 +483,7 @@
     var p = v4CampPreset(), cam = S.camera, ct = S.controls.target, b = st.blend;
     if (st.autoYaw !== false && (st.preset === 3 || st.preset === 4) && b > 0.9 && !S.camDragging && !CAMROT.dragging && nowZ - (st.lastUser || 0) > 2500) CAMROT.delta += 0.045 * Math.max(0, Math.min(0.1, dt || 0.016));
     applyCamRot(CAMROT.delta, CAMROT.dphi);
-    var th = v4CamBaseTheta() + CAMROT.delta;
+    var th = v4CamBaseTheta();   // 프리셋 기본 방향 기준 — 사용자가 스와이프해도 타겟(전방 오프셋)이 휘돌지 않게
     var tx = H.x - Math.sin(th) * p.fwd * b, tz = H.z - Math.cos(th) * p.fwd * b, ty = 0.26 + (p.ty - 0.26) * b;
     var dx = tx - ct.x, dy = ty - ct.y, dz = tz - ct.z;
     ct.x = tx; ct.y = ty; ct.z = tz; cam.position.x += dx; cam.position.y += dy; cam.position.z += dz;
