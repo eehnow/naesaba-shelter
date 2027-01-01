@@ -233,9 +233,12 @@
       // 3) 카메라 — 13차 ③: 절대 거리 대신 '기본 거리 × 배율'로, 각도는 기본, 타깃은 사람 발밑 (다른 방향·해상도로 열어도 안 꼬인다)
       if (st.cam && S.camera && S.controls){
         var th = camHomeTheta(), ph = deg(CAM_VIEW_PHI), fit = fitDist(S.viewKey || 'home');
-        var k0 = (typeof st.cam.k === 'number' && isFinite(st.cam.k)) ? Math.max(0.14, Math.min(1.25, st.cam.k)) : 1, d = fit * k0;
+        var k0 = 1, d = fit;   // 새로고침·재접속 때는 항상 기본 줌 거리로 시작 (이전 수동 줌 배율 복원 안 함)
         var tg = new THREE.Vector3(S.human.root.position.x, 0.26, S.human.root.position.z);
         S.cameraTween = null; S.fitRef = fit; updateCameraLimits(fit);
+        try { if (S.camera.fov !== 9){ S.camera.fov = 9; S.camera.updateProjectionMatrix(); } } catch (eFv) {}
+        try { if (window.V4ZELDA){ V4ZELDA.blend = 0; V4ZELDA.prev = 0; } } catch (eZl) {}
+        try { if (window.V4CUT){ V4CUT.active = false; V4CUT.phase = ''; V4CUT.t = 0; } } catch (eCt) {}
         S.camera.position.set(tg.x + Math.sin(th) * Math.sin(ph) * d, tg.y + Math.cos(ph) * d, tg.z + Math.cos(th) * Math.sin(ph) * d);
         S.controls.target.copy(tg);
         S.followActive = true;   // 13차 ①: 복원 뒤에도 캐릭터를 따라간다
