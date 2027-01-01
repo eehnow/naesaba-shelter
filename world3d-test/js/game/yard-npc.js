@@ -98,7 +98,7 @@
     var H = S.human && S.human.root.position; if (!H) return null;
     var best = null, bd = 0.46;
     Object.keys(ROSTER.kennels).forEach(function(id){
-      var k = ROSTER.kennels[id]; if (k.guestOut) return;
+      var k = ROSTER.kennels[id]; if (k.guestOut || !k.items || !k.items.length) return;
       var d = v37KennelDist(k, H.x, H.z);
       if (d < bd){ bd = d; best = k; }
     });
