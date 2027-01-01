@@ -161,14 +161,15 @@
     if (!LEASH.mesh) return;
     // v3.8 (#66): 산책 동행견(ESCORT.guest) 우선 — 동행 중 목줄 상시 표시(깜빡임 0%) · 손↔목 거리 최대 0.60 wu 고정
     var _eph = (typeof ESCORT !== 'undefined' && ESCORT) ? ESCORT.phase : 'idle';
-    /* 5차 패치: 견사 문 밖에서 나란히 산책할 때(stroll)만 목줄 — 마중(out)·데려다주기(back·in)는 펜스를 사이에 두므로 끔 */
-    var D = (_eph === 'stroll' && S.strolling) ? (ESCORT.guest || null) : null;
+    /* 나갈 때(out)·산책(stroll)·데려다줄 때(back·in) 모두 목줄 유지 — 안으로 다 들어가면 종료 시 숨김 */
+    var _escP = (_eph === 'out' || _eph === 'back' || _eph === 'in');
+    var D = ((_eph === 'stroll' && S.strolling) || _escP) ? (ESCORT.guest || null) : null;
     // v4.16 (49번): 실제 모델이 보이고 불투명할 때만 표시 (고아 목줄 0)
     var show = !!(S.human && D && !(D.trick && D.trick.name));
     if (show && !v4GuestLeashReady(D)) show = false;
     if (show){ if (!v35LeashEnds()) show = false; }
-    var MAXD = 0.60;
-    if (show && (Math.hypot(_lB.x - _lA.x, _lB.z - _lA.z) > MAXD * 1.8 || v4LeashBlocked(_lA, _lB))) show = false;   // 너무 멀거나 펜스·벽이 가로막으면 끔 (당김도 함께)
+    var MAXD = _escP ? 2.4 : 0.60;
+    if (show && !_escP && (Math.hypot(_lB.x - _lA.x, _lB.z - _lA.z) > MAXD * 1.8 || v4LeashBlocked(_lA, _lB))) show = false;   // 산책 중 펜스·벽이 가로막으면 끔 (에스코트 중에는 문·통로를 지나도 유지)
     if (show){
       var ddx = _lB.x - _lA.x, ddz = _lB.z - _lA.z, ddh = Math.hypot(ddx, ddz);
       if (MOVE_ON && window.Movement){
