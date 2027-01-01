@@ -37,9 +37,15 @@
       r: opts.r || DOOR_AUTO.r, ang: deg(opts.ang || DOOR_AUTO.openDeg), base: leaf.rotation.y,
       openRate: opts.openRate || DOOR_AUTO.openRate, closeRate: opts.closeRate || DOOR_AUTO.closeRate, gate: !!opts.gate, tag: opts.tag || '' };
     if (d.gate){ d.openRate = 3.6; d.closeRate = 3.2; d.r = 0.55; d.heavy = true; d.noAutoClose = true; d.gateLen = opts.len || 0.8; GATE.doors.push(d); }   // v3.6 (#17) · v3.8 (#81/#99) · 2026-12-26: 시원한 개폐(0.3초) · 자동 닫힘 OFF(열림/닫힘 유지)
+    if (/^room:(jjokomi|kkomul|cat|office)$/.test(d.tag)){ d.slow = true; d.ang = deg(70); d.r = 0.95; }   // 네 방 문: 영화처럼 천천히, 지나갈 만큼만
     if (opts.dir) d.dir = opts.dir;
     DOORS.push(d);
     return d;
+  }
+  function v4SlowSwing(d, dt){   // 천천히 시작해서 천천히 멈춘다 (열기 1.6초 · 닫기 1.5초)
+    d.p = d.target ? Math.min(1, (d.p || 0) + dt / 1.6) : Math.max(0, (d.p || 0) - dt / 1.5);
+    var c = d.p * d.p * (3 - 2 * d.p);
+    if (c !== d.cur){ d.cur = c; d.leaf.rotation.y = d.base + d.dir * d.cur * d.ang; }
   }
   function updateDoors(dt){
     if (!DOORS.length || !S.human) return;
@@ -66,7 +72,8 @@
       // v4.20 (87번): 산책/에스코트 때는 데려갈 아이의 방 문 + 실제 이동 경로 문만 연다 (창고 문·다른 방 문 닫힘 유지)
       if (typeof v4DoorAllowed === 'function' && !v4DoorAllowed(d)){
         if (d.target) d.target = 0;
-        if (d.cur !== 0){
+        if (d.slow) v4SlowSwing(d, dt);
+        else if (d.cur !== 0){
           d.cur += (0 - d.cur) * Math.min(1, dt * (d.closeRate || DOOR_AUTO.closeRate));
           if (d.cur < 0.004) d.cur = 0;
           d.leaf.rotation.y = d.base + d.dir * d.cur * d.ang;
@@ -82,7 +89,7 @@
       var near = forced || !!cm || (d.target ? (dm <= d.r + (d.closePad != null ? d.closePad : DOOR_AUTO.closePad)) : (dm <= d.r));
       if (near && !d.target){
         d.target = 1;
-        if (d.autoDir && !forced){   // 멀리서 여는 문은 마지막 방향(기본 = 안쪽) 그대로
+        if (d.autoDir && !forced && !(d.slow && d.cur > 0.02)){   // 반쯤 열린 문은 방향을 바꾸지 않는다   // 멀리서 여는 문은 마지막 방향(기본 = 안쪽) 그대로
           _doorV.set(0, 0, 1).applyQuaternion(d.root.getWorldQuaternion(_doorQ));
           var px = dh <= dd ? H.x : P.x, pz = dh <= dd ? H.z : P.z;
           var side = (px - d.hx) * _doorV.x + (pz - d.hz) * _doorV.z;
@@ -91,7 +98,8 @@
       } else if (!near && d.target){
         d.target = 0;
       }
-      if (d.cur !== d.target){
+      if (d.slow) v4SlowSwing(d, dt);
+      else if (d.cur !== d.target){
         d.cur += (d.target - d.cur) * Math.min(1, dt * (d.target ? (d.openRate || DOOR_AUTO.openRate) : (d.closeRate || DOOR_AUTO.closeRate)));
         if (Math.abs(d.target - d.cur) < 0.004) d.cur = d.target;
         d.leaf.rotation.y = d.base + d.dir * d.cur * d.ang;
