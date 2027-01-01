@@ -46,6 +46,7 @@
     var tryAt = function(phi, sg){
       var del = treat ? 0.6 : V4PET.DELTA, psi = yaw, sd = h * Math.sin(del); if (sd > R * 0.95) del = Math.asin(R * 0.95 / h);
       if (turn) psi = phi - sg * del;
+      if (turn && S.camera){ var camY = Math.atan2(S.camera.position.x - D.x, S.camera.position.z - D.z), cay = ((camY - psi + Math.PI * 3) % (Math.PI * 2)) - Math.PI; psi += Math.max(-0.62, Math.min(0.62, cay)) * 0.6; }   // 얼굴이 화면 쪽으로 살짝 보이게
       var r = h * Math.cos(del) + Math.sqrt(Math.max(0, R * R - h * h * Math.sin(del) * Math.sin(del))), x = D.x + Math.sin(phi) * r, z = D.z + Math.cos(phi) * r;
       if (NAV.ready && !navReachable(x, z)) return null;
       var hx = D.x + Math.sin(psi) * h, hz = D.z + Math.cos(psi) * h;
@@ -65,6 +66,12 @@
   function v4PetGo(d, kind){   // kind = 'pet' | 'treat' · 갈 수 없으면 false
     if (v4PetBad(d) || !S.human || (ESCORT.guest && !S.strolling) || (S.strolling && !MOVE_ON)) return false;
     var o = V4PET.cur; if (o && o.d === d && o.kind === kind) return true;   // 같은 아이 연타 = 하던 그대로
+    if (o && o.d === d && o.phase === 'wait' && kind === 'treat'){
+      o.kind = 'treat'; o.phase = 'do'; o.t = 0; o.on = false; o.w = 0; o.lean = 0; o.food = null;
+      for (var j = V4_REACT.act.length - 1; j >= 0; j--) if (V4_REACT.act[j].d === d) v4ReactEnd(V4_REACT.act[j], j);
+      try { v4CutStart('strong'); } catch (eCt) {}
+      return true;
+    }
     if (o) v4PetEnd(true);
     if (d.trick && d.npc && (kind === 'treat' || /^R_/.test(d.trick.name))) v4NpcTrickStop(d);
     if (V4_SIT.active) v4SitEnd();
@@ -212,13 +219,42 @@
       if (gone && c.t > 0.1) v4PetEnd(true);   // 다른 데를 톡 했다
       return;
     }
+    if (c.phase === 'wait'){
+      if (S.tapActive || P2.water || V36_TOOL.anim || (S.strolling && V4DETOUR.data !== c) || (V4ANIM.oneshot ? V4ANIM.oneshot.id : 0) !== c.os){
+        try { showBubble(c.d === ESCORT.guest ? 'guest' : c.d.key, '다음에 다시 놀아요!', 1800, 'happy bond'); } catch (eBw) {}
+        v4PetEnd(true); return;
+      }
+      if (c.t > 20){ v4PetEnd(true); return; }
+      var Bw = v4PetBones(), kq = c.p.low && !c.os && Bw && Bw.shin.length === 2;
+      if (Bw){
+        var holdW = v4PoseHold([Bw.spine, Bw.head].concat(kq ? Bw.shin : []));
+        if (kq){
+          var moW = S.human.model; if (c.my == null) c.my = moW.position.y;
+          moW.position.y = c.my; Bw.shin[0].updateWorldMatrix(true, false); Bw.shin[0].getWorldPosition(_petV);
+          moW.position.y = c.my - Math.max(0, _petV.y - R.position.y - 0.035) / R.scale.y; moW.updateMatrixWorld(true);
+          _petV.set(-Math.cos(R.rotation.y), 0, Math.sin(R.rotation.y)); Bw.shin.forEach(function(b){ v4BoneSpin(b, _petV, -1.45); });
+        }
+        holdW();
+      }
+      return;
+    }
     if (S.tapActive || P2.water || V36_TOOL.anim || (S.strolling && V4DETOUR.data !== c) || (V4ANIM.oneshot ? V4ANIM.oneshot.id : 0) !== c.os){ v4PetEnd(true); return; }
     if (!c.on){
       var ya = c.p.yaw - d.root.rotation.y; if (!d.trick && Math.cos(ya) < 0.97 && c.t < 2) return;   // 아이가 마저 돌아볼 때까지
       v4PetStart(c);
     }
     var treat = c.kind === 'treat', T0 = treat ? V4PET.TREAT_T : V4PET.PET_T, t = c.t, B = v4PetBones(), hd = v4PetHead(d), hb = d._v4rig.head;
-    if (t >= T0 || !B || !hd){ v4PetEnd(false); return; }
+    if (t >= T0 || !B || !hd){
+      if (!treat && !c.waited && B && hd){
+        c.waited = true; c.phase = 'wait'; c.t = 0; c.w = 0; if (c.food) c.food.visible = false;
+        if (window.V4BOND && V4BOND.react(d, 'pet')){}
+        else if (gst || !d.npc) v4ReactPlay(d, 'wag', 1.6);
+        try { showBubble(c.d === ESCORT.guest ? 'guest' : c.d.key, window.V4BOND ? V4BOND.line(c.d, 'pet') : (v4BubIsCat(c.d) ? '그르릉~' : '기분 좋아!'), 3400, 'happy bond'); } catch (eBq) {}
+        v4PetAsk(d, v4NameSay(d.name) || '아이');
+        return;
+      }
+      v4PetEnd(false); return;
+    }
     var kneel = c.p.low && !c.os && B.shin.length === 2;   // 쪼그려 앉는 동작 파일이 안 맞는 옷(멜빵바지 · 반바지): 정강이만 뒤로 접어 무릎을 꿇는다
     var hold = v4PoseHold([B.spine, B.head, B.arm, B.fore, B.hand].concat(kneel ? B.shin : []));
     if (kneel){
