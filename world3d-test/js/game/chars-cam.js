@@ -433,7 +433,7 @@
   function v4CampPresets(){ return [
     /* 2 디아블로 이모탈 · 4 로블록스 */
     { n: 2, name: '디아블로 이모탈', phi: 48, fov: 32, dist: 0.33, fwd: 0, ty: 0.38, yaw: 0 },
-    { n: 4, name: '로블록스', phi: 66, fov: 70, dist: 0.33, fwd: 0, ty: 0.38, yaw: 0 }
+    { n: 4, name: '로블록스', phi: 66, fov: 70, dist: 0.33, fwd: 0, ty: 0.38, yaw: 0, defPct: 5 }
   ]; }
   function v4CampInit(){
     if (V4ZELDA.campInit) return; V4ZELDA.campInit = 1;
@@ -456,7 +456,8 @@
       var L = v4CampPresets(); V4ZELDA.defs = {};
       for (var i = 0; i < L.length; i++){
         var mn = Math.max(0.9, 0.8 * Math.sin(deg(L[i].phi)) / (2 * Math.tan(deg(L[i].fov) / 2) * 0.86));   // 최대 줌인 거리(전신 86%)
-        var want = mn + (V4CAM_DEF_PCT / 100) * (mx - mn);   // 0~100 스케일에서 15%
+        var pctI = (L[i].defPct != null) ? L[i].defPct : V4CAM_DEF_PCT;
+        var want = mn + (pctI / 100) * (mx - mn);   // 0~100 스케일 (로블록스 5%, 나머지 15%)
         V4ZELDA.defs[i] = { fov: L[i].fov, phi: L[i].phi, dist: want, distFactor: want / fit0, theta: camHomeTheta() + deg(L[i].yaw || 0) };
       }
     }
