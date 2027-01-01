@@ -140,8 +140,9 @@
   function v4CampPick(id){ var L = v4CampPresets(); for (var i = 0; i < L.length; i++) if (L[i].id === id) return v4CampSet(i); }
   function v4ZeldaApplyBtn(){
     try {
-      var id = v4CampPreset().id, bs = document.querySelectorAll('#v4dCamRow [data-cam]');
-      for (var i = 0; i < bs.length; i++) bs[i].setAttribute('aria-pressed', bs[i].getAttribute('data-cam') === id ? 'true' : 'false');
+      var p = v4CampPreset(), L = v4CampPresets(), n = document.getElementById('v4dCamName'), no = document.getElementById('v4dCamNo');
+      if (n) n.textContent = p.name;
+      if (no) no.textContent = (L.indexOf(p) + 1) + '/' + L.length;
     } catch (e) {}
   }
   function v4ZeldaToggle(){ return true; }

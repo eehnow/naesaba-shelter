@@ -421,6 +421,7 @@
       var wk = /^nat_(clover_patch|foxtail_grass|green_shrub|pampas_low|short_grass_tuft|small_weed|tall_weed)/.test(e[0]);
       v35LoadFile('assets/nature3/' + e[0] + '.glb', function(g){
         var o = putNature(g, e[1], e[2], e[3], e[4], 0.03, false, wk, 'nat3_' + ni + '_' + e[0]);
+        if (wk) (NATURE.grass || (NATURE.grass = [])).push(o.wrap);
         if (/_(broadleaf|willow)_tree/.test(e[0])) window.V4SEASON.leafTree(o.wrap, o.wrap.children[0], new THREE.Box3().setFromObject(o.wrap).getSize(new THREE.Vector3()).y / o.wrap.scale.y);
         if (/_(broadleaf_tree|willow_tree|hydrangea_bush|lavender_wild|reed_bush|clover_daisy|moss_rock)/.test(e[0])) o.wrap.traverse(function(q){ if (q.isMesh) window.V4SEASON.patch(q.material); });
       });
@@ -514,6 +515,15 @@
   }
   function v35UpdateNature(dt, now){
     if (!NATURE.ready) return;
+    var lt = !!window.V4LIGHT_ON;
+    if (lt || NATURE.light){   // 가벼운 모드: 풀포기·나비·구름을 쉰다
+      NATURE.light = lt;
+      (NATURE.grass || []).forEach(function(o){ o.visible = !lt; });
+      [NATURE.butterflies, NATURE.clouds, NATURE.sclouds || []].forEach(function(a){ a.forEach(function(n){
+        if (lt){ if (n.obj.visible){ n.obj.visible = false; n.obj.userData.v4lh = true; } }
+        else if (n.obj.userData.v4lh){ n.obj.userData.v4lh = false; n.obj.visible = true; }
+      }); });
+    }
     NATURE.t += dt;
     var t = NATURE.t;
     try { v36UpdateCritters(t); } catch (eCr) {}

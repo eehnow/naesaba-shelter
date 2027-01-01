@@ -28,6 +28,7 @@
     var el = v4Dom('v52room');
     v4Dom('v52room-name').textContent = v52KenLabel(kk);
     v4Dom('v52room-cnt').textContent = nms.join(', ');
+    v4Dom('v52room-exit').hidden = false; el.classList.remove('nox');   // 견사 들여다보기는 나가기 버튼이 있어야 닫힌다
     el.hidden = false; el.classList.add('on');
     v4OvlAdd('kennel');
     if (V4MAP.open){ var i = V4OVL.list.indexOf('2d'); if (i >= 0) V4OVL.list.push(V4OVL.list.splice(i, 1)[0]); }   // 뒤로가기는 보이는 2D 부터 닫는다

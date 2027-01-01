@@ -119,12 +119,17 @@
     try { toast('3D 화면을 복구했어요'); } catch (e6) {}
   }
   function v4QSlow(){ var v = 0; try { v = +localStorage.getItem(V4QW.KEY) || 0; } catch (e) {} return Date.now() - v < 14 * 86400000; }
+  function v4LightMode(){ var m = ''; try { m = localStorage.getItem('naesaba-v4-light'); } catch (e) {} return (m === 'on' || m === 'off') ? m : 'auto'; }
+  function v4LightSet(m){   // 설정의 가벼운 모드: 자동 · 켬 · 끔 — 바로 적용
+    try { localStorage.setItem('naesaba-v4-light', m); } catch (e) {}
+    v4QualityApply();
+  }
   function v4QWatch(gap){
-    if (V4QW.done || V4Q.manual || V4Q.tier === 'low') return;
+    if (V4QW.done || V4Q.manual || V4Q.tier === 'low' || v4LightMode() === 'off') return;
     if (V4QW.wait > 0){ V4QW.wait -= gap; return; }                       // 처음 여는 동안은 재지 않는다
     if (gap > 1500){ V4QW.t = V4QW.n = 0; return; }                         // 잠깐 멈춘 것(다른 앱·불러오기)은 뺀다
     V4QW.t += gap; V4QW.n++; if (V4QW.t < 5000) return;
-    V4QW.bad = V4QW.t / V4QW.n > 52 ? V4QW.bad + 1 : 0; V4QW.t = V4QW.n = 0;
+    V4QW.bad = V4QW.t / V4QW.n > 42 ? V4QW.bad + 1 : 0; V4QW.t = V4QW.n = 0;
     if (V4QW.bad < 3) return;
     V4QW.done = true; try { localStorage.setItem(V4QW.KEY, String(Date.now())); } catch (e) {}
     v4QualityApply(); V4HZ.far = V4HZ.near + Math.min(90, V4HZ.far - V4HZ.near);
@@ -141,6 +146,10 @@
     else if (mem !== null && mem >= 8 && cores !== null && cores >= 8){ tier = 'high'; src = 'auto'; }
     else { tier = 'mid'; src = 'auto'; }
     if (!manual && tier !== 'low' && v4QSlow()){ tier = 'low'; src = 'slow'; }   // 지난번에 버거웠던 폰은 처음부터 가볍게
+    var light = v4LightMode();   // 가벼운 모드: 켬 = 낮은 화질 · 끔 = 느려도 낮추지 않음
+    if (light === 'on'){ tier = 'low'; src = 'light'; }
+    else if (light === 'off' && !manual && tier === 'low'){ tier = 'mid'; src = 'light-off'; }
+    window.V4LIGHT_ON = light === 'on' || (light === 'auto' && tier === 'low');
     V4Q.tier = tier; V4Q.manual = !!manual; V4Q.src = src; V4Q.mem = mem; V4Q.cores = cores; V4Q.rawDpr = raw;
     V4Q.particle = (tier === 'low') ? 0.25 : 1;
     V4Q.shadow = (tier !== 'low');
