@@ -534,7 +534,46 @@
   }
 
   /* ---------- 카메라 단일 프레임: 모든 카메라 이동을 이 한 곳에서 순서대로 처리 ---------- */
+  var _v4CamClampP = null;
+  /* 4 로블록스 뷰: 로블록스 기본 카메라처럼 캐릭터~카메라 사이 벽/건물이 가리면 카메라를 벽 앞으로 당겨 가림 없게 */
+  function v4CamWallH(tag){
+    tag = String(tag || '');
+    if (tag.indexOf('furn') === 0 || tag.indexOf('bed') === 0 || tag.indexOf('plot') === 0) return 0.25;
+    if (tag === 'fence') return 1.15;
+    if (tag.indexOf('kennel') === 0 || tag.indexOf('ext') === 0) return 1.45;
+    if (tag.indexOf('kennel ') === 0) return 1.45;
+    return 2.6;
+  }
+  function v4RobloxCamClamp(){
+    try {
+      if ((V4ZELDA.preset | 0) !== 1) return;   // 로블록스 프리셋만
+      if (typeof COLL === 'undefined' || !COLL.segs || !COLL.segs.length || !S.camera || !S.controls) return;
+      var ct = S.controls.target, cam = S.camera;
+      var ox = ct.x, oz = ct.z, dx = cam.position.x - ox, dz = cam.position.z - oz, L = Math.hypot(dx, dz);
+      if (L < 1e-4) return;
+      var best = 1, bestWall = null, i, seg;
+      for (i = 0; i < COLL.segs.length; i++){
+        seg = COLL.segs[i]; var ex = seg.bx - seg.ax, ez = seg.bz - seg.az, den = dx * ez - dz * ex;
+        if (Math.abs(den) < 1e-9) continue;
+        var t = ((seg.ax - ox) * ez - (seg.az - oz) * ex) / den;
+        if (t <= 0.02 || t >= best) continue;
+        var u = ((seg.ax - ox) * dz - (seg.az - oz) * dx) / den;
+        if (u < 0 || u > 1) continue;
+        var yAt = ct.y + (cam.position.y - ct.y) * t;
+        if (yAt > v4CamWallH(seg.tag)) continue;   // 카메라가 벽 위로 넘어 보면 가림 아님
+        best = t;
+      }
+      if (best < 0.98){
+        if (!_v4CamClampP) _v4CamClampP = new THREE.Vector3();
+        _v4CamClampP.copy(cam.position);
+        var off = _zoomV.copy(cam.position).sub(ct), len = off.length();
+        var want = Math.max((S.controls.minDistance || 0.9), len * best - 0.12);
+        if (want < len){ off.setLength(want); cam.position.copy(ct).add(off); }
+      }
+    } catch (e) {}
+  }
   function v4CameraFrame(dt){
+    try { if (_v4CamClampP) { S.camera.position.copy(_v4CamClampP); _v4CamClampP = null; } } catch (eRst) {}
     try { updateCamRubber(dt); } catch (e1) {}
     try { v4ZeldaTick(dt); } catch (e5) {}
     try { if (typeof v4StickTick === 'function') v4StickTick(dt); } catch (eStk) {}
@@ -552,5 +591,6 @@
     try { v4WheelZoomTick(dt); } catch (e3) {}
     try { v4CutTick(dt); } catch (e4) {}
     try { S.controls.update(); } catch (e6) {}
+    try { v4RobloxCamClamp(); } catch (eCl) {}
     try { S.camera.updateMatrixWorld(true); S.camera.matrixWorldInverse.copy(S.camera.matrixWorld).invert(); } catch (e7) {}
   }
