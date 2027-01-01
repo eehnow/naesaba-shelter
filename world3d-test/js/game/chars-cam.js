@@ -441,26 +441,36 @@
     if (V4ZELDA.campInit) return; V4ZELDA.campInit = 1;
     try {
       var v = parseInt(localStorage.getItem('naesaba-v4-campreset3'), 10); V4ZELDA.preset = (v >= 0 && v < 4) ? v : 0;   // 기본 1 마을, 모든 공간 공통
+      if (!V4ZELDA.baseFit && S && S.fitRef) V4ZELDA.baseFit = S.fitRef;
       V4ZELDA.autoYaw = localStorage.getItem('naesaba-v4-campyaw') === '1';   // 기본 OFF(멀미 방지) — 원할 때만 켜기
     } catch (e) { V4ZELDA.preset = 2; }
   }
   function v4CampPreset(){ v4CampInit(); var L = v4CampPresets(); var i = V4ZELDA.preset | 0; return L[Math.max(0, Math.min(L.length - 1, i))] || L[0]; }
+  /* 프리셋마다 '처음 초기 설정 수치'를 한 번 계산해 기억해 두고, 프리셋을 바꾸면 그 수치 그대로 딱 되돌린다 */
+  function v4CampDefs(){
+    v4CampInit();
+    if (!V4ZELDA.baseFit || !V4ZELDA.defs){
+      V4ZELDA.baseFit = S.fitRef || (typeof fitDist === 'function' ? fitDist(S.viewKey || 'home') : 0) || 46.7;
+      var L = v4CampPresets(); V4ZELDA.defs = {};
+      for (var i = 0; i < L.length; i++){
+        V4ZELDA.defs[i] = { fov: L[i].fov, phi: L[i].phi, dist: V4ZELDA.baseFit * (L[i].dist || 1), theta: camHomeTheta() + deg(L[i].yaw || 0) };
+      }
+    }
+    return V4ZELDA.defs;
+  }
   function v4CampResetView(){
     var cam = S.camera, ctl = S.controls, H = S.human && S.human.root && S.human.root.position; if (!cam || !ctl || !H) return;
     CAMROT.delta = 0; CAMROT.dphi = 0; CAMROT.vel = 0; CAMROT.tSince = 0; CAMROT.dragging = false; S.camDragging = false;
     if (S.wheelZ) S.wheelZ.on = false;
     try { v4CutStop(); } catch (eC) {}
-    v4CampInit();
-    var b = 1, p = v4CampPreset(), phi = p.phi, fov = p.fov;
-    var th = camHomeTheta() + b * deg(p.yaw || 0);
-    var fit = S.fitRef || fitDist(S.viewKey || 'home');
-    var d = fit * (p.dist || 1);
+    var defs = v4CampDefs(), i = V4ZELDA.preset | 0, df = defs[i] || defs[0];
+    S.fitRef = V4ZELDA.baseFit;
     ctl.target.set(H.x, 0.38, H.z);
-    var pr = deg(phi);
-    cam.position.set(H.x + d * Math.sin(pr) * Math.sin(th), 0.38 + d * Math.cos(pr), H.z + d * Math.sin(pr) * Math.cos(th));
-    cam.fov = fov; cam.updateProjectionMatrix();
-    try { updateCameraLimits(fit); } catch (eL) {}
-    V4ZELDA.prevF = p.dist || 1; V4ZELDA.prev = 1; V4ZELDA.lastUser = performance.now();
+    var pr = deg(df.phi);
+    cam.position.set(H.x + df.dist * Math.sin(pr) * Math.sin(df.theta), 0.38 + df.dist * Math.cos(pr), H.z + df.dist * Math.sin(pr) * Math.cos(df.theta));
+    cam.fov = df.fov; cam.updateProjectionMatrix();
+    try { updateCameraLimits(V4ZELDA.baseFit); } catch (eL) {}
+    V4ZELDA.prevF = (V4ZELDA.defs[i] ? v4CampPresets()[i].dist : 1) || 1; V4ZELDA.prev = 1; V4ZELDA.lastUser = performance.now();
     try { ctl.update(); cam.updateMatrixWorld(true); } catch (eU) {}
   }
   function v4CampSet(i){
