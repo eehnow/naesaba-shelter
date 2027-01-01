@@ -39,7 +39,7 @@
       var ls = v4LayoutSize(), LW = ls.w || window.innerWidth, LH = ls.h || window.innerHeight;
       var sx = (_bubV.x * 0.5 + 0.5) * LW, sy = (-_bubV.y * 0.5 + 0.5) * LH;
       if (_bubV.z > 1 || sx < -60 || sx > LW + 60 || sy < -40 || sy > LH + 40) lb.style.visibility = 'hidden';
-      else { lb.style.visibility = ''; lb.style.transform = 'translate(' + sx.toFixed(1) + 'px,' + sy.toFixed(1) + 'px) translate(-50%,-100%)'; }
+      else { lb.style.visibility = ''; lb.style.transform = 'translate3d(' + Math.round(sx) + 'px,' + Math.round(sy) + 'px,0) translate(-50%,-100%)'; }
     }
   }
   /* 13차 ⑧: 가까우면 바로 열고, 멀면 사람이 상자 앞까지 걸어가서 연다 */
@@ -224,7 +224,7 @@
     var r = v4GiftRect(), w = p.offsetWidth, h = p.offsetHeight, x, y;
     if (!r || r.off){ var ls = v4LayoutSize(); x = (ls.w || window.innerWidth) / 2; y = (ls.h || window.innerHeight) * 0.72; }
     else { x = (r.l + r.r) / 2; y = r.b + 3; if (y + h > r.H - 72) y = r.t - h - 3; x = Math.max(w / 2 + 10, Math.min(r.W - w / 2 - 10, x)); }
-    p.style.transform = 'translate(' + (x - w / 2).toFixed(1) + 'px,' + Math.max(52, y).toFixed(1) + 'px)';
+    p.style.transform = 'translate3d(' + Math.round(x - w / 2) + 'px,' + Math.round(Math.max(52, y)) + 'px,0)';
   }
   function v4GiftAnimEnd(){
     var A = V4GIFT.anim; V4GIFT.anim = null;
