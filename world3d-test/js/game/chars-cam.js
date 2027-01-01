@@ -112,7 +112,7 @@
   function v4CamPlace(){
     var p = v4CampPreset(), cam = S.camera, ct = S.controls.target, H = S.human.root.position;
     if (Math.abs(cam.fov - p.fov) > 0.01){ cam.fov = p.fov; cam.updateProjectionMatrix(); }
-    var d = v4CamDist(), th = v4CamBaseTheta() + CAMROT.delta, ph = Math.max(deg(10), Math.min(deg(85), deg(p.phi) + CAMROT.dphi));
+    var d = v4CamDist(), th = v4CamBaseTheta() + CAMROT.delta, ph = Math.max(deg(10), Math.min(deg(88), deg(p.phi) + CAMROT.dphi));
     S.controls.minDistance = 0.5; S.controls.maxDistance = 500;
     ct.set(H.x, p.ty, H.z);
     cam.position.set(ct.x + d * Math.sin(ph) * Math.sin(th), ct.y + d * Math.cos(ph), ct.z + d * Math.sin(ph) * Math.cos(th));
@@ -282,17 +282,19 @@
       if (!CAMROT.dragging){
         if (Math.hypot(dx, dy) <= 5) return;
         CAMROT.dragging = true; S.camDragging = true; S.cameraTween = null;
+        /* 벽 때문에 올려다보던 각도는 손이 이어받는다 — 끄는 동안 벽이 손가락과 싸우지 않게 */
+        if (!v4CamIndoor()){ CAMROT.baseDphi -= CAMRIG.lift; CAMRIG.lift = CAMRIG.liftTo = CAMRIG.liftV = 0; }
       }
       CAMRIG.lastDrag = performance.now(); CAMROT.tSince = 0;
       var indoor = v4CamIndoor(), p = v4CampPreset();
       if (!indoor && p.spin === 'none') return;
       var nd = CAMROT.baseDelta - dx * CAM_ROT_K;
-      if (!indoor && p.spin === 'peek'){ CAMROT.delta = Math.max(-deg(35), Math.min(deg(35), nd)); CAMROT.dphi = Math.max(-deg(10), Math.min(deg(10), CAMROT.baseDphi - dy * CAM_TILT_K)); }   // 동숲: 좌우 + 위아래 살짝
+      if (!indoor && p.spin === 'peek'){ CAMROT.delta = Math.max(-deg(35), Math.min(deg(35), nd)); CAMROT.dphi = Math.max(-deg(35), Math.min(deg(35), CAMROT.baseDphi - dy * CAM_ROT_K)); }   // 동숲: 위아래도 좌우만큼 (±35도)
       else {
         var base = indoor ? deg(V52.camPhi) : deg(p.phi);
-        var lo = indoor ? deg(FREE_PITCH_MIN) : deg(10), hi = indoor ? deg(FREE_PITCH_MAX) : deg(85);
+        var lo = indoor ? deg(FREE_PITCH_MIN) : deg(10), hi = indoor ? deg(FREE_PITCH_MAX) : deg(88);
         CAMROT.delta = nd;
-        CAMROT.dphi = Math.max(lo, Math.min(hi, base + CAMROT.baseDphi - dy * CAM_TILT_K)) - base;
+        CAMROT.dphi = Math.max(lo, Math.min(hi, base + CAMROT.baseDphi - dy * CAM_ROT_K)) - base;   // 위아래도 좌우와 같은 손맛
       }
       applyCamRot(CAMROT.delta, CAMROT.dphi);
       try { e.preventDefault(); } catch (err) {}
