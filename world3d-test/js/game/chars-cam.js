@@ -431,15 +431,14 @@
     return best;
   }
   function v4CampPresets(){ return [
-    /* 원신 삭제 — 2 디아블로 이모탈 · 3 마인크래프트(F5 3인칭 느낌: 낮고 뒤에서, FOV 70) · 4 로블록스(아바타 등 뒤 3인칭, FOV 70) */
+    /* 2 디아블로 이모탈 · 4 로블록스 */
     { n: 2, name: '디아블로 이모탈', phi: 48, fov: 32, dist: 0.33, fwd: 0, ty: 0.38, yaw: 0 },
-    { n: 3, name: '마인크래프트', phi: 80, fov: 70, dist: 0.33, fwd: 0, ty: 0.38, yaw: 0 },
     { n: 4, name: '로블록스', phi: 66, fov: 70, dist: 0.33, fwd: 0, ty: 0.38, yaw: 0 }
   ]; }
   function v4CampInit(){
     if (V4ZELDA.campInit) return; V4ZELDA.campInit = 1;
     try {
-      var v = parseInt(localStorage.getItem('naesaba-v4-campreset6'), 10); V4ZELDA.preset = (v >= 0 && v < 3) ? v : 0;   // 2 이모탈·3 마인크래프트·4 로블록스, 기본 2 이모탈
+      var v = parseInt(localStorage.getItem('naesaba-v4-campreset7'), 10); V4ZELDA.preset = (v >= 0 && v < 2) ? v : 0;   // 2 이모탈·4 로블록스, 기본 2 이모탈
       if (!V4ZELDA.baseFit && S && S.fitRef) V4ZELDA.baseFit = S.fitRef;
       try { localStorage.removeItem('naesaba-v4-campyaw'); } catch (eAy) {}   // 천천히 도는 회전 기능 삭제
     } catch (e) { V4ZELDA.preset = 2; }
@@ -480,7 +479,7 @@
   }
   function v4CampSet(i){
     var L = v4CampPresets(); i = ((i % L.length) + L.length) % L.length;
-    V4ZELDA.preset = i; try { localStorage.setItem('naesaba-v4-campreset6', String(i)); } catch (e) {}
+    V4ZELDA.preset = i; try { localStorage.setItem('naesaba-v4-campreset7', String(i)); } catch (e) {}
     try { v4CampResetView(); } catch (eRv) {}   // 프리셋을 바꾸면 스와이프·줌 등 조작값을 모두 초기화(처음 상태)
     v4ZeldaApplyBtn(); return L[i];
   }
