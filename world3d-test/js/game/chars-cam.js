@@ -412,7 +412,7 @@
     else if (cand === st.want){ st.cand = null; st.candAt = 0; }
     else {
       if (st.cand !== cand){ st.cand = cand; st.candAt = nowZ; }
-      var settled = st.want ? (st.blend < 0.04) : (st.blend > 0.96);
+      var settled = st.want ? (st.blend > 0.96) : (st.blend < 0.04);   // 현재 상태가 완전히 정착했을 때만 반대 상태로 전환
       var dwellNeed = cand ? (st.ENTER_DWELL || 250) : (st.DWELL || 1200);
       var coolNeed = cand ? 1200 : (st.COOLDOWN || 4000);
       if (nowZ - st.candAt >= dwellNeed && nowZ - (st.flipAt || 0) >= coolNeed && settled){
