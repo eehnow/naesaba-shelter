@@ -98,6 +98,13 @@
       if (S.mode === 'Walk'){ S.mode = 'Idle'; try { applyMode(); } catch (e) {} try { updateUI(); } catch (e2) {} }
     } catch (e) {}
   }
+  /* 돌려 본 화면이 저절로 돌아오는 동안에는 걷던 방향 그대로. 엄지를 바꾸거나 오른손으로 다시 돌리면 새 화면 기준 */
+  function v4StickHeading(th){
+    var a = Math.atan2(V4STK.vx, V4STK.vy), lk = V4STK.lock, drag = typeof CAMROT !== 'undefined' && CAMROT.dragging;
+    if (lk && (drag || Math.abs(Math.atan2(Math.sin(a - lk.a), Math.cos(a - lk.a))) > 0.35)) lk = V4STK.lock = null;
+    if (!lk && !drag && typeof CAMROT !== 'undefined' && CAMROT.back) lk = V4STK.lock = { th: V4STK.lastTh != null && V4STK.moving ? V4STK.lastTh : th, a: a };
+    return (V4STK.lastTh = lk ? lk.th : th);
+  }
   function v4StickTick(dt){
     if (!V4STK.el) return;
     var idx = (typeof V4ZELDA !== 'undefined' && V4ZELDA) ? (V4ZELDA.preset | 0) : -1;
@@ -128,6 +135,7 @@
       try {
         var cam = S.camera, ct = S.controls.target;
         var th = Math.atan2(cam.position.x - ct.x, cam.position.z - ct.z);
+        th = v4StickHeading(th);
         var wx = Math.cos(th) * V4STK.vx + Math.sin(th) * V4STK.vy;
         var wz = -Math.sin(th) * V4STK.vx + Math.cos(th) * V4STK.vy;
         var wl = Math.hypot(wx, wz) || 1; wx /= wl; wz /= wl;
@@ -141,4 +149,5 @@
     } else if (V4STK.moving){
       V4STK.moving = false; v4StickStopMove();
     }
+    if (mag <= 0.2) V4STK.lock = null;
   }
