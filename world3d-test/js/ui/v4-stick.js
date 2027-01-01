@@ -8,7 +8,8 @@
   function v4StickKey(idx){ return 'naesaba-v4-stick-' + (idx | 0); }
   function v4StickLoad(idx){
     var d = { x: Math.round((window.innerWidth || 390) * 0.24), y: Math.round((window.innerHeight || 800) * 0.78), r: 56 };
-    try { var j = JSON.parse(localStorage.getItem(v4StickKey(idx)) || 'null'); if (j && isFinite(j.r)){ d.x = +j.x; d.y = +j.y; d.r = Math.max(30, Math.min(120, +j.r)); } } catch (e) {}
+    try { var j = JSON.parse(localStorage.getItem(v4StickKey(idx)) || 'null'); if (j && isFinite(j.x)){ d.x = +j.x; d.y = +j.y; } } catch (e) {}
+    d.r = 56;   // 크기는 기본 고정 (조정은 나중에 설정창에서)
     return d;
   }
   function v4StickSave(idx, d){ try { localStorage.setItem(v4StickKey(idx), JSON.stringify({ x: Math.round(d.x), y: Math.round(d.y), r: Math.round(d.r) })); } catch (e) {} }
@@ -38,15 +39,13 @@
     e.addEventListener('pointerdown', function(ev){
       ev.preventDefault(); ev.stopPropagation();
       try { v4AudioCtx(); } catch (eA) {}
-      var rect = e.getBoundingClientRect(), cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
-      var d = Math.hypot(ev.clientX - cx, ev.clientY - cy), nearThumb = d <= V4STK.r * 0.46 + 6;
       V4STK.pid = ev.pointerId; V4STK.x0 = ev.clientX; V4STK.y0 = ev.clientY; V4STK.t0 = performance.now();
-      V4STK.mode = 'drag'; V4STK.sx = V4STK.cx; V4STK.sy = V4STK.cy; V4STK.sr = V4STK.r; V4STK.nearThumb = nearThumb; V4STK.moved = false;
+      V4STK.mode = 'drag'; V4STK.sx = V4STK.cx; V4STK.sy = V4STK.cy; V4STK.moved = false;
       try { e.setPointerCapture(ev.pointerId); } catch (eP) {}
       clearTimeout(V4STK.lp);
-      V4STK.lp = setTimeout(function(){
+      V4STK.lp = setTimeout(function(){   // 길게 누르면 = 조이스틱 자체를 옮기는 모드 (크기 조절 아님)
         if (V4STK.pid !== ev.pointerId || V4STK.moved) return;
-        V4STK.mode = nearThumb ? 'size' : 'move'; V4STK.vx = 0; V4STK.vy = 0; v4StickApply();
+        V4STK.mode = 'move'; V4STK.vx = 0; V4STK.vy = 0; v4StickApply();
         e.classList.add('adj');
       }, 380);
     });
@@ -56,9 +55,6 @@
       if (!V4STK.moved && Math.hypot(dx, dy) > 8){ V4STK.moved = true; clearTimeout(V4STK.lp); }
       if (V4STK.mode === 'move'){
         V4STK.cx = V4STK.sx + dx; V4STK.cy = V4STK.sy + dy; v4StickApply(); return;
-      }
-      if (V4STK.mode === 'size'){
-        V4STK.r = Math.max(30, Math.min(120, V4STK.sr - dy * 0.5)); v4StickApply(); return;
       }
       if (V4STK.mode === 'drag' && V4STK.moved){
         var lim = V4STK.r * 0.85;
@@ -70,7 +66,7 @@
     function endStick(ev){
       if (V4STK.pid !== ev.pointerId) return;
       clearTimeout(V4STK.lp);
-      if (V4STK.mode === 'move' || V4STK.mode === 'size'){
+      if (V4STK.mode === 'move'){
         var d = { x: V4STK.cx, y: V4STK.cy, r: V4STK.r }; v4StickSave(V4STK.cfgIdx, d);
       }
       V4STK.pid = null; V4STK.mode = ''; V4STK.vx = 0; V4STK.vy = 0; V4STK.moved = false;
@@ -78,14 +74,6 @@
       if (V4STK.moving){ V4STK.moving = false; v4StickStopMove(); }
     }
     e.addEventListener('pointerup', endStick); e.addEventListener('pointercancel', endStick);
-    /* 두 손가락 핀치 = 크기 조절 */
-    e.addEventListener('touchstart', function(ev){ if (ev.touches && ev.touches.length === 2){ ev.preventDefault(); V4STK.pinch = Math.hypot(ev.touches[0].clientX - ev.touches[1].clientX, ev.touches[0].clientY - ev.touches[1].clientY); V4STK.pinchR = V4STK.r; clearTimeout(V4STK.lp); V4STK.pid = null; V4STK.mode = ''; } }, { passive: false });
-    e.addEventListener('touchmove', function(ev){
-      if (ev.touches && ev.touches.length === 2 && V4STK.pinch){ ev.preventDefault(); var dd = Math.hypot(ev.touches[0].clientX - ev.touches[1].clientX, ev.touches[0].clientY - ev.touches[1].clientY); V4STK.r = Math.max(30, Math.min(120, V4STK.pinchR * dd / (V4STK.pinch || 1))); v4StickApply(); }
-    }, { passive: false });
-    e.addEventListener('touchend', function(ev){
-      if (ev.touches && ev.touches.length < 2 && V4STK.pinch){ V4STK.pinch = 0; v4StickSave(V4STK.cfgIdx, { x: V4STK.cx, y: V4STK.cy, r: V4STK.r }); V4STK.vx = 0; V4STK.vy = 0; V4STK.moving = false; v4StickStopMove(); v4StickApply(); }
-    });
   }
   function v4StickStopMove(){
     try {
