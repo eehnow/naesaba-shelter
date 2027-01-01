@@ -184,7 +184,12 @@
       d = G.makeGuest(k, r.name); if (!d) return false;
       d.key = 'bond:v'; d.npc = true; d.visitor = true; d.home = { x: k.cx, z: k.cz }; d.waitU = 900; d.roam = 0;
       G.adopt(d); d.root.visible = false;   // 털무늬까지 입은 뒤에 보인다
-      path = (k.room52 ? [{ x: k.inX, z: k.inZ }] : []).concat([{ x: k.doorX, z: k.doorZ }], G.routeOut(k, goal));
+      var _out = null, _last = null, _tail = null;
+      try { _out = k.room52 ? (typeof v52EscOut === 'function' ? v52EscOut(k) : null) : (typeof v4RouteOutTo === 'function' ? v4RouteOutTo(k) : null); } catch (eRo) {}
+      if (!_out || !_out.length) _out = G.routeOut(k, goal);
+      _last = _out.length ? _out[_out.length - 1] : { x: k.doorX, z: k.doorZ };
+      try { _tail = G.plan ? G.plan(_last.x, _last.z, goal.x, goal.z) : null; } catch (ePl) {}
+      path = (k.room52 ? [{ x: k.inX, z: k.inZ }, { x: k.doorX, z: k.doorZ }] : [{ x: k.cx, z: k.cz }, { x: k.inX, z: k.inZ }, { x: k.doorX, z: k.doorZ }]).concat(_out, _tail && _tail.length ? _tail : []);
       (k.items || []).forEach(function(it){ if (it.name === r.name) b.item = it; });
     }
     d.bond = true; prep(d.type);
@@ -238,7 +243,6 @@
     if (pet){ R.phase = R.phase === 'home' ? 'stay' : R.phase; R.until = Math.max(R.until, now + 11000); if (R.phase === 'come') R.phase = 'stay'; return; }   // 쓰다듬는 동안은 그쪽이 움직인다
     if (R.phase !== 'home' && (G.S.strolling || G.ESCORT.phase !== 'idle' || G.V52.active)){ goHome(); return; }
     if (R.phase === 'come'){
-      if (now > R.re){ R.re = now + 600; if (Math.hypot(h.x - R.goal.x, h.z - R.goal.z) > 0.95 && (!R.k || !G.inCorridor(d.root.position.x, d.root.position.z))){ var s = spot(d.root.position); if (s){ R.goal = s; R.path = leg(d.root.position, s); R.i = 0; } } }
       if (R.t > 45){ goHome(); return; }
       var on = !move(dt); anim(d, on, dt); if (on) return;
       R.phase = 'stay'; R.until = now + 20000; R.chat = 0; R.t = 0; R.greet = false;
