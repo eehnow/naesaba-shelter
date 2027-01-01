@@ -447,7 +447,7 @@
   }
   function v4CampPreset(){ v4CampInit(); var L = v4CampPresets(); var i = V4ZELDA.preset | 0; return L[Math.max(0, Math.min(L.length - 1, i))] || L[0]; }
   /* 프리셋마다 '처음 초기 설정 수치'를 한 번 계산해 기억해 두고, 프리셋을 바꾸면 그 수치 그대로 딱 되돌린다 */
-  var V4CAM_DEF_PCT = 20;   // 기본 줌 위치: 0(최대 줌인)~100(최대 줌아웃) 기준 20%
+  var V4CAM_DEF_PCT = 17;   // 기본 줌 위치: 0(최대 줌인)~100(최대 줌아웃) 기준 17%
   function v4CampDefs(){
     v4CampInit();
     if (!V4ZELDA.baseFit || !V4ZELDA.defs){
