@@ -273,7 +273,7 @@
         var q = turn(d, _hy, dt); if (!R.greet && q < 0.25) hello(now);
       }
       var _sd = Math.hypot(h.x - d.root.position.x, h.z - d.root.position.z);
-      if (_sd > 2.1 && !d.trick){ R.phase = 'follow'; R.followUntil = now + 10000; try { if (R.ask) G.unask(R.ask); } catch (eFu) {} }
+      if (_sd > 2.1 && !d.trick){ R.phase = 'follow'; R.followUntil = now + 30000; try { if (R.ask) G.unask(R.ask); } catch (eFu) {} }
       else if (now > R.until && !d.trick) goHome();
       return;
     }
