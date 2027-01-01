@@ -449,14 +449,13 @@
     { n: 1, name: '마을', phi: 48, fov: 10, dist: 0.90, fwd: 0, ty: 0.26, yaw: 0 },
     { n: 2, name: '넓은 들판', phi: 72, fov: 26, dist: 0.36, fwd: 2.4, ty: 0.85, yaw: 0 },
     { n: 3, name: '먼 지평선', phi: 82, fov: 38, dist: 0.28, fwd: 1.8, ty: 1.2, yaw: 0 },
-    { n: 4, name: '뒤따라가기', phi: 75, fov: 45, dist: 0.20, fwd: 1.1, ty: 0.72, yaw: 0 },
-    { n: 5, name: '신나게 달리기', phi: 70, fov: 55, dist: 0.22, fwd: 1.1, ty: 0.72, yaw: 0 },
-    { n: 6, name: '위에서 보기', phi: 15, fov: 9, dist: 1.00, fwd: 0, ty: 0.26, yaw: 0 }
+    { n: 4, name: '신나게 달리기', phi: 70, fov: 55, dist: 0.22, fwd: 1.1, ty: 0.72, yaw: 0 },
+    { n: 5, name: '위에서 보기', phi: 15, fov: 9, dist: 1.00, fwd: 0, ty: 0.26, yaw: 0 }
   ]; }
   function v4CampInit(){
     if (V4ZELDA.campInit) return; V4ZELDA.campInit = 1;
     try {
-      var v = parseInt(localStorage.getItem('naesaba-v4-campreset'), 10); V4ZELDA.preset = (v >= 0 && v < 6) ? v : 2;
+      var v = parseInt(localStorage.getItem('naesaba-v4-campreset'), 10); if (v === 3) v = 2; else if (v > 3) v--; V4ZELDA.preset = (v >= 0 && v <= 4) ? v : 2;   // 삭제된 '뒤따라가기'(예전 4번)는 기본 3번으로
       V4ZELDA.autoYaw = localStorage.getItem('naesaba-v4-campyaw') === '1';   // 기본 OFF(멀미 방지) — 원할 때만 켜기
     } catch (e) { V4ZELDA.preset = 2; }
   }
@@ -506,7 +505,7 @@
     else st.blend = target;
     if (st.blend < 0.0005 && st.prev < 0.0005) return;
     var p = v4CampPreset(), cam = S.camera, ct = S.controls.target, b = st.blend;
-    if (st.autoYaw !== false && (st.preset === 3 || st.preset === 4) && b > 0.9 && !S.camDragging && !CAMROT.dragging && nowZ - (st.lastUser || 0) > 2500) CAMROT.delta += 0.045 * Math.max(0, Math.min(0.1, dt || 0.016));
+    if (st.autoYaw !== false && st.preset === 3 && b > 0.9 && !S.camDragging && !CAMROT.dragging && nowZ - (st.lastUser || 0) > 2500) CAMROT.delta += 0.045 * Math.max(0, Math.min(0.1, dt || 0.016));
     applyCamRot(CAMROT.delta, CAMROT.dphi);
     var th = v4CamBaseTheta() + CAMROT.delta;
     var tx = H.x - Math.sin(th) * p.fwd * b, tz = H.z - Math.cos(th) * p.fwd * b, ty = 0.26 + (p.ty - 0.26) * b;
