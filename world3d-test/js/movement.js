@@ -26,6 +26,7 @@
       walk: 0.55, tap: 0.64, jog: 1.42,
       accel: 4.0, decel: 7.0,
       maxYawWalk: 3.6, maxYawRun: 5.0, maxYawWork: 1.8,
+      maxYawStick: 8.0,   // 조이스틱 = 빠릿하게 (반대쪽까지 약 0.4초)
       idleEnter: 0.08, walkEnter: 0.16, runEnter: 1.05, runExit: 0.85,
       hold: 0.22, stop: 0.02, R: 0.24, basisYawRate: 3.2
     },
@@ -395,7 +396,9 @@
     var maxY = (a.speed > 0.95) ? sp.maxYawRun : sp.maxYawWalk;
     var wantYaw = dist > 1e-6 ? Math.atan2(dx, dz) : yaw;
     var yawErr = Math.abs(wrapPi(wantYaw - yaw));
-    if (dist > 1e-4 && yawErr > 0.005) yaw = approachYaw(yaw, wantYaw, maxY, dt);
+    var turn = maxY;
+    if (t.quick){ maxY = sp.maxYawStick; turn = Math.min(maxY, yawErr * 16 + 1); }   // 끝은 부드럽게
+    if (dist > 1e-4 && yawErr > 0.005) yaw = approachYaw(yaw, wantYaw, turn, dt);
     yawErr = Math.abs(wrapPi(wantYaw - yaw));
     /* 등지고 있으면(yawErr > 2.1) 제자리 선회 우선 → 뒷걸음(문워크) 0. cos² 로 앞을 볼수록 가속 */
     var face = Math.cos(yawErr);
@@ -730,10 +733,10 @@
     var t = topOf(human);
     if (t && t.id === 'tap'){
       if (Math.hypot(opts.tx - t.tx, opts.tz - t.tz) > 0.05) human.face = null;
-      t.tx = opts.tx; t.tz = opts.tz; t.want = opts.want; t.free = !!opts.free; t.R = opts.R;
+      t.tx = opts.tx; t.tz = opts.tz; t.want = opts.want; t.free = !!opts.free; t.R = opts.R; t.quick = !!opts.quick;
       return;
     }
-    var want = { id: 'tap', tx: opts.tx, tz: opts.tz, want: opts.want, free: !!opts.free, R: opts.R };
+    var want = { id: 'tap', tx: opts.tx, tz: opts.tz, want: opts.want, free: !!opts.free, R: opts.R, quick: !!opts.quick };
     if (opts.underStroll && t && t.id === 'stroll'){ human.stack.push(want); human.face = null; return; }
     if (opts.underStroll && t && (t.id === 'work' || t.id === 'hold')){ replaceTopOf(human, want); human.face = null; return; }   // 작업 취소 → 탭 이동
     human.stack.length = 0; human.stack.push(want); human.face = null;

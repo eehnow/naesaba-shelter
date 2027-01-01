@@ -129,7 +129,7 @@
         var H = S.human.root.position, tx = H.x + wx * 2.8, tz = H.z + wz * 2.8;   // 멀리 목표 = 뻑뻑함 줄임
         S.tapActive = true; S.tapJoystick = true; S.tapRoute = [{ x: tx, z: tz }]; S.tapRi = 0; S.tapGoal = { x: tx, z: tz }; S.tapTarget = { x: tx, z: tz };
         S.tapHumanSpd = 0.98; S.stuck = null; S.blockT = 0;
-        if (MOVE_ON && window.Movement) Movement.setTap({ tx: tx, tz: tz, want: 0.98, R: COLL.R, underStroll: false });
+        if (MOVE_ON && window.Movement) Movement.setTap({ tx: tx, tz: tz, want: 0.98, R: COLL.R, underStroll: false, quick: true });
         if (S.mode !== 'Walk'){ S.mode = 'Walk'; try { applyMode(); } catch (e1) {} try { updateUI(); } catch (e2) {} }
         V4STK.moving = true;
       } catch (eMv) {}

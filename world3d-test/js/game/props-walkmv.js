@@ -83,7 +83,7 @@
             S.tapHumanSpd = 0.08; moving = true;   // slide 는 Movement.tick 이 진행·완료 처리
           }
         } else {
-          Movement.setTap({ tx: S.tapTarget.x, tz: S.tapTarget.z, want: want, R: COLL.R, underStroll: underStroll });
+          Movement.setTap({ tx: S.tapTarget.x, tz: S.tapTarget.z, want: want, R: COLL.R, underStroll: underStroll, quick: !!S.tapJoystick });
           var movedNow = MVH ? (MVH.lastMove || 0) : 0;
           var curSpd = MVH ? (MVH.speed || 0) : 0;
           var expectMv = curSpd * dt;
