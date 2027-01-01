@@ -33,8 +33,8 @@
   function v4CdxSec(title, have, total, cards){ return '<div class="w-sec">' + title + ' · ' + have + ' / ' + total + '</div><div class="v4-cards">' + cards + '</div>'; }
   function v4CdxItemCard(it, ok){
     var rare = !!(it.rare || it.legend) || !(Number(it.price) > 0);
-    var nm = ok ? (it.name || it.id) : (rare ? '? ' + (it.legend ? '전설 ' : '') + '아이템' : (it.name || it.id));
-    var sub = ok ? '모음' : (rare ? (it.legend ? '전설 · 아직 미보유' : '아직 미보유') : v4CoinTx(it.price));
+    var nm = ok ? (it.name || it.id) : (rare ? '? ' + (it.legend ? '전설' : '희귀') + ' 아이템' : (it.name || it.id));
+    var sub = ok ? '모음' : (rare ? (it.legend ? '전설 · 아직 미보유' : '희귀 · 아직 미보유') : v4CoinTx(it.price));
     return '<button type="button" class="v4-card' + (ok ? ' own' : ' locked') + '" data-codex="' + escAttr(it.id) + '">' +
       v4PetImgHtml(it) + (ok ? '' : '<span class="v4-q" aria-hidden="true">?</span>') +
       '<span class="v4-cn">' + escAttr(nm) + '</span><span class="v4-cs">' + escAttr(sub) + '</span></button>';
@@ -94,7 +94,7 @@
     if (want('acc')) items('악세', ['petitem']);
     if (want('plant')){
       var seen = {}; try { seen = v4PlantSeenSync(); } catch (eSn) {}
-      [['일반', PLANT_SETS.normal.concat(PLANT_SETS.rare)], ['전설', PLANT_SETS.ult]].forEach(function(x){
+      [['일반', PLANT_SETS.normal], ['희귀', PLANT_SETS.rare], ['전설', PLANT_SETS.ult]].forEach(function(x){
         var n = 0, cards = '';
         x[1].forEach(function(sp){ var ok = !!seen[sp]; if (ok) n++; cards += v4CdxPlantCard(sp, x[0], ok); });
         have += n; total += x[1].length;
