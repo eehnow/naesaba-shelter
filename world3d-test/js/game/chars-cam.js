@@ -49,7 +49,7 @@
     var c = getCamAngles(key);
     var d = fitDist(key);
     S.followActive = (key === 'home' && !Q.get('cam'));   // 검수용 시점(?cam= · wide/top45/detail)은 추적 해제
-    CAMROT.delta = 0; CAMROT.dphi = 0; CAMROT.dragging = false;
+    CAMROT.delta = 0; CAMROT.dphi = 0; CAMROT.dragging = false; CAMROT.back = null;
     S.fitRef = d; updateCameraLimits(d);
     S.viewKey = key;
     if (key === 'home' && v4CampResetView()) return;   // 홈 시점 = 고른 카메라 스타일의 기본값
@@ -123,7 +123,7 @@
     var H = S.human && S.human.root; if (!S.camera || !S.controls || !H || Q.get('cam')) return false;
     var p = v4CampPreset();
     CAMRIG.zoom = CAMRIG.zoomTo = 1; v4CamWallReset(); CAMRIG.away = false; CAMRIG.glide = null; CAMRIG.lastX = null;
-    CAMROT.delta = 0; CAMROT.dphi = 0; CAMROT.vel = 0; CAMROT.tSince = 0; CAMROT.dragging = false; S.camDragging = false;
+    CAMROT.delta = 0; CAMROT.dphi = 0; CAMROT.vel = 0; CAMROT.tSince = 0; CAMROT.back = null; CAMROT.dragging = false; S.camDragging = false;
     v4CutStop();
     V4ZELDA.baseTheta = p.behind ? H.rotation.y + Math.PI : null;   // 원신·로블록스 = 캐릭터 등 뒤에서 시작
     if (v4CamIndoor()){ S.camera.fov = p.fov; S.camera.updateProjectionMatrix(); try { v52OnResize(); } catch (e) {} return true; }   // 방 안에서는 방 시점 그대로, 화각만 바꿈
@@ -214,7 +214,7 @@
   function updateCamRubber(dt){
     if (CAMROT.dragging || (typeof V52 !== 'undefined' && V52.camT)) return;
     var indoor = v4CamIndoor();
-    if (!indoor && v4CampPreset().spin !== 'peek') return;
+    if (!indoor && v4CampPreset().spin !== 'peek'){ CAMROT.back = null; return; }
     if (!CAMROT.delta && !CAMROT.dphi){ CAMROT.back = null; return; }
     var rdt = Math.max(0, Math.min(0.1, dt || 0.033));
     CAMROT.tSince = (CAMROT.tSince || 0) + rdt;
@@ -223,8 +223,9 @@
     CAMROT.delta -= Math.round(CAMROT.delta / (Math.PI * 2)) * Math.PI * 2;
     if (indoor){ var k = Math.exp(-rdt * 0.9); CAMROT.delta *= k; CAMROT.dphi *= k; }
     else {   // 그 다음 2.5초 동안 끈끈하게 — 아주 천천히 출발해 살며시 제자리
-      var b = CAMROT.back || (CAMROT.back = { d: CAMROT.delta, p: CAMROT.dphi, t: 0 });
-      b.t = Math.min(1, b.t + rdt / 2.5);
+      var b = CAMROT.back || (CAMROT.back = { d: CAMROT.delta, p: CAMROT.dphi, t: 0,
+        dur: 2.5 + Math.max(0, Math.abs(CAMROT.delta) - deg(35)) / deg(145) });   // 많이 돌렸으면 조금 더 길게 (반 바퀴 = 3.5초)
+      b.t = Math.min(1, b.t + rdt / b.dur);
       var e = 1 - b.t * b.t * b.t * (b.t * (b.t * 6 - 15) + 10);
       CAMROT.delta = b.d * e; CAMROT.dphi = b.p * e;
     }
@@ -295,7 +296,7 @@
       var indoor = v4CamIndoor(), p = v4CampPreset();
       if (!indoor && p.spin === 'none') return;
       var nd = CAMROT.baseDelta - dx * CAM_ROT_K;
-      if (!indoor && p.spin === 'peek'){ CAMROT.delta = Math.max(-deg(35), Math.min(deg(35), nd)); CAMROT.dphi = Math.max(-Math.min(deg(35), deg(p.phi - 10)), Math.min(deg(35), CAMROT.baseDphi - dy * CAM_ROT_K)); }   // 동숲: 위아래도 좌우만큼 (±35도)
+      if (!indoor && p.spin === 'peek'){ CAMROT.delta = nd; CAMROT.dphi = Math.max(-Math.min(deg(35), deg(p.phi - 10)), Math.min(deg(35), CAMROT.baseDphi - dy * CAM_ROT_K)); }   // 동숲: 위아래도 좌우만큼 (±35도)
       else {
         var base = indoor ? deg(V52.camPhi) : deg(p.phi);
         var lo = indoor ? deg(FREE_PITCH_MIN) : deg(10), hi = indoor ? deg(FREE_PITCH_MAX) : deg(88);
