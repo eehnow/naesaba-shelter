@@ -202,7 +202,7 @@
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (OP && (OP.drag || (OP.on && OP.pressKey))) return;       // 운영자 소품 끌기 중에는 회전 금지
       CAMROT.pts = (CAMROT.pts || 0) + 1;
-      try { if (CAMROT.pts > 1) v4CutUserTouched(); } catch (eCP) {}
+      try { if (V4CUT.active) v4CutUserRelease(); if (CAMROT.pts > 1) v4CutUserTouched(); } catch (eCP) {}
       if (CAMROT.pts === 1){
         CAMROT.pid = e.pointerId; var _lp0 = v4LocalPt(e.clientX, e.clientY); CAMROT.x0 = _lp0.x; CAMROT.y0 = _lp0.y;
         CAMROT.baseDelta = CAMROT.delta; CAMROT.baseDphi = CAMROT.dphi; CAMROT.dragging = false; CAMROT.axis = null;
@@ -293,29 +293,46 @@
   function v4CutUserTouched(){ try { V4CUT.lastUser = performance.now(); } catch (e) {} }
   function v4CutStop(){ if (!V4CUT.active) return; V4CUT.active = false; V4CUT.phase = ''; V4CUT.t = 0; }
   function v4CutStart(kind){
-    if (!v4CutEnabled() || V4CUT.active) return false;
+    if (!v4CutEnabled()) return false;
     if (!S.controls || !S.camera || S.cameraTween) return false;
     if (typeof V52 !== 'undefined' && V52 && (V52.active || V52.kennel || V52.camT)) return false;
     if (S.camDragging || (S.wheelZ && S.wheelZ.on) || (typeof OP !== 'undefined' && OP && OP.drag)) return false;
     if (typeof Q !== 'undefined' && Q.get && Q.get('cam')) return false;
     if (typeof document !== 'undefined' && document.hidden) return false;
+    var strong = kind !== 'light';
     var pn = performance.now();
+    if (V4CUT.active){
+      if (!strong) return false;
+      var curA = S.camera.position.distanceTo(S.controls.target);
+      if (!(curA > 0.01)) return false;
+      if (V4CUT.phase === 'out'){
+        var fitA = (S.fitRef && S.fitRef > 0) ? S.fitRef : curA;
+        var toA = Math.max((S.controls.minDistance || 2.6), Math.min((S.controls.maxDistance || 80), Math.min(curA * 0.98, fitA * 0.70)));
+        V4CUT.phase = 'in'; V4CUT.t = 0; V4CUT.from = curA; V4CUT.to = toA; V4CUT.fromOut = curA;
+      } else if (V4CUT.phase === 'hold'){ V4CUT.t = 0; }
+      V4CUT.holdT = 15.0; V4CUT.coolUntil = pn + 15000;
+      return true;
+    }
     if (pn - (V4CUT.lastUser || 0) < 1800) return false;
     if (pn < (V4CUT.coolUntil || 0)) return false;
     var cur = S.camera.position.distanceTo(S.controls.target);
     if (!(cur > 0.01)) return false;
     var fit = (S.fitRef && S.fitRef > 0) ? S.fitRef : cur;
-    var strong = kind !== 'light';
     var want = Math.min(cur * 0.98, fit * (strong ? 0.70 : 0.85));
     var lo = (S.controls.minDistance || 2.6), hi = (S.controls.maxDistance || 80);
     want = Math.max(lo, Math.min(hi, want));
     if (want >= cur * 0.97) return false;
     V4CUT.active = true; V4CUT.phase = 'in'; V4CUT.t = 0;
     V4CUT.from = cur; V4CUT.to = want; V4CUT.fromOut = cur;
-    V4CUT.holdT = strong ? 6.0 : 0.8;
+    V4CUT.holdT = strong ? 15.0 : 0.8;
     V4CUT.lastKind = kind || 'strong';
     V4CUT.coolUntil = pn + 15000;
     return true;
+  }
+  function v4CutUserRelease(){
+    if (!V4CUT.active) return;
+    V4CUT.coolUntil = performance.now(); V4CUT.lastUser = 0;
+    v4CutEarlyEnd();
   }
   function v4CutEarlyEnd(){
     if (V4CUT.active && V4CUT.phase !== 'out'){ V4CUT.phase = 'out'; V4CUT.t = 0; try { V4CUT.fromOut = S.camera.position.distanceTo(S.controls.target); } catch (e) {} }

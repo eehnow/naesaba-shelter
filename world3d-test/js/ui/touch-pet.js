@@ -72,6 +72,7 @@
     if (!p) return false;
     for (var i = V4_REACT.act.length - 1; i >= 0; i--) if (V4_REACT.act[i].d === d) v4ReactEnd(V4_REACT.act[i], i);
     V4PET.cur = c; v4PetHold(d); if (window.V4BOND) V4BOND.prep(d.type);
+    try { v4CutStart('strong'); } catch (eCg) {}
     v4PetWalk(c, p);
     return true;
   }
@@ -105,7 +106,6 @@
   }
   function v4PetEnd(cancel){
     var c = V4PET.cur; if (!c) return; V4PET.cur = null;
-    try { v4CutEarlyEnd(); } catch (eCute) {}
     var d = c.d, gst = d === ESCORT.guest;
     if (c.food) c.food.visible = false;
     if (c.my != null && c.human.model) c.human.model.position.y = c.my;
