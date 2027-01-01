@@ -65,16 +65,16 @@
       if (!full && !showNm && c.kind === 'kennel') numTxt = numTxt.replace(/번$/, '');   // 견사 칸은 좁다 — 숫자만
       var namesTxt = '';
       if (showNm){
-        if (pick || (full && mode === 'name')){
-          namesTxt = ds.map(function(d){ return d.name || '아이'; }).join(', ');   // 모든 이름 (6명 제한 폐지)
+        if (pick || full){
+          namesTxt = ds.map(function(d){ return d.name || '아이'; }).join(', ');   // 끝까지 확대하면 모든 이름
         } else {
-          namesTxt = (ds[0].name || '아이') + (ds.length > 1 ? ' 외 ' + (ds.length - 1) : '');
+          namesTxt = (ds[0].name || '아이') + (ds.length > 1 ? ' 외 ' + (ds.length - 1) + '명' : '');
         }
       }
       var xp = (c.center[0] / 584 * 100).toFixed(3), yp = (c.center[1] / 442.5 * 100).toFixed(3);
-      var cwPx = (Number(c.w) || 10) / 584 * sw;
-      var mw = Math.max(26, Math.min(150, Math.round(cwPx * 1.06)));
-      h += '<div class="v42d-lb' + (has ? ' has-dogs' : ' n-only') + (showNm ? '' : ' num') + (pick && showNm ? ' pick' : '') + (full ? ' full' : ' compact') + '" data-mroom="' + escAttr(c.id) + '" data-n="' + ds.length + '" data-pri="' + (pick ? 2 : showNm && mode === 'both' ? 1 : 0) + '" style="left:' + xp + '%;top:' + yp + '%;--mw:' + mw + 'px">' +
+      var wp = ((Number(c.w) || 10) / 584 * 100).toFixed(3), hp = ((Number(c.d) || 10) / 442.5 * 100).toFixed(3);
+      var ang = Number(c.axisU_deg || 0); if (ang > 90) ang -= 180; else if (ang < -90) ang += 180;
+      h += '<div class="v42d-lb' + (has ? ' has-dogs' : ' n-only') + (showNm ? '' : ' num') + (pick && showNm ? ' pick' : '') + (full ? ' full' : ' compact') + '" data-mroom="' + escAttr(c.id) + '" data-n="' + ds.length + '" data-pri="' + (pick ? 2 : showNm && mode === 'both' ? 1 : 0) + '" style="left:' + xp + '%;top:' + yp + '%;width:' + wp + '%;height:' + hp + '%;--rot:' + ang.toFixed(2) + 'deg">' +
            (showNum ? '<span class="v42d-n">' + escAttr(numTxt) + '</span>' : '') +
            (showNm ? '<span class="v42d-nm">' + escAttr(namesTxt) + '</span>' : '') + '</div>';
     });
