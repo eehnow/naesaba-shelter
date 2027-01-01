@@ -9,7 +9,7 @@
   function v4StickLoad(idx){
     var d = { x: Math.round((window.innerWidth || 390) * 0.24), y: Math.round((window.innerHeight || 800) * 0.68), r: 56 };   // 기본 위치를 조금 위로 (토스트 안 가리게)
     try { var j = JSON.parse(localStorage.getItem(v4StickKey(idx)) || 'null'); if (j && isFinite(j.x)){ d.x = +j.x; d.y = +j.y; } } catch (e) {}
-    d.r = 56;   // 크기는 기본 고정 (조정은 나중에 설정창에서)
+    try { var gs = parseFloat(localStorage.getItem('naesaba-v4-stick-size')); if (isFinite(gs)) d.r = Math.max(30, Math.min(120, gs)); } catch (e2) {}   // 크기는 메뉴 설정값
     return d;
   }
   function v4StickSave(idx, d){ try { localStorage.setItem(v4StickKey(idx), JSON.stringify({ x: Math.round(d.x), y: Math.round(d.y), r: Math.round(d.r) })); } catch (e) {} }
@@ -23,7 +23,7 @@
   }
   function v4StickModal(){
     try {
-      if (typeof V4 !== 'undefined' && V4 && (V4.sheetOpen || V4.chatOpen || V4.drawerOpen)) return true;
+      if (typeof V4 !== 'undefined' && V4 && (V4.sheetOpen || V4.chatOpen)) return true;   // 메뉴(≡) 열려 있을 때는 조이스틱 크기 조절을 보며 할 수 있게 숨기지 않음
       if (window.V4SHARE && V4SHARE.active) return true;
       if (typeof v4FeedIsOpen === 'function' && v4FeedIsOpen()) return true;
       if (typeof V52 !== 'undefined' && V52 && (V52.active || V52.kennel)) return true;
@@ -75,6 +75,12 @@
     }
     e.addEventListener('pointerup', endStick); e.addEventListener('pointercancel', endStick);
     e.addEventListener('contextmenu', function(ev){ ev.preventDefault(); });
+    var sl = document.getElementById('v4dStickSize');
+    if (sl){
+      try { var gs0 = parseFloat(localStorage.getItem('naesaba-v4-stick-size')); if (isFinite(gs0)) sl.value = Math.max(30, Math.min(120, gs0)); } catch (e3) {}
+      var applySize = function(){ var v = Math.max(30, Math.min(120, parseFloat(sl.value) || 56)); V4STK.r = v; try { localStorage.setItem('naesaba-v4-stick-size', String(v)); } catch (e4) {} v4StickApply(); };
+      sl.addEventListener('input', applySize); sl.addEventListener('change', applySize);
+    }
   }
   function v4StickStopMove(){
     try {
@@ -101,6 +107,7 @@
     if (V4STK.cfgIdx !== idx){
       V4STK.cfgIdx = idx; var d = v4StickLoad(idx);
       V4STK.cx = d.x; V4STK.cy = d.y; V4STK.r = d.r; V4STK.vx = 0; V4STK.vy = 0; v4StickApply();
+      try { var slNow = document.getElementById('v4dStickSize'); if (slNow) slNow.value = Math.round(V4STK.r); } catch (eSl) {}
     }
     var mag = Math.hypot(V4STK.vx, V4STK.vy);
     if (mag > 0.2 && S.strolling && !S.strollPaused && !(typeof V4DETOUR !== 'undefined' && V4DETOUR.active)){
