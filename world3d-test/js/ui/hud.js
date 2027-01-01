@@ -5,6 +5,7 @@
 'use strict';
   function initBgm(){
     try { localStorage.removeItem('naesaba-v4-world-bgm'); } catch (e) {}
+    try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (eAs) {}   // 아이폰 무음 스위치에서도 음악 재생
     /* 음악 켜짐/꺼짐: 앱을 완전히 종료했다 새로 실행할 때만 켜짐. 새로고침·복귀·화면잠금 등은 사용자가 끈 상태 유지.
        sessionStorage 는 탭/앱 세션 동안만 남아 새로고침으로 지워지지 않고, 앱을 완전히 닫으면 지워진다. */
     var freshBgm = true, savedBgm = null;
@@ -44,9 +45,22 @@
         _bgmPlayGuarded(a, v4BgmDuck(), 700);   // 0.7초 페이드인 (v2: 크기는 마스터가 맡으니 여기선 음악 줄 1.0 — v1 은 볼륨을 두 번 곱하던 실수)
       }
     };
-    ['pointerdown', 'touchstart', 'keydown'].forEach(function(ev){
+    ['pointerdown', 'touchstart', 'pointerup', 'touchend', 'click', 'keydown'].forEach(function(ev){
       document.addEventListener(ev, unlock, { passive: true, capture: true });
     });
+    try {
+      if (/[?&]bgmdbg=1/.test(location.search)){
+        var dbg = document.createElement('div'); dbg.id = 'v4bgmdbg';
+        dbg.style.cssText = 'position:fixed;left:6px;bottom:70px;z-index:9999;font:11px/1.3 monospace;background:rgba(0,0,0,.75);color:#fff;padding:4px 6px;border-radius:6px;white-space:pre;pointer-events:none';
+        document.body.appendChild(dbg);
+        setInterval(function(){
+          try {
+            var c = V4SFX && V4SFX.ctx;
+            dbg.textContent = 'on:' + (P2.bgm.on ? 1 : 0) + ' ctx:' + (c ? c.state : '-') + ' paused:' + (a.paused ? 1 : 0) + ' buf:' + (a._buf ? 1 : 0) + ' src:' + (a._src ? 1 : 0) + ' err:' + (P2.bgm.error ? 1 : 0) + ' vol:' + Math.round((P2.bgm.vol || 0) * 100);
+          } catch (eD) {}
+        }, 800);
+      }
+    } catch (eDbg) {}
     var btn = document.getElementById('btn-bgm');
     if (btn) btn.addEventListener('click', function(e){ e.stopPropagation(); var gb = document.getElementById('gearBtn'); if (gb) gb.click(); else setBgm(!P2.bgm.on); });   // v3.8 (#97): 음악 버튼 = 통일 볼륨 UI
     syncBgmBtn();
@@ -146,8 +160,8 @@
     var a = P2.bgm.audio;
     if (P2.bgm.on){
       try { v4AudioCtx(); } catch (eR) {}
-      if (a && !a.paused){ _bgmFadeTo(v4BgmDuck(), false, 650); }   // 2026-12-30: 끄는 페이드 도중 다시 켜면 그 자리에서 다시 올린다 (0 으로 뚝 → 팝 없게 · 멈춤 예약도 취소됨)
-      else if (a){ a.muted = false; try { _bgmZero(); } catch (e) {} _bgmPlayGuarded(a, v4BgmDuck(), 650); }   // 0.65초 페이드인 (bgGen 토큰 가드)
+      if (a && !a.paused && a._src){ _bgmFadeTo(v4BgmDuck(), false, 650); }   // 2026-12-30: 끄는 페이드 도중 다시 켜면 그 자리에서 다시 올린다 (0 으로 뚝 → 팝 없게 · 멈춤 예약도 취소됨)
+      else if (a){ a.muted = false; try { _bgmZero(); } catch (e) {} _bgmPlayGuarded(a, v4BgmDuck(), 650); }   // 0.65초 페이드인 (bgGen 토큰 가드) — 로딩 실패·소스 없음이면 다시 재생
       toast('소리를 켰어요');
     } else {
       try { _bgmGenCancel(); } catch (eG) {}   // 2026-12-30: 아직 불러오는 중인 음악이 뒤늦게 켜지지 않게

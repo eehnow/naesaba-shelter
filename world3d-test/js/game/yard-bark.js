@@ -52,7 +52,7 @@
         if (hd < 2.2){
           var ht = v37TopY(S.human.root);
           bx = (root.position.x + H.x) / 2; bz = (root.position.z + H.z) / 2;
-          by = (ht == null ? top : ht) + 0.10;
+          by = (ht == null ? top : ht) + 0.05;
         }
       } catch (eHb) {}
     }
