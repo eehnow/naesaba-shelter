@@ -9,6 +9,8 @@
     var coinBtn = v4Dom('v4-coin-btn'); if (coinBtn) coinBtn.addEventListener('click', v4OpenShop);   // v4.9: v3 상점
     var cb = v4Dom('v4-closet-btn'); if (cb) cb.addEventListener('click', function(){ v4OpenShop('cloth'); });   // 옷장·상점 통합 버튼 (쇼핑백) → 통합 시트 의상 탭
     var ex = v4Dom('v4-exit'); if (ex) ex.addEventListener('click', v4BackOrHome);
+    var zi = v4Dom('v4-zoom-in'); if (zi) zi.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); try { zoomBy(0.80); } catch (eZ1) {} });
+    var zo = v4Dom('v4-zoom-out'); if (zo) zo.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); try { zoomBy(1.25); } catch (eZ2) {} });
     var mb = v4Dom('v4-menu-btn'); if (mb) mb.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); v4OpenDrawer(); });   // v4.16 (18번): ≡ 재탭 = 닫기 토글
     var dc = v4Dom('v4drawer-close'); if (dc) dc.addEventListener('click', function(){ v4OpenDrawer(false); });
     var sc = v4Dom('v4scrim'); if (sc) sc.addEventListener('click', function(){ v4OpenDrawer(false); });
