@@ -244,8 +244,8 @@
     var stick = typeof V4STK !== 'undefined' && V4STK.moving;
     var diff = Math.atan2(dx, dz) + Math.PI - (v4CamBaseTheta() + CAMROT.delta);
     diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-    if (Math.abs(diff) > deg(stick ? 60 : 150)) return;
-    V4ZELDA.baseTheta += diff * (1 - Math.exp(-dt * (stick ? 0.6 : 1.5)));
+    if (stick || Math.abs(diff) > deg(150)) return;   // 조이스틱은 화면 기준 — 카메라가 따라 돌면 시계바늘처럼 빙글 돈다
+    V4ZELDA.baseTheta += diff * (1 - Math.exp(-dt * 1.5));
   }
   /* 한 손가락 끌기 = 돌리기 · 두 손가락 = 줌. 같은 곳에서 처리해 서로 부딪히지 않는다 */
   function initCamRot(){
