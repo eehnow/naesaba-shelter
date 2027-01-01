@@ -133,7 +133,6 @@
     ROSTER.guest = guest;
     guest.root.position.set(k.cx, 0, k.cz);
     var stand = v49KennelStand(k);
-    if (MOVE_ON) v4RoutePick();             // 3차 모션: 견사에서 만나는 순간 = 산책 시작 → 구역 추첨
     var outRoute = v4RouteOutTo(k);         // 견사 앞 → 통로 → 출구 → 산책 시작 자리
     // v4.16 (48번): 견사 안(cx) → 문 안쪽(in) → 문(door) → 복도 중심선 → 동쪽 출구 → 운동장 (순간이동 0)
     ESCORT.path = [{ x: k.cx, z: k.cz }, { x: k.inX, z: k.inZ }, { x: k.doorX, z: k.doorZ }].concat(outRoute);
