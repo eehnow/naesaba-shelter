@@ -30,7 +30,8 @@
     var q = v4CareQueue();
     var queued = q.filter(function(e){ return e && e.kind === 'walk' && e.status !== 'completed'; });
     var rn = rec ? (v4NameSay(rec.name) || '아이') : '';
-    var h = '<div class="v4wk">';
+    var msgS = ''; try { if (V4CARE.msg && (Date.now() - (V4CARE.msgAt || 0) < 3000)) msgS = '<div class="v4wk-now v4wk-msg" role="status">' + escAttr(V4CARE.msg) + '</div>'; } catch (eMs) {}
+    var h = '<div class="v4wk">' + msgS;
     if (walking) h += '<div class="v4wk-now"><i></i>' + escAttr((curName || '아이') + v4WithParticle(curName || '아이') + ' 산책 중이에요 · 끝나면 이어서 출발') + '</div>';
     h += '<div class="v4wk-row">';
     if (rec){
@@ -89,6 +90,12 @@
     if (v4WalkActive()){ v4CareSay('이미 산책 중이에요 — 돌아온 다음에 또 나갈 수 있어요'); return false; }
     var k = null;
     try { if (e.room && ROSTER.kennels && ROSTER.kennels[e.room]) k = ROSTER.kennels[e.room]; } catch (e0) {}
+    try {
+      var row0 = (typeof v4DogByName === 'function') ? v4DogByName(e.name) : null;
+      var rr0 = row0 && row0.room;
+      if (rr0 === 'R-B12') rr0 = 'R-B11';
+      if (rr0 && ROSTER.kennels && ROSTER.kennels[rr0] && (!k || k.id !== rr0)) k = ROSTER.kennels[rr0];
+    } catch (eR0) {}
     if (!k){
       try {
         var row = (typeof v4DogByName === 'function') ? v4DogByName(e.name) : null;
@@ -116,7 +123,7 @@
   function v4CareAct(act, qid, qname, qroom){
     if (act === 'add'){ V4CARE.addMode = false; v4CloseSheet(); v4PickOpen(); return; }
     if (act === 'roster'){ V4CARE.addMode = false; v4OpenRoster(); return; }
-    if (act === 'recwalk'){ v4WalkAsk({ id: qid || '', name: qname, room: qroom }); return; }
+    if (act === 'recwalk'){ v4WalkAsk({ id: qid || '', name: qname, room: qroom }); try { if (V4.sheetOpen && V4.sheetKind === 'walkcare'){ var b0 = v4Dom('v4s-body'); if (b0) b0.innerHTML = v4CareSheetHtml(); } } catch (eRw) {} return; }
     if (act === 'randwalk'){ v4CareRandomWalk(); return; }   // 최근 산책 못 한 아이 자동 추천 → 데리러 가기
     if (act === 'harvest'){ v4CareHarvest(qid); return; }
     if (act === 'walk'){ var e2 = v4CareById(qid); if (e2) v4CareEscort(e2); return; }
