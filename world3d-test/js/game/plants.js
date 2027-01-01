@@ -124,16 +124,15 @@
         var tp = v36PlantTpl(key, gltf); if (!tp) return;
         var tris0 = tp.tris0 || (tp.tris0 = (tp.geo.index ? tp.geo.index.count : tp.geo.attributes.position.count) / 3); tp.key = key; window.V4PLOD.prep(key, tp);   // 줄 수는 원래 모델 무게로 정해 예전과 같게
         var isTree = /^(ult_)?tree_/.test(key), isUlt = key.indexOf('ult_') === 0;
-        var isSmall = /^(flower_|crop_strawberry)/.test(key);
+        var isFlower = /^flower_/.test(key);
         var isBed = slot.bed.kind === 'flower';
         var cell = isBed ? Math.min((slot.bed.w - 0.34) / 6 * 1.32, slot.bed.d * 0.60) : 2.5 * 0.84;   // 화단은 격자 한 칸을 통째로 채우고, 논밭은 온전한 한 칸(2.5 wu) 기준
         cell = Math.max(0.26, cell);
+        /* 배치 밀도(피클 요청): 나무·전설 1포기, 꽃 3×3(9포기), 일반 작물·딸기·새싹 2×2(4포기) — 폰 발열·가독성 */
         var N;
-        if (stage <= 2) N = isBed ? 3 : 3;
-        else if (isTree) N = 1;
-        else if (isUlt) N = cell > 1 ? 3 : 2;
-        else if (isSmall) N = cell > 1 ? 5 : 4;
-        else N = cell > 1 ? 4 : 2;
+        if (isTree || isUlt) N = 1;
+        else if (isFlower) N = 3;
+        else N = 2;
         // v3.7 (#46/#61): 모델 삼각형 예산 — 슬롯당 최대 ~20만 tris (stage_3_bud 145k·밥 46k 같은 무거운 모델은 N 자동 축소)
         var budget = stage === 3 ? 170000 : 200000;
         var maxN = Math.max(1, Math.floor(Math.sqrt(Math.max(1, Math.floor(budget / Math.max(1, tris0))))));
