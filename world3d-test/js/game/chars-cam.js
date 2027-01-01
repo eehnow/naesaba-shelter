@@ -384,7 +384,7 @@
     if (V4ZELDA.campInit) return; V4ZELDA.campInit = 1;
     try {
       var v = parseInt(localStorage.getItem('naesaba-v4-campreset'), 10); V4ZELDA.preset = (v >= 0 && v < 6) ? v : 3;
-      if (localStorage.getItem('naesaba-v4-campyaw') === '0') V4ZELDA.autoYaw = false;
+      V4ZELDA.autoYaw = localStorage.getItem('naesaba-v4-campyaw') === '1';   // 기본 OFF(멀미 방지) — 원할 때만 켜기
     } catch (e) { V4ZELDA.preset = 3; }
   }
   function v4CampPreset(){ v4CampInit(); var L = v4CampPresets(); var i = V4ZELDA.preset | 0; return L[Math.max(0, Math.min(L.length - 1, i))] || L[3]; }
