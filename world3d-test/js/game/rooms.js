@@ -122,6 +122,7 @@
       updateCamFollow(dt);   // v3.1: 캐릭터 이동 추적 (target + 카메라 같은 델타 lerp — 각도·거리 유지)
     }
     try { v4WheelZoomTick(dt); } catch (eWZ) {}
+    try { v4CutTick(dt); } catch (eCTk) {}
     try { if (typeof acctInterp === 'function') acctInterp(dt); } catch (eAc) {}
     S.controls.update();
     updateBubbles(now);

@@ -70,6 +70,7 @@ const SPECIAL_ROOMS = {
   '3-1': '외부 3칸 1번', '3-2': '외부 3칸 2번', '3-3': '외부 3칸 3번',
   'L-W': '견사(좌) 창고 쪽', 'R-W': '견사(우) 창고 쪽',
   'L-C': '견사(좌) 가운데',
+  '__TRAY__': '임시 대기',
 };
 
 export function roomLabel(roomId) {

@@ -126,10 +126,10 @@
         var isTree = /^(ult_)?tree_/.test(key), isUlt = key.indexOf('ult_') === 0;
         var isSmall = /^(flower_|crop_strawberry)/.test(key);
         var isBed = slot.bed.kind === 'flower';
-        var cell = isBed ? Math.min((slot.bed.w - 0.46) / 6 * 1.15, slot.bed.d * 0.48) : 2.5 * 0.84;   // 논밭은 온전한 한 칸(2.5 wu) 기준 — 좁은 밭은 v4PlantSpots 가 개수를 덜어 낸다
+        var cell = isBed ? Math.min((slot.bed.w - 0.34) / 6 * 1.32, slot.bed.d * 0.60) : 2.5 * 0.84;   // 화단은 격자 한 칸을 통째로 채우고, 논밭은 온전한 한 칸(2.5 wu) 기준
         cell = Math.max(0.26, cell);
         var N;
-        if (stage <= 2) N = isBed ? 2 : 3;
+        if (stage <= 2) N = isBed ? 3 : 3;
         else if (isTree) N = 1;
         else if (isUlt) N = cell > 1 ? 3 : 2;
         else if (isSmall) N = cell > 1 ? 5 : 4;

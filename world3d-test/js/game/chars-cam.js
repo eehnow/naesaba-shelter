@@ -116,6 +116,7 @@
         var d = Number(e.deltaY) || 0;
         if (e.deltaMode === 1) d *= 16; else if (e.deltaMode === 2) d *= 400;
         d = Math.max(-120, Math.min(120, d));
+        try { v4CutUserTouched(); } catch (eCT) {}
         var z = S.wheelZ || (S.wheelZ = { target: 0, on: false });
         if (!z.on){ z.target = S.camera.position.distanceTo(S.controls.target); z.on = true; }
         var f = Math.exp(d * (e.ctrlKey ? 0.006 : 0.0018));
@@ -201,6 +202,7 @@
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (OP && (OP.drag || (OP.on && OP.pressKey))) return;       // 운영자 소품 끌기 중에는 회전 금지
       CAMROT.pts = (CAMROT.pts || 0) + 1;
+      try { if (CAMROT.pts > 1) v4CutUserTouched(); } catch (eCP) {}
       if (CAMROT.pts === 1){
         CAMROT.pid = e.pointerId; var _lp0 = v4LocalPt(e.clientX, e.clientY); CAMROT.x0 = _lp0.x; CAMROT.y0 = _lp0.y;
         CAMROT.baseDelta = CAMROT.delta; CAMROT.baseDphi = CAMROT.dphi; CAMROT.dragging = false; CAMROT.axis = null;
@@ -213,7 +215,7 @@
       if (V52.camT){ var _lpT = v4LocalPt(e.clientX, e.clientY); CAMROT.x0 = _lpT.x; CAMROT.y0 = _lpT.y; CAMROT.baseDelta = CAMROT.delta; CAMROT.baseDphi = CAMROT.dphi; return; }   // 12차 ④: 방 시점으로 바뀌는 0.8초 동안은 회전을 쉬고, 끝난 자리부터 이어 돌린다
       var _lp1 = v4LocalPt(e.clientX, e.clientY); var dx = _lp1.x - CAMROT.x0, dy = _lp1.y - CAMROT.y0;   // v4.20: 가로 전체화면(v4-land/port)에서도 세로와 동일한 한 벌 로직
       if (!CAMROT.dragging){
-        if (Math.hypot(dx, dy) > 5){ CAMROT.dragging = true; CAMROT.axis = 'free'; S.camDragging = true; S.cameraTween = null; }
+        if (Math.hypot(dx, dy) > 5){ CAMROT.dragging = true; CAMROT.axis = 'free'; S.camDragging = true; S.cameraTween = null; try { v4CutUserTouched(); v4CutStop(); } catch (eCD) {} }
         else return;
       }
       /* 일반·완전 자유 동일: 동시 사방팔방 (좌우 yaw 자유 · 위아래 pitch 4°~88°) — 차이는 손 뗀 뒤 마그네틱 복귀 여부만 */
@@ -265,4 +267,83 @@
       S.controls.maxDistance = Math.max(fit * 1.25, full * 1.08);   // #12 최대 줌아웃 = 보호소 전체 한 화면 (가로 전체화면 여유 포함)
     }
     S.fullFit = full;
+  }
+
+  /* ---------- 액션 클로즈업 (쓰다듬기·간식 = 70% 1.5초 · 심기·물·잡초·수확 = 85% 짧게) ---------- */
+  var _cutV = null;
+  function v4CutEnabled(){
+    if (!V4CUT.init){ V4CUT.init = 1; try { var v = localStorage.getItem('naesaba-v4-cut'); if (v === '0') V4CUT.on = false; } catch (e) {} }
+    return !!V4CUT.on;
+  }
+  function v4CutApplyBtn(){
+    try {
+      var b = document.getElementById('v4dCloseup'); if (!b) return;
+      var on = v4CutEnabled();
+      b.textContent = on ? '액션 클로즈업 켬' : '액션 클로즈업 끔';
+      b.setAttribute('aria-checked', on ? 'true' : 'false'); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    } catch (e) {}
+  }
+  function v4CutToggle(){
+    V4CUT.on = !v4CutEnabled(); V4CUT.init = 1;
+    try { localStorage.setItem('naesaba-v4-cut', V4CUT.on ? '1' : '0'); } catch (e) {}
+    v4CutApplyBtn(); if (!V4CUT.on) v4CutStop();
+    toast(V4CUT.on ? '액션 클로즈업 ON — 쓰다듬기·간식 때 살짝 가까이 보여 줘요' : '액션 클로즈업 OFF');
+    return V4CUT.on;
+  }
+  function v4CutUserTouched(){ try { V4CUT.lastUser = performance.now(); } catch (e) {} }
+  function v4CutStop(){ if (!V4CUT.active) return; V4CUT.active = false; V4CUT.phase = ''; V4CUT.t = 0; }
+  function v4CutStart(kind){
+    if (!v4CutEnabled() || V4CUT.active) return false;
+    if (!S.controls || !S.camera || S.cameraTween) return false;
+    if (typeof V52 !== 'undefined' && V52 && (V52.active || V52.kennel || V52.camT)) return false;
+    if (S.camDragging || (S.wheelZ && S.wheelZ.on) || (typeof OP !== 'undefined' && OP && OP.drag)) return false;
+    if (typeof Q !== 'undefined' && Q.get && Q.get('cam')) return false;
+    if (typeof document !== 'undefined' && document.hidden) return false;
+    var pn = performance.now();
+    if (pn - (V4CUT.lastUser || 0) < 1800) return false;
+    if (pn < (V4CUT.coolUntil || 0)) return false;
+    var cur = S.camera.position.distanceTo(S.controls.target);
+    if (!(cur > 0.01)) return false;
+    var fit = (S.fitRef && S.fitRef > 0) ? S.fitRef : cur;
+    var strong = kind !== 'light';
+    var want = Math.min(cur * 0.98, fit * (strong ? 0.70 : 0.85));
+    var lo = (S.controls.minDistance || 2.6), hi = (S.controls.maxDistance || 80);
+    want = Math.max(lo, Math.min(hi, want));
+    if (want >= cur * 0.97) return false;
+    V4CUT.active = true; V4CUT.phase = 'in'; V4CUT.t = 0;
+    V4CUT.from = cur; V4CUT.to = want; V4CUT.fromOut = cur;
+    V4CUT.holdT = strong ? 1.5 : 0.8;
+    V4CUT.lastKind = kind || 'strong';
+    V4CUT.coolUntil = pn + 15000;
+    return true;
+  }
+  function v4CutEarlyEnd(){
+    if (V4CUT.active && V4CUT.phase !== 'out'){ V4CUT.phase = 'out'; V4CUT.t = 0; try { V4CUT.fromOut = S.camera.position.distanceTo(S.controls.target); } catch (e) {} }
+  }
+  function v4CutTick(dt){
+    if (!V4CUT.active) return;
+    if (!S.controls || !S.camera || S.cameraTween){ v4CutStop(); return; }
+    if (typeof V52 !== 'undefined' && V52 && (V52.active || V52.kennel)){ v4CutStop(); return; }
+    if (S.camDragging || (S.wheelZ && S.wheelZ.on)){ v4CutStop(); return; }
+    var ct = S.controls.target, cam = S.camera;
+    if (!_cutV) _cutV = new THREE.Vector3();
+    _cutV.copy(cam.position).sub(ct);
+    var cur = _cutV.length(); if (cur < 1e-4){ v4CutStop(); return; }
+    V4CUT.t += Math.max(0, Math.min(0.1, dt || 0.016));
+    var want = cur;
+    if (V4CUT.phase === 'in'){
+      var u = Math.min(1, V4CUT.t / V4CUT.durIn); u = 1 - Math.pow(1 - u, 3);
+      want = V4CUT.from + (V4CUT.to - V4CUT.from) * u;
+      if (V4CUT.t >= V4CUT.durIn){ V4CUT.phase = 'hold'; V4CUT.t = 0; }
+    } else if (V4CUT.phase === 'hold'){
+      want = V4CUT.to;
+      if (V4CUT.t >= V4CUT.holdT){ V4CUT.phase = 'out'; V4CUT.t = 0; V4CUT.fromOut = cur; }
+    } else {
+      var u2 = Math.min(1, V4CUT.t / V4CUT.durOut); var e = u2 * u2 * (3 - 2 * u2);
+      want = V4CUT.fromOut + (V4CUT.from - V4CUT.fromOut) * e;
+      if (V4CUT.t >= V4CUT.durOut){ want = V4CUT.from; v4CutStop(); }
+    }
+    var lo = S.controls.minDistance || 2.6, hi = S.controls.maxDistance || 80;
+    _cutV.setLength(Math.max(lo, Math.min(hi, want)));
+    cam.position.copy(ct).add(_cutV);
   }
