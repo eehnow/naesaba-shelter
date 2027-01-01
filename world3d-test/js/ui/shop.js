@@ -6,8 +6,12 @@
   function ownedBaseSet(){ var o = {}; (NET.owned || []).concat(V4SIM.on ? v4Sim().owned : []).forEach(function(x){ o[String(x).split('::')[0]] = 1; }); return o; }
   function shopLoad(){
     sbGet('app_config', 'select=value&key=eq.shop_catalog&limit=1').then(function(rows){
-      if (Array.isArray(rows) && rows[0] && Array.isArray(rows[0].value)){ NET.catalog = rows[0].value.filter(function(it){ return !v4ItemHidden(it); }); v4SimPetPrice(); shopRender(); }
+      if (Array.isArray(rows) && rows[0] && Array.isArray(rows[0].value)){ NET.catalog = rows[0].value.filter(function(it){ return !v4ItemHidden(it); }); v4SimPetPrice(); NET.catalog = v4ByPrice(NET.catalog); shopRender(); }
     }, function(){});
+  }
+  function v4ByPrice(list){   // 싼 것부터 · 값이 같으면 원래 순서 · 보상 전용(희귀 → 전설)은 맨 뒤
+    function key(x){ return x.legend ? 2e12 : (x.rare || (x.kind && /^(dog|cat|petitem)$/.test(x.kind) && !(Number(x.price) > 0))) ? 1e12 : Number(x.price) || 0; }
+    return list.map(function(x, i){ return [x, i]; }).sort(function(a, b){ return key(a[0]) - key(b[0]) || a[1] - b[1]; }).map(function(p){ return p[0]; });
   }
   function escAttr(s){ return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   function v4Sim(){
@@ -22,10 +26,10 @@
   function v4Coins(){ return V4SIM && V4SIM.on ? v4Sim().coin : (P2.coin || 0); }
   function v4Goods(kind){   // 새로 파는 것들을 펫 목록과 같은 모양 {id, name, price, …}으로
     if (kind === 'wear') return v4Outfits24().map(function(o){ return { id: 'wear_' + o.oid, kind: 'wear', key: o.oid, g: o.g, name: o.name, grade: o.grade, price: V4_WEAR_PRICE[o.oid] || 0, img: o.img }; });
-    if (kind === 'give') return V4_DONATE_DEF.map(function(d){ return { id: 'give_' + d[0], kind: 'give', key: d[0], name: d[1], grade: v37GradeOf(d[0]), price: V4_GIVE_PRICE[d[0]], img: 'assets/art/donate_' + d[0] + '.webp?v=p1' }; });
+    if (kind === 'give') return v4ByPrice(V4_DONATE_DEF.map(function(d){ return { id: 'give_' + d[0], kind: 'give', key: d[0], name: d[1], grade: v37GradeOf(d[0]), price: V4_GIVE_PRICE[d[0]], img: 'assets/art/donate_' + d[0] + '.webp?v=p1' }; }));
     var out = [];
     V4_TOOL_SKIN.forEach(function(s){ V4_TOOL_DEF.forEach(function(t){ out.push({ id: 'tool3d_' + t[0] + '_' + s[0], kind: 'tool', key: t[0], skin: s[0], name: s[1] + t[1], grade: s[2], price: s[3] === 1 ? t[2] : s[3], img: 'assets/art/tool3d_' + t[0] + '_' + s[0] + '.webp' }); }); });
-    return out;
+    return v4ByPrice(out);
   }
   function v4GoodsOf(id){
     var m = /^(wear|give|tool)/.exec(id), hit = null;
@@ -217,7 +221,7 @@
       var name = locked ? '? ' + (it.legend ? '전설' : '희귀') + ' 아이템' : (it.name || it.id);
       var sub, btn, btnCls;
       if (locked){ sub = it.legend ? '전설 · ? 가림' : '희귀 · ? 가림'; btn = '보상 전용'; btnCls = 'gray'; }
-      else { sub = v4CoinTx(it.price); btn = '구매'; btnCls = 'gold'; }
+      else { sub = (V4_PET_GRADE[it.id] ? V4_PET_GRADE[it.id] + ' · ' : '') + v4CoinTx(it.price); btn = '구매'; btnCls = 'gold'; }
       h += '<button type="button" class="v4-card' + (locked ? ' locked' : '') + '" data-shop="' + escAttr(it.id) + '"' + (locked ? '' : ' data-disc="1"') + '>' +
            (locked ? '<span class="v4-noimg" aria-hidden="true"></span>' : v4PetImgHtml(it)) +   // 5차 패치: 잠긴 카드는 그림을 넣지 않는다 (실루엣 0)
            (locked ? '<span class="v4-q" aria-hidden="true">?</span>' : '') +
@@ -302,10 +306,10 @@
         var at = 'data-shop="' + escAttr(it.id) + '"', on;
         if (have[it.id]){
           on = v4WearOn(it.id);
-          own.push(v4scCard(' own' + (on ? ' equipped' : ''), at, v4PetImgHtml(it), it.name || it.id, '', on ? '착용 중' : (WEAR_MAP[it.id] ? '착용하기' : '보유 중'), on ? 'on' : ''));
+          own.push(v4scCard(' own' + (on ? ' equipped' : ''), at, v4PetImgHtml(it), it.name || it.id, V4_PET_GRADE[it.id] || '', on ? '착용 중' : (WEAR_MAP[it.id] ? '착용하기' : '보유 중'), on ? 'on' : ''));
         } else if (it.rare || it.legend || !(Number(it.price) > 0)){
           lock.push(v4scCard(' not locked', at, '<span class="v4-noimg"></span><span class="v4-q" aria-hidden="true">?</span>', '? ' + (it.legend ? '전설' : '희귀') + ' 아이템', '', '보상 전용', 'gray'));
-        } else not.push(v4scCard(' not', at, v4PetImgHtml(it), it.name || it.id, '', v4CoinTx(it.price), 'gold'));
+        } else not.push(v4scCard(' not', at, v4PetImgHtml(it), it.name || it.id, V4_PET_GRADE[it.id] || '', v4CoinTx(it.price), 'gold'));
       });
       if (!(own.length + not.length + lock.length)) return '<p class="v4r-empty">상점 목록을 불러오는 중이에요</p>';
     }
