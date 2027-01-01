@@ -37,7 +37,9 @@
     if (dr) dr.addEventListener('click', function(e){
       var b = e.target.closest ? e.target.closest('[data-v4d]') : null; if (!b) return;
       var act = b.getAttribute('data-v4d');
-      if (act === 'roster'){ v4CloseDrawer(); v4OpenRoster(); }
+      if (act === 'map2d'){ v4CloseDrawer(); v4Open2D(); }
+      else if (act === 'closet'){ v4CloseDrawer(); v4OpenShop('cloth'); }
+      else if (act === 'roster'){ v4CloseDrawer(); v4OpenRoster(); }
       else if (act === 'map'){ v4CloseDrawer(); v4Open2D(); }
       else if (act === 'codex' || act === 'pedia'){ v4CloseDrawer(); v4OpenCodex(0); }
       else if (act === 'me'){ v4CloseDrawer(); v4OpenMe(); }
