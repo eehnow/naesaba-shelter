@@ -154,7 +154,7 @@
       var _flAdd = false; try { _flAdd = !!(sp && v4FlowerAdd(sp)); } catch (eFlA) {}   // 24번: 수확한 꽃은 꽃 주머니에
       toast('수확 완료! ' + v4WonTx(10) + ' · +5 경험치' + (sp ? ' · ' + v35PlantLabel(sp) : '') + (_flAdd ? ' · 꽃 주머니에 담았어요' : ''));
       sparkleAt(slot.x, 0.28, slot.z);
-      try { v4Sfx('coin'); } catch (eS3) {}
+      try { v4Sfx('clean'); } catch (eS3) {}   // 수확 소리 = 똥 치울 때와 같은 소리
       try { var _nbk = nearestDogTo(slot.x, slot.z); if (_nbk) v37BarkFor(_nbk); } catch (eB) {}
     }
   }
