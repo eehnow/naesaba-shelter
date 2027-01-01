@@ -374,8 +374,8 @@
   }
   function v4CampPresets(){ return [
     { n: 1, name: '마을', phi: 48, fov: 10, dist: 0.90, fwd: 0, ty: 0.26, yaw: 0 },
-    { n: 2, name: '넓은 들판', phi: 72, fov: 26, dist: 0.46, fwd: 2.6, ty: 0.9, yaw: 0 },
-    { n: 3, name: '먼 지평선', phi: 82, fov: 38, dist: 0.38, fwd: 2.0, ty: 1.4, yaw: 0 },
+    { n: 2, name: '넓은 들판', phi: 72, fov: 26, dist: 0.34, fwd: 2.6, ty: 0.9, yaw: 0 },
+    { n: 3, name: '먼 지평선', phi: 82, fov: 38, dist: 0.28, fwd: 2.0, ty: 1.4, yaw: 0 },
     { n: 4, name: '뒤따라가기', phi: 75, fov: 45, dist: 0.25, fwd: 2.3, ty: 0.95, yaw: 0 },
     { n: 5, name: '신나게 달리기', phi: 70, fov: 55, dist: 0.28, fwd: 2.2, ty: 0.9, yaw: 0 },
     { n: 6, name: '위에서 보기', phi: 15, fov: 9, dist: 1.00, fwd: 0, ty: 0.26, yaw: 0 }

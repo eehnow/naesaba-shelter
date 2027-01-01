@@ -235,7 +235,7 @@
       R.ok = true; d.root.visible = true; if (R.item) R.item.root.visible = false;
     }
     var pet = G.V4PET.cur && G.V4PET.cur.d === d;
-    if (pet){ if (R.phase === 'come' || R.phase === 'follow') R.phase = 'stay'; else if (R.phase === 'home') R.phase = 'stay'; R.until = Math.max(R.until, now + 11000); return; }   // 쓰다듬는 동안은 그쪽이 움직인다
+    if (pet){ if (R.phase === 'come' || R.phase === 'follow') R.phase = 'stay'; else if (R.phase === 'home') R.phase = 'stay'; R.until = Math.max(R.until, now + 40000); return; }   // 쓰다듬는 동안은 그쪽이 움직인다
     if (R.phase !== 'home' && (G.S.strolling || G.ESCORT.phase !== 'idle' || G.V52.active)){ goHome(); return; }
     if (R.phase === 'come'){
       if (R.k && !R.k.room52){
@@ -257,7 +257,7 @@
         }
       }
       var on = !move(dt); anim(d, on, dt); if (on) return;
-      R.phase = 'stay'; R.until = now + 20000; R.chat = 0; R.t = 0; R.greet = false;
+      R.phase = 'stay'; R.until = now + 40000; R.chat = 0; R.t = 0; R.greet = false;
     }
     if (R.phase === 'stay'){
       if (!R.zoomed && R.ok && G.S.camera && d.root){
@@ -273,7 +273,7 @@
         var q = turn(d, _hy, dt); if (!R.greet && q < 0.25) hello(now);
       }
       var _sd = Math.hypot(h.x - d.root.position.x, h.z - d.root.position.z);
-      if (_sd > 2.1 && !d.trick){ R.phase = 'follow'; R.followUntil = now + 5000; try { if (R.ask) G.unask(R.ask); } catch (eFu) {} }
+      if (_sd > 2.1 && !d.trick){ R.phase = 'follow'; R.followUntil = now + 10000; try { if (R.ask) G.unask(R.ask); } catch (eFu) {} }
       else if (now > R.until && !d.trick) goHome();
       return;
     }

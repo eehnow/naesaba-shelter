@@ -243,6 +243,25 @@
     if (_bubP.z > 1 || _bubP.z < -1 || sx < -80 || sx > LW + 80 || sy < -80 || sy > LH + 80){
       b.el.style.display = 'none'; return;
     }
+    /* 아이 말풍선이 사람 얼굴을 가리지 않게: 겹치면 옆/위로 비킨다 */
+    if (b.key !== 'human' && S.human && S.human.root){
+      try {
+        var hp = S.human.root.position, hv = b._hv || (b._hv = new THREE.Vector3());
+        hv.set(hp.x, hp.y + (S.human.height || 0.8) * 0.82, hp.z).project(S.camera);
+        if (hv.z > -1 && hv.z < 1){
+          var hx = (hv.x * 0.5 + 0.5) * LW, hy = (-hv.y * 0.5 + 0.5) * LH;
+          var bw = b.el.offsetWidth || 60, bh = b.el.offsetHeight || 30;
+          var bl = sx - bw / 2, br = sx + bw / 2, bt = sy - 5 - bh, bb = sy - 5;
+          var fl = hx - 42, fr = hx + 42, ft = hy - 52, fb = hy + 48;
+          if (bl < fr && br > fl && bt < fb && bb > ft){
+            var lx = fl - bw / 2 - 8, rx = fr + bw / 2 + 8;
+            sx = Math.abs(sx - lx) < Math.abs(sx - rx) ? lx : rx;
+            sx = Math.max(bw / 2 + 4, Math.min(LW - bw / 2 - 4, sx));
+            if (sx - bw / 2 < fr && sx + bw / 2 > fl){ sy = ft - 4; if (sy - bh < 4) sy = fb + bh + 8; }
+          }
+        }
+      } catch (eBf) {}
+    }
     b.el.style.display = '';
     b.el.style.transform = 'translate3d(' + Math.round(sx) + 'px,' + Math.round(sy - 5) + 'px,0) translate(-50%,-100%)';
   }
