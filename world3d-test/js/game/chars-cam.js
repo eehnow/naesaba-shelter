@@ -407,13 +407,15 @@
       else { st.want = false; st.blend = 0; st.prev = 0; st.prevF = 1; }
       st.cand = null; st.candAt = 0;
     }
-    var cand = inside ? (fd >= st.HYST ? false : null) : (fd >= st.HYST ? true : null);
+    var cand = inside ? (fd >= st.HYST ? false : null) : (fd >= (st.ENTER_DIST || 0.35) ? true : null);
     if (cand === null){ st.cand = null; st.candAt = 0; }
     else if (cand === st.want){ st.cand = null; st.candAt = 0; }
     else {
       if (st.cand !== cand){ st.cand = cand; st.candAt = nowZ; }
       var settled = st.want ? (st.blend < 0.04) : (st.blend > 0.96);
-      if (nowZ - st.candAt >= (st.DWELL || 1200) && nowZ - (st.flipAt || 0) >= (st.COOLDOWN || 4000) && settled){
+      var dwellNeed = cand ? (st.ENTER_DWELL || 250) : (st.DWELL || 1200);
+      var coolNeed = cand ? 1200 : (st.COOLDOWN || 4000);
+      if (nowZ - st.candAt >= dwellNeed && nowZ - (st.flipAt || 0) >= coolNeed && settled){
         st.want = cand; st.flipAt = nowZ; st.cand = null; st.candAt = 0;
       }
     }
@@ -421,7 +423,7 @@
     if (block) return;
     var target = (st.on && st.want) ? 1 : 0;
     var diff = target - st.blend;
-    if (Math.abs(diff) > 0.0008) st.blend += diff * (1 - Math.exp(-Math.max(0, Math.min(0.1, dt || 0.016)) * 2.2));
+    if (Math.abs(diff) > 0.0008) st.blend += diff * (1 - Math.exp(-Math.max(0, Math.min(0.1, dt || 0.016)) * (target ? 2.8 : 2.2)));
     else st.blend = target;
     if (st.blend < 0.0005 && st.prev < 0.0005) return;
     var p = v4CampPreset(), cam = S.camera, ct = S.controls.target, b = st.blend;
