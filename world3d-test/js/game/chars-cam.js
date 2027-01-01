@@ -57,9 +57,20 @@
     S.viewKey = key;
     // 13차 ①: 각도(yaw·틸트)는 고정한 채 위치만 캐릭터를 따라간다 (updateCamFollow · 어지러움 0)
   }
-  function v4CamHeadLiftY(y, dist){
-    var k = Math.max(0, Math.min(1, (4.2 - (dist || 99)) / 2.9));
-    return y + Math.max(0, 0.64 - y) * k;
+  function v4CamHeadLiftY(y, dist){   // 가까울수록 시선을 사람과 강아지 사이(약 0.34)로 아주 살짝만 올림 — 머리 높이(0.64)로 크게 올리지 않음
+    var k = Math.max(0, Math.min(1, (8.0 - (dist || 99)) / 3.0));
+    return y + Math.max(0, 0.36 - y) * k * 0.9;
+  }
+  function v4CamMinDist(){
+    /* 최대 줌인 한계: 사람 키(HUMAN_H)가 화면 세로의 약 72% — 다리가 잘리기 전에 멈추고 강아지 얼굴도 함께 보인다 */
+    try {
+      var cam = S.camera, ctl = S.controls; if (!cam || !ctl) return 1.35;
+      var d = cam.position.distanceTo(ctl.target); if (!(d > 1e-4)) return 1.35;
+      var phi = Math.acos(Math.max(-1, Math.min(1, (cam.position.y - ctl.target.y) / d)));
+      var f = THREE.MathUtils.degToRad(cam.fov || 9);
+      var h = (typeof HUMAN_H === 'number' && HUMAN_H > 0) ? HUMAN_H : 0.8;
+      return Math.max(0.9, h * Math.sin(phi) / (2 * Math.tan(f / 2) * 0.72));
+    } catch (e) { return 1.35; }
   }
   function zoomBy(f){
     if (!S.controls || !S.camera) return false;
@@ -164,7 +175,7 @@
       else {
         /* 자유 시점 끌 때 거리 한계가 갑자기 조여 카메라가 튀지 않게: 지금 거리를 유지한 채 1.9초에 걸쳐 부드럽게 기본 거리로 */
         var fit0 = S.fitRef || fitDist(S.viewKey || 'home'), full0 = fullFitDist();
-        var nmin = Math.max(1.35, fit0 * 0.03), nmax = Math.max(fit0 * 1.25, full0 * 1.08);
+        var nmin = Math.max(1.0, v4CamMinDist()), nmax = Math.max(fit0 * 1.25, full0 * 1.08);
         if (S.controls && S.camera){
           var cur = S.camera.position.distanceTo(S.controls.target);
           S.controls.minDistance = Math.min(nmin, cur);
@@ -277,11 +288,12 @@
   }
   function updateCameraLimits(fit){
     var full = fullFitDist();
+    var mn = Math.max(1.0, v4CamMinDist());   // 사람 전신+강아지 얼굴이 함께 보이는 최소 거리 (클로드 의견)
     if (FREE.on){
-      S.controls.minDistance = FREE_MIN_DIST;                 // v3.7 (#59): 초근접 얼굴 클로즈업까지
+      S.controls.minDistance = mn;
       S.controls.maxDistance = Math.max(full * 1.9, 80);       // 월드 전체 조망까지
     } else {
-      S.controls.minDistance = Math.max(1.35, fit * 0.03);   // 얼굴 클로즈업까지 가능하게 (기본 화면보다 훨씬 가까이)
+      S.controls.minDistance = mn;
       S.controls.maxDistance = Math.max(fit * 1.25, full * 1.08);   // #12 최대 줌아웃 = 보호소 전체 한 화면 (가로 전체화면 여유 포함)
     }
     S.fullFit = full;
@@ -471,6 +483,7 @@
   /* ---------- 카메라 단일 프레임: 모든 카메라 이동을 이 한 곳에서 순서대로 처리 ---------- */
   function v4CameraFrame(dt){
     try { updateCamRubber(dt); } catch (e1) {}
+    try { if (S.controls && S.camera && !S.camDragging) S.controls.minDistance = Math.max(1.0, v4CamMinDist()); } catch (eMd) {}   // 화각·각도가 바뀌면 최소 거리도 함께 갱신
     var tw = S.cameraTween;
     if (tw){
       tw.t = Math.min(1, tw.t + dt / tw.dur);
