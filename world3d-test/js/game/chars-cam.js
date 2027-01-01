@@ -447,7 +447,7 @@
   }
   function v4CampPreset(){ v4CampInit(); var L = v4CampPresets(); var i = V4ZELDA.preset | 0; return L[Math.max(0, Math.min(L.length - 1, i))] || L[0]; }
   /* 프리셋마다 '처음 초기 설정 수치'를 한 번 계산해 기억해 두고, 프리셋을 바꾸면 그 수치 그대로 딱 되돌린다 */
-  var V4CAM_DEF_PCT = 15;   // 기본 줌 위치: 0(최대 줌인)~100(최대 줌아웃) 기준 15%
+  var V4CAM_DEF_PCT = 20;   // 기본 줌 위치: 0(최대 줌인)~100(최대 줌아웃) 기준 20%
   function v4CampDefs(){
     v4CampInit();
     if (!V4ZELDA.baseFit || !V4ZELDA.defs){
@@ -505,7 +505,8 @@
     var st = V4ZELDA; v4ZeldaEnabled();
     var H = S.human.root.position;
     var nowZ = performance.now();
-    st.inited = true; st.want = true; st.blend = 1;   // 밖으로 나갈 때 자동 전환 제거 — 선택한 프리셋을 모든 공간에서 그대로
+    if (!st.inited){ st.inited = true; try { v4CampResetView(); } catch (eInit) {} }   // 첫 프레임은 기억한 기본 줌(20%)으로 확실히 시작
+    st.want = true; st.blend = 1;   // 밖으로 나갈 때 자동 전환 제거 — 선택한 프리셋을 모든 공간에서 그대로
     var block = S.camDragging || CAMROT.dragging || (S.wheelZ && S.wheelZ.on) || S.cameraTween || (typeof V52 !== 'undefined' && V52 && (V52.active || V52.kennel || V52.camT)) || (typeof V4CUT !== 'undefined' && V4CUT && V4CUT.active) || (typeof OP !== 'undefined' && OP && OP.drag) || (window.Map2dLive && Map2dLive.isOpen()) || document.hidden;
     if (block) return;
     var target = (st.on && st.want) ? 1 : 0;
