@@ -293,24 +293,30 @@
     try { if (typeof v37PlayBark === 'function' && typeof v37BarkKindFor === 'function') v37PlayBark(v37BarkKindFor(d), true); else if (typeof v37BarkFor === 'function') v37BarkFor(d); } catch (e) {}
   }
   function v4BondActList(){
-    return [
-      ['쓰다듬기', function(){ var d = V4BONDA.d; if (!d) return; v4BondActBark(d); try { v4TapDog ? v4TapDog(d) : v4PetGo(d, 'pet'); } catch (e) {} }],
-      ['간식 주기', function(){ var d = V4BONDA.d; if (!d) return; v4BondActBark(d); try { if (!v4PetGo(d, 'treat')) v4TreatDog(d); } catch (e) {} }],
-      ['산책하기', function(){ var d = V4BONDA.d; if (!d) return; v4BondActBark(d); try { v4BondPillHide(); if (window.V4BOND && V4BOND.startWalk && V4BOND.startWalk(d)) return; } catch (eSw) {} try { var room = ''; try { if (window.V4BOND && V4BOND._t && V4BOND._t.R && V4BOND._t.R.k) room = V4BOND._t.R.k.id; } catch (eR) {} v4WalkAsk({ id: d.id || '', name: d.name, room: room }); } catch (e) {} }]
+    var A = [
+      ['쓰다듬기', 'pet', function(){ var d = V4BONDA.d; if (!d) return; V4BONDA.used.pet = 1; v4BondActBark(d); v4BondPillRefresh(); try { v4TapDog ? v4TapDog(d) : v4PetGo(d, 'pet'); } catch (e) {} }],
+      ['간식 주기', 'treat', function(){ var d = V4BONDA.d; if (!d) return; V4BONDA.used.treat = 1; v4BondActBark(d); v4BondPillRefresh(); try { if (!v4PetGo(d, 'treat')) v4TreatDog(d); } catch (e) {} }],
+      ['산책하기', 'walk', function(){ var d = V4BONDA.d; if (!d) return; v4BondActBark(d); try { v4BondPillHide(); if (window.V4BOND && V4BOND.startWalk && V4BOND.startWalk(d)) return; } catch (eSw) {} try { var room = ''; try { if (window.V4BOND && V4BOND._t && V4BOND._t.R && V4BOND._t.R.k) room = V4BOND._t.R.k.id; } catch (eR) {} v4WalkAsk({ id: d.id || '', name: d.name, room: room }); } catch (e) {} }]
     ];
+    return A.filter(function(x){ return !V4BONDA.used[x[1]]; }).map(function(x){ return [x[0], x[2]]; });
+  }
+  function v4BondPillRefresh(){
+    var d = V4BONDA.d; if (!d || !V4ACT.on) return;
+    v4BondPillShow(d, V4BONDA.tx, 600000);
   }
   function v4BondPillShow(d, tx, ms){
     if (!d) return false;
+    if (V4BONDA.d !== d){ V4BONDA.used = {}; }
     V4BONDA.d = d; V4BONDA.tx = String(tx || ''); V4BONDA.until = performance.now() + (ms || 600000);
     document.body.classList.add('v4-bond-act');
     var el = v4Dom('v4act');
-    if (el){ el.style.alignItems = 'center'; var tx = v4Dom('v4act-tx'); if (tx) tx.style.textAlign = 'center'; var rw = v4Dom('v4act-row'); if (rw) rw.style.justifyContent = 'center'; }
+    if (el){ el.style.alignItems = 'center'; var txE = v4Dom('v4act-tx'); if (txE) txE.style.textAlign = 'center'; var rw = v4Dom('v4act-row'); if (rw) rw.style.justifyContent = 'center'; }
     var ok = v4ActShow(V4BONDA.tx, v4BondActList(), ms || 600000);
     if (!ok){ document.body.classList.remove('v4-bond-act'); if (el){ el.style.alignItems = ''; } }
     return ok;
   }
   function v4BondPillHide(){
-    try { document.body.classList.remove('v4-bond-act'); if (V4ACT.on) v4ActHide(); V4BONDA.d = null; } catch (e) {}
+    try { document.body.classList.remove('v4-bond-act'); if (V4ACT.on) v4ActHide(); V4BONDA.d = null; V4BONDA.used = {}; } catch (e) {}
   }
   function v4BondPillTick(dt, now){
     if (!V4BONDA.d) return;

@@ -108,6 +108,7 @@
         var nmN = d.name || '아이';
         V4.lastNear = 'dog:' + (d.key || nmN);
         v4ToastNow(v4NameSay(nmN) + ' · 피드 보기 ›', function(){ v4GoFeedByName(nmN); }, 4000, 'dog:' + (d.key || nmN));
+        try { if (typeof v4BondPillShow === 'function'){ var _nmS = v4NameSay(nmN); v4BondPillShow(d, _nmS + (v4HasBatchim(_nmS) ? '이가' : '가') + ' 좋아해요', 600000); } } catch (eBpS) {}
       }
       return;
     }
