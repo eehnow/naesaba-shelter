@@ -66,7 +66,6 @@
   function v4PetGo(d, kind){   // kind = 'pet' | 'treat' · 갈 수 없으면 false
     if (v4PetBad(d) || !S.human || (ESCORT.guest && !S.strolling) || (S.strolling && !MOVE_ON)) return false;
     var o = V4PET.cur; if (o && o.d === d && o.kind === kind) return true;   // 같은 아이 연타 = 하던 그대로
-    try { v4BondPillHide(); } catch (ePg) {}
     if (o && o.d === d && o.phase === 'wait' && kind === 'treat'){
       o.kind = 'treat'; o.phase = 'do'; o.t = 0; o.on = false; o.w = 0; o.lean = 0; o.food = null;
       for (var j = V4_REACT.act.length - 1; j >= 0; j--) if (V4_REACT.act[j].d === d) v4ReactEnd(V4_REACT.act[j], j);
@@ -114,7 +113,6 @@
   }
   function v4PetEnd(cancel){
     var c = V4PET.cur; if (!c) return; V4PET.cur = null;
-    try { v4BondPillHide(); } catch (ePh) {}
     var d = c.d, gst = d === ESCORT.guest;
     if (c.food) c.food.visible = false;
     if (c.my != null && c.human.model) c.human.model.position.y = c.my;
@@ -126,7 +124,7 @@
     var key = gst ? 'guest' : d.key, nm = v4NameSay(d.name) || '아이';
     if (c.kind === 'treat'){
       v4TreatYum(d);
-      v4Toast(nm + '에게 간식을 줬어요', null, 2000, 'dog:' + (d.key || nm));
+      try { v4BondPillShow(d, nm + '에게 간식을 줬어요', 600000); } catch (eBt) { v4Toast(nm + '에게 간식을 줬어요', null, 2000, 'dog:' + (d.key || nm)); }
     } else {
       if (window.V4BOND && V4BOND.react(d, 'pet')){}   // 말투(성격)에 맞는 동작 3~4개 중 하나
       else if (gst || !d.npc) v4ReactPlay(d, 'wag', 1.6); else petDog(d);
@@ -253,7 +251,7 @@
         else if (gst || !d.npc) v4ReactPlay(d, 'wag', 1.6);
         try { showBubble(c.d === ESCORT.guest ? 'guest' : c.d.key, window.V4BOND ? V4BOND.line(c.d, 'pet') : (v4BubIsCat(c.d) ? '그르릉~' : '기분 좋아!'), 3400, 'happy bond'); } catch (eBq) {}
         try { v4ActHide(); if (V4.toastKey && V4.toastKey.indexOf('dog:') === 0) v4HideToast(); } catch (eAh) {}
-        try { var _pnm = v4NameSay(d.name) || '아이'; if (S.strolling && d === ESCORT.guest) v4PetAsk(d, _pnm); else v4BondPillShow(d, _pnm + (v4HasBatchim(_pnm) ? '이가' : '가') + ' 좋아해요', 20000); } catch (eBp) {}
+        try { var _pnm = v4NameSay(d.name) || '아이'; if (S.strolling && d === ESCORT.guest) v4PetAsk(d, _pnm); else v4BondPillShow(d, _pnm + (v4HasBatchim(_pnm) ? '이가' : '가') + ' 좋아해요', 600000); } catch (eBp) {}
         return;
       }
       v4PetEnd(false); return;
@@ -298,16 +296,16 @@
     return [
       ['쓰다듬기', function(){ var d = V4BONDA.d; if (!d) return; v4BondActBark(d); try { v4TapDog ? v4TapDog(d) : v4PetGo(d, 'pet'); } catch (e) {} }],
       ['간식 주기', function(){ var d = V4BONDA.d; if (!d) return; v4BondActBark(d); try { if (!v4PetGo(d, 'treat')) v4TreatDog(d); } catch (e) {} }],
-      ['산책하기', function(){ var d = V4BONDA.d; if (!d) return; v4BondActBark(d); try { if (window.V4BOND && V4BOND.startWalk && V4BOND.startWalk(d)) return; } catch (eSw) {} try { var room = ''; try { if (window.V4BOND && V4BOND._t && V4BOND._t.R && V4BOND._t.R.k) room = V4BOND._t.R.k.id; } catch (eR) {} v4WalkAsk({ id: d.id || '', name: d.name, room: room }); } catch (e) {} }]
+      ['산책하기', function(){ var d = V4BONDA.d; if (!d) return; v4BondActBark(d); try { v4BondPillHide(); if (window.V4BOND && V4BOND.startWalk && V4BOND.startWalk(d)) return; } catch (eSw) {} try { var room = ''; try { if (window.V4BOND && V4BOND._t && V4BOND._t.R && V4BOND._t.R.k) room = V4BOND._t.R.k.id; } catch (eR) {} v4WalkAsk({ id: d.id || '', name: d.name, room: room }); } catch (e) {} }]
     ];
   }
   function v4BondPillShow(d, tx, ms){
     if (!d) return false;
-    V4BONDA.d = d; V4BONDA.tx = String(tx || ''); V4BONDA.until = performance.now() + (ms || 20000);
+    V4BONDA.d = d; V4BONDA.tx = String(tx || ''); V4BONDA.until = performance.now() + (ms || 600000);
     document.body.classList.add('v4-bond-act');
     var el = v4Dom('v4act');
     if (el){ el.style.alignItems = 'center'; var tx = v4Dom('v4act-tx'); if (tx) tx.style.textAlign = 'center'; var rw = v4Dom('v4act-row'); if (rw) rw.style.justifyContent = 'center'; }
-    var ok = v4ActShow(V4BONDA.tx, v4BondActList(), ms || 20000);
+    var ok = v4ActShow(V4BONDA.tx, v4BondActList(), ms || 600000);
     if (!ok){ document.body.classList.remove('v4-bond-act'); if (el){ el.style.alignItems = ''; } }
     return ok;
   }
@@ -317,4 +315,5 @@
   function v4BondPillTick(dt, now){
     if (!V4BONDA.d) return;
     if (!V4BONDA.d.root || !V4BONDA.d.root.parent){ V4BONDA.d = null; v4BondPillHide(); return; }
+    if (S.tapActive && !V4PET.cur){ v4BondPillHide(); return; }
   }

@@ -250,6 +250,12 @@
         }
       }
       if (R.t > 45){ goHome(); return; }
+      if (!R.zoomed && R.ok && G.S.camera && d.root){
+        var _dx = d.root.position.x - h.x, _dz = d.root.position.z - h.z, _dd = Math.hypot(_dx, _dz);
+        if (_dd < 3.2){
+          try { var _zp = new THREE.Vector3(d.root.position.x, d.root.position.y + (d.height || 0.45) * 0.6, d.root.position.z).project(G.S.camera); if (_zp.z < 1 && Math.abs(_zp.x) < 0.92 && Math.abs(_zp.y) < 0.92){ R.zoomed = true; if (G.zoom) G.zoom(); } } catch (eZc) {}
+        }
+      }
       var on = !move(dt); anim(d, on, dt); if (on) return;
       R.phase = 'stay'; R.until = now + 20000; R.chat = 0; R.t = 0; R.greet = false;
     }
@@ -291,7 +297,7 @@
     G.bubble(d.key, R.why === 'walked' && !memOf(d.name) ? fill(choose(MEMO.walk, 'mem'), R.walkedAt) : say(d, 'run'), 4600);
     G.bark(d); act(d, G.isCat(d) ? 'tailcurl' : '*bark'); if (!G.S.tapActive) G.face(d.root.position.x, d.root.position.z);
     R.ask = nm + (G.batchim(nm) ? '이가' : '가') + ' 알아보고 뛰어왔어요';
-    if (G.ask3) G.ask3(d, R.ask, 12000); else G.ask(R.ask, '쓰다듬기', function(){ if (d.bond) G.tap(d); }, 12000);
+    if (G.ask3) G.ask3(d, R.ask, 600000); else G.ask(R.ask, '쓰다듬기', function(){ if (d.bond) G.tap(d); }, 12000);
   }
   function startWalkWith(d){
     var r = R; if (!r || r.d !== d) return false;
