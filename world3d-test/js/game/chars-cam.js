@@ -413,5 +413,6 @@
     }
     var fov = 9 + (st.FOV - 9) * st.blend;
     if (Math.abs(cam.fov - fov) > 0.01){ cam.fov = fov; cam.updateProjectionMatrix(); }
+    if (cam.position.y < ct.y + 0.9) cam.position.y = ct.y + 0.9;   // 지면 클리핑 방지
     st.prev = st.blend;
   }
