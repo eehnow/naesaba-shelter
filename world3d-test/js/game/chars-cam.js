@@ -84,8 +84,8 @@
   function v4CampPresets(){ return [
     { id: 'animal',  name: '포근뷰',           span: 5.5, phi: 45, fov: 30, ty: 0.40, spin: 'peek' },
     { id: 'diablo',  name: '하늘뷰', span: 9.0, phi: 38, fov: 32, ty: 0.38, spin: 'peek' },
-    { id: 'roblox',  name: '따라가기뷰',       span: 3.8, phi: 68, fov: 70, ty: 0.55, spin: 'free', behind: true, wall: true },
-    { id: 'genshin', name: '자유뷰',           span: 2.8, phi: 74, fov: 50, ty: 0.60, spin: 'free', behind: true, follow: true, wall: true }
+    { id: 'roblox',  name: '자유뷰',       span: 3.8, phi: 68, fov: 70, ty: 0.55, spin: 'free', behind: true, wall: true },
+    { id: 'genshin', name: '따라가기뷰',           span: 2.8, phi: 74, fov: 50, ty: 0.60, spin: 'free', behind: true, follow: true, wall: true }
   ]; }
   function v4CampInit(){
     if (V4ZELDA.campInit) return; V4ZELDA.campInit = 1;
