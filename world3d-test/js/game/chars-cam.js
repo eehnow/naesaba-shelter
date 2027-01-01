@@ -171,7 +171,7 @@
     if (b2){ b2.style.background = FREE.on ? 'rgba(120,220,170,.95)' : 'rgba(255,255,255,.16)'; b2.style.color = FREE.on ? '#0f2d20' : '#fff'; b2.textContent = FREE.on ? '자유캠 ON' : '자유캠 OFF'; b2.classList.toggle('on', !!FREE.on); }
     var b3 = document.getElementById('v4dFreeCam');   // 13차 ②: [≡] 메뉴 토글
     if (b3){ b3.textContent = FREE.on ? '완전 자유 시점 켬' : '완전 자유 시점 끔'; b3.setAttribute('aria-checked', FREE.on ? 'true' : 'false'); b3.setAttribute('aria-pressed', FREE.on ? 'true' : 'false'); }
-    if (!silent) toast(FREE.on ? '완전 자유 시점 ON — 손을 떼도 돌린 각도 그대로 (360° · 거리 자유)' : '완전 자유 시점 OFF — 손 떼고 2초 뒤 기본 각도로 천천히 돌아와요');
+    if (!silent) toast(FREE.on ? '완전 자유 시점 ON — 손을 떼도 돌린 각도 그대로 (360° · 거리 자유)' : '완전 자유 시점 OFF — 손 떼고 8초 뒤 기본 각도로 천천히 돌아와요');
     return FREE.on;
   }
   function toggleFreeCam(){ return applyFreeCam(!FREE.on); }
