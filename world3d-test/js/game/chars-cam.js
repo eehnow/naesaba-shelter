@@ -77,7 +77,7 @@
   }
 
   /* ---------- 4가지 스타일 ---------- */
-  var CAMRIG = { zoom: 1, zoomTo: 1, wall: 1, wallTo: 1, wallV: 0, wallHold: 0, tall: false, lastX: null, lastZ: null, lastDrag: 0 };
+  var CAMRIG = { zoom: 1, zoomTo: 1, wall: 1, wallTo: 1, wallV: 0, wallHold: 0, lift: 0, liftTo: 0, liftV: 0, tall: false, lastX: null, lastZ: null, lastDrag: 0 };
   var CAM_SPAN_MIN = 1.1, CAM_SPAN_MAX = 65;   // 화면 세로에 보이는 월드 높이(wu)의 최소·최대 (사람 키 0.8 · 맵 29×22)
   /* 값 조절은 여기 한 곳에서만: span = 기본 줌에서 화면 세로에 보이는 높이(작을수록 가까움) · phi = 바로 위(0°)에서 잰 각도 · fov = 화각
      spin: peek = 살짝 돌렸다 손 떼면 복귀 / free = 돌린 그대로 / none = 고정 */
@@ -122,7 +122,7 @@
   function v4CampResetView(){
     var H = S.human && S.human.root; if (!S.camera || !S.controls || !H || Q.get('cam')) return false;
     var p = v4CampPreset();
-    CAMRIG.zoom = CAMRIG.zoomTo = 1; CAMRIG.wall = CAMRIG.wallTo = 1; CAMRIG.wallV = 0; CAMRIG.lastX = null;
+    CAMRIG.zoom = CAMRIG.zoomTo = 1; v4CamWallReset(); CAMRIG.away = false; CAMRIG.glide = null; CAMRIG.lastX = null;
     CAMROT.delta = 0; CAMROT.dphi = 0; CAMROT.vel = 0; CAMROT.tSince = 0; CAMROT.dragging = false; S.camDragging = false;
     v4CutStop();
     V4ZELDA.baseTheta = p.behind ? H.rotation.y + Math.PI : null;   // 원신·로블록스 = 캐릭터 등 뒤에서 시작
@@ -227,6 +227,14 @@
     applyCamRot(CAMROT.delta, CAMROT.dphi);
   }
   /* 원신: 걸어가면 카메라가 천천히 등 뒤로. 조이스틱은 화면 기준이라, 옆·뒤로 밀 때는 돌리지 않는다 (빙글빙글 방지) */
+  /* 방·견사 시점(똥 치우기 등)에서 돌아올 때 툭 튀지 않고 1.2초 미끄러져 온다 */
+  function v4CamGlide(dt){
+    var g = CAMRIG.glide; if (!g) return;
+    g.t = Math.min(1, g.t + Math.max(0, Math.min(0.05, dt || 0.033)) / 1.2);
+    var e = g.t * g.t * (3 - 2 * g.t), cam = S.camera, ct = S.controls.target;
+    cam.position.lerpVectors(g.pos, cam.position.clone(), e); ct.lerpVectors(g.tgt, ct.clone(), e); cam.lookAt(ct);
+    if (g.t >= 1) CAMRIG.glide = null;
+  }
   function v4CamFollowHeading(dt){
     var H = S.human.root.position, lx = CAMRIG.lastX, lz = CAMRIG.lastZ; CAMRIG.lastX = H.x; CAMRIG.lastZ = H.z;
     if (lx == null || !(dt > 0) || V4ZELDA.baseTheta == null) return;
@@ -279,7 +287,7 @@
       var indoor = v4CamIndoor(), p = v4CampPreset();
       if (!indoor && p.spin === 'none') return;
       var nd = CAMROT.baseDelta - dx * CAM_ROT_K;
-      if (!indoor && p.spin === 'peek'){ CAMROT.delta = Math.max(-deg(35), Math.min(deg(35), nd)); CAMROT.dphi = 0; }
+      if (!indoor && p.spin === 'peek'){ CAMROT.delta = Math.max(-deg(35), Math.min(deg(35), nd)); CAMROT.dphi = Math.max(-deg(10), Math.min(deg(10), CAMROT.baseDphi - dy * CAM_TILT_K)); }   // 동숲: 좌우 + 위아래 살짝
       else {
         var base = indoor ? deg(V52.camPhi) : deg(p.phi);
         var lo = indoor ? deg(FREE_PITCH_MIN) : deg(10), hi = indoor ? deg(FREE_PITCH_MAX) : deg(85);
@@ -329,7 +337,7 @@
      그 장면(쓰다듬기·간식 등) 동안에는 클로즈업을 다시 시작하지 않는다 */
   function v4CutHandToUser(){
     var pn = performance.now();
-    if (V4CUT.active && v4CamRigOn() && CAMRIG.wall > 0.999){   // 지금 보이는 거리를 그대로 사용자 줌으로
+    if (V4CUT.active && v4CamRigOn() && CAMRIG.wall > 0.999 && CAMRIG.lift < 0.001){   // 지금 보이는 거리를 그대로 사용자 줌으로
       var dn = v4CamDist(), cur0 = S.camera.position.distanceTo(S.controls.target);
       if (dn > 0 && cur0 > 0) CAMRIG.zoom = CAMRIG.zoomTo = v4CamClampZoom(CAMRIG.zoom * cur0 / dn);
     }
@@ -408,11 +416,12 @@
       if (V4CUT.t >= durInV){ V4CUT.phase = 'hold'; V4CUT.t = 0; }
     } else if (V4CUT.phase === 'hold'){
       want = V4CUT.to;
-      if (V4CUT.t >= V4CUT.holdT){ V4CUT.phase = 'out'; V4CUT.t = 0; V4CUT.fromOut = cur; }
+      if (V4CUT.t >= V4CUT.holdT){ V4CUT.phase = 'out'; V4CUT.t = 0; V4CUT.fromOut = V4CUT.to; }   // 지금 화면의 거리에서 출발
     } else {
       var u2 = Math.min(1, V4CUT.t / V4CUT.durOut); var e = u2 * u2 * (3 - 2 * u2);
-      want = V4CUT.fromOut + (V4CUT.from - V4CUT.fromOut) * e;
-      if (V4CUT.t >= V4CUT.durOut){ want = V4CUT.from; v4CutStop(); }
+      var back = v4CamRigOn() ? cur : V4CUT.from;   // 밖에서는 지금 스타일의 거리로, 실내는 시작한 거리로
+      want = V4CUT.fromOut + (back - V4CUT.fromOut) * e;
+      if (V4CUT.t >= V4CUT.durOut){ want = back; v4CutStop(); }
     }
     var lo = S.controls.minDistance || 0.5, hi = S.controls.maxDistance || 80;
     _cutV.setLength(Math.max(lo, Math.min(hi, want)));
@@ -420,41 +429,65 @@
   }
 
   /* ---------- 벽 가림 ---------- */
-  /* 원신·로블록스: 큰 건물만 카메라를 당긴다. 울타리·견사 철창·바깥 견사·강·가구·작은 창고는 카메라를 움직이지 않음 (어지럼 방지) */
-  function v4CamBigWall(tag){ return /^(office|wc|cat|kkomul|jjokomi|bigroom|blueshed)$/.test(String(tag || '')); }
+  /* 원신·로블록스: 판넬 벽·창고·건물처럼 속이 안 보이는 것만 카메라를 움직인다. 울타리·견사 철창·바깥 견사·강·가구는 무시 (어지럼 방지)
+     벽 높이(wu): 판넬 방 1.15 · 큰 방 1.2 · 파란 창고 1.0. 0 = 가리지 않음 */
+  function v4CamSolidH(tag){
+    tag = String(tag || '');
+    if (tag === 'bigroom') return 1.2;
+    if (tag === 'blueshed') return 1.0;
+    return /^(office|wc|cat|kkomul|jjokomi|mungkeu|sink)$|^wh /.test(tag) ? 1.15 : 0;
+  }
+  var CAM_AIM_Y = 0.4, CAM_NEAR = 1.8, CAM_TOP_PHI = 18;
   function v4CamWallClamp(dt){
     try {
-      if (!v4CampPreset().wall || !v4CamRigOn()){ CAMRIG.wall = CAMRIG.wallTo = 1; CAMRIG.wallV = 0; return; }
+      if (!v4CampPreset().wall || !v4CamRigOn()){ v4CamWallReset(); return; }
       if (typeof COLL === 'undefined' || !COLL.segs) return;
       var ct = S.controls.target, cam = S.camera;
       var off = _zoomV.copy(cam.position).sub(ct), len = off.length();
       if (len < 1e-4) return;
-      var full = v4CamDist(), k = full / len, ox = ct.x, oz = ct.z, dx = off.x * k, dz = off.z * k, dy = off.y * k;
-      var best = 1, i, seg;
-      for (i = 0; i < COLL.segs.length; i++){
-        seg = COLL.segs[i]; if (!v4CamBigWall(seg.tag)) continue;
-        var ex = seg.bx - seg.ax, ez = seg.bz - seg.az, den = dx * ez - dz * ex;
-        if (Math.abs(den) < 1e-9) continue;
-        var t = ((seg.ax - ox) * ez - (seg.az - oz) * ex) / den;
-        if (t <= 0.02 || t >= best) continue;
-        var u = ((seg.ax - ox) * dz - (seg.az - oz) * dx) / den;
-        if (u < 0 || u > 1) continue;
-        if (ct.y + dy * t > 2.6) continue;   // 지붕 위로 넘어 보면 가림 아님
-        best = t;
-      }
-      /* 들어갈 땐 바로 목표를 잡고, 나올 땐 0.8초 트인 뒤에 — 들락날락 방지. 많아도 절반쯤까지만 */
-      var to = best < 0.98 ? Math.max(0.45, best - 0.12 / full) : 1;
+      var full = v4CamDist(), ph0 = Math.acos(Math.max(-1, Math.min(1, off.y / len))), th = Math.atan2(off.x, off.z);
+      var reach = full * Math.sin(ph0), sx = Math.sin(th), sz = Math.cos(th);
       var step = Math.max(0, Math.min(0.05, dt || 0.033));
-      if (to <= CAMRIG.wallTo){ CAMRIG.wallTo = to; CAMRIG.wallHold = 0; }
-      else { CAMRIG.wallHold += step; if (CAMRIG.wallHold > 0.8) CAMRIG.wallTo = to; }
-      /* 천천히 출발해 천천히 멈추는 한 번의 움직임 */
-      var w = CAMRIG.wallTo < CAMRIG.wall ? 3.2 : 2.2;
-      CAMRIG.wallV += (w * w * (CAMRIG.wallTo - CAMRIG.wall) - 2 * w * CAMRIG.wallV) * step;
-      CAMRIG.wall = Math.max(0.45, Math.min(1, CAMRIG.wall + CAMRIG.wallV * step));
-      var want = full * CAMRIG.wall;
-      if (want < len){ off.setLength(want); cam.position.copy(ct).add(off); }
+      if (CAMROT.dragging){ CAMRIG.wallV = CAMRIG.liftV = 0; CAMRIG.wallHold = 0; }   // 손으로 돌리는 동안엔 그대로 — 벽은 손 뗀 뒤에
+      else {
+        var near = reach, high = 0, i, seg;
+        for (i = 0; i < COLL.segs.length; i++){
+          seg = COLL.segs[i]; var wallH = v4CamSolidH(seg.tag); if (!wallH) continue;
+          var ex = seg.bx - seg.ax, ez = seg.bz - seg.az, den = sx * ez - sz * ex;
+          if (Math.abs(den) < 1e-9) continue;
+          var h = ((seg.ax - ct.x) * ez - (seg.az - ct.z) * ex) / den;   // 캐릭터에서 벽까지 가로 거리
+          if (h <= 0.02 || h >= near) continue;
+          var u = ((seg.ax - ct.x) * sz - (seg.az - ct.z) * sx) / den;
+          if (u < 0 || u > 1) continue;
+          if (CAM_AIM_Y + h / Math.tan(ph0) > wallH) continue;   // 벽 너머로 보이면 가림 아님
+          near = h; high = wallH;
+        }
+        /* 먼저 앞으로 당기고, 벽이 아주 가까우면 가까이 붙는 대신 위에서 내려다본다 */
+        var to = 1, lift = 0;
+        if (high){
+          var d = (near - 0.12) / Math.sin(ph0), dmin = Math.min(full, CAM_NEAR);
+          if (d < dmin){ d = dmin; lift = Math.max(0, ph0 - Math.max(deg(CAM_TOP_PHI), Math.atan(near / (high - CAM_AIM_Y)))); }
+          to = Math.min(1, d / full);
+        }
+        /* 가릴 땐 바로 목표를 잡고, 풀릴 땐 0.8초 트인 뒤에 — 들락날락 방지 */
+        if (to < CAMRIG.wallTo - 0.002 || lift > CAMRIG.liftTo + 0.01){ CAMRIG.wallTo = Math.min(to, CAMRIG.wallTo); CAMRIG.liftTo = Math.max(lift, CAMRIG.liftTo); CAMRIG.wallHold = 0; }
+        else if (to > CAMRIG.wallTo + 0.002 || lift < CAMRIG.liftTo - 0.01){ CAMRIG.wallHold += step; if (CAMRIG.wallHold > 0.8){ CAMRIG.wallTo = to; CAMRIG.liftTo = lift; } }
+        else CAMRIG.wallHold = 0;
+        /* 천천히 출발해 천천히 멈추는 한 번의 움직임 */
+        var w = (CAMRIG.wallTo < CAMRIG.wall || CAMRIG.liftTo > CAMRIG.lift) ? 3.2 : 2.2;
+        CAMRIG.wallV += (w * w * (CAMRIG.wallTo - CAMRIG.wall) - 2 * w * CAMRIG.wallV) * step;
+        CAMRIG.wall = Math.min(1, CAMRIG.wall + CAMRIG.wallV * step);
+        CAMRIG.liftV += (w * w * (CAMRIG.liftTo - CAMRIG.lift) - 2 * w * CAMRIG.liftV) * step;
+        CAMRIG.lift = Math.max(0, CAMRIG.lift + CAMRIG.liftV * step);
+      }
+      /* 벽이 없으면 거리는 안 건드림 (돌아오는 미끄럼 유지) */
+      var want = CAMRIG.wall < 0.999 ? Math.min(len, full * CAMRIG.wall) : len, ph = Math.max(Math.min(ph0, deg(CAM_TOP_PHI)), ph0 - CAMRIG.lift);
+      if (want > len - 1e-4 && ph > ph0 - 1e-4) return;
+      cam.position.set(ct.x + want * Math.sin(ph) * sx, ct.y + want * Math.cos(ph), ct.z + want * Math.sin(ph) * sz);
+      cam.lookAt(ct);
     } catch (e) {}
   }
+  function v4CamWallReset(){ CAMRIG.wall = CAMRIG.wallTo = 1; CAMRIG.wallV = CAMRIG.wallHold = CAMRIG.lift = CAMRIG.liftTo = CAMRIG.liftV = 0; }
 
   /* ---------- 카메라 단일 프레임: 모든 카메라 이동을 이 한 곳에서 순서대로 ---------- */
   function v4CameraFrame(dt){
@@ -472,11 +505,13 @@
       try {
         CAMRIG.zoom += (CAMRIG.zoomTo - CAMRIG.zoom) * (1 - Math.exp(-Math.max(0, Math.min(0.05, dt || 0.033)) * 12));
         if (v4CampPreset().follow) v4CamFollowHeading(dt);
-        v4CamPlace();
+        if (CAMRIG.away){ CAMRIG.away = false; CAMRIG.glide = { t: 0, pos: S.camera.position.clone(), tgt: S.controls.target.clone() }; }
+        v4CamPlace(); v4CamGlide(dt);
       } catch (e2) {}
     } else if (S.controls && v4CamIndoor() && !S.camDragging){
       try { S.controls.minDistance = v4CamMinDist(); } catch (eMd) {}
     }
+    if (v4CamIndoor()){ CAMRIG.away = true; CAMRIG.glide = null; }
     try { v4CutTick(dt); } catch (e4) {}
     try { S.controls.update(); } catch (e6) {}
     try { v4CamWallClamp(dt); } catch (eCl) {}

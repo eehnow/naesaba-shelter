@@ -108,7 +108,8 @@
     (L.extras || []).forEach(function(x){
       var w = wl(x.w), d = wl(x.d);
       if (x.id === 'v236-wh-sink'){
-        addColRectW(wx(x.center[0]), wz(x.center[1]), x.axisU_deg, w, d, { sides: ['e', 's'] }, 'sink');
+        addColRectW(wx(x.center[0]), wz(x.center[1]), x.axisU_deg, w, d, { sides: ['e'] }, 'sink');
+        addColRectW(wx(x.center[0]), wz(x.center[1]), x.axisU_deg, w, d, { sides: ['s'] }, 'sinklow');   // 낮은 앞 판넬 (카메라는 무시)
         return;
       }
       var sd = WHSIDE[x.id] || 's';
