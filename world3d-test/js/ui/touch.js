@@ -53,6 +53,7 @@
       else if (act === 'map'){ v4CloseDrawer(); v4Open2D(); }
       else if (act === 'codex' || act === 'pedia'){ v4CloseDrawer(); v4OpenCodex(0); }
       else if (act === 'me'){ v4CloseDrawer(); v4OpenMe(); }
+      else if (act === 'pickdog'){ v4CloseDrawer(); v4PickOpen(); }
       else if (act === 'walk'){ v4CloseDrawer(); v4WalkToggle(); }
       else if (act === 'garden'){ v4CloseDrawer(); v4OpenGardenMini(); }
       else if (act === 'lottery'){ v4CloseDrawer(); v4LotteryOpen(); }

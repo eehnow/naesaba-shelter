@@ -57,7 +57,7 @@
   }
   function v4ActHide(){
     var el = v4Dom('v4act'); if (!el || !V4ACT.on) return;
-    clearTimeout(V4ACT.timer); V4ACT.on = false; V4ACT.text = null; el.classList.remove('on'); document.body.classList.remove('v4-act-on'); try { document.body.classList.remove('v4-bond-act'); } catch (eBc) {}
+    clearTimeout(V4ACT.timer); V4ACT.on = false; V4ACT.text = null; el.classList.remove('on'); document.body.classList.remove('v4-act-on'); try { document.body.classList.remove('v4-bond-act'); document.body.classList.remove('v4-walk-act'); } catch (eBc) {}
     try { el.style.alignItems = ''; var txh = v4Dom('v4act-tx'); if (txh) txh.style.textAlign = ''; var rwh = v4Dom('v4act-row'); if (rwh) rwh.style.justifyContent = ''; } catch (eRs) {}
     clearTimeout(V4ACT.hideT); V4ACT.hideT = setTimeout(function(){ if (!V4ACT.on) el.hidden = true; }, 220);
   }
@@ -101,9 +101,9 @@
       add('앉아', 'rest', function(){ if (V4PET.cur) v4PetEnd(true); if (V4DETOUR.active) v4DetourResume(); v4StrollActEnd(); if (v4StrollAct('rest')) V4STR.actLast = 'rest'; });
     }
     if (po && !(v4WalkActive() && v4KenAt(po.x, po.z, 0))) add('똥치우기', 'poop', function(){ v4PoopGo(); if (V4.toastKey === 'poopgo') v4HideToast(); });   // 말로 '똥 치워줘' 와 같은 길
-    L.push(['아이 직접 정하기', function(){ v4PickOpen(); }]);
     return L;
   }
   function v4WalkAct(text){
+    try { document.body.classList.add('v4-walk-act'); } catch (eW) {}
     return v4ActShow(text || v4WalkSay, v4WalkBtns, 0, function(){ return S.strolling && /^(pet|treat|poop)$/.test(v4WalkDoing()); });
   }
