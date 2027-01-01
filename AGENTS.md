@@ -4,7 +4,7 @@
 
 ## 핵심
 - **`main` = 바로 라이브.** 직접 커밋·푸시 금지, 브랜치 → PR.
-  - `world3d-test/`만 고치는 PR: 검사 후 맡은 AI가 바로 머지 → https://eehnow.github.io/naesaba-shelter/world3d-test/
+  - `world3d-test/`만 고치는 PR: 검사 후 맡은 AI가 바로 머지 → https://naesaba.com/world3d-test/
   - `world3d-v4/`(라이브) PR: **주인 OK 뒤에만** 머지. OK 뒤엔 클로드 검수 없이 맡은 AI가 머지·라이브 확인까지.
   - 순서: 테스트 → 주인 폰 확인 → OK → 라이브.
 - 결제·유료 크레딧·영구 삭제·외부 발송은 하지 않습니다(주인 일). 추가 비용 0원.

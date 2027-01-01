@@ -1,4 +1,4 @@
-/* 내사바 v4 전용 Service Worker — /naesaba-shelter/v4/ 만 담당한다. (v4.23h: 뒤로가기 가드 하나 + forward 로 다시 세우기 — 게시판·아이 피드에서 뒤로가기 중 앱이 꺼지던 문제 수정 · v4.23g: 운영자 게시글 수정 버튼+수정 시트(카테고리·제목·본문 PATCH · 첨부 사진 유지 · isAdminCtx 운영자만) · v4.23f: 캐시 이름 naesaba-v4-v23f · 새 사진을 올려도 자유글 자동 사진 글 OFF · 옛 자동 사진 글은 자유글/전체 게시판 목록에서 숨김 · 홈 '최근 소식'·종 알림의 사진 소식은 '사진' 배지로 보이고 누르면 아이 자세히(openDog) 직행 · v4.23e: 아이 자세히 사진 위치 맞추기 확대 시 옆 사진 빼져나옴 수정 · '+ 아이 정보 추가 ✎' 빈 상태 다듬기 · v4.23d: 전 게시판 목록 썸네일 자동 표시 · 댓글 삭제 확인 시트 · 홈 '최근 소식' 4개 + 카드 안 최신 댓글 1줄)
+/* 내사바 v4 전용 Service Worker — /v4/ 만 담당한다. (v4.23h: 뒤로가기 가드 하나 + forward 로 다시 세우기 — 게시판·아이 피드에서 뒤로가기 중 앱이 꺼지던 문제 수정 · v4.23g: 운영자 게시글 수정 버튼+수정 시트(카테고리·제목·본문 PATCH · 첨부 사진 유지 · isAdminCtx 운영자만) · v4.23f: 캐시 이름 naesaba-v4-v23f · 새 사진을 올려도 자유글 자동 사진 글 OFF · 옛 자동 사진 글은 자유글/전체 게시판 목록에서 숨김 · 홈 '최근 소식'·종 알림의 사진 소식은 '사진' 배지로 보이고 누르면 아이 자세히(openDog) 직행 · v4.23e: 아이 자세히 사진 위치 맞추기 확대 시 옆 사진 빼져나옴 수정 · '+ 아이 정보 추가 ✎' 빈 상태 다듬기 · v4.23d: 전 게시판 목록 썸네일 자동 표시 · 댓글 삭제 확인 시트 · 홈 '최근 소식' 4개 + 카드 안 최신 댓글 1줄)
    - 캐시는 'naesaba-v4-v23h' 하나뿐이다. 루트(main) SW 의 'naesaba-shell-*' 캐시와 완전히 분리된다.
    - activate 에서 지우는 것은 'naesaba-v4-' 로 시작하는 옛 캐시(naesaba-v4-v1 등)뿐이다.
      main 캐시(naesaba-shell-*)·localStorage 는 절대 건드리지 않는다.
@@ -8,7 +8,7 @@
      (같은 출처 /v4/ 정적 셸·에셋·WebP 썸네일만 응답 후 캐시에 복사한다) */
 const CACHE = 'naesaba-v4-v23h';
 const CACHE_PREFIX = 'naesaba-v4-';
-const V4_BASE = new URL('./', self.location.href).pathname; /* '/naesaba-shelter/v4/' */
+const V4_BASE = new URL('./', self.location.href).pathname; /* '/v4/' */
 const SUPABASE_HOST = /(^|\.)supabase\.co$/i;
 
 const SHELL = [

@@ -653,7 +653,7 @@ function showShellToast(msg, ms) {
    - 탭 → navigator.share({ title:'내사랑바둑이', text:'내사랑바둑이 보호소와 아이들을 만나 보세요!', url })
    - ?dog= / ?post= 깊은 링크를 보고 있으면 지금 주소(해시만 뺀 주소), 아니면 깨끗한 기본 주소
    - 미지원·실패(사용자가 공유창을 닫은 AbortError 는 복사하지 않는다) → 클립보드 복사(textarea 폴백) + '공유 링크를 복사했어요!' 토스트 */
-const CANONICAL_SHARE_URL = 'https://eehnow.github.io/naesaba-shelter/v4/';
+const CANONICAL_SHARE_URL = 'https://naesaba.com/v4/';
 const SHARE_TITLE = '내사랑바둑이';
 const SHARE_TEXT = '내사랑바둑이 보호소와 아이들을 만나 보세요!';
 let lastShare = null;
