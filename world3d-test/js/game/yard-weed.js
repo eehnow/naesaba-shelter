@@ -92,9 +92,12 @@
     });
     return best;
   }
-  function v4WeedTap(w){   // 풀을 톡 → 바로 안내 (운영자의 두 번 톡 회전은 v4PropTap 이 먼저 본다)
+  function v4WeedTap(w){   // 풀을 톡 → 안내 표시 + 바로 그 풀 쪽으로 달려간다 (피로도 이동 규칙 그대로)
     if (w.pr) return v4PropTap(w.pr.key);
-    return v4WeedAsk(w);
+    if (v4FeedIsOpen()) return true;
+    v4WeedAsk(w);
+    try { if (v4WeedUp(w)) v4WeedGo(w); } catch (e) {}
+    return true;
   }
   function v4WeedAsk(w){ if (!v4FeedIsOpen()) v4ToastNow('잡초 뽑기 ›', function(){ v4WeedGo(w); }, 4000, 'weed:' + w.id); return true; }
   function v4WeedGo(w){   // 안내를 톡 → 바로 그 풀을 뽑으러
