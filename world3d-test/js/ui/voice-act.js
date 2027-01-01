@@ -35,6 +35,7 @@
     v4ReactSeq(d, [['hop', 0.9]]);
     showBubble(d.key, '냠냠! 고마워요', 1700, 'happy'); v37BarkFor(d);
     v4Toast(nm + '에게 간식 줬어요', null, 2000, 'vctreat');
+    try { v4SnackMark(d); } catch (eS) {}
     return true;
   }
   function v4VcDogDo(r){

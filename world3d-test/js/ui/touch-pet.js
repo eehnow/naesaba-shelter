@@ -123,6 +123,7 @@
     if (!gst) d.waitU = 1200;
     var key = gst ? 'guest' : d.key, nm = v4NameSay(d.name) || '아이';
     if (c.kind === 'treat'){
+      try { v4SnackMark(d); } catch (eS) {}
       v4TreatYum(d);
       try { v4BondPillShow(d, nm + '에게 간식을 줬어요', 600000); } catch (eBt) { v4Toast(nm + '에게 간식을 줬어요', null, 2000, 'dog:' + (d.key || nm)); }
     } else {

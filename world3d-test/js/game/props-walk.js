@@ -55,6 +55,7 @@
       var isTap = !_tap.moved && !_tap.multi && dtms < 800;   // 길게 눌러도 9px 미만이면 탭 — 드래그(회전·이동·줌)만 제외
       _tap.id = null; _tap.moved = false; _tap.multi = false;
       if (!isTap || !S.ready || !S.human) return;
+      if (v4ShareBusy()) return;   // 작물 먹이는 중에는 빈 곳·다른 아이 톡 무시
       try { v4GardenRunStop(); } catch (eGrs) {}   // 화면을 톡 하면 이어서 수확·심기 멈춤
       if (P2.ready && pickInteractive(e.clientX, e.clientY)) return;   // v3.1: 밭·똥·강아지 탭 상호작용
       try { v37CloseTransient(); } catch (eTr) {}   // v3.8 (#71/#70): 빈 땅 탭 → ↻·통합바·팝업 즉시 숨김
