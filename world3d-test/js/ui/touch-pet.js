@@ -290,11 +290,15 @@
   /* 산책 중인 아이도 3D 에서 톡 할 수 있게 — 판정 구 1개를 지금 나온 아이에게 붙인다 */
 
   /* ---------- 채팅 바 위 토스트 자리 · 검정 리퀴드 3버튼 알약 + 꿈틀 상태 글씨 ---------- */
+  function v4BondActBark(d){
+    if (!d) return;
+    try { if (typeof v37PlayBark === 'function' && typeof v37BarkKindFor === 'function') v37PlayBark(v37BarkKindFor(d), true); else if (typeof v37BarkFor === 'function') v37BarkFor(d); } catch (e) {}
+  }
   function v4BondActList(){
     return [
-      ['쓰다듬기', function(){ var d = V4BONDA.d; if (!d) return; try { v4TapDog ? v4TapDog(d) : v4PetGo(d, 'pet'); } catch (e) {} }],
-      ['간식 주기', function(){ var d = V4BONDA.d; if (!d) return; try { if (!v4PetGo(d, 'treat')) v4TreatDog(d); } catch (e) {} }],
-      ['산책하기', function(){ var d = V4BONDA.d; if (!d) return; try { var room = ''; try { if (window.V4BOND && V4BOND._t && V4BOND._t.R && V4BOND._t.R.k) room = V4BOND._t.R.k.id; } catch (eR) {} v4WalkAsk({ id: d.id || '', name: d.name, room: room }); } catch (e) {} }]
+      ['쓰다듬기', function(){ var d = V4BONDA.d; if (!d) return; v4BondActBark(d); try { v4TapDog ? v4TapDog(d) : v4PetGo(d, 'pet'); } catch (e) {} }],
+      ['간식 주기', function(){ var d = V4BONDA.d; if (!d) return; v4BondActBark(d); try { if (!v4PetGo(d, 'treat')) v4TreatDog(d); } catch (e) {} }],
+      ['산책하기', function(){ var d = V4BONDA.d; if (!d) return; v4BondActBark(d); try { var room = ''; try { if (window.V4BOND && V4BOND._t && V4BOND._t.R && V4BOND._t.R.k) room = V4BOND._t.R.k.id; } catch (eR) {} v4WalkAsk({ id: d.id || '', name: d.name, room: room }); } catch (e) {} }]
     ];
   }
   function v4BondPillShow(d, tx, ms){
