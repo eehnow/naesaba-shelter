@@ -320,7 +320,7 @@
     var cur = S.camera.position.distanceTo(S.controls.target);
     if (!(cur > 0.01)) return false;
     var fit = (S.fitRef && S.fitRef > 0) ? S.fitRef : cur;
-    var factor = kind === 'feed' ? 0.74 : kind === 'bond' ? 0.56 : (strong ? 0.62 : 0.80);
+    var factor = kind === 'feed' ? 0.63 : kind === 'bond' ? 0.56 : (strong ? 0.62 : 0.80);
     var want = Math.min(cur * 0.98, fit * factor);
     var lo = (S.controls.minDistance || 2.6), hi = (S.controls.maxDistance || 80);
     want = Math.max(lo, Math.min(hi, want));
@@ -394,8 +394,17 @@
     if (!S.human || !S.camera || !S.controls || !FENCE_POLY || !FENCE_POLY.length) return;
     var st = V4ZELDA; v4ZeldaEnabled();
     var H = S.human.root.position, inside = pipW(H.x, H.z, FENCE_POLY), fd = v4FenceDist(H.x, H.z);
-    if (!st.want){ if (!inside && fd >= st.HYST) st.want = true; }
-    else { if (inside && fd >= st.HYST) st.want = false; }
+    var nowZ = performance.now();
+    var cand = inside ? (fd >= st.HYST ? false : null) : (fd >= st.HYST ? true : null);
+    if (cand === null){ st.cand = null; st.candAt = 0; }
+    else if (cand === st.want){ st.cand = null; st.candAt = 0; }
+    else {
+      if (st.cand !== cand){ st.cand = cand; st.candAt = nowZ; }
+      var settled = st.want ? (st.blend < 0.04) : (st.blend > 0.96);
+      if (nowZ - st.candAt >= (st.DWELL || 1200) && nowZ - (st.flipAt || 0) >= (st.COOLDOWN || 4000) && settled){
+        st.want = cand; st.flipAt = nowZ; st.cand = null; st.candAt = 0;
+      }
+    }
     var block = S.camDragging || CAMROT.dragging || (S.wheelZ && S.wheelZ.on) || S.cameraTween || (typeof V52 !== 'undefined' && V52 && (V52.active || V52.kennel || V52.camT)) || (typeof V4CUT !== 'undefined' && V4CUT && V4CUT.active) || (typeof OP !== 'undefined' && OP && OP.drag) || (window.Map2dLive && Map2dLive.isOpen()) || document.hidden;
     if (block) return;
     var target = (st.on && st.want) ? 1 : 0;
@@ -407,7 +416,8 @@
     applyCamRot(CAMROT.delta, CAMROT.dphi);
     var off = new THREE.Vector3().copy(cam.position).sub(ct), len = off.length();
     if (len > 1e-4){
-      var fNow = 1 + (st.DIST - 1) * st.blend, fPrev = 1 + (st.DIST - 1) * st.prev;
+      var df = st.DIST; try { var _ls = v4LayoutSize(), _asp = (_ls.w || 1) / (_ls.h || 1); if (_asp < 0.9) df = 0.36; } catch (eZa) {}
+      var fNow = 1 + (df - 1) * st.blend, fPrev = 1 + (df - 1) * st.prev;
       var nd = Math.max(S.controls.minDistance || 2.6, Math.min(S.controls.maxDistance || 80, len * fNow / fPrev));
       off.setLength(nd); cam.position.copy(ct).add(off);
     }
