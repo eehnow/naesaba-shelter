@@ -17,6 +17,7 @@
    - '내사바' 글씨 탭(보호소 안내 시트)은 그대로 둔다(shell.js).
    - 아바타: world3d-v4 가 저장한 아바타(gender/outfit · 로컬 + world3d_state) → 같은 그림체의 2D 스티커(assets/stickers2d).
    - 강아지: 대부·대모 아이의 대표 사진(정적 사진/dogs.photos · 깨끗한 2D 사진). 없으면 부드러운 발바닥 자리(스티커가 생기면 그대로 교체). */
+import { createNickBox, nickLock } from './nickBox.js';
 import * as authService from '../../m-v1/auth/authService.js';
 import * as authMachine from '../../m-v1/auth/authMachine.js';
 import * as cache from '../../m-v1/data/cache.js';
@@ -25,7 +26,7 @@ import * as overlayManager from '../../m-v1/ui/overlayManager.js';
 import * as loginView from '../../m-v1/ui/loginView.js';
 import * as store from '../data/store.js';
 import * as feed from '../data/feed.js';
-import { sbGet } from '../api.js';
+import { sbGet, sbPatch } from '../api.js';
 import { esc, roomLabel, fmtDateTime, nicknameOf, todayLabel, sponsorWordOf } from '../data/format.js';
 import { dogThumb } from '../data/thumbMap.js';
 import { dogPhoto } from '../data/photoMap.js';
@@ -139,6 +140,7 @@ const MAP_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" st
 
 let root = null;
 let el = null;
+let nickBox = null;
 let guideEl = null;
 let guideBuilt = false;
 let currentState = 'LOADING';
@@ -194,6 +196,11 @@ function panelHtml() {
     '    </div>',
     '    <div class="v4mr-dogline" id="v4mr-dogline" hidden></div>',
     '  </div>',
+    '</section>',
+
+    /* 닉네임 (로그인했을 때만) */
+    '<section class="v3-card" id="v4mr-nick-card" hidden aria-labelledby="v4mr-nick-title">',
+    '  <h2 class="v3-card-title" id="v4mr-nick-title">닉네임</h2>',
     '</section>',
 
     /* ② 내 활동 요약 4칸 */
@@ -274,7 +281,9 @@ export function init(panelEl) {
     flush: q('v4-flush'),
     flushMsg: q('v4-flush-msg'),
     gender: q('v4mr-gender'),
+    nickCard: q('v4mr-nick-card'),
   };
+  nickBox = createNickBox(el.nickCard, { who: nickWho, save: saveNick, reserved: authService.isReservedName });
 
   el.avatar.addEventListener('error', function () {
     /* 스티커를 못 읽으면 같은 톤의 기본 스티커로 한 번 바꾼다 */
@@ -694,6 +703,34 @@ function renderMyDog() {
 }
 
 /* ---------- 상태 반영 ---------- */
+/* ---------- 닉네임 바꾸기 ---------- */
+function nickWho() {
+  const p = currentCtx && currentCtx.profile;
+  const uid = store.currentUid();
+  if (currentState !== 'LOGGED_IN' || !uid || !p || !p.nickname) return null;
+  return { uid: String(uid), profile: p, admin: p.role === 'admin' };
+}
+
+async function saveNick(nick) {
+  const uid = String(store.currentUid() || '');
+  const me = 'id=eq.' + encodeURIComponent(uid);
+  /* 다른 기기에서 이미 바꿨을 수 있으니 서버 값을 다시 읽고, 겹치는 이름인지 봅니다 */
+  const rows = await authService.sbGet('profiles?select=*&limit=1&' + me);
+  const row = Array.isArray(rows) ? rows[0] : null;
+  if (!row) return 'fail';
+  if (nickLock(row, uid).locked) { await authService.refreshProfile(uid); return 'locked'; }
+  const like = nick.replace(/[%_*\\]/g, '_');
+  const list = await authService.sbGet('public_profiles?select=id,nickname&limit=50&nickname=ilike.' + encodeURIComponent(like));
+  if (!Array.isArray(list)) return 'fail';
+  if (list.some(function (r) { return String(r.id) !== uid && String(r.nickname || '').trim().toLowerCase() === nick.toLowerCase(); })) return 'taken';
+  const now = new Date().toISOString();
+  const saved = await sbPatch('profiles?' + me, { nickname: nick, nickname_changed_at: now, updated_at: now });
+  if (!Array.isArray(saved) || !saved[0]) return 'fail';
+  try { localStorage.setItem('naesaba_nick_chg_' + uid, String(Date.parse(now))); } catch (e) { /* 무시 */ }
+  await authService.refreshProfile(uid);
+  return 'ok';
+}
+
 function renderDynamic() {
   if (!el) return;
   const state = currentState;
@@ -701,6 +738,8 @@ function renderDynamic() {
   const uid = store.currentUid();
 
   el.loginCard.hidden = state === 'LOGGED_IN';
+  el.nickCard.hidden = !nickWho();
+  nickBox.render();
   el.actions.hidden = state !== 'LOGGED_IN';
   if (state === 'NEEDS_REAUTH') {
     el.loginOpen.textContent = '다시 로그인';
