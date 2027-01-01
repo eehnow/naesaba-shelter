@@ -83,6 +83,7 @@
     v4GardenRunStop();
     if (!startTapWalk(sp.x, sp.z, true)){ v4PlotToast(slot); return; }   // startTapWalk 이 새 목적지가 아니면 남은 대기 상태를 비운다
     S.pendingPlotLook = { slot: slot, x: sp.x, z: sp.z };
+    try { var inf0 = v4PlotInfo(slot); V4.lastNear = 'plot:' + slot.id; v4ToastNow(inf0.label, function(){ v4PlotTap(slot, v4PlotInfo(slot).act); }, 4000, 'plot:' + slot.id); } catch (eT0) {}   // 걸어가는 동안에도 안내 표시
   }
   function v4PlotAct(slot, act){
     if (v4FeedIsOpen()) return;

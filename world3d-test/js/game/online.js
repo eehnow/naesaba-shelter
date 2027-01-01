@@ -184,24 +184,27 @@
   }
   function acctSnapshot(){
     var A = acctSt(), o = { t: 'full', moveTs: A.moveTs || 0 };
-    try { o.slots = (ST.data && ST.data.slots) || {}; } catch (e) {}
+    try { o.slots = (ST.data && ST.data.slots) || {}; o.del = (ST.data && ST.data.slotDel) || {}; } catch (e) {}
     try { o.coin = P2.coin | 0; o.exp = P2.exp | 0; o.level = P2.level | 0; o.owned = (NET.owned || []).slice(); } catch (e2) {}
     try { if (S.human && S.human.root){ o.x = +S.human.root.position.x.toFixed(2); o.z = +S.human.root.position.z.toFixed(2); o.y = +S.human.root.rotation.y.toFixed(3); } } catch (e3) {}
     try { if (typeof V37 !== 'undefined'){ o.o = V37.outfit; o.g = V37.gender; } } catch (e4) {}
     return o;
   }
-  function acctMergeSlots(rs){
+  function acctMergeSlots(rs, rd){
     try {
       if (!rs || typeof rs !== 'object') return;
       if (!ST.data) stLoadLocal();
       if (!ST.data) return;
       if (!ST.data.slots) ST.data.slots = {};
-      var sl = ST.data.slots, ch = false;
+      if (!ST.data.slotDel) ST.data.slotDel = {};
+      var sl = ST.data.slots, sd = ST.data.slotDel, ch = false;
+      if (rd && typeof rd === 'object') Object.keys(rd).forEach(function(k){ var t = +rd[k] || 0; if (!sd[k] || t > sd[k]) sd[k] = t; });
       Object.keys(rs).forEach(function(k){
         var rv = rs[k], lv = sl[k];
-        if (!lv){ sl[k] = rv; ch = true; }
+        if (!lv){ if (sd[k] && sd[k] > ((rv && rv.p) || 0)) return; sl[k] = rv; ch = true; }
         else if (rv && rv.p && lv && lv.p && rv.p < lv.p){ sl[k] = rv; ch = true; }   // 같은 칸 = 먼저 심은 쪽 유지
       });
+      Object.keys(sd).forEach(function(k){ if (sl[k] && sd[k] > ((sl[k] && sl[k].p) || 0)){ delete sl[k]; ch = true; } });   // 수확한 칸이 되살아나지 않게
       if (ch){ try { localStorage.setItem('naesaba-v4-slots-backup', JSON.stringify(sl)); } catch (e) {} try { stSave(); } catch (e2) {} try { stApplyAll(); } catch (e3) {} }
     } catch (e) {}
   }
@@ -275,12 +278,12 @@
       if (msg.t === 'pos'){ acctApplyPos(msg); }
       else if (msg.t === 'outfit'){ if (msg.o){ A.lastOut = msg.o + '|' + (msg.g || ''); acctApplyOutfit(msg); } }
       else if (msg.t === 'prof'){ A.lastProf = [msg.coin, msg.exp, msg.level, (msg.owned || []).join(',')].join('|'); acctApplyProf(msg); }
-      else if (msg.t === 'slots'){ acctMergeSlots(msg.slots); try { A.lastSlots = JSON.stringify((ST.data && ST.data.slots) || {}); } catch (e) {} }
+      else if (msg.t === 'slots'){ acctMergeSlots(msg.slots, msg.del); try { A.lastSlots = JSON.stringify({ s: (ST.data && ST.data.slots) || {}, d: (ST.data && ST.data.slotDel) || {} }); } catch (e) {} }
       else if (msg.t === 'hello'){ if (Date.now() - A.lastHello > 1500){ A.lastHello = Date.now(); acctSend(acctSnapshot()); } }
       else if (msg.t === 'full'){
-        if (msg.slots) acctMergeSlots(msg.slots);
+        if (msg.slots) acctMergeSlots(msg.slots, msg.del);
         acctApplyProf(msg); acctApplyOutfit(msg); acctApplyPos(msg);
-        try { A.lastSlots = JSON.stringify((ST.data && ST.data.slots) || {}); } catch (e) {}
+        try { A.lastSlots = JSON.stringify({ s: (ST.data && ST.data.slots) || {}, d: (ST.data && ST.data.slotDel) || {} }); } catch (e) {}
         try { A.lastProf = [P2.coin, P2.exp, P2.level, (NET.owned || []).join(',')].join('|'); } catch (e) {}
         try { if (typeof V37 !== 'undefined') A.lastOut = V37.outfit + '|' + V37.gender; } catch (e) {}
       }
@@ -299,9 +302,9 @@
         if (prof !== A.lastProf){ A.lastProf = prof; acctSend({ t: 'prof', coin: P2.coin | 0, exp: P2.exp | 0, level: P2.level | 0, owned: (NET.owned || []).slice() }); }
       } catch (eP) {}
       try {
-        var sls = (ST.data && ST.data.slots) || {};
-        var sig = JSON.stringify(sls);
-        if (sig !== A.lastSlots){ A.lastSlots = sig; acctSend({ t: 'slots', slots: sls }); }
+        var sls = (ST.data && ST.data.slots) || {}, sdl = (ST.data && ST.data.slotDel) || {};
+        var sig = JSON.stringify({ s: sls, d: sdl });
+        if (sig !== A.lastSlots){ A.lastSlots = sig; acctSend({ t: 'slots', slots: sls, del: sdl }); }
       } catch (eS) {}
     } catch (e) {}
   }

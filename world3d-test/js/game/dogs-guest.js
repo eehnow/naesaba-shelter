@@ -4,7 +4,7 @@
   function v4KenGuest(k, name){   // 이 견사에서 데리고 나올 그 아이 — 앞에 나와 있으면 그 아이, 안쪽에 있어 안 보이는 아이(견사마다 2~3마리만 그린다)면 같은 규칙으로 만든 정보
     var i, a = (k && k.items) || [];
     for (i = 0; i < a.length; i++) if (a[i].name === name) return a[i];
-    if (!name || !k || k.room52 || (k.names || []).concat(k.allNames || []).indexOf(name) < 0) return null;
+    if (!name || !k || k.room52) return null;
     var ty = v35PetTypeFor(name, k.id);
     return { name: name, kind: 'dog', kennel: k, type: ty, height: v37DogH(ty) };
   }
