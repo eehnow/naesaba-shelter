@@ -110,6 +110,7 @@
     if (window.V4BOND){ try { V4BOND.tick(dt, now); } catch (eBo) { window.__bondErr = String(eBo && eBo.stack || eBo); } }   // 12-30: 뛰어오는 아이
     try { v4PetTick(dt); } catch (ePt) { V4PET.cur = null; }   // 12-30: 손이 머리에 닿게 (자리가 정해진 뒤)
     try { v4PropCallTick(dt, now); } catch (ePc) {}
+    try { v4ShareTick(dt, now); } catch (eShk) {}
     updateTimers(now);
     updateCamRubber(dt);   // v3.4 (#10): 좌우 회전 고무줄 복귀
     var tw = S.cameraTween;

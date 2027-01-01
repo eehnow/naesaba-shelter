@@ -313,18 +313,19 @@
       V4CUT.holdT = 15.0; V4CUT.coolUntil = pn + 15000;
       return true;
     }
-    if (pn - (V4CUT.lastUser || 0) < 1800) return false;
-    if (pn < (V4CUT.coolUntil || 0)) return false;
+    if (kind !== 'feed' && pn - (V4CUT.lastUser || 0) < 1800) return false;
+    if (kind !== 'feed' && pn < (V4CUT.coolUntil || 0)) return false;
     var cur = S.camera.position.distanceTo(S.controls.target);
     if (!(cur > 0.01)) return false;
     var fit = (S.fitRef && S.fitRef > 0) ? S.fitRef : cur;
-    var want = Math.min(cur * 0.98, fit * (strong ? 0.70 : 0.85));
+    var factor = kind === 'feed' ? 0.82 : (strong ? 0.70 : 0.85);
+    var want = Math.min(cur * 0.98, fit * factor);
     var lo = (S.controls.minDistance || 2.6), hi = (S.controls.maxDistance || 80);
     want = Math.max(lo, Math.min(hi, want));
     if (want >= cur * 0.97) return false;
     V4CUT.active = true; V4CUT.phase = 'in'; V4CUT.t = 0;
     V4CUT.from = cur; V4CUT.to = want; V4CUT.fromOut = cur;
-    V4CUT.holdT = strong ? 15.0 : 0.8;
+    V4CUT.holdT = kind === 'feed' ? 30.0 : (strong ? 15.0 : 0.8);
     V4CUT.lastKind = kind || 'strong';
     V4CUT.coolUntil = pn + 15000;
     return true;
