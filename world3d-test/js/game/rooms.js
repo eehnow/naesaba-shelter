@@ -111,6 +111,7 @@
     try { v4PetTick(dt); } catch (ePt) { V4PET.cur = null; }   // 12-30: 손이 머리에 닿게 (자리가 정해진 뒤)
     try { v4PropCallTick(dt, now); } catch (ePc) {}
     try { v4ShareTick(dt, now); } catch (eShk) {}
+    try { v4BondPillTick(dt, now); } catch (eBpt) {}
     updateTimers(now);
     updateCamRubber(dt);   // v3.4 (#10): 좌우 회전 고무줄 복귀
     var tw = S.cameraTween;

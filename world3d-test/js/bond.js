@@ -184,13 +184,12 @@
       d = G.makeGuest(k, r.name); if (!d) return false;
       d.key = 'bond:v'; d.npc = true; d.visitor = true; d.home = { x: k.cx, z: k.cz }; d.waitU = 900; d.roam = 0;
       G.adopt(d); d.root.visible = false;   // 털무늬까지 입은 뒤에 보인다
-      var _tail = null; try { _tail = G.plan ? G.plan(k.doorX, k.doorZ, goal.x, goal.z) : null; } catch (eP) {}
-      if (!_tail || !_tail.length) _tail = G.routeOut(k, goal);
-      path = [{ x: k.inX, z: k.inZ }, { x: k.doorX, z: k.doorZ }].concat(_tail);
+      path = (k.room52 ? [{ x: k.inX, z: k.inZ }] : []).concat([{ x: k.doorX, z: k.doorZ }], G.routeOut(k, goal));
       (k.items || []).forEach(function(it){ if (it.name === r.name) b.item = it; });
     }
     d.bond = true; prep(d.type);
     R = { d: d, k: k || null, item: b.item || null, home: { x: d.home.x, z: d.home.z }, path: path, i: 0, phase: 'come', goal: goal, t: 0, spd: 0, why: why, ok: !k, re: 0, until: 0, chat: 0 };
+    try { if (G.zoom) G.zoom(); } catch (eZ) {}
     return true;
   }
   function drop(){   // 제자리로 — 데려온 몸은 치우고 견사 아이를 다시 보인다
@@ -202,7 +201,7 @@
     if (!R || R.phase === 'home') return;
     var p = R.d.root.position, k = R.k; R.phase = 'home'; R.i = 0; R.t = 0; R.top = 0;
     G.bubble(R.d.key, plain(R.d, 'bye'), 2200); if (R.ask) G.unask(R.ask);
-    R.path = k ? G.routeIn(k, p.x, p.z).concat([{ x: k.doorX, z: k.doorZ }, { x: k.inX, z: k.inZ }, { x: k.cx, z: k.cz }]) : leg(p, R.home);
+    R.path = k ? G.routeIn(k, p.x, p.z).concat(k.room52 ? [{ x: k.doorX, z: k.doorZ }, { x: k.inX, z: k.inZ }, { x: k.cx, z: k.cz }] : [{ x: k.doorX, z: k.doorZ }, { x: k.cx, z: k.cz }]) : leg(p, R.home);
   }
   function anim(d, run, dt){
     var nm = run ? G.fastName(d) || 'Walk' : 'Idle', a = d.actions && d.actions[nm]; if (!a || d.trick) return;
@@ -250,7 +249,8 @@
     var d = R.d, nm = G.nameSay(d.name); R.greet = true;
     G.bubble(d.key, R.why === 'walked' && !memOf(d.name) ? fill(choose(MEMO.walk, 'mem'), R.walkedAt) : say(d, 'run'), 4600);
     G.bark(d); act(d, G.isCat(d) ? 'tailcurl' : '*bark'); if (!G.S.tapActive) G.face(d.root.position.x, d.root.position.z);
-    R.ask = nm + (G.batchim(nm) ? '이가' : '가') + ' 알아보고 뛰어왔어요'; G.ask(R.ask, '쓰다듬기', function(){ if (d.bond) G.tap(d); }, 12000);
+    R.ask = nm + (G.batchim(nm) ? '이가' : '가') + ' 알아보고 뛰어왔어요';
+    if (G.ask3) G.ask3(d, R.ask, 12000); else G.ask(R.ask, '쓰다듬기', function(){ if (d.bond) G.tap(d); }, 12000);
   }
   /* 하루 한 번 (테스트 페이지는 들어올 때마다) — 화면이 한가할 때 */
   function slow(now){
