@@ -316,10 +316,34 @@
     return ok;
   }
   function v4BondPillHide(){
-    try { document.body.classList.remove('v4-bond-act'); if (V4ACT.on) v4ActHide(); V4BONDA.d = null; V4BONDA.used = {}; } catch (e) {}
+    try {
+      if (V4BONDA.d){ if (!V4BONDA.mute) V4BONDA.mute = {}; V4BONDA.mute[V4BONDA.d.key || V4BONDA.d.name] = performance.now() + 12000; }
+      document.body.classList.remove('v4-bond-act'); if (V4ACT.on) v4ActHide(); V4BONDA.d = null; V4BONDA.used = {};
+    } catch (e) {}
   }
   function v4BondPillTick(dt, now){
-    if (!V4BONDA.d) return;
-    if (!V4BONDA.d.root || !V4BONDA.d.root.parent){ V4BONDA.d = null; v4BondPillHide(); return; }
-    if (S.tapActive && !V4PET.cur){ v4BondPillHide(); return; }
+    if (V4BONDA.d){
+      if (!V4BONDA.d.root || !V4BONDA.d.root.parent){ V4BONDA.d = null; v4BondPillHide(); return; }
+      if (S.tapActive && !V4PET.cur){ v4BondPillHide(); return; }
+      return;
+    }
+    if (V4ACT.on || V4PET.cur || V4.sheetOpen || V4.chatOpen || V4.drawerOpen || (window.V4SHARE && V4SHARE.active)) return;
+    try { if (typeof v4FeedIsOpen === 'function' && v4FeedIsOpen()) return; } catch (eF) {}
+    try { if ((typeof V52 !== 'undefined' && V52 && (V52.active || V52.kennel)) || (window.Map2dLive && Map2dLive.isOpen())) return; } catch (eV) {}
+    if (!S.human || !ROSTER || !ROSTER.npcs || !(now > (V4BONDA.nextNear || 0))) return;
+    V4BONDA.nextNear = now + 250;
+    if (!V4BONDA.mute) V4BONDA.mute = {};
+    var H = S.human.root.position, best = null, bd = 1.25;
+    for (var i = 0; i < ROSTER.npcs.length; i++){
+      var d = ROSTER.npcs[i];
+      if (!d || !d.root || !d.root.parent || !d.model || d.inside || d.dead) continue;
+      if (d === ESCORT.guest && S.strolling) continue;
+      var mk = d.key || d.name; if (now < (V4BONDA.mute[mk] || 0)) continue;
+      var dd = Math.hypot(H.x - d.root.position.x, H.z - d.root.position.z);
+      if (dd < bd){ bd = dd; best = d; }
+    }
+    if (best){
+      var nm = v4NameSay(best.name) || '아이';
+      v4BondPillShow(best, nm + (v4HasBatchim(nm) ? '이가' : '가') + ' 가까이 왔어요', 600000);
+    }
   }
