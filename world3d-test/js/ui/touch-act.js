@@ -87,6 +87,7 @@
   }
   function v4PlotAct(slot, act){
     if (v4FeedIsOpen()) return;
+    if (act === 'plant' && slot && v4Seeds() <= 0){ v4PlotCancelWalk(); try { v4ToastNow('씨앗이 없어요 — 산책하고 똥을 치우면 씨앗이 나와요', null, 3000, 'noseed'); } catch (eNs) {} return; }   // 씨앗 0개 = 이동/안내 금지
     if (v4WorkBusy() && slot && Movement.work.state().active === act + ':' + slot.id) return;   // 3차 모션: 같은 칸 연타 = 하던 작업 계속
     if (S.strolling){   // v4.20: 산책 중에도 강아지·목줄 맨 채 같이 가서 꽃 심기·물주기·수확 → 다시 산책
       var sp0 = null; try { sp0 = v4NearestPlotStand(slot); } catch (eP0) {}

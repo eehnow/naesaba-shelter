@@ -74,7 +74,13 @@
       var xp = (c.center[0] / 584 * 100).toFixed(3), yp = (c.center[1] / 442.5 * 100).toFixed(3);
       var wp = ((Number(c.w) || 10) / 584 * 100).toFixed(3), hp = ((Number(c.d) || 10) / 442.5 * 100).toFixed(3);
       var ang = Number(c.axisU_deg || 0); if (ang > 90) ang -= 180; else if (ang < -90) ang += 180;
-      h += '<div class="v42d-lb' + (has ? ' has-dogs' : ' n-only') + (showNm ? '' : ' num') + (pick && showNm ? ' pick' : '') + (full ? ' full' : ' compact') + '" data-mroom="' + escAttr(c.id) + '" data-n="' + ds.length + '" data-pri="' + (pick ? 2 : showNm && mode === 'both' ? 1 : 0) + '" style="left:' + xp + '%;top:' + yp + '%;width:' + wp + '%;height:' + hp + '%;--rot:' + ang.toFixed(2) + 'deg">' +
+      var cwPx = (Number(c.w) || 10) / 584 * sw, chPx = (Number(c.d) || 10) / 442.5 * sw;
+      var fs = 7;
+      if (showNm){
+        if (full){ var ml = Math.max.apply(null, ds.map(function(d){ return String(d.name || '아이').length; })); fs = Math.max(2.4, Math.min(8, cwPx / Math.max(1, ml * 0.62), chPx / Math.max(1, ds.length * 1.15))); }
+        else { fs = Math.max(2.2, Math.min(6.5, cwPx / Math.max(1, namesTxt.length * 0.62), chPx * 0.62)); }
+      } else if (showNum){ fs = Math.max(2.4, Math.min(6.5, cwPx / Math.max(1, numTxt.length * 0.62))); }
+      h += '<div class="v42d-lb' + (has ? ' has-dogs' : ' n-only') + (showNm ? '' : ' num') + (pick && showNm ? ' pick' : '') + (full ? ' full' : ' compact') + '" data-mroom="' + escAttr(c.id) + '" data-n="' + ds.length + '" data-pri="' + (pick ? 2 : showNm && mode === 'both' ? 1 : 0) + '" style="left:' + xp + '%;top:' + yp + '%;width:' + wp + '%;height:' + hp + '%;--rot:' + ang.toFixed(2) + 'deg;--fs:' + fs.toFixed(2) + 'px">' +
            (showNum ? '<span class="v42d-n">' + escAttr(numTxt) + '</span>' : '') +
            (showNm ? '<span class="v42d-nm">' + escAttr(namesTxt) + '</span>' : '') + '</div>';
     });

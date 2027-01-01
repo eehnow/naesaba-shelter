@@ -243,7 +243,7 @@
       b.el.style.display = 'none'; return;
     }
     b.el.style.display = '';
-    b.el.style.transform = 'translate(' + sx.toFixed(1) + 'px,' + (sy - 5).toFixed(1) + 'px) translate(-50%,-100%)';
+    b.el.style.transform = 'translate3d(' + Math.round(sx) + 'px,' + Math.round(sy - 5) + 'px,0) translate(-50%,-100%)';
   }
   function v4BubHash(str){ var h = 2166136261; str = String(str == null ? '' : str); for (var i = 0; i < str.length; i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
   function v4BubIsCat(d){ if (!d) return false; return d.kind === 'cat' || /cat/.test(String(d.type || '')) || d.key === 'leo' || d.key === 'jhope' || d.key === 'neo' || d.name === '레오' || d.name === '제이홉' || d.name === '네오'; }
