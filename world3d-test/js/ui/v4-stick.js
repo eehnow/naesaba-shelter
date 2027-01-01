@@ -5,7 +5,7 @@
 'use strict';
   var V4STK = { init: 0, el: null, ring: null, thumb: null, pid: null, mode: '', t0: 0, lp: 0, x0: 0, y0: 0,
     cx: 0, cy: 0, r: 56, sx: 0, sy: 0, vx: 0, vy: 0, moving: false, cfgIdx: -1, pts: {} };
-  function v4StickKey(idx){ return 'naesaba-v4-stick-' + (idx | 0); }
+  function v4StickKey(){ return 'naesaba-v4-stick-0'; }   // 카메라 스타일과 상관없이 조이스틱 자리는 하나
   function v4StickLoad(idx){
     var d = { x: Math.round((window.innerWidth || 390) * 0.24), y: Math.round((window.innerHeight || 800) * 0.68), r: 56 };   // 기본 위치를 조금 위로 (토스트 안 가리게)
     try { var j = JSON.parse(localStorage.getItem(v4StickKey(idx)) || 'null'); if (j && isFinite(j.x)){ d.x = +j.x; d.y = +j.y; } } catch (e) {}
@@ -97,7 +97,7 @@
     if (!V4STK.el) return;
     var idx = (typeof V4ZELDA !== 'undefined' && V4ZELDA) ? (V4ZELDA.preset | 0) : -1;
     var b = (typeof V4ZELDA !== 'undefined' && V4ZELDA) ? (V4ZELDA.blend || 0) : 0;
-    var show = (idx >= 0 && idx <= 2) && !v4StickModal();   // 1 마을·2 이모탈·3 원신 모두 조이스틱 (견사·방 안 등 제외)
+    var show = idx >= 0 && !v4StickModal();   // 모든 카메라 스타일에서 조이스틱 (견사·방 안 등 제외)
     if (!show){
       if (!V4STK.el.hidden) V4STK.el.hidden = true;
       if (V4STK.moving){ V4STK.moving = false; V4STK.vx = 0; V4STK.vy = 0; V4STK.mode = ''; V4STK.pid = null; v4StickApply(); v4StickStopMove(); }

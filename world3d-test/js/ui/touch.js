@@ -13,9 +13,10 @@
     var campRow = v4Dom('v4dCamRow');
     if (campRow && !campRow.__cb){
       campRow.__cb = true;
-      var _campGo = function(dir){ try { var L = v4CampPresets(); v4CampSet((V4ZELDA.preset | 0) + dir); } catch (eCg) {} };
-      v4Dom('v4dCamPrev').addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); _campGo(-1); });
-      v4Dom('v4dCamNext').addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); _campGo(1); });
+      campRow.addEventListener('click', function(e){
+        var b = e.target.closest ? e.target.closest('[data-cam]') : null; if (!b) return;
+        e.preventDefault(); e.stopPropagation(); try { v4CampPick(b.getAttribute('data-cam')); } catch (eCg) {}
+      });
     }
     var zi = v4Dom('v4-zoom-in'); if (zi) zi.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); try { zoomBy(0.80); } catch (eZ1) {} });
     var zo = v4Dom('v4-zoom-out'); if (zo) zo.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); try { zoomBy(1.25); } catch (eZ2) {} });

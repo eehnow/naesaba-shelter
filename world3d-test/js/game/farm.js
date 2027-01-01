@@ -345,20 +345,6 @@
       }
     }
   }
-  function updateCamFollow(dt){
-    if (!S.human || !S.controls || S.cameraTween || !S.followActive) return;
-    if (V52.camT) return;   // 13차 ①: 방·견사에서 나오는 0.8초 전환이 끝난 뒤부터 이어서 따라간다
-    if (S.camDragging) return;   // 사용자가 드래그로 회전·이동·줌하는 동안에는 추적을 잠시 멈춤 (조작 충돌 0)
-    // 줌 중심은 항상 사람: 발밑 x,z 정중앙 · 시선 높이 0.38 (안·밖·프리셋·클로즈업 공통). 카메라도 같은 델타 이동해 각도·거리 유지
-    _folT.set(S.human.root.position.x, 0.38, S.human.root.position.z);
-    /* v4: 줌 상태와 관계없이 항상 캐릭터를 화면 중앙에 (지도 중앙으로 끌어당기던 보정 제거 — 줌인 때 중앙이 튀던 어지러움 방지) */
-    var ct = S.controls.target;
-    var dx = _folT.x - ct.x, dy = _folT.y - ct.y, dz = _folT.z - ct.z;
-    if (Math.abs(dx) < 0.0005 && Math.abs(dy) < 0.0005 && Math.abs(dz) < 0.0005) return;
-    /* 캐릭터 중심 정확 고정 — 타겟 지연(lerp)을 없애 회전·줌이 캐릭터 중심에서 안 흔들리게 */
-    ct.x = _folT.x; ct.y = _folT.y; ct.z = _folT.z;
-    S.camera.position.x += dx; S.camera.position.y += dy; S.camera.position.z += dz;
-  }
   function initBubbles(){
     // #bubbles 레이어는 HTML 에 이미 있음 — 여기서는 특별한 초기화 없음
   }
