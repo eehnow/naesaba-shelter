@@ -392,8 +392,12 @@ function onFeedEvent(e) {
     return;
   }
   if (what.indexOf('photo:') === 0 || what.indexOf('photo-del:') === 0) {
-    /* 새 사진·사진 삭제 → 48시간 최신순으로 다시 줄 세운다(보던 만큼은 그대로 그린다) */
-    buildFeed(homeRendered);
+    /* 홈을 보는 중에는 줄을 바꾸지 않고 그 카드만 다시 그린다(보던 아이가 갑자기 위로 올라가지 않게).
+       다른 탭에 있을 때만 48시간 최신순으로 다시 줄 세운다. */
+    const box = el.feed && el.feed.parentElement;
+    const showing = !!box && !(box.closest && box.closest('[hidden]'));
+    if (showing) feedCard.refreshCard(el.feed, what.slice(what.indexOf(':') + 1));
+    else buildFeed(homeRendered);
     loadRecent();   /* v4.23f: 새 사진 소식이 홈 '최근 소식' 에도 바로 반영 */
   }
 }
