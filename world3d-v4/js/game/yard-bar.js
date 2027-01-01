@@ -112,6 +112,7 @@
       if (v4Seeds() <= 0){ toast('씨앗이 없어요 — 산책하고 똥을 치우면 씨앗이 나와요'); return; }
       v4TakeSeed(1);
       v4PlantNow(slot);
+      try { v4CutStart('light'); } catch (eCp) {}
       return;
     }
     if (act === 'water'){
@@ -129,6 +130,7 @@
         v37PlotBarRefresh(slot);
       };
       if (MOVE_ON){ if (!v4WorkBegin('water:' + slot.id, 2.4, _wDone)) return; mvFaceTo(slot.x, slot.z); }   // 3차 모션: 물을 다 준 뒤 1회 지급
+      try { v4CutStart('light'); } catch (eCw) {}
       waterFx(slot);
       try { v4Sfx('clean'); } catch (eS2) {}
       if (!MOVE_ON) _wDone();
@@ -143,6 +145,7 @@
     }
   }
   function v4HarvestNow(slot, rec){
+    try { v4CutStart('light'); } catch (eCh) {}
     var legendHit = false;
     try { legendHit = (typeof v35Harvest === 'function') ? v35Harvest(slot) : false; } catch (e) {}
     if (!legendHit){
@@ -156,11 +159,18 @@
       sparkleAt(slot.x, 0.28, slot.z);
       try { v4Sfx('clean'); } catch (eS3) {}   // 수확 소리 = 똥 치울 때와 같은 소리
       try { var _nbk = nearestDogTo(slot.x, slot.z); if (_nbk) v37BarkFor(_nbk); } catch (eB) {}
+      try { if (sp) v4ShareStart(sp); } catch (eSh) {}
     }
   }
   function v4PlantNow(slot){
     if (!slot) return;
     if (!ST.data) stLoadLocal();
+    /* 화단 격자 한 칸을 통째로 새로 심는다 — 이전에 심었던 표시·기록(모델·종·저장값)을 먼저 정리 */
+    try {
+      if (slot.mesh){ if (slot.mesh.parent) slot.mesh.parent.remove(slot.mesh); slot.mesh = null; }
+      slot.species = null; slot.rec = null; slot.day = 0; slot.stage = 0; slot.seq = (slot.seq || 0) + 1;
+      if (ST.data){ if (ST.data.slots) delete ST.data.slots[slot.id]; if (ST.data.slotDel) delete ST.data.slotDel[slot.id]; }
+    } catch (eClr) {}
     var legUse = false;
     if ((ST.data.legendSeeds || 0) > 0){ legUse = true; ST.data.legendSeeds = (ST.data.legendSeeds || 0) - 1; }
     slot.rec = { p: Date.now(), w: [], sp: null, nb: 1 }; slot.day = 1;

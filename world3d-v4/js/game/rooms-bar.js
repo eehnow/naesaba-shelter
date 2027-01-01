@@ -7,7 +7,8 @@
     if (nm) nm.textContent = rm.name;
     var n = v52Count(id);
     if (ct) ct.textContent = n > 0 ? (n + '마리') : '';
-    el.hidden = false; el.classList.add('on');
+    var ex = document.getElementById('v52room-exit'); if (ex) ex.hidden = true;   // 방은 그냥 걸어서 드나든다
+    el.hidden = false; el.classList.add('on', 'nox');
   }
   function v52HideBar(){ var el = document.getElementById('v52room'); if (!el) return; el.classList.remove('on'); el.hidden = true; }
   function v52RoomAt(x, z){
@@ -40,7 +41,7 @@
     try { v52BuildRoomDogs(); } catch (e1) {}
     try { v52SilFront(id); } catch (e1b) {}
     try { v52ShowBar(id); } catch (e2) {}
-    try { v4Toast(rm.name + ' — 아이를 누르면 피드가 열려요 · 나가기는 위 버튼', null, 2400, 'v52in:' + id); } catch (e3) {}
+    try { v4Toast(rm.name + ' — 아이를 누르면 피드가 열려요', null, 2400, 'v52in:' + id); } catch (e3) {}
     try { V4.lastNear = ''; } catch (e4) {}
     return true;
   }

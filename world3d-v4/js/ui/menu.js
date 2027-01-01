@@ -14,6 +14,8 @@
       d.classList.add('open');
       d.setAttribute('aria-hidden', 'false');
       if (mb) mb.setAttribute('aria-expanded', 'true');
+      try { v4CutApplyBtn(); } catch (eCb) {}
+      try { v4ZeldaApplyBtn(); } catch (eZb) {}
     } else {
       d.classList.remove('open');
       d.setAttribute('aria-hidden', 'true');
@@ -36,6 +38,7 @@
     s.classList.add('open'); s.setAttribute('aria-hidden', 'false');
   }
   function v4CloseSheet(){
+    try { if (typeof V4SHARE !== 'undefined' && V4SHARE.active && V4SHARE.phase === 'pick' && !V4SHARE.pickMode) v4ShareReset(); } catch (eSh) {}
     var s = v4Dom('v4sheet'); if (!s) return;
     V4.sheetOpen = false;
     s.classList.remove('open'); s.setAttribute('aria-hidden', 'true');   // wk-care 는 닫히는 240ms 동안 유지 (하얀 배경 번쩍임 방지) — 다음에 열 때 v4OpenSheet 가 지운다

@@ -36,18 +36,23 @@
   }
   /* v4.16 (19번): 항상-열림 문짝 2개를 실제 충돌 세그먼트로 등록 (관통 0% · 끼임 0%) */
   function v37SyncGateCols(){
+    /* 정문 문짝은 항상 활짝 열린 장식 — 충돌 세그먼트를 넣지 않는다 (사람·강아지 끼임 0, 목줄 끊김 0) */
     if (typeof COLL === 'undefined' || !COLL || typeof GATE === 'undefined' || !GATE) return 0;
-    for (var i = COLL.segs.length - 1; i >= 0; i--) if (COLL.segs[i] && COLL.segs[i].gate) COLL.segs.splice(i, 1);
-    var n = 0;
-    (GATE.doors || []).forEach(function(d){
-      if (!d.ready || !d.leaf) return;
-      var len = d.gateLen || 0.8;
-      var angW = d.root.rotation.y + d.base + d.dir * d.ang;
-      var bx = d.hx + len * Math.cos(angW), bz = d.hz - len * Math.sin(angW);
-      COLL.segs.push({ ax: d.hx, az: d.hz, bx: bx, bz: bz, tag: 'gate', gate: true });
-      n++;
-    });
-    return n;
+    for (var i = COLL.segs.length - 1; i >= 0; i--) if (COLL.segs[i] && (COLL.segs[i].gate || COLL.segs[i].tag === 'gate')) COLL.segs.splice(i, 1);
+    return 0;
+  }
+  function v4GateWant(isOpen){   // 정문: 다가가면 저절로 열리고, 사람과 목줄 아이가 둘 다 지나가 멀어져야 닫힌다
+    var s = GATE.segs; if (!s || s.length < 2 || !S.human) return true;
+    var ax = s[0].ax, az = s[0].az, bx = s[1].ax, bz = s[1].az, H = S.human.root.position;
+    function dist(p){ return segPtDist(p.x, p.z, ax, az, bx, bz); }
+    function side(p){ return (bx - ax) * (p.z - az) - (bz - az) * (p.x - ax) > 0; }
+    if (dist(H) < (isOpen ? 2.3 : 1.8)) return true;
+    var mine = [ESCORT.phase !== 'idle' && ESCORT.guest, S.strolling && S.strollGuest];
+    for (var i = 0; i < mine.length; i++){
+      var d = mine[i]; if (!d || !d.root || !d.root.visible) continue;
+      if (dist(d.root.position) < 1.3 || (isOpen && side(d.root.position) !== side(H))) return true;   // 아직 건너오는 중
+    }
+    return ROSTER.npcs.some(function(n){ return n.root.visible && dist(n.root.position) < (isOpen ? 1.1 : 0.8); });
   }
   function v37GateToggle(){
     if (typeof GATE === 'undefined' || !GATE || !GATE.doors || !GATE.doors.length) return;

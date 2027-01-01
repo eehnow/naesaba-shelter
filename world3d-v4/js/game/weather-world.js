@@ -237,7 +237,7 @@
       if (!n.tgt){
         var a = Math.random() * Math.PI * 2, r = 0.25 + Math.random() * 0.5;
         n.tgt = { x: n.home.x + Math.cos(a) * r, z: n.home.z + Math.sin(a) * r };
-        if (NAV.ready && !navReachable(n.tgt.x, n.tgt.z)) n.tgt = null;
+        if (NAV.ready && (!navReachable(n.tgt.x, n.tgt.z) || v4WallBetween(n.root.position.x, n.root.position.z, n.tgt.x, n.tgt.z))) n.tgt = null;   // 벽 너머로는 안 간다
         n.waitU = 500;
         return;
       }
@@ -401,7 +401,8 @@
     setTimeout(function(){ try { v36InitAvatar(); } catch (eAv) {} }, 2600);
     try { v36TestBarInit(); } catch (eBar) {}
     try { v36PropsStart(); } catch (ePS) {}
-    try { v4PropsStart(); } catch (eP4) {}   // v4 (2026-12-27): 공용 DB(app_config.world3d_props) 배치 pull — 30초 간격 · 1.8초 뒤 첫 pull
+    try { v4PropsStart(); } catch (eP4) {}
+   // 공용 밭(모든 유저 공유) pull — 15초 간격   // v4 (2026-12-27): 공용 DB(app_config.world3d_props) 배치 pull — 30초 간격 · 1.8초 뒤 첫 pull
     setTimeout(function(){ try { v35SetupNature(); } catch (e) {} }, 900);
     setTimeout(function(){ try { v36SetupProps(); } catch (e) {} }, 1600);
     setTimeout(function(){ try { v36WindScan(); } catch (e) {} }, 2600);

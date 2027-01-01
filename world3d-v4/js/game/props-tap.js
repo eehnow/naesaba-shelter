@@ -61,7 +61,7 @@
   function v4PropTap(k){
     if (!k) return false;
     var nowP = performance.now(), wd = OP.props[k] && OP.props[k].weed;
-    if (wd && !adminAllowed()) return v4WeedAsk(wd);
+    if (wd && !adminAllowed()){ v4WeedAsk(wd); try { if (v4WeedUp(wd)) v4WeedGo(wd); } catch (eWd) {} return true; }
     if (V4PROP.lastKey === k && V4PROP.lastT && (nowP - V4PROP.lastT) <= 360){
       V4PROP.lastKey = ''; V4PROP.lastT = 0;
       var prT = OP.props[k];
@@ -75,8 +75,8 @@
       return true;
     }
     V4PROP.lastKey = k; V4PROP.lastT = nowP;
-    if (wd) return v4WeedAsk(wd);
+    if (wd){ v4WeedAsk(wd); try { if (v4WeedUp(wd)) v4WeedGo(wd); } catch (eWd2) {} return true; }
     // v4.20 (76번): 상호작용 후원품(벤치·방석·캣타워·밥/물그릇 등) 1탭 → 다가가서 실제 상호작용
-    try { if (typeof v4PropInteractive === 'function' && v4PropInteractive(k)){ if (S.strolling){ v4PropWalkTo(k); } else v4PropWalkTo(k); return true; } } catch (ePa) {}
+    try { if (typeof v4PropInteractive === 'function' && v4PropInteractive(k)){ v4PropWalkTo(k); return true; } } catch (ePa) {}
     return false;   // v4.11: 일반 짧은 탭 = 토스트 0(무시) · 바닥 이동 우선! 후원 토스트는 0.5초 롱프레스(이동·편집 시작)에만
   }

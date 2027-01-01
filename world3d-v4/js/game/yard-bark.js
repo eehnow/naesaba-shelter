@@ -44,7 +44,19 @@
     if (!root || !root.parent) return null;   // 대상 미로딩/제거 → 말풍선 즉시 숨김 (#83)
     var top = v37TopY(root);
     if (top == null){ return null; }
-    return _bubV.set(root.position.x, top + 0.08, root.position.z);
+    var bx = root.position.x, bz = root.position.z, by = top + 0.08;
+    /* 사람과 아이가 가까이 있으면 좌우는 둘 사이 가운데, 높이는 '사람 머리 바로 조금 위' (클로드 의견) */
+    if (key !== 'human' && S.human && S.human.root && S.human.root.parent && S.human.root !== root){
+      try {
+        var H = S.human.root.position, hd = Math.hypot(root.position.x - H.x, root.position.z - H.z);
+        if (hd < 2.2){
+          var ht = v37TopY(S.human.root);
+          bx = (root.position.x + H.x) / 2; bz = (root.position.z + H.z) / 2;
+          by = (ht == null ? top : ht) + 0.05;
+        }
+      } catch (eHb) {}
+    }
+    return _bubV.set(bx, by, bz);
   }
   function v37BarkKindFor(d){
     if (!d) return 'dog_medium';

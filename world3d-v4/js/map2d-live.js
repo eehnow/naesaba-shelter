@@ -96,8 +96,8 @@
     harvest: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#ffb52e" stroke="#fff" stroke-width="2"/><path d="M7 11h10l-1.500 7h-7zM9 11c0-5 6-5 6 0" fill="none" stroke="#6b3f0a" stroke-width="2" stroke-linejoin="round"/></svg>',
     water: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#3d9be0" stroke="#fff" stroke-width="2"/><path d="M12 5c3 4 4.500 6 4.500 8.500a4.500 4.500 0 0 1-9 0C7.500 11 9 9 12 5z" fill="#fff"/></svg>',
     grow: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#58a744" stroke="#fff" stroke-width="2"/><path d="M12 19v-7M12 12C7 12 6 9 6 7c4 0 6 2 6 5zM12 11c0-3 2-4.500 6-4.500 0 3-2 4.500-6 4.500z" fill="#fff" stroke="#fff" stroke-width="1.200"/></svg>',
-    kennel: '<svg viewBox="0 0 24 24"><path d="M12 2L23 12h-3v10H4V12H1z" fill="#c9793a" stroke="#fff" stroke-width="2.500" stroke-linejoin="round"/></svg>',
-    room: '<svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2" fill="#7a5bb5" stroke="#fff" stroke-width="2"/><circle cx="15" cy="12" r="1.500" fill="#fff"/></svg>'
+    kennel: '',
+    room: ''
   };
 
   /* 의상 이미지는 흰 배경 512px → 가장자리에서 이어진 흰색만 지우고 흰 테두리를 남겨 스티커로 오린다 (옷마다 1회) */

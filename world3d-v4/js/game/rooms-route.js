@@ -108,12 +108,11 @@
     if (V4PK.zoom && V52.kennel && V52.kennel.id === V4PK.k.id) v52KennelExit();
     v4PkWalk(v4KenOut(V4PK.k));
   }
-  function v4PkEnd(){   // 문은 원래대로 (들여다보는 견사가 있으면 그 문)
+  function v4PkEnd(){   // 문은 다시 닫힘
     if (!V4PK.phase) return;
     if (S.pendingPoop && S.pendingPoop === V4PK.po) S.pendingPoop = null;
     V4PK.phase = ''; V4PK.po = null; V4PK.k = null; V4PK.zoom = false; V4PK.wait = 0;
-    var tag = V52.kennel ? v52KenDoorTag(V52.kennel.id) : '';
-    V4DOORF.force = tag ? { tag: tag, until: Infinity } : null;
+    V4DOORF.force = null;
   }
   function v4PkTick(dt){
     var H = S.human.root.position, k = V4PK.k;

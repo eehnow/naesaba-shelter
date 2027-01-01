@@ -38,7 +38,6 @@
   function v4BgmSetPct(pct){
     pct = Math.max(0, Math.min(100, Math.round(pct)));
     try { setBgmVol(pct / 100); } catch (e0) {}
-    if (pct > 0 && P2 && P2.bgm && !P2.bgm.on){ try { setBgm(true); } catch (e1) {} }
     v4SyncBgmPill();
     return pct;
   }

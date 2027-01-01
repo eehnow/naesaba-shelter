@@ -2,24 +2,17 @@
    · function 선언만 둡니다. 본문보다 먼저 불러옵니다. */
 'use strict';
   function v4TapPace(remain, dt, underStroll, goal){
-    var P = TAPPACE, st = S.tapStam;
-    var tNow = performance.now();
-    var same = !!(st && goal && Math.hypot(goal.x - st.gx, goal.z - st.gz) <= 0.3);
-    if (!same){
-      var idle = st && goal && S.tapCarry ? Math.max(0, (tNow - st.at) / 1000) : 1e9;
-      st = S.tapStam = { run: Math.max(0, (st ? st.run : 0) - idle), rest: Math.max(0, (st ? st.rest : 0) - idle), gx: goal ? goal.x : 0, gz: goal ? goal.z : 0 };
-      S.tapCarry = false;
-    } else {
-      // 같은 곳을 다시 톡 했을 때: 서 있던 시간만큼 숨이 돌아온다 (달리는 프레임 간격 0.12초 이하는 무시)
-      var gap = Math.max(0, (tNow - st.at) / 1000 - 0.12);
-      if (gap > 0){ st.run = Math.max(0, st.run - gap); st.rest = Math.max(0, st.rest - gap); }
-    }
+    var P = TAPPACE, st = S.tapStam || (S.tapStam = { run: 0, rest: 0, at: 0 });
+    /* 기운은 목적지와 상관없이 하나 (조이스틱은 목적지가 계속 바뀐다) · 서 있던 시간만큼 돌아온다 */
+    var tNow = performance.now(), gap = Math.max(0, (tNow - st.at) / 1000 - 0.12);
+    if (gap > 0){ st.rest = Math.max(0, st.rest - gap); st.run = Math.max(0, st.run - gap * P.runMax / P.breather); }
     st.at = tNow;
     var canRun = v4AnimCheck('Run').ok, want, phase;
+    var soft = !!S.tapJoystick && typeof V4STK !== 'undefined' && Math.hypot(V4STK.vx, V4STK.vy) < P.fullPush;   // 조이스틱을 살짝 밀면 걷기
     if (st.rest > 0) st.rest = Math.max(0, st.rest - dt);
     if (remain <= P.slowIn){ phase = 'slow'; want = Math.min(TAPMOVE.speed, Math.max(0.16, remain * 3.0)); }
-    else if (remain >= P.runFrom && canRun && st.rest <= 0){ phase = 'run'; want = underStroll ? P.withDog : TAPMOVE.jog; }
-    else { phase = st.rest > 0 ? 'breather' : 'brisk'; want = P.brisk; }
+    else if (remain >= P.runFrom && canRun && !soft && st.rest <= 0){ phase = 'run'; want = underStroll ? P.withDog : TAPMOVE.jog; }
+    else { phase = st.rest > 0 ? 'breather' : 'brisk'; want = P.brisk; if (st.rest <= 0) st.run = Math.max(0, st.run - dt * P.runMax / P.breather); }
     if (phase === 'run'){ st.run += dt; if (st.run >= P.runMax){ st.run = 0; st.rest = P.breather; } }
     if (!underStroll){
       if (ESCORT.phase === 'back') want = Math.min(want, 0.72);
@@ -83,7 +76,7 @@
             S.tapHumanSpd = 0.08; moving = true;   // slide 는 Movement.tick 이 진행·완료 처리
           }
         } else {
-          Movement.setTap({ tx: S.tapTarget.x, tz: S.tapTarget.z, want: want, R: COLL.R, underStroll: underStroll });
+          Movement.setTap({ tx: S.tapTarget.x, tz: S.tapTarget.z, want: want, R: COLL.R, underStroll: underStroll, quick: !!S.tapJoystick });
           var movedNow = MVH ? (MVH.lastMove || 0) : 0;
           var curSpd = MVH ? (MVH.speed || 0) : 0;
           var expectMv = curSpd * dt;
