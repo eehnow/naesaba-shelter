@@ -320,7 +320,7 @@
     var cur = S.camera.position.distanceTo(S.controls.target);
     if (!(cur > 0.01)) return false;
     var fit = (S.fitRef && S.fitRef > 0) ? S.fitRef : cur;
-    var factor = kind === 'feed' ? 0.82 : kind === 'bond' ? 0.80 : (strong ? 0.70 : 0.85);
+    var factor = kind === 'feed' ? 0.82 : kind === 'bond' ? 0.68 : (strong ? 0.70 : 0.85);
     var want = Math.min(cur * 0.98, fit * factor);
     var lo = (S.controls.minDistance || 2.6), hi = (S.controls.maxDistance || 80);
     want = Math.max(lo, Math.min(hi, want));
