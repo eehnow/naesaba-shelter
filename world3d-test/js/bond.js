@@ -184,7 +184,9 @@
       d = G.makeGuest(k, r.name); if (!d) return false;
       d.key = 'bond:v'; d.npc = true; d.visitor = true; d.home = { x: k.cx, z: k.cz }; d.waitU = 900; d.roam = 0;
       G.adopt(d); d.root.visible = false;   // 털무늬까지 입은 뒤에 보인다
-      path = [{ x: k.inX, z: k.inZ }, { x: k.doorX, z: k.doorZ }].concat(G.routeOut(k, goal));
+      var _tail = null; try { _tail = G.plan ? G.plan(k.doorX, k.doorZ, goal.x, goal.z) : null; } catch (eP) {}
+      if (!_tail || !_tail.length) _tail = G.routeOut(k, goal);
+      path = [{ x: k.inX, z: k.inZ }, { x: k.doorX, z: k.doorZ }].concat(_tail);
       (k.items || []).forEach(function(it){ if (it.name === r.name) b.item = it; });
     }
     d.bond = true; prep(d.type);

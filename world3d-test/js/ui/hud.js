@@ -4,7 +4,8 @@
    · 함수 이름은 본문과 다른 파일이 부르므로 바꾸지 않습니다. 고치면 index.html 의 이 파일 ?v= 값을 올립니다. */
 'use strict';
   function initBgm(){
-    try { if (localStorage.getItem('naesaba-v4-world-bgm') === '0') P2.bgm.on = false; } catch (e) {}
+    try { localStorage.removeItem('naesaba-v4-world-bgm'); } catch (e) {}
+    P2.bgm.on = true;   // 앱을 새로 열면 음악은 항상 켜진 상태로 시작
     // v3.4 (#16): OST 알약 볼륨(% · naesaba_bgm_vol)을 게임 내 `<audio>.volume` 에 그대로 연결
     try { P2.bgm.vol = v4VolLoad() / 100; } catch (e) {}   // 2026-12-29 소리 다듬기: 화면 % = 슬라이더 위치 (기본 40%) · 실제 크기는 v4VolGain 곡선
     /* 2026-12-29 v2: 음악을 <audio> 가 아니라 미리 풀어 둔 버퍼로 오디오 엔진에서 직접 튼다.
@@ -120,7 +121,7 @@
   }
   function setBgm(on){
     P2.bgm.on = !!on;
-    try { localStorage.setItem('naesaba-v4-world-bgm', P2.bgm.on ? '1' : '0'); } catch (e) {}
+
     var a = P2.bgm.audio;
     if (P2.bgm.on){
       try { v4AudioCtx(); } catch (eR) {}
