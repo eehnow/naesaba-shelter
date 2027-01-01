@@ -257,7 +257,7 @@
   // 13차 ②: 마그네틱 — 손으로 ±720° 까지 돌리고, 손을 떼면 2.0초 여유 뒤 가장 가까운 기본 각도(2π 배수)로 천천히 돌아온다. 관성 없음.
   function updateCamRubber(dt){
     if (FREE.on){ CAMROT.vel = 0; return; }   // 완전 자유 시점 ON = 복귀 0%
-    if (typeof V4ZELDA !== 'undefined' && V4ZELDA && (V4ZELDA.preset | 0) === 2){ CAMROT.vel = 0; return; }   // 3 원신 = 스와이프한 카메라 방향 그대로 유지(자동 복귀 없음)
+    if (typeof V4ZELDA !== 'undefined' && V4ZELDA && (V4ZELDA.preset | 0) === 1){ CAMROT.vel = 0; return; }   // 3 원신(인덱스 1) = 스와이프한 카메라 방향 그대로 유지(자동 복귀 없음)
     if (CAMROT.dragging) return;              // 돌리는 동안에는 절대 뺏지 않는다
     if (V52.camT){ CAMROT.tSince = 0; return; }   // 방·견사 시점 전환(0.8초)과 겹치지 않게 — 끝난 뒤부터 센다
     var hasRot = CAMROT.delta !== 0 || CAMROT.dphi !== 0;
@@ -340,7 +340,7 @@
   }
   function v4CutStart(kind){
     if (!v4CutEnabled()) return false;
-    if (typeof V4ZELDA !== 'undefined' && V4ZELDA && (V4ZELDA.preset | 0) >= 2) return false;   // 3 디아블로·4 원신 뷰에서는 강아지/행동 줌 없음
+    if (typeof V4ZELDA !== 'undefined' && V4ZELDA && (V4ZELDA.preset | 0) === 1) return false;   // 3 원신 뷰에서는 강아지/행동 줌 없음
     var pnLk = performance.now();
     if (V4CUT.userLockScene){
       try { if (typeof V4PET !== 'undefined' && V4PET && V4PET.cur && V4PET.cur === V4CUT.userLockScene) return false; } catch (eLk2) {}
@@ -433,15 +433,14 @@
     return best;
   }
   function v4CampPresets(){ return [
-    /* 줌(FOV 32·거리 0.26)은 2번으로 통일, 각도만 높이 순서: 1번(가장 높음 38°) > 2번(48°) > 3번(가장 낮음 74°) */
-    { n: 1, name: '마을', phi: 38, fov: 32, dist: 0.26, fwd: 0, ty: 0.38, yaw: 0 },
-    { n: 2, name: '디아블로 이모탈', phi: 48, fov: 32, dist: 0.26, fwd: 0, ty: 0.38, yaw: 0 },
-    { n: 3, name: '원신', phi: 74, fov: 32, dist: 0.26, fwd: 0, ty: 0.38, yaw: 0 }
+    /* 1번 삭제 — 2 디아블로 이모탈·3 원신만. 기본 줌은 원희 님 화면 기준(FOV 32·거리 0.33)으로 통일, 각도만 다름 */
+    { n: 2, name: '디아블로 이모탈', phi: 48, fov: 32, dist: 0.33, fwd: 0, ty: 0.38, yaw: 0 },
+    { n: 3, name: '원신', phi: 74, fov: 32, dist: 0.33, fwd: 0, ty: 0.38, yaw: 0 }
   ]; }
   function v4CampInit(){
     if (V4ZELDA.campInit) return; V4ZELDA.campInit = 1;
     try {
-      var v = parseInt(localStorage.getItem('naesaba-v4-campreset4'), 10); V4ZELDA.preset = (v >= 0 && v < 3) ? v : 0;   // 1 마을·2 이모탈·3 원신, 기본 1 마을
+      var v = parseInt(localStorage.getItem('naesaba-v4-campreset5'), 10); V4ZELDA.preset = (v >= 0 && v < 2) ? v : 0;   // 2 이모탈·3 원신, 기본 2 이모탈
       if (!V4ZELDA.baseFit && S && S.fitRef) V4ZELDA.baseFit = S.fitRef;
       try { localStorage.removeItem('naesaba-v4-campyaw'); } catch (eAy) {}   // 천천히 도는 회전 기능 삭제
     } catch (e) { V4ZELDA.preset = 2; }
@@ -476,7 +475,7 @@
   }
   function v4CampSet(i){
     var L = v4CampPresets(); i = ((i % L.length) + L.length) % L.length;
-    V4ZELDA.preset = i; try { localStorage.setItem('naesaba-v4-campreset4', String(i)); } catch (e) {}
+    V4ZELDA.preset = i; try { localStorage.setItem('naesaba-v4-campreset5', String(i)); } catch (e) {}
     try { v4CampResetView(); } catch (eRv) {}   // 프리셋을 바꾸면 스와이프·줌 등 조작값을 모두 초기화(처음 상태)
     v4ZeldaApplyBtn(); return L[i];
   }
@@ -487,7 +486,7 @@
     v4CampInit();
     var p = v4CampPreset(), b = 1, i = V4ZELDA.preset | 0;
     /* 모든 공간에서 선택한 프리셋 하나로 동작 (밖으로 나갈 때 자동으로 바뀌던 것 제거) */
-    var th = camHomeTheta();   // 3 원신도 카메라 방향은 스와이프로만 바뀜(자동 회전 없음)
+    var th = camHomeTheta();   // 카메라 방향은 스와이프로만 바뀜(자동 회전 없음)
     return { b: 1, phi: p.phi, fov: p.fov, fwd: 0, ty: 0.38, distFactor: p.dist || 1, theta: th };
   }
   function v4CamBasePhiDeg(){ return v4CampBasePhiDeg(); }
