@@ -404,11 +404,15 @@ export function initShell() {
   });
   if (refs.brandBtn) refs.brandBtn.addEventListener('click', function () { if (currentTab === 'home') { try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {} } else setTab('home'); });
   /* v4.15(32번): 헤더 왼쪽 아이콘 — 로그인하면 본인 아바타 바스트샷(탭 → 내 정보), 로그인 전엔 앱 아이콘(탭 → 보호소 안내) */
-  if (refs.brandIcoBtn) refs.brandIcoBtn.addEventListener('click', function () {
-    if (currentState === 'LOGGED_IN') setTab('me');
-    else if (currentState === 'NEEDS_REAUTH') loginView.open('login', { notice: '다시 로그인해 주세요.' });
-    else shelterInfo.open();
+  if (refs.brandIcoBtn) refs.brandIcoBtn.addEventListener('click', function (ev) {
+    try { ev.preventDefault(); ev.stopPropagation(); } catch (e0) {}
+    var stNow = currentState; try { stNow = authMachine.getState() || currentState; } catch (e1) {}
+    if (stNow === 'LOGGED_IN') setTab('me');
+    else if (stNow === 'NEEDS_REAUTH') loginView.open('login', { notice: '다시 로그인해 주세요.' });
+    else loginView.open('login');
   });
+  var _avWrap = document.getElementById('v3-avatar-wrap');
+  if (_avWrap) _avWrap.addEventListener('click', function (e) { if (e.target && e.target.closest && e.target.closest('#v3-brand-ico-btn')) return; if (refs.brandIcoBtn) refs.brandIcoBtn.click(); });
   /* 아바타 이미지를 못 불러오면 앱 아이콘으로 폴백 */
   if (refs.brandIco) refs.brandIco.addEventListener('error', function () {
     if (refs.brandIco.getAttribute('src') !== APP_ICON) {
