@@ -159,6 +159,7 @@
       sparkleAt(slot.x, 0.28, slot.z);
       try { v4Sfx('clean'); } catch (eS3) {}   // 수확 소리 = 똥 치울 때와 같은 소리
       try { var _nbk = nearestDogTo(slot.x, slot.z); if (_nbk) v37BarkFor(_nbk); } catch (eB) {}
+      try { if (sp) v4ShareStart(sp); } catch (eSh) {}
     }
   }
   function v4PlantNow(slot){
