@@ -470,6 +470,8 @@
     var defs = v4CampDefs(), i = V4ZELDA.preset | 0, df = defs[i] || defs[0];
     S.fitRef = V4ZELDA.baseFit;
     ctl.target.set(H.x, 0.38, H.z);
+    if (i === 1){ V4ZELDA.baseTheta = S.human.root.rotation.y + Math.PI; df.theta = V4ZELDA.baseTheta; }   // 4 로블록스: 시작은 캐릭터 등 뒤에서
+    else V4ZELDA.baseTheta = null;
     var pr = deg(df.phi);
     cam.position.set(H.x + df.dist * Math.sin(pr) * Math.sin(df.theta), 0.38 + df.dist * Math.cos(pr), H.z + df.dist * Math.sin(pr) * Math.cos(df.theta));
     cam.fov = df.fov; cam.updateProjectionMatrix();
@@ -484,13 +486,17 @@
     v4ZeldaApplyBtn(); return L[i];
   }
   function v4CampBasePhiDeg(){ return v4CampPreset().phi; }
-  function v4CamBaseTheta(){ return camHomeTheta(); }   // 카메라 기준 방향은 고정 — 회전은 사용자 스와이프(CAMROT.delta)로만
+  function v4CamBaseTheta(){
+    var i = V4ZELDA.preset | 0;
+    if (i === 1 && V4ZELDA.baseTheta != null) return V4ZELDA.baseTheta;   // 4 로블록스 = 시작할 때 캐릭터 등 뒤 (그 뒤 스와이프로만 회전)
+    return camHomeTheta();
+  }
   /* 카메라 알고리즘은 하나 — 안(마을)은 기본값, 밖 프리셋은 시작점(기본값)만 다르다 */
   function v4CamBaseView(){
     v4CampInit();
     var p = v4CampPreset(), b = 1, i = V4ZELDA.preset | 0;
     /* 모든 공간에서 선택한 프리셋 하나로 동작 (밖으로 나갈 때 자동으로 바뀌던 것 제거) */
-    var th = camHomeTheta();   // 카메라 방향은 스와이프로만 바뀜(자동 회전 없음)
+    var th = v4CamBaseTheta();   // 로블록스는 시작 시 캐릭터 등 뒤, 나머지는 기본 방향
     var df = (typeof v4CampDefs === 'function') ? v4CampDefs() : null; var fac = (df && df[i]) ? df[i].distFactor : (p.dist || 1);
     return { b: 1, phi: p.phi, fov: p.fov, fwd: 0, ty: 0.38, distFactor: fac, theta: th };
   }
