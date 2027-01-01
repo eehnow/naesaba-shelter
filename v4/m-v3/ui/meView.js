@@ -124,6 +124,8 @@ export function petStickerFor(dog) {
 
 /* 2×3 바로가기 — v3.css 원본 입체 버튼(.v3-short + .v3-tone-*).
    world3d-v4 가 주소(?open=)로 열어 주는 시트는 바로 이동, 아직 연결이 없는 시트는 친절한 안내 시트를 띄운다. */
+/* 희귀 세계관은 잠시 숨김(2027-01). true 로 바꾸면 '희귀 N' 과 희귀 도감 버튼이 다시 나옵니다. */
+const SHOW_RARE = false;
 const SHORTCUTS = [
   { key: 'walk', label: '산책시키기', tone: 'teal', href: '../world3d-v4/', direct: true },
   { key: 'shop', label: '상점', tone: 'peach', href: '../world3d-v4/?open=shop', direct: true },
@@ -131,7 +133,7 @@ const SHORTCUTS = [
   { key: 'garden', label: '텃밭', tone: 'mint', href: '../world3d-v4/?open=garden', direct: true },
   { key: 'codex', label: '희귀 도감', tone: 'gold', href: '../world3d-v4/?open=collection', direct: true },
   { key: 'map', label: '배치도', tone: 'cream', action: 'map' },
-];
+].filter(function (s) { return SHOW_RARE || s.key !== 'codex'; });
 
 const MAP_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5 9 4.5l6 2 5-2v13l-5 2-6-2-5 2v-13Z"/><path d="M9 4.5v13M15 6.5v13"/></svg>';
 
@@ -199,7 +201,7 @@ function panelHtml() {
     '  <div class="v4mr-stat"><strong id="v4mr-posts">—</strong><span>작성 글</span></div>',
     '  <div class="v4mr-stat"><strong id="v4mr-comments">—</strong><span>댓글</span></div>',
     '  <div class="v4mr-stat"><strong id="v4mr-hearts">—</strong><span>받은 하트</span></div>',
-    '  <div class="v4mr-stat"><strong id="v4mr-walks">0</strong><span>산책</span><em class="v4mr-stat-sub" id="v4mr-legend">희귀 0</em></div>',
+    '  <div class="v4mr-stat"><strong id="v4mr-walks">0</strong><span>산책</span>' + (SHOW_RARE ? '<em class="v4mr-stat-sub" id="v4mr-legend">희귀 0</em>' : '') + '</div>',
     '</section>',
 
     /* ③ 2×3 원본 v3.css 버튼 바로가기 */
