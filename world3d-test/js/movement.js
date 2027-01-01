@@ -812,7 +812,7 @@
   function actName(){ var d = topOf(dog); return (d && d.id === 'act' && !d.done) ? d.name : null; }
 
   /* ── 산책 구역 추첨 ── */
-  var ROUTE_W = { gate: 0.80, yard: 0.10, shelter: 0.05, field: 0.05 };
+  var ROUTE_W = { gate: 0.93, yard: 0.04, shelter: 0.01, field: 0.02 };
   function pickZone(r){
     if (r == null) r = Math.random();
     var acc = 0, last = 'yard';
