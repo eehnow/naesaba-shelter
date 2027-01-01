@@ -188,7 +188,8 @@
     var dx = cam.position.x - t.x, dy = cam.position.y - t.y, dz = cam.position.z - t.z;
     var r = Math.sqrt(dx * dx + dy * dy + dz * dz); if (r < 1e-5) return;
     var th = camHomeTheta() + delta;
-    var ph = ((typeof V52 !== 'undefined' && V52 && (V52.active || V52.kennel)) ? deg(V52.camPhi) : deg(CAM_VIEW_PHI)) + (dphi || 0);   // v52: 방 안 시점은 살짝 더 위에서 내려다봄
+    var basePhi = deg(CAM_VIEW_PHI) + (V4ZELDA ? V4ZELDA.blend * deg(V4ZELDA.PHI - CAM_VIEW_PHI) : 0);
+    var ph = ((typeof V52 !== 'undefined' && V52 && (V52.active || V52.kennel)) ? deg(V52.camPhi) : basePhi) + (dphi || 0);   // v52: 방 안 시점은 살짝 더 위에서 내려다봄
 
     var sp = Math.sin(ph);
     cam.position.x = t.x + r * sp * Math.sin(th);
@@ -220,7 +221,8 @@
       }
       /* 일반·완전 자유 동일: 동시 사방팔방 (좌우 yaw 자유 · 위아래 pitch 4°~88°) — 차이는 손 뗀 뒤 마그네틱 복귀 여부만 */
       var ndF = CAMROT.baseDelta - dx * CAM_ROT_K;
-      var nphAbs = deg(CAM_VIEW_PHI) + (CAMROT.baseDphi - dy * CAM_TILT_K);
+      var basePhiD = deg(CAM_VIEW_PHI) + (V4ZELDA ? V4ZELDA.blend * deg(V4ZELDA.PHI - CAM_VIEW_PHI) : 0);
+      var nphAbs = basePhiD + (CAMROT.baseDphi - dy * CAM_TILT_K);
       nphAbs = Math.max(deg(FREE_PITCH_MIN), Math.min(deg(FREE_PITCH_MAX), nphAbs));
       CAMROT.delta = ndF; CAMROT.dphi = nphAbs - deg(CAM_VIEW_PHI);
       CAMROT.vel = 0; CAMROT.tSince = 0;
@@ -364,4 +366,50 @@
     var lo = S.controls.minDistance || 2.6, hi = S.controls.maxDistance || 80;
     _cutV.setLength(Math.max(lo, Math.min(hi, want)));
     cam.position.copy(ct).add(_cutV);
+  }
+
+  /* ---------- 울타리 밖 젤다 뷰: 고정 회전(요·롤 없음) · 낮은 시선 · 살짝 넓은 화각 · 경계 히스테리시스 1.2wu(≈2.4m) ---------- */
+  function v4FenceDist(x, z){
+    if (!FENCE_POLY || !FENCE_POLY.length) return 0;
+    var best = 1e9, n = FENCE_POLY.length;
+    for (var i = 0; i < n; i++){
+      var a = FENCE_POLY[i], b = FENCE_POLY[(i + 1) % n], dx = b[0] - a[0], dz = b[1] - a[1];
+      var t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+      var d = Math.hypot(x - (a[0] + dx * t), z - (a[1] + dz * t)); if (d < best) best = d;
+    }
+    return best;
+  }
+  function v4ZeldaEnabled(){ if (!V4ZELDA.init){ V4ZELDA.init = 1; try { if (localStorage.getItem('naesaba-v4-zelda') === '0') V4ZELDA.on = false; } catch (e) {} } return !!V4ZELDA.on; }
+  function v4ZeldaApplyBtn(){
+    try { var b = document.getElementById('v4dZelda'); if (!b) return; var on = v4ZeldaEnabled(); b.textContent = on ? '울타리 밖 젤다 뷰 켬' : '울타리 밖 젤다 뷰 끔'; b.setAttribute('aria-checked', on ? 'true' : 'false'); b.setAttribute('aria-pressed', on ? 'true' : 'false'); } catch (e) {}
+  }
+  function v4ZeldaToggle(){
+    V4ZELDA.on = !v4ZeldaEnabled(); V4ZELDA.init = 1;
+    try { localStorage.setItem('naesaba-v4-zelda', V4ZELDA.on ? '1' : '0'); } catch (e) {}
+    v4ZeldaApplyBtn(); toast(V4ZELDA.on ? '울타리 밖 젤다 뷰 ON — 논길·먼 산이 시원하게 보여요' : '울타리 밖 젤다 뷰 OFF'); return V4ZELDA.on;
+  }
+  function v4ZeldaTick(dt){
+    if (!S.human || !S.camera || !S.controls || !FENCE_POLY || !FENCE_POLY.length) return;
+    var st = V4ZELDA; v4ZeldaEnabled();
+    var H = S.human.root.position, inside = pipW(H.x, H.z, FENCE_POLY), fd = v4FenceDist(H.x, H.z);
+    if (!st.want){ if (!inside && fd >= st.HYST) st.want = true; }
+    else { if (inside && fd >= st.HYST) st.want = false; }
+    var block = S.camDragging || CAMROT.dragging || (S.wheelZ && S.wheelZ.on) || S.cameraTween || (typeof V52 !== 'undefined' && V52 && (V52.active || V52.kennel || V52.camT)) || (typeof V4CUT !== 'undefined' && V4CUT && V4CUT.active) || (typeof OP !== 'undefined' && OP && OP.drag) || (window.Map2dLive && Map2dLive.isOpen()) || document.hidden;
+    if (block) return;
+    var target = (st.on && st.want) ? 1 : 0;
+    var diff = target - st.blend;
+    if (Math.abs(diff) > 0.0008) st.blend += diff * (1 - Math.exp(-Math.max(0, Math.min(0.1, dt || 0.016)) * 2.2));
+    else st.blend = target;
+    if (Math.abs(st.blend - st.prev) < 0.0002) return;
+    var cam = S.camera, ct = S.controls.target;
+    applyCamRot(CAMROT.delta, CAMROT.dphi);
+    var off = new THREE.Vector3().copy(cam.position).sub(ct), len = off.length();
+    if (len > 1e-4){
+      var fNow = 1 + (st.DIST - 1) * st.blend, fPrev = 1 + (st.DIST - 1) * st.prev;
+      var nd = Math.max(S.controls.minDistance || 2.6, Math.min(S.controls.maxDistance || 80, len * fNow / fPrev));
+      off.setLength(nd); cam.position.copy(ct).add(off);
+    }
+    var fov = 9 + (st.FOV - 9) * st.blend;
+    if (Math.abs(cam.fov - fov) > 0.01){ cam.fov = fov; cam.updateProjectionMatrix(); }
+    st.prev = st.blend;
   }

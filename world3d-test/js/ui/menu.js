@@ -15,6 +15,7 @@
       d.setAttribute('aria-hidden', 'false');
       if (mb) mb.setAttribute('aria-expanded', 'true');
       try { v4CutApplyBtn(); } catch (eCb) {}
+      try { v4ZeldaApplyBtn(); } catch (eZb) {}
     } else {
       d.classList.remove('open');
       d.setAttribute('aria-hidden', 'true');
