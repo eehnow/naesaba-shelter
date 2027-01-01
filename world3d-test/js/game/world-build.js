@@ -34,7 +34,7 @@
     S.scene.onBeforeRender = v4HzFog;
 
     // narrow FOV + long distance → 원본 도면(map_3d_v23)과 같은 직교에 가까운 시점
-    S.camera = new THREE.PerspectiveCamera(9, window.innerWidth / window.innerHeight, 1, 600);
+    S.camera = new THREE.PerspectiveCamera(9, window.innerWidth / window.innerHeight, 0.1, 600);   // near 1 → 0.1: 최대 줌인(전신 86% 거리 ≈1.2~1.6wu)에서 카메라가 사람 몸을 뚫고 클리핑되던 문제 수정
     S.clock = new THREE.Clock();
 
     var hemi = new THREE.HemisphereLight(0xfffbf0, 0xcdb58c, 0.42);   /* 1단계 대개편 ① 동숲: ambient 낮춤 */
