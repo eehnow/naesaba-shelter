@@ -251,9 +251,9 @@
     if (rdt <= 0) return;
     CAMROT.tSince = (CAMROT.tSince || 0) + rdt;   // v4.11: 손 뗀 뒤 흐른 시간 (프레임 dt 누적 · 테스트에서도 결정적)
     CAMROT.vel = 0;
-    if (CAMROT.tSince < 2.0) return;   // 손 떼고 2.0초 여유
+    if (CAMROT.tSince < 8.0) return;   // 손 떼고 8초 여유 — 잠깐 자유 시점처럼 감상할 수 있게
     CAMROT.delta -= Math.round(CAMROT.delta / (Math.PI * 2)) * Math.PI * 2;   // 가장 가까운 기본 yaw
-    var k = Math.exp(-rdt * 1.9);   // 천천히 — τ≈0.53초 · 95%≈1.6초
+    var k = Math.exp(-rdt * 0.9);   // 아주 천천히 — τ≈1.1초 · 95%≈3.3초
     CAMROT.delta *= k; CAMROT.dphi *= k;
     if (Math.abs(CAMROT.delta) < 0.004) CAMROT.delta = 0;
     if (Math.abs(CAMROT.dphi) < 0.004) CAMROT.dphi = 0;
