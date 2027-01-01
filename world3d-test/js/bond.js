@@ -189,7 +189,6 @@
     }
     d.bond = true; prep(d.type);
     R = { d: d, k: k || null, item: b.item || null, home: { x: d.home.x, z: d.home.z }, path: path, i: 0, phase: 'come', goal: goal, t: 0, spd: 0, why: why, ok: !k, re: 0, until: 0, chat: 0 };
-    try { if (G.zoom) G.zoom(); } catch (eZ) {}
     return true;
   }
   function drop(){   // 제자리로 — 데려온 몸은 치우고 견사 아이를 다시 보인다
@@ -228,6 +227,12 @@
     if (!R.ok){
       if (R.t > 15){ drop(); return; } if (!d.model || !G.coat(d) && R.t < 6) return;
       R.ok = true; d.root.visible = true; if (R.item) R.item.root.visible = false;
+    }
+    if (!R.zoomed && R.ok && G.S.camera && d.root){
+      try {
+        var pv = new THREE.Vector3(d.root.position.x, d.root.position.y + (d.height || 0.45) * 0.6, d.root.position.z).project(G.S.camera);
+        if (pv.z < 1 && Math.abs(pv.x) < 0.96 && Math.abs(pv.y) < 0.96){ R.zoomed = true; if (G.zoom) G.zoom(); }
+      } catch (eZv) {}
     }
     var pet = G.V4PET.cur && G.V4PET.cur.d === d;
     if (pet){ R.phase = R.phase === 'home' ? 'stay' : R.phase; R.until = Math.max(R.until, now + 11000); if (R.phase === 'come') R.phase = 'stay'; return; }   // 쓰다듬는 동안은 그쪽이 움직인다
