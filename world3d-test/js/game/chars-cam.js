@@ -382,6 +382,12 @@
     var st = V4ZELDA; v4ZeldaEnabled();
     var H = S.human.root.position, inside = pipW(H.x, H.z, FENCE_POLY), fd = v4FenceDist(H.x, H.z);
     var nowZ = performance.now();
+    if (!st.inited){   // 새로고침·재접속·백그라운드 복귀: 현재 위치 기준으로 즉시 기본값 결정 (야외면 젤다 뷰가 기본)
+      st.inited = true;
+      if (!inside){ st.want = true; st.blend = 1; st.prev = 0; st.flipAt = nowZ; }
+      else { st.want = false; st.blend = 0; st.prev = 0; }
+      st.cand = null; st.candAt = 0;
+    }
     var cand = inside ? (fd >= st.HYST ? false : null) : (fd >= st.HYST ? true : null);
     if (cand === null){ st.cand = null; st.candAt = 0; }
     else if (cand === st.want){ st.cand = null; st.candAt = 0; }
