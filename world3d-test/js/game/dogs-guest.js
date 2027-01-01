@@ -135,7 +135,8 @@
     var stand = v49KennelStand(k);
     var outRoute = v4RouteOutTo(k);         // 견사 앞 → 통로 → 출구 → 산책 시작 자리
     // v4.16 (48번): 견사 안(cx) → 문 안쪽(in) → 문(door) → 복도 중심선 → 동쪽 출구 → 운동장 (순간이동 0)
-    ESCORT.path = [{ x: k.cx, z: k.cz }, { x: k.inX, z: k.inZ }, { x: k.doorX, z: k.doorZ }].concat(outRoute);
+    var _dstep = (typeof v4KenDoorStep === 'function') ? v4KenDoorStep(k) : null;   // 견사 가운데 통로 → 문 중심 → 문 밖 한 걸음
+    ESCORT.path = [{ x: k.cx, z: k.cz }, { x: k.inX, z: k.inZ }, { x: k.doorX, z: k.doorZ }].concat(_dstep ? [_dstep] : [], outRoute);
     ESCORT.t = 0; ESCORT.waitOut = 0; ESCORT.bubOut = 0; ESCORT.bubT = 0; ESCORT.bubBackT = 0;
     ESCORT.phase = 'out';
     if (k.room52){ outRoute = v52EscLeg(S.human.root.position, v49YardStart()); V52ESC.goal = outRoute[outRoute.length - 1]; }   // 12차 ①: 사람은 방 안 선 자리에서 바로 문으로

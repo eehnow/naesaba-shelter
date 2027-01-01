@@ -72,7 +72,37 @@
       return Math.max(0.9, h * Math.sin(phi) / (2 * Math.tan(f / 2) * 0.72));
     } catch (e) { return 1.35; }
   }
+  function v4CamUserTouch(){ try { S.camUserAt = performance.now(); } catch (e) {} }
+  function freeCamState(){
+    try {
+      var cam = S.camera, ctl = S.controls; if (!cam || !ctl) return null;
+      return { dist: +cam.position.distanceTo(ctl.target).toFixed(3), min: +ctl.minDistance.toFixed(3), max: +ctl.maxDistance.toFixed(3),
+        free: (typeof FREE !== 'undefined' && FREE.on) ? true : false, fov: +cam.fov.toFixed(1), fitRef: S.fitRef && +S.fitRef.toFixed(2), fullFit: S.fullFit && +S.fullFit.toFixed(2),
+        cut: (typeof V4CUT !== 'undefined' && V4CUT.active) ? (V4CUT.phase || 'on') : '', zelda: (typeof V4ZELDA !== 'undefined' && V4ZELDA) ? +(V4ZELDA.blend || 0).toFixed(2) : 0,
+        target: [+ctl.target.x.toFixed(2), +ctl.target.y.toFixed(2), +ctl.target.z.toFixed(2)], userAgoMs: S.camUserAt ? Math.round(performance.now() - S.camUserAt) : -1 };
+    } catch (e) { return null; }
+  }
+  function v4CamDistMagnet(dt){
+    /* 손 뗀 뒤 8초(기존 마그네틱) 지나면 거리도 기본값으로 천천히(약 3.3초에 95%) 복귀 */
+    try {
+      if (FREE.on || S.camDragging || (S.wheelZ && S.wheelZ.on) || S.cameraTween) return;
+      if (typeof V52 !== 'undefined' && V52 && (V52.active || V52.kennel || V52.camT)) return;
+      if (typeof V4CUT !== 'undefined' && V4CUT && V4CUT.active) return;
+      if (performance.now() - (S.camUserAt || 0) < 8000) return;
+      var cam = S.camera, ctl = S.controls; if (!cam || !ctl) return;
+      var off = _zoomV.copy(cam.position).sub(ctl.target), len = off.length(); if (len < 1e-4) return;
+      var fit = (S.fitRef && S.fitRef > 0) ? S.fitRef : len;
+      var p = (typeof v4CampPreset === 'function') ? v4CampPreset() : null;
+      var b = (typeof V4ZELDA !== 'undefined' && V4ZELDA) ? (V4ZELDA.blend || 0) : 0;
+      var want = fit * (1 + ((p && p.dist ? p.dist : 1) - 1) * b);
+      want = Math.max(ctl.minDistance, Math.min(ctl.maxDistance, want));
+      var diff = want - len; if (Math.abs(diff) < 0.05) return;
+      var k = 1 - Math.exp(-Math.max(0, Math.min(0.05, dt || 0.016)) * 0.9);
+      off.setLength(len + diff * k); cam.position.copy(ctl.target).add(off);
+    } catch (e) {}
+  }
   function zoomBy(f){
+    v4CamUserTouch();
     if (!S.controls || !S.camera) return false;
     var t = S.controls.target;
     var off = _zoomV.copy(S.camera.position).sub(t);
@@ -131,7 +161,7 @@
         var d = Number(e.deltaY) || 0;
         if (e.deltaMode === 1) d *= 16; else if (e.deltaMode === 2) d *= 400;
         d = Math.max(-120, Math.min(120, d));
-        try { if (V4CUT.active) v4CutHandToUser(); else v4CutUserTouched(); } catch (eCT) {}
+        try { v4CamUserTouch(); if (V4CUT.active) v4CutHandToUser(); else v4CutUserTouched(); } catch (eCT) {}
         var z = S.wheelZ || (S.wheelZ = { target: 0, on: false });
         if (!z.on){ z.target = S.camera.position.distanceTo(S.controls.target); z.on = true; }
         var f = Math.exp(d * (e.ctrlKey ? 0.006 : 0.0018));
@@ -230,7 +260,7 @@
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (OP && (OP.drag || (OP.on && OP.pressKey))) return;       // 운영자 소품 끌기 중에는 회전 금지
       CAMROT.pts = (CAMROT.pts || 0) + 1;
-      try { if (CAMROT.pts > 1){ if (V4CUT.active) v4CutHandToUser(); else v4CutUserTouched(); } else if (V4CUT.active) v4CutUserRelease(); } catch (eCP) {}
+      try { v4CamUserTouch(); if (CAMROT.pts > 1){ if (V4CUT.active) v4CutHandToUser(); else v4CutUserTouched(); } else if (V4CUT.active) v4CutUserRelease(); } catch (eCP) {}
       if (CAMROT.pts === 1){
         CAMROT.pid = e.pointerId; var _lp0 = v4LocalPt(e.clientX, e.clientY); CAMROT.x0 = _lp0.x; CAMROT.y0 = _lp0.y;
         CAMROT.baseDelta = CAMROT.delta; CAMROT.baseDphi = CAMROT.dphi; CAMROT.dragging = false; CAMROT.axis = null;
@@ -243,7 +273,7 @@
       if (V52.camT){ var _lpT = v4LocalPt(e.clientX, e.clientY); CAMROT.x0 = _lpT.x; CAMROT.y0 = _lpT.y; CAMROT.baseDelta = CAMROT.delta; CAMROT.baseDphi = CAMROT.dphi; return; }   // 12차 ④: 방 시점으로 바뀌는 0.8초 동안은 회전을 쉬고, 끝난 자리부터 이어 돌린다
       var _lp1 = v4LocalPt(e.clientX, e.clientY); var dx = _lp1.x - CAMROT.x0, dy = _lp1.y - CAMROT.y0;   // v4.20: 가로 전체화면(v4-land/port)에서도 세로와 동일한 한 벌 로직
       if (!CAMROT.dragging){
-        if (Math.hypot(dx, dy) > 5){ CAMROT.dragging = true; CAMROT.axis = 'free'; S.camDragging = true; S.cameraTween = null; try { v4CutUserTouched(); v4CutStop(); } catch (eCD) {} }
+        if (Math.hypot(dx, dy) > 5){ CAMROT.dragging = true; CAMROT.axis = 'free'; S.camDragging = true; S.cameraTween = null; try { v4CamUserTouch(); v4CutUserTouched(); v4CutStop(); } catch (eCD) {} }
         else return;
       }
       /* 일반·완전 자유 동일: 동시 사방팔방 (좌우 yaw 자유 · 위아래 pitch 4°~88°) — 차이는 손 뗀 뒤 마그네틱 복귀 여부만 */
@@ -512,6 +542,7 @@
     try { v4WheelZoomTick(dt); } catch (e3) {}
     try { v4CutTick(dt); } catch (e4) {}
     try { v4ZeldaTick(dt); } catch (e5) {}
+    try { v4CamDistMagnet(dt); } catch (e5m) {}
     try { S.controls.update(); } catch (e6) {}
     try { S.camera.updateMatrixWorld(true); S.camera.matrixWorldInverse.copy(S.camera.matrixWorld).invert(); } catch (e7) {}
   }

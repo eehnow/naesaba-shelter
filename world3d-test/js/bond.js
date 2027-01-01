@@ -189,7 +189,8 @@
       if (!_out || !_out.length) _out = G.routeOut(k, goal);
       _last = _out.length ? _out[_out.length - 1] : { x: k.doorX, z: k.doorZ };
       try { _tail = G.plan ? G.plan(_last.x, _last.z, goal.x, goal.z) : null; } catch (ePl) {}
-      path = (k.room52 ? [{ x: k.inX, z: k.inZ }, { x: k.doorX, z: k.doorZ }] : [{ x: k.cx, z: k.cz }, { x: k.inX, z: k.inZ }, { x: k.doorX, z: k.doorZ }]).concat(_out, k.room52 && _tail && _tail.length ? _tail : []);
+      var _step = (typeof v4KenDoorStep === 'function') ? v4KenDoorStep(k) : null;   // 문 밖 한 걸음 강제 경유 (벽 뚫고 나옴 방지)
+      path = (k.room52 ? [{ x: k.inX, z: k.inZ }, { x: k.doorX, z: k.doorZ }] : [{ x: k.cx, z: k.cz }, { x: k.inX, z: k.inZ }, { x: k.doorX, z: k.doorZ }]).concat(_step ? [_step] : [], _out, k.room52 && _tail && _tail.length ? _tail : []);
       (k.items || []).forEach(function(it){ if (it.name === r.name) b.item = it; });
     }
     d.bond = true; prep(d.type);
