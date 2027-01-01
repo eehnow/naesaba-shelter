@@ -83,20 +83,20 @@
      spin: peek = 살짝 돌렸다 손 떼면 복귀 / free = 돌린 그대로 / none = 고정 */
   function v4CampPresets(){ return [
     { id: 'animal',  name: '동숲',           span: 5.5, phi: 45, fov: 30, ty: 0.40, spin: 'peek' },
-    { id: 'genshin', name: '원신',           span: 2.8, phi: 74, fov: 50, ty: 0.60, spin: 'free', behind: true, follow: true, wall: true },
     { id: 'diablo',  name: '디아블로 이모탈', span: 9.0, phi: 38, fov: 32, ty: 0.38, spin: 'peek' },
-    { id: 'roblox',  name: '로블록스',       span: 3.8, phi: 68, fov: 70, ty: 0.55, spin: 'free', behind: true, wall: true }
+    { id: 'roblox',  name: '로블록스',       span: 3.8, phi: 68, fov: 70, ty: 0.55, spin: 'free', behind: true, wall: true },
+    { id: 'genshin', name: '원신',           span: 2.8, phi: 74, fov: 50, ty: 0.60, spin: 'free', behind: true, follow: true, wall: true }
   ]; }
   function v4CampInit(){
     if (V4ZELDA.campInit) return; V4ZELDA.campInit = 1;
-    var id = 'diablo';
+    var id = 'animal';
     try {
-      id = localStorage.getItem('naesaba-cam') || (localStorage.getItem('naesaba-v4-campreset7') === '1' ? 'roblox' : 'diablo');   // 예전에 고른 값 이어받기
+      id = localStorage.getItem('naesaba-cam') || (localStorage.getItem('naesaba-v4-campreset7') === '1' ? 'roblox' : 'animal');   // 예전에 고른 값 이어받기
     } catch (e) {}
-    var L = v4CampPresets(); V4ZELDA.preset = 2;
+    var L = v4CampPresets(); V4ZELDA.preset = 0;
     for (var i = 0; i < L.length; i++) if (L[i].id === id) V4ZELDA.preset = i;
   }
-  function v4CampPreset(){ v4CampInit(); var L = v4CampPresets(); return L[V4ZELDA.preset | 0] || L[2]; }
+  function v4CampPreset(){ v4CampInit(); var L = v4CampPresets(); return L[V4ZELDA.preset | 0] || L[0]; }
   function v4CamIndoor(){ return !!(typeof V52 !== 'undefined' && V52 && (V52.active || V52.kennel || V52.camT)); }
   function v4CamBaseTheta(){ return V4ZELDA.baseTheta != null ? V4ZELDA.baseTheta : camHomeTheta(); }
   function v4CamBasePhiDeg(){ return v4CampPreset().phi; }
