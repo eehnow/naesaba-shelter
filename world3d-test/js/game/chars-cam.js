@@ -312,7 +312,7 @@
     if (want >= cur * 0.97) return false;
     V4CUT.active = true; V4CUT.phase = 'in'; V4CUT.t = 0;
     V4CUT.from = cur; V4CUT.to = want; V4CUT.fromOut = cur;
-    V4CUT.holdT = strong ? 1.5 : 0.8;
+    V4CUT.holdT = strong ? 6.0 : 0.8;
     V4CUT.lastKind = kind || 'strong';
     V4CUT.coolUntil = pn + 15000;
     return true;
