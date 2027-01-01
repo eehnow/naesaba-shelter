@@ -189,7 +189,7 @@
       if (!_out || !_out.length) _out = G.routeOut(k, goal);
       _last = _out.length ? _out[_out.length - 1] : { x: k.doorX, z: k.doorZ };
       try { _tail = G.plan ? G.plan(_last.x, _last.z, goal.x, goal.z) : null; } catch (ePl) {}
-      path = (k.room52 ? [{ x: k.inX, z: k.inZ }, { x: k.doorX, z: k.doorZ }] : [{ x: k.cx, z: k.cz }, { x: k.inX, z: k.inZ }, { x: k.doorX, z: k.doorZ }]).concat(_out, _tail && _tail.length ? _tail : []);
+      path = (k.room52 ? [{ x: k.inX, z: k.inZ }, { x: k.doorX, z: k.doorZ }] : [{ x: k.cx, z: k.cz }, { x: k.inX, z: k.inZ }, { x: k.doorX, z: k.doorZ }]).concat(_out, k.room52 && _tail && _tail.length ? _tail : []);
       (k.items || []).forEach(function(it){ if (it.name === r.name) b.item = it; });
     }
     d.bond = true; prep(d.type);
@@ -238,6 +238,14 @@
     if (pet){ R.phase = R.phase === 'home' ? 'stay' : R.phase; R.until = Math.max(R.until, now + 11000); if (R.phase === 'come') R.phase = 'stay'; return; }   // 쓰다듬는 동안은 그쪽이 움직인다
     if (R.phase !== 'home' && (G.S.strolling || G.ESCORT.phase !== 'idle' || G.V52.active)){ goHome(); return; }
     if (R.phase === 'come'){
+      if (R.k && !R.k.room52){
+        var _px = d.root.position.x, _pz = d.root.position.z;
+        if (!R.leftK && G.inCorridor && G.inCorridor(_px, _pz)) R.leftK = true;
+        if (R.leftK && !R.rerouted && G.inCorridor && !G.inCorridor(_px, _pz)){
+          R.rerouted = true; var _sp = spot(d.root.position);
+          if (_sp){ R.goal = _sp; R.path = leg(d.root.position, _sp); R.i = 0; R.re = 0; }
+        }
+      }
       if (R.t > 45){ goHome(); return; }
       var on = !move(dt); anim(d, on, dt); if (on) return;
       R.phase = 'stay'; R.until = now + 20000; R.chat = 0; R.t = 0; R.greet = false;
@@ -249,7 +257,12 @@
           if (pv.z < 1 && Math.abs(pv.x) < 0.8 && Math.abs(pv.y) < 0.8){ R.zoomed = true; if (G.zoom) G.zoom(); }
         } catch (eZv) {}
       }
-      if (!d.trick){ anim(d, false, dt); var q = turn(d, Math.atan2(h.x - d.root.position.x, h.z - d.root.position.z), dt); if (!R.greet && q < 0.25) hello(now); }
+      if (!d.trick){
+        anim(d, false, dt);
+        var _hy = Math.atan2(h.x - d.root.position.x, h.z - d.root.position.z);
+        if (G.S && G.S.camera){ var _cy = Math.atan2(G.S.camera.position.x - d.root.position.x, G.S.camera.position.z - d.root.position.z), _dy = ((_cy - _hy + Math.PI * 3) % (Math.PI * 2)) - Math.PI; _hy += Math.max(-0.7, Math.min(0.7, _dy)) * 0.62; }
+        var q = turn(d, _hy, dt); if (!R.greet && q < 0.25) hello(now);
+      }
       if (now > R.until && !d.trick || Math.hypot(h.x - d.root.position.x, h.z - d.root.position.z) > 2.2) goHome();
       return;
     }
