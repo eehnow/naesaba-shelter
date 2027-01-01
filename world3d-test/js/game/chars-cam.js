@@ -39,7 +39,7 @@
     /* v4: 세로(좁은 폭) 화면에서 운동장·건물·길·아이들이 여유 있게 보이도록 기본 거리를 1.3~1.4배로 */
     try {
       var ls = v4LayoutSize(), asp = (ls.w || 1) / (ls.h || 1);   // 13차 ③
-      if (asp < 0.9) d *= 1.02 + Math.min(0.16, (0.9 - asp) * 0.16);   // v4.11: 세로 390×844 → 약 1.09배 넓게 (여유 있는 기본 뷰 · 과한 크롭 0)
+      if (asp < 0.9) d *= 0.88;   // 모바일 세로: 기본 화면을 12% 더 가까이 (작은 화면에서 잘 보이게)
     } catch (e0) {}
     return d;
   }
@@ -320,7 +320,7 @@
     var cur = S.camera.position.distanceTo(S.controls.target);
     if (!(cur > 0.01)) return false;
     var fit = (S.fitRef && S.fitRef > 0) ? S.fitRef : cur;
-    var factor = kind === 'feed' ? 0.82 : kind === 'bond' ? 0.68 : (strong ? 0.70 : 0.85);
+    var factor = kind === 'feed' ? 0.74 : kind === 'bond' ? 0.56 : (strong ? 0.62 : 0.80);
     var want = Math.min(cur * 0.98, fit * factor);
     var lo = (S.controls.minDistance || 2.6), hi = (S.controls.maxDistance || 80);
     want = Math.max(lo, Math.min(hi, want));

@@ -61,7 +61,7 @@
     try { el.style.alignItems = ''; var txh = v4Dom('v4act-tx'); if (txh) txh.style.textAlign = ''; var rwh = v4Dom('v4act-row'); if (rwh) rwh.style.justifyContent = ''; } catch (eRs) {}
     clearTimeout(V4ACT.hideT); V4ACT.hideT = setTimeout(function(){ if (!V4ACT.on) el.hidden = true; }, 220);
   }
-  function v4ActTap(i){ var b = V4ACT.on && V4ACT.btns[i]; if (!b) return; v4ActHide(); b[1](); }
+  function v4ActTap(i){ var b = V4ACT.on && V4ACT.btns[i]; if (!b) return; if (!document.body.classList.contains('v4-bond-act')) v4ActHide(); b[1](); }
   function v4ActTick(){ if (!V4ACT.on) return; v4ActRow(); if (typeof V4ACT.text !== 'function') return; var t = v4ActSay(); if (t && V4ACT.shown !== t) v4ActPaint(t); }
   function v4With(n){ n = v4NameSay(n); return n + (v4HasBatchim(n) ? '이랑' : '랑'); }   // 벅스랑 · 콩콩이랑
   function v4SeedAct(text){
