@@ -26,6 +26,7 @@
       walk: 0.55, tap: 0.64, jog: 1.42,
       accel: 4.0, decel: 7.0,
       maxYawWalk: 3.6, maxYawRun: 5.0, maxYawWork: 1.8,
+      maxYawStick: 20.0, accelStick: 16.0,   // 조이스틱 = 누른 쪽으로 바로 돌고 바로 출발
       idleEnter: 0.08, walkEnter: 0.16, runEnter: 1.05, runExit: 0.85,
       hold: 0.22, stop: 0.02, R: 0.24, basisYawRate: 3.2
     },
@@ -43,7 +44,7 @@
       yawK: 8, turnMin: 0.35, fwdMin: 0.25,  // 회전 평활(1/s) · 크게 돌 때/사람보다 앞섰을 때 남기는 속도 비율
       space: 0.42, spaceK: 6,                // 사람과 이보다 가까우면 비켜서는 거리 · 세기(1/s)
       restIn: 0.05, restOut: 0.14 },         // 사람이 멈췄을 때 쉬기 시작/다시 움직이기 거리(히스테리시스)
-    leash: { anchorK: 10, dead: 0.01, k: 12, vMax: 1.0, hard: 0.35 },   // 8차: 손 앵커 평활(1/s) · 데드존 · 당김 감쇠(1/s) · 당김 최대속도(wu/s) · 절대 상한 여유(0.60+0.35)
+    leash: { anchorK: 10, dead: 0.01, k: 12, vMax: 1.0, hard: 0.02 },   // 8차: 손 앵커 평활(1/s) · 데드존 · 당김 감쇠(1/s) · 당김 최대속도(wu/s) · 절대 상한 여유(0.60+0.35)
     hold: { decel: 1.9, yaw: 1.5 },         // 산책 중 멈춤: 감속도(wu/s²) · 돌아보는 각속도(rad/s)
     stall: { t: 0.6, moved: 0.02, err: 0.35,   // 14차 ②: 이만큼(초) 동안 이만큼(wu)도 못 움직였는데 목표가 이보다 멀면 '끼임'
       check: 0.12, push: 0.03, stepLen: 0.09,  // 직선이 막혔는지 살피는 간격(초) · 충돌 보정이 이보다 크면 막힘 · 훑는 간격(wu)
@@ -161,6 +162,46 @@
     return [qx, qz];
   }
 
+  /* 목줄은 길이가 하나다: 아이가 걸리면 사람이 기다린다. 아이 쪽으로 가는 건 언제든 된다 */
+  function leashHold(a, px, pz, nx, nz, dt){
+    var want = Math.hypot(nx - px, nz - pz);
+    a.tautSpd = 0;
+    if (leash && leash.on && anchor && dog){
+      var cx = leash.bx - anchor.ox, cz = leash.bz - anchor.oz;   // 목줄이 닿는 원의 가운데
+      var lim = Math.max(leash.max, Math.hypot(px - cx, pz - cz)), far = Math.hypot(nx - cx, nz - cz);
+      if (far > lim + 1e-6){
+        var qx = cx + (nx - cx) / far * lim, qz = cz + (nz - cz) / far * lim;
+        var rr = collideAt(a, px, pz, qx, qz, CFG.human.R);
+        if (Math.hypot(rr[0] - qx, rr[1] - qz) > 0.02){ qx = px; qz = pz; }
+        a.tautSpd = want / dt; nx = qx; nz = qz;
+      }
+    }
+    var held = a.tautSpd > 0.1 && Math.hypot(nx - px, nz - pz) < want * 0.6;
+    a.tautT = held ? (a.tautT || 0) + dt : Math.max(0, (a.tautT || 0) - 2 * dt);
+    return [nx, nz];
+  }
+  /* 걸린 아이 풀기: 잠깐 기다려도 안 풀리면 돌아서 곁으로 오고, 그래도 안 되면 살짝 빠져나온다 (영영 걸림 0) */
+  function comeStep(a, dt){
+    if (!leash || !anchor || !human){ a.caughtT = 0; a.coming = false; return null; }
+    if (a.extra && a.extra.trick){ a.caughtT = 0; a.coming = false; return null; }   // 볼일·재롱 중에는 사람이 기다린다
+    var p = a.root.position, px = p.x, pz = p.z, hp = human.root.position;
+    var D = Math.hypot(hp.x - px, hp.z - pz), over = Math.hypot(leash.bx - anchor.x, leash.bz - anchor.z) - leash.max;
+    var caught = (human.tautT || 0) > 0.4 || over > 0.08;
+    a.caughtT = caught || a.coming ? (a.caughtT || 0) + dt : Math.max(0, (a.caughtT || 0) - 2 * dt);
+    if (a.coming && D < 0.5){ a.coming = false; a.caughtT = 0; human.tautT = 0; }
+    else if (a.caughtT > 0.8) a.coming = true;
+    if (!a.coming) return null;
+    var slip = a.caughtT > 2.5, tx = hp.x, tz = hp.z;
+    if (!slip && lineBlocked(px, pz, tx, tz)){ var v = pickVia(a, px, pz, false); if (v && v.pts.length){ var q = v.pts[0]; if (Math.hypot(q.x - px, q.z - pz) < 0.1 && v.pts[1]) q = v.pts[1]; tx = q.x; tz = q.z; } }
+    var dx = tx - px, dz = tz - pz, l = Math.hypot(dx, dz), step = Math.min(l, 0.9 * dt);
+    var nx = px, nz = pz, yaw = a.root.rotation.y;
+    if (l > 1e-4){ nx = px + dx / l * step; nz = pz + dz / l * step; yaw = approachYaw(yaw, Math.atan2(dx, dz), CFG.dog.maxYawWalk, dt); }
+    if (!slip){ var rr = collideAt(a, px, pz, nx, nz, CFG.dog.R); nx = rr[0]; nz = rr[1]; }
+    if (riverHit(nx, nz)){ nx = px; nz = pz; }
+    a.speed = Math.hypot(nx - px, nz - pz) / dt; a.maxYawApplied = CFG.dog.maxYawWalk;
+    return { x: nx, z: nz, yaw: yaw, y: hooks.groundY ? hooks.groundY('dog') : null };
+  }
+
   /* ── 하드 클램프: 봉선포천(하천) ── */
   function riverHit(x, z){
     if (!hooks.riverHit) return false;
@@ -223,6 +264,7 @@
     var px = p.x, pz = p.z, pyaw = a.root.rotation.y;
     /* 목줄 한계(0.60 wu): 손 ↔ 목 거리가 넘으면 사람 쪽으로 당긴다 — 구 v35UpdateLeash 의 직접 쓰기를 여기로 옮김 */
     if (a.kind === 'dog' && leash && leash.on && anchor){ var lp = leashPull(a, px, pz, nx, nz, nyaw, dt); nx = lp[0]; nz = lp[1]; }
+    if (a.kind === 'human'){ var lh = leashHold(a, px, pz, nx, nz, dt); nx = lh[0]; nz = lh[1]; }
     p.x = nx; p.z = nz;
     if (y != null) p.y = y;
     a.root.rotation.y = nyaw;
@@ -395,7 +437,9 @@
     var maxY = (a.speed > 0.95) ? sp.maxYawRun : sp.maxYawWalk;
     var wantYaw = dist > 1e-6 ? Math.atan2(dx, dz) : yaw;
     var yawErr = Math.abs(wrapPi(wantYaw - yaw));
-    if (dist > 1e-4 && yawErr > 0.005) yaw = approachYaw(yaw, wantYaw, maxY, dt);
+    var turn = maxY;
+    if (t.quick){ maxY = sp.maxYawStick; turn = Math.min(maxY, yawErr * 20 + 2); }   // 끝은 부드럽게
+    if (dist > 1e-4 && yawErr > 0.005) yaw = approachYaw(yaw, wantYaw, turn, dt);
     yawErr = Math.abs(wrapPi(wantYaw - yaw));
     /* 등지고 있으면(yawErr > 2.1) 제자리 선회 우선 → 뒷걸음(문워크) 0. cos² 로 앞을 볼수록 가속 */
     var face = Math.cos(yawErr);
@@ -403,7 +447,7 @@
     if (yawErr > 2.1) face = 0;
     var want = t.want || 0;
     var targetSpd = (dist > 1e-4) ? want * face * face : 0;
-    a.speed = clamp(a.speed + clamp(targetSpd - a.speed, -sp.decel * dt, sp.accel * dt), 0, 10);
+    a.speed = clamp(a.speed + clamp(targetSpd - a.speed, -sp.decel * dt, (t.quick ? sp.accelStick : sp.accel) * dt), 0, 10);
     var step = (face > 0.001) ? Math.min(dist, a.speed * dt) : 0;
     var nx = px, nz = pz;
     if (dist > 1e-6 && step > 0){ nx = px + dx / dist * step; nz = pz + dz / dist * step; }
@@ -451,6 +495,7 @@
     var p = a.root.position, px = p.x, pz = p.z;
     var dx = t.tx - px, dz = t.tz - pz, dist = Math.hypot(dx, dz);
     var speed = t.speed || 0.62;
+    if (human && human.tautSpd) speed = Math.max(speed, Math.min(1.5, human.tautSpd * 1.1));
     var step = Math.min(dist, speed * dt);
     var nx = px, nz = pz;
     if (dist > 1e-6 && step > 0){ nx = px + dx / dist * step; nz = pz + dz / dist * step; }
@@ -612,7 +657,7 @@
        원하는 속도 = 사람 속도(진행 방향) + 슬롯 오차 × gain → 슬롯에 닿으면 사람과 같은 속도·방향이 되어
        몇 mm 짜리 오차 방향으로 머리가 홱홱 돌지 않는다 */
     var dx = tx - px, dz = tz - pz, err = Math.hypot(dx, dz);
-    var lead = human.frameSpd || 0, still = lead < 0.1;
+    var lead = Math.max(human.frameSpd || 0, human.tautSpd || 0), still = lead < 0.1;   // 사람이 기다리는 중이면 가려던 속도로 따라잡는다
     var vx = ux * lead + dx * hl.gain, vz = uz * lead + dz * hl.gain;
     if (!still){   // 사람보다 앞섰으면 되돌아가지 말고 천천히 걸으며 기다린다
       var fw = vx * ux + vz * uz, fwLow = lead * hl.fwdMin;
@@ -674,7 +719,8 @@
     while (a.stack.length && topOf(a).done) a.stack.pop();
     var t = topOf(a);
     a.pushFrame = false;
-    var out;
+    var out = a.kind === 'dog' ? comeStep(a, dt) : null;
+    if (out){ commit(a, out.x, out.z, out.yaw, out.y, dt); return; }
     if (!t) out = idleStep(a, dt, false);
     else if (t.id === 'stroll') out = strollStep(a, t, dt);
     else if (t.id === 'tap') out = tapStep(a, t, dt);
@@ -730,10 +776,10 @@
     var t = topOf(human);
     if (t && t.id === 'tap'){
       if (Math.hypot(opts.tx - t.tx, opts.tz - t.tz) > 0.05) human.face = null;
-      t.tx = opts.tx; t.tz = opts.tz; t.want = opts.want; t.free = !!opts.free; t.R = opts.R;
+      t.tx = opts.tx; t.tz = opts.tz; t.want = opts.want; t.free = !!opts.free; t.R = opts.R; t.quick = !!opts.quick;
       return;
     }
-    var want = { id: 'tap', tx: opts.tx, tz: opts.tz, want: opts.want, free: !!opts.free, R: opts.R };
+    var want = { id: 'tap', tx: opts.tx, tz: opts.tz, want: opts.want, free: !!opts.free, R: opts.R, quick: !!opts.quick };
     if (opts.underStroll && t && t.id === 'stroll'){ human.stack.push(want); human.face = null; return; }
     if (opts.underStroll && t && (t.id === 'work' || t.id === 'hold')){ replaceTopOf(human, want); human.face = null; return; }   // 작업 취소 → 탭 이동
     human.stack.length = 0; human.stack.push(want); human.face = null;
@@ -812,7 +858,7 @@
   function actName(){ var d = topOf(dog); return (d && d.id === 'act' && !d.done) ? d.name : null; }
 
   /* ── 산책 구역 추첨 ── */
-  var ROUTE_W = { gate: 0.80, yard: 0.10, shelter: 0.05, field: 0.05 };
+  var ROUTE_W = { gate: 0.93, yard: 0.04, shelter: 0.01, field: 0.02 };
   function pickZone(r){
     if (r == null) r = Math.random();
     var acc = 0, last = 'yard';

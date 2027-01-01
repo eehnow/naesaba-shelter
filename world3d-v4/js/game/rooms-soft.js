@@ -37,16 +37,80 @@
     var f = V4DOORF.force;
     return !!(f && d && d.tag && d.tag === f.tag && performance.now() < f.until);
   }
+  function v4ComerAt(d){   // 마중 나오는(돌아가는) 아이가 이 문 가까이에 있고 그 아이 칸의 문이면 그 자리
+    var c = window.V4BOND && V4BOND.comer && V4BOND.comer(); if (!c || !c.id || !d || !d.tag) return null;
+    var id = String(c.id), t = d.tag;
+    if (t !== 'kennel:' + id && t !== 'room:' + id && t !== 'room:' + id.replace(/^R-B11.*/, 'R-B11')) return null;
+    var x = d.hx != null ? d.hx : (d.ax + d.bx) / 2, z = d.hz != null ? d.hz : (d.az + d.bz) / 2;
+    return Math.hypot(c.root.position.x - x, c.root.position.z - z) < 1.1 ? c.root.position : null;
+  }
+  function v4WallBetween(ax, az, bx, bz){   // 두 자리 사이에 벽·울타리가 있나
+    var s = COLL.segs; for (var i = 0; i < s.length; i++) if (segCross(ax, az, bx, bz, s[i].ax, s[i].az, s[i].bx, s[i].bz)) return true;
+    return false;
+  }
+  function v4Bodies(dt){   // 강아지끼리·사람과 겹치면 강아지가 살짝 비켜선다. 사람은 절대 안 밀린다 (갇힘 0)
+    if (!S.human) return;
+    var H = S.human.root.position, V = v4Bodies.v || (v4Bodies.v = { x: H.x, z: H.z, dx: 0, dz: 0 });
+    var vx = H.x - V.x, vz = H.z - V.z, vl = Math.hypot(vx, vz); V.x = H.x; V.z = H.z;
+    V.dx = vl > 0.002 ? vx / vl : 0; V.dz = vl > 0.002 ? vz / vl : 0;
+    var comer = window.V4BOND && V4BOND.comer && V4BOND.comer();
+    var esc = ESCORT.phase !== 'idle' && ESCORT.guest ? ESCORT.guest.root : null, pet = V4PET.cur && V4PET.cur.d;
+    var fixed = [{ p: H, r: 0.14, me: true }], move = [];
+    if (S.dog && S.dog.root.visible) fixed.push({ p: S.dog.root.position, r: 0.13 });
+    if (esc && esc.visible) fixed.push({ p: esc.position, r: 0.14 });
+    ROSTER.npcs.forEach(function(n){
+      if (!n.model || !n.root.visible || n.root === esc || (S.dog && n.root === S.dog.root)) return;
+      var r = Math.max(0.11, Math.min(0.18, (n.height || 0.45) * 0.32));
+      var come = comer && comer.root === n.root;
+      if (n === pet || n.trick || (come && comer.moving)) fixed.push({ p: n.root.position, r: r });
+      else move.push({ p: n.root.position, r: r, come: come });
+    });
+    function shift(a, sx, sz){   // 벽 너머로는 밀지 않는다
+      var x = a.p.x, z = a.p.z, q = collideMove(x, z, x + sx, z + sz, 0.14);
+      if (Math.hypot(q[0] - x, q[1] - z) > 0.08 || v4WallBetween(x, z, q[0], q[1])) return;
+      a.p.x = q[0]; a.p.z = q[1];
+    }
+    function apart(a, b, rate, share){
+      var dx = a.p.x - b.p.x, dz = a.p.z - b.p.z, d = Math.hypot(dx, dz), over = a.r + b.r - d;
+      if (over <= 0.005) return;
+      if (d < 1e-4){ dx = 1; dz = 0; d = 1; }
+      dx /= d; dz /= d;
+      if (b.me && (V.dx || V.dz) && dx * V.dx + dz * V.dz > 0.6){   // 사람이 정면으로 오면 옆으로 비켜선다
+        var side = (dx * -V.dz + dz * V.dx) >= 0 ? 1 : -1; dx += -V.dz * side; dz += V.dx * side; d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
+      }
+      var st = Math.min(over * share, rate * dt);
+      shift(a, dx * st, dz * st);
+    }
+    for (var i = 0; i < move.length; i++){
+      var a = move[i];
+      for (var j = 0; j < fixed.length; j++) apart(a, fixed[j], 1.6, 1);
+      for (var k = i + 1; k < move.length; k++){ apart(a, move[k], 0.5, 0.5); apart(move[k], a, 0.5, 0.5); }
+      if (a.come) continue;
+      var x = a.p.x, z = a.p.z, q = collideMove(x, z, x, z, 0.14), ex = q[0] - x, ez = q[1] - z, el = Math.hypot(ex, ez);
+      if (el > 0.002 && el < 0.14){ var m = Math.min(1, 0.3 * dt / el); a.p.x += ex * m; a.p.z += ez * m; }   // 벽에 몸이 박혀 있으면 천천히 빠져나온다
+    }
+  }
+  function v4RoomDoorNear(d){   // 네 방 문: 사람에게 가장 가까운 문 하나만, 가까이 왔을 때 열린다
+    if (!S.human) return false;
+    var H = S.human.root.position, best = null, bd = 1e9;
+    DOORS.forEach(function(o){
+      if (!o.ready || !o.tag || o.tag.indexOf('room:') !== 0 || V52.order.indexOf(o.tag.slice(5)) < 0) return;
+      var m = Math.hypot(H.x - o.hx, H.z - o.hz); if (m < bd){ bd = m; best = o; }
+    });
+    return best === d && bd <= d.r + (d.target ? DOOR_AUTO.closePad : 0);
+  }
   function v4DoorAllowed(d){
     if (!V4DOORF.on) return true;
     if (!d || d.gate) return true;
     if (v4DoorForced(d)) return true;                  // 5차 패치: 직접 탭해서 들어가 본 그 견사 문 1개
+    if (v4ComerAt(d)) return true;                     // 마중 나오는 아이의 자기 칸 문: 닫힌 문을 뚫고 나오지 않게
     var esc = (typeof ESCORT !== 'undefined') && ESCORT && ESCORT.phase && ESCORT.phase !== 'idle';
     var st = !!(S && S.strolling);
     var tag = d.tag || '';
     var cell = tag.indexOf('kennel:') === 0 || tag.indexOf('room:') === 0;
     var corr = tag.indexOf('corr:') === 0, ow = V4DOORF.out;
     if (!esc && !st && corr && ow && ow.side && S.tapActive && S.tapRoute === ow.route && tag !== 'corr:' + ow.side) return false;   // 9차 ⑧: 데려다주고 혼자 걸어 나오는 길
+    if ((!esc || ESCORT.phase === 'stroll') && tag.indexOf('room:') === 0 && V52.order.indexOf(tag.slice(5)) >= 0) return v4RoomDoorNear(d);
     if (!esc && !st) return !cell;                     // 5차 패치: 견사·방 문은 평소에도 닫힘 · 이름 없는 통로 문만 근접 자동문
     var wantSide = (typeof ESCORT !== 'undefined' && ESCORT) ? v4SideOf(ESCORT.k) : '';
     if (wantSide && corr && tag !== 'corr:' + wantSide) return false;   // 9차 ⑧: 반대쪽 통로 문은 경로·손님 위치와 무관하게 닫힘

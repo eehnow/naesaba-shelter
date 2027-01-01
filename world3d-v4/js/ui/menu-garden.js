@@ -46,8 +46,11 @@
     L.forEach(function(b, i){ var st = b[2] ? b[2]() : '', e = row.children[i]; e.classList.toggle('on', st === 'on'); e.disabled = st === 'off'; });
   }
   function v4ActTimer(ms){ clearTimeout(V4ACT.timer); V4ACT.timer = setTimeout(function(){ if (V4ACT.keep && V4ACT.keep()) v4ActTimer(1500); else v4ActHide(); }, ms); }
+  function v4ActAlign(el, v){ el.style.alignItems = v; var t = v4Dom('v4act-tx'); if (t) t.style.textAlign = v; var r = v4Dom('v4act-row'); if (r) r.style.justifyContent = v; }
   function v4ActShow(text, btns, ms, keep){
     var el = v4Dom('v4act'); if (!el || V4.chatOpen || v4ToastBlocked()) return false;
+    clearTimeout(V4ACT.hideT); V4ACT.hideT = 0;
+    if (!document.body.classList.contains('v4-walk-act') && !document.body.classList.contains('v4-bond-act')) v4ActAlign(el, '');
     V4ACT.on = true; V4ACT.text = text; V4ACT.src = btns || []; V4ACT.key = null; V4ACT.keep = keep || null;
     v4ActPaint(v4ActSay());
     el.hidden = false; v4ActRow(); void el.offsetWidth; el.classList.add('on'); document.body.classList.add('v4-act-on');
@@ -56,10 +59,12 @@
   }
   function v4ActHide(){
     var el = v4Dom('v4act'); if (!el || !V4ACT.on) return;
-    clearTimeout(V4ACT.timer); V4ACT.on = false; V4ACT.text = null; el.classList.remove('on'); document.body.classList.remove('v4-act-on');
-    V4ACT.timer = setTimeout(function(){ el.hidden = true; }, 220);
+    var bc = document.body.classList, mid = el.style.alignItems === 'center' || bc.contains('v4-walk-act') || bc.contains('v4-bond-act');
+    clearTimeout(V4ACT.timer); V4ACT.on = false; V4ACT.text = null; el.classList.remove('on'); document.body.classList.remove('v4-act-on'); try { document.body.classList.remove('v4-bond-act'); document.body.classList.remove('v4-walk-act'); } catch (eBc) {}
+    v4ActAlign(el, mid ? 'center' : '');   // 사라지는 동안에는 있던 자리 그대로 (옆으로 튀지 않게)
+    clearTimeout(V4ACT.hideT); V4ACT.hideT = setTimeout(function(){ if (!V4ACT.on){ el.hidden = true; v4ActAlign(el, ''); } }, 220);
   }
-  function v4ActTap(i){ var b = V4ACT.on && V4ACT.btns[i]; if (!b) return; v4ActHide(); b[1](); }
+  function v4ActTap(i){ var b = V4ACT.on && V4ACT.btns[i]; if (!b) return; if (!document.body.classList.contains('v4-bond-act')) v4ActHide(); b[1](); }
   function v4ActTick(){ if (!V4ACT.on) return; v4ActRow(); if (typeof V4ACT.text !== 'function') return; var t = v4ActSay(); if (t && V4ACT.shown !== t) v4ActPaint(t); }
   function v4With(n){ n = v4NameSay(n); return n + (v4HasBatchim(n) ? '이랑' : '랑'); }   // 벅스랑 · 콩콩이랑
   function v4SeedAct(text){
@@ -99,9 +104,9 @@
       add('앉아', 'rest', function(){ if (V4PET.cur) v4PetEnd(true); if (V4DETOUR.active) v4DetourResume(); v4StrollActEnd(); if (v4StrollAct('rest')) V4STR.actLast = 'rest'; });
     }
     if (po && !(v4WalkActive() && v4KenAt(po.x, po.z, 0))) add('똥치우기', 'poop', function(){ v4PoopGo(); if (V4.toastKey === 'poopgo') v4HideToast(); });   // 말로 '똥 치워줘' 와 같은 길
-    L.push(['아이 직접 정하기', function(){ v4PickOpen(); }]);
     return L;
   }
   function v4WalkAct(text){
+    try { document.body.classList.add('v4-walk-act'); } catch (eW) {}
     return v4ActShow(text || v4WalkSay, v4WalkBtns, 0, function(){ return S.strolling && /^(pet|treat|poop)$/.test(v4WalkDoing()); });
   }

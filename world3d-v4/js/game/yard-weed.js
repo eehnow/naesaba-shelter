@@ -92,9 +92,12 @@
     });
     return best;
   }
-  function v4WeedTap(w){   // 풀을 톡 → 바로 안내 (운영자의 두 번 톡 회전은 v4PropTap 이 먼저 본다)
+  function v4WeedTap(w){   // 풀을 톡 → 안내 표시 + 바로 그 풀 쪽으로 달려간다 (피로도 이동 규칙 그대로)
     if (w.pr) return v4PropTap(w.pr.key);
-    return v4WeedAsk(w);
+    if (v4FeedIsOpen()) return true;
+    v4WeedAsk(w);
+    try { if (v4WeedUp(w)) v4WeedGo(w); } catch (e) {}
+    return true;
   }
   function v4WeedAsk(w){ if (!v4FeedIsOpen()) v4ToastNow('잡초 뽑기 ›', function(){ v4WeedGo(w); }, 4000, 'weed:' + w.id); return true; }
   function v4WeedGo(w){   // 안내를 톡 → 바로 그 풀을 뽑으러
@@ -118,6 +121,7 @@
     if (!w || w.pulled) return;
     if (!S._arriving && v4ActionBusy()) return;   // v4.16 (48번): 산책·동행·이동·다른 동작 중에는 딴짓 금지
     if (MOVE_ON && !v4WorkBegin('weed:' + w.id, V4PULL_T + v4WorkTurn(w), function(){ v37WeedDone(w); })) return;   // 뽑히는 순간 1회 지급
+    try { v4CutStart('light'); } catch (eCwd) {}
     if (S.human) mvFaceTo(w.x, w.z);   // 1단계 코어: Movement 작업 응시
     try { v36PlayTool('weed', w, 1.55); } catch (eT) {}
     if (!MOVE_ON) v37WeedDone(w);

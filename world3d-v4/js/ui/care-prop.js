@@ -97,44 +97,100 @@
       if (MOVE_ON){ try { Movement.teleport('human', o.x, o.z, H.root.rotation.y); } catch (eMvSe) {} }
     }
   }
+  function v4PropPickAnimals(x, z, maxD, count){
+    var list = ((ROSTER && ROSTER.npcs) || []).concat(ESCORT && ESCORT.guest ? [ESCORT.guest] : []).filter(function(d){
+      if (!d || !d.model || !d.root || !d.root.parent || d.inside) return false;
+      return Math.hypot(d.root.position.x - x, d.root.position.z - z) <= (maxD || 5.5);
+    });
+    list.sort(function(a, b){ return Math.hypot(a.root.position.x - x, a.root.position.z - z) - Math.hypot(b.root.position.x - x, b.root.position.z - z); });
+    return list.slice(0, count || 1);
+  }
+  function v4PropAnimalCall(d, pr, actName, holdMs){
+    if (!d || !d.root || !pr) return false;
+    for (var i = V4PC.list.length - 1; i >= 0; i--) if (V4PC.list[i].d === d) V4PC.list.splice(i, 1);
+    var tx = pr.x, tz = pr.z, ty = 0.02;
+    if (v4PropBase(pr.key) === 'prop_donut_bed'){ ty = 0.05; }
+    else if (v4PropBase(pr.key) === 'prop_wood_bench'){
+      var seat = v4SeatOf(pr.mesh); ty = ((seat && seat.top) || 0.26) + (pr.mesh.position.y || 0);
+      tx = pr.x; tz = pr.z;
+      if (S.human && V4_SIT.active){ var r = pr.mesh.rotation.y; tx += Math.cos(r) * 0.32; tz -= Math.sin(r) * 0.32; }
+    }
+    V4PC.list.push({ d: d, x: tx, z: tz, y: ty, act: actName || 'loaf', hold: holdMs || 9000, phase: 'go', nextAct: 0, replayAt: 0, started: performance.now() });
+    d.tgt = null; d.waitU = 999999;
+    return true;
+  }
+  function v4PropCallTick(dt, now){
+    if (!V4PC.list.length) return;
+    var step = Math.max(0, Math.min(0.1, dt || 0.016)) * 1.35;
+    for (var i = V4PC.list.length - 1; i >= 0; i--){
+      var c = V4PC.list[i], d = c.d;
+      if (!d || !d.root || !d.root.parent){ V4PC.list.splice(i, 1); continue; }
+      if (now - c.started > (c.hold || 9000) + 15000){ d.waitU = 1200; V4PC.list.splice(i, 1); continue; }
+      if (c.phase === 'go'){
+        d.waitU = 999999;
+        var dx = c.x - d.root.position.x, dz = c.z - d.root.position.z, dd = Math.hypot(dx, dz);
+        if (dd < 0.06){
+          d.root.position.x = c.x; d.root.position.z = c.z; d.root.position.y = c.y;
+          c.phase = 'do'; c.nextAct = now + c.hold;
+          try { v4ReactPlay(d, c.act, (V4REACTS[c.act] && V4REACTS[c.act].dur) || 2.4); } catch (eR) {}
+          c.replayAt = now + (((V4REACTS[c.act] && V4REACTS[c.act].dur) || 2.4) * 1000) + 150;
+          continue;
+        }
+        var st = Math.min(dd, step);
+        d.root.position.x += dx / dd * st; d.root.position.z += dz / dd * st;
+        var yaw = Math.atan2(dx, dz), diff = ((yaw - d.root.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        d.root.rotation.y += diff * Math.min(1, 8 * (dt || 0.016));
+        if (d.actions && d.actions.Walk && d.cur !== d.actions.Walk){ try { if (d.cur) d.cur.fadeOut(0.15); d.cur = d.actions.Walk; d.cur.reset().fadeIn(0.15).play(); } catch (eW) {} }
+        continue;
+      }
+      d.waitU = 999999; d.root.position.x = c.x; d.root.position.z = c.z; d.root.position.y = c.y;
+      if (now >= c.nextAct){ V4PC.list.splice(i, 1); d.waitU = 1400; d.tgt = null; d.root.position.y = 0; try { if (d.actions && d.actions.Idle && d.cur !== d.actions.Idle){ if (d.cur) d.cur.fadeOut(0.2); d.cur = d.actions.Idle; d.cur.reset().fadeIn(0.2).play(); } } catch (eI) {} continue; }
+      if (now >= c.replayAt && now < c.nextAct - 400){ var dur = ((V4REACTS[c.act] && V4REACTS[c.act].dur) || 2.4); try { v4ReactPlay(d, c.act, dur); } catch (eR2) {} c.replayAt = now + dur * 1000 + 150; }
+    }
+  }
   function v4PropInteract(key, silent){
     var pr = OP.props[key]; if (!pr || pr.stored || pr.deleted) return false;
     var act = V4_PROP_ACT[v4PropBase(key)]; if (!act) return false;
-    v4EscortCancelEarly('prop');   // 14차 ①
+    v4EscortCancelEarly('prop');
     var x = pr.x, z = pr.z;
-    var nm = (v37PropName ? v37PropName(key) : key);
     if (act.kind === 'sit'){
       if (S.human){
         try { S.tapActive = false; S.tapTarget = null; } catch (e0) {}
-        var _sat = v4SitOn(pr);   // 9차 ⑨: 좌판 높이·정면·자세 전부 실측
-        if (MOVE_ON){ try { Movement.teleport('human', S.human.root.position.x, S.human.root.position.z, S.human.root.rotation.y); } catch (eMvSit) {} }   // 1단계 코어: 앉기 장면전환 기준선 동기화
+        v4SitOn(pr);
+        if (MOVE_ON){ try { Movement.teleport('human', S.human.root.position.x, S.human.root.position.z, S.human.root.rotation.y); } catch (eMvSit) {} }
         try { showBubble('human', '아~ 편하다', 1800, 'happy'); } catch (e2) {}
       }
-      v4Toast(nm + (_sat ? '에 앉아 잠시 쉬어요' : ' 앞에서 잠시 쉬어요'), null, 2400, 'propact');
+      var listB = v4PropPickAnimals(x, z, 5.5, 1);
+      if (listB.length) v4PropAnimalCall(listB[0], pr, 'sit', 9000);
       try { v4Sfx('click'); } catch (eS) {}
       return true;
     }
-    if (act.kind === 'rest' || act.kind === 'cat'){
-      var cat = v4NearestAnimal(x, z, true, 3.4) || v4NearestAnimal(x, z, false, 3.0);
-      if (cat){ var rx = (act.kind === 'cat') ? 'pounce' : 'loaf'; v4ReactPlay(cat, cat.kind === 'cat' ? rx : 'stretch', 2.2); v4Toast((cat.name || '아이') + (act.kind === 'cat' ? '가 캣타워 근처에서 신나게 놀아요' : '가 방석에서 몽글몽글 쉬어요'), null, 2400, 'propact'); }
-      else v4Toast(nm + ' 앞이 조용해요 — 가까이 오면 아이들이 쉬러 와요', null, 2200, 'propact');
+    if (act.kind === 'rest'){
+      var listR = v4PropPickAnimals(x, z, 5.5, 2);
+      if (!listR.length) listR = v4PropPickAnimals(x, z, 99, 1);
+      listR.forEach(function(d, i){ setTimeout(function(){ v4PropAnimalCall(d, pr, 'loaf', 9000); }, i * 250); });
+      return true;
+    }
+    if (act.kind === 'cat'){
+      var listC = v4PropPickAnimals(x, z, 5.5, 1);
+      if (listC.length) v4PropAnimalCall(listC[0], pr, 'pounce', 9000);
       return true;
     }
     if (act.kind === 'eat' || act.kind === 'drink'){
       var dg2 = v4NearestAnimal(x, z, false, 3.4);
-      if (dg2){ v4ReactPlay(dg2, 'sniff', 2.0); v4Toast((dg2.name || '아이') + (act.kind === 'eat' ? '가 밥그릇 앞에서 냠냠 먹어요' : '가 물그릇 앞에서 챱챱 마셔요'), null, 2400, 'propact'); }
-      else v4Toast(nm + ' — 가까이 오면 아이들이 먹고 마셔요', null, 2200, 'propact');
-      try { v4Sfx('dig'); } catch (eS) {}
-      return true;
-    }
-    if (act.kind === 'treat'){
-      v4Toast(v4TreatParty(x, z) ? '아이들과 간식을 나눠 먹어요' : nm + ' — 가까이 오면 아이들이 먹으러 와요', null, 2400, 'propact');
+      if (dg2){ v4ReactPlay(dg2, 'sniff', 2.0); }
+      try { v4Sfx('dig'); } catch (eS2) {}
       return true;
     }
     if (act.kind === 'play'){
-      var dg3 = v4NearestAnimal(x, z, false, 3.0);
-      if (dg3){ v4ReactPlay(dg3, 'hop', 1.1); v4Toast((dg3.name || '아이') + '가 신나서 폴짝 뛰어요', null, 2200, 'propact'); }
-      else v4Toast(nm + ' — 가까운 아이가 놀러 와요', null, 2000, 'propact');
+      try {
+        var list = v4PropPickAnimals(x, z, 3.8, 2);
+        var picks = ['hop', 'pounce', 'spin', 'bow', 'paw', 'tilt', 'tailcurl', 'stretch', 'wag', 'sniff', 'groom'];
+        list.forEach(function(d, i){
+          var nmAct = picks[(Math.random() * picks.length) | 0];
+          setTimeout(function(){ if (d.root && d.root.parent) v4ReactPlay(d, nmAct, (V4REACTS[nmAct] && V4REACTS[nmAct].dur) || 1.4); }, i * 220);
+        });
+      } catch (eP) {}
       return true;
     }
     return false;

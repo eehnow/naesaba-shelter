@@ -62,6 +62,7 @@
   function v4PickOff(){   // v4BarClose 가 부른다
     var i = v4Dom('v4-chat-input'), box = v4Dom('v4picks'); if (!V4PICK.on) return;
     V4PICK.on = false; V4PICK.list = []; box.hidden = true; box.innerHTML = '';
+    if (V4SHARE && V4SHARE.pickMode){ V4SHARE.pickMode = false; if (V4SHARE.phase === 'search') v4ShareReset(); }
     i.value = ''; i.placeholder = i.defaultPlaceholder; i.setAttribute('aria-label', '글로 시키기 · 한마디 입력');
   }
   function v4PickHeard(alts){   // 말로 고르기 — 이름이 잡히는 후보를 검색칸에
@@ -73,6 +74,7 @@
   }
   function v4PickGo(d){
     if (!d) return false;
+    if (V4SHARE && V4SHARE.pickMode){ V4SHARE.pickMode = false; v4BarClose(false); V4PICK.next = null; return v4ShareChoose(d); }
     v4BarClose(false); V4PICK.next = null;
     var cur = v4WalkActive() ? (ESCORT.guestName || '') : '';
     if (cur && cur === d.name && ESCORT.phase !== 'back' && ESCORT.phase !== 'in'){ v4WalkAct(); return true; }

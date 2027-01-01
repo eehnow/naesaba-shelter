@@ -103,6 +103,7 @@
   }
   function startStrollPlain(){
     if (S.strolling || !S.human) return;
+    if (MOVE_ON){ try { if (typeof v4RoutePick === 'function') v4RoutePick(); } catch (eRpk) {} }   // 어느 경로로 산책을 시작하든 구역 추첨(밖 93%)을 한 곳에서 보장
     S.tapTarget = null; S.tapActive = false; S.tapHumanSpd = 0; S.tapDogSpd = 0;   // v3.0(item7): 산책 시작 시 탭 이동 취소
     if (!S.strollEver){ S.strollEver = true; S.strollDist = v49LoopNearestS(S.human.root.position.x, S.human.root.position.z); }   // v4.9: 코스에 가장 가까운 자리에서 자연스럽게 합류
     S.strolling = true; S.strollBlend = 0; S.mode = 'Walk'; S._bubT = 0; S._bubGap = V4_BUB_GAP.next();

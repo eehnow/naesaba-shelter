@@ -46,6 +46,7 @@
     var tryAt = function(phi, sg){
       var del = treat ? 0.6 : V4PET.DELTA, psi = yaw, sd = h * Math.sin(del); if (sd > R * 0.95) del = Math.asin(R * 0.95 / h);
       if (turn) psi = phi - sg * del;
+      if (turn && S.camera){ var camY = Math.atan2(S.camera.position.x - D.x, S.camera.position.z - D.z), cay = ((camY - psi + Math.PI * 3) % (Math.PI * 2)) - Math.PI; psi += Math.max(-0.62, Math.min(0.62, cay)) * 0.6; }   // 얼굴이 화면 쪽으로 살짝 보이게
       var r = h * Math.cos(del) + Math.sqrt(Math.max(0, R * R - h * h * Math.sin(del) * Math.sin(del))), x = D.x + Math.sin(phi) * r, z = D.z + Math.cos(phi) * r;
       if (NAV.ready && !navReachable(x, z)) return null;
       var hx = D.x + Math.sin(psi) * h, hz = D.z + Math.cos(psi) * h;
@@ -65,6 +66,12 @@
   function v4PetGo(d, kind){   // kind = 'pet' | 'treat' · 갈 수 없으면 false
     if (v4PetBad(d) || !S.human || (ESCORT.guest && !S.strolling) || (S.strolling && !MOVE_ON)) return false;
     var o = V4PET.cur; if (o && o.d === d && o.kind === kind) return true;   // 같은 아이 연타 = 하던 그대로
+    if (o && o.d === d && o.phase === 'wait' && kind === 'treat'){
+      o.kind = 'treat'; o.phase = 'do'; o.t = 0; o.on = false; o.w = 0; o.lean = 0; o.food = null;
+      for (var j = V4_REACT.act.length - 1; j >= 0; j--) if (V4_REACT.act[j].d === d) v4ReactEnd(V4_REACT.act[j], j);
+      try { v4CutStart('strong'); } catch (eCt) {}
+      return true;
+    }
     if (o) v4PetEnd(true);
     if (d.trick && d.npc && (kind === 'treat' || /^R_/.test(d.trick.name))) v4NpcTrickStop(d);
     if (V4_SIT.active) v4SitEnd();
@@ -72,6 +79,7 @@
     if (!p) return false;
     for (var i = V4_REACT.act.length - 1; i >= 0; i--) if (V4_REACT.act[i].d === d) v4ReactEnd(V4_REACT.act[i], i);
     V4PET.cur = c; v4PetHold(d); if (window.V4BOND) V4BOND.prep(d.type);
+    try { v4CutStart('strong'); } catch (eCg) {}
     v4PetWalk(c, p);
     return true;
   }
@@ -101,6 +109,7 @@
     var k = v4ReactPlay(c.d, c.kind === 'treat' ? 'munch' : 'petted', c.kind === 'treat' ? V4PET.TREAT_T : V4PET.PET_T);
     if (k) k.side = c.p.side;
     showBubble(c.d === ESCORT.guest ? 'guest' : c.d.key, c.kind === 'treat' ? '킁킁, 맛있는 냄새!' : window.V4BOND ? V4BOND.line(c.d, 'pet') : v4BubIsCat(c.d) ? '그르릉~' : '기분 좋아!', c.kind === 'treat' ? 1800 : 3800, 'happy bond');
+    try { v4CutStart('strong'); } catch (eCut) {}
   }
   function v4PetEnd(cancel){
     var c = V4PET.cur; if (!c) return; V4PET.cur = null;
@@ -115,7 +124,7 @@
     var key = gst ? 'guest' : d.key, nm = v4NameSay(d.name) || '아이';
     if (c.kind === 'treat'){
       v4TreatYum(d);
-      v4Toast(nm + '에게 간식 줬어요', null, 2000, 'dog:' + (d.key || nm));
+      try { v4BondPillShow(d, nm + '에게 간식을 줬어요', 600000); } catch (eBt) { v4Toast(nm + '에게 간식을 줬어요', null, 2000, 'dog:' + (d.key || nm)); }
     } else {
       if (window.V4BOND && V4BOND.react(d, 'pet')){}   // 말투(성격)에 맞는 동작 3~4개 중 하나
       else if (gst || !d.npc) v4ReactPlay(d, 'wag', 1.6); else petDog(d);
@@ -210,13 +219,43 @@
       if (gone && c.t > 0.1) v4PetEnd(true);   // 다른 데를 톡 했다
       return;
     }
+    if (c.phase === 'wait'){
+      if (S.tapActive || P2.water || V36_TOOL.anim || (S.strolling && V4DETOUR.data !== c) || (V4ANIM.oneshot ? V4ANIM.oneshot.id : 0) !== c.os){
+        try { showBubble(c.d === ESCORT.guest ? 'guest' : c.d.key, '다음에 다시 놀아요!', 1800, 'happy bond'); } catch (eBw) {}
+        v4PetEnd(true); return;
+      }
+      if (c.t > 20){ v4PetEnd(true); return; }
+      var Bw = v4PetBones(), kq = c.p.low && !c.os && Bw && Bw.shin.length === 2;
+      if (Bw){
+        var holdW = v4PoseHold([Bw.spine, Bw.head].concat(kq ? Bw.shin : []));
+        if (kq){
+          var moW = S.human.model; if (c.my == null) c.my = moW.position.y;
+          moW.position.y = c.my; Bw.shin[0].updateWorldMatrix(true, false); Bw.shin[0].getWorldPosition(_petV);
+          moW.position.y = c.my - Math.max(0, _petV.y - R.position.y - 0.035) / R.scale.y; moW.updateMatrixWorld(true);
+          _petV.set(-Math.cos(R.rotation.y), 0, Math.sin(R.rotation.y)); Bw.shin.forEach(function(b){ v4BoneSpin(b, _petV, -1.45); });
+        }
+        holdW();
+      }
+      return;
+    }
     if (S.tapActive || P2.water || V36_TOOL.anim || (S.strolling && V4DETOUR.data !== c) || (V4ANIM.oneshot ? V4ANIM.oneshot.id : 0) !== c.os){ v4PetEnd(true); return; }
     if (!c.on){
       var ya = c.p.yaw - d.root.rotation.y; if (!d.trick && Math.cos(ya) < 0.97 && c.t < 2) return;   // 아이가 마저 돌아볼 때까지
       v4PetStart(c);
     }
     var treat = c.kind === 'treat', T0 = treat ? V4PET.TREAT_T : V4PET.PET_T, t = c.t, B = v4PetBones(), hd = v4PetHead(d), hb = d._v4rig.head;
-    if (t >= T0 || !B || !hd){ v4PetEnd(false); return; }
+    if (t >= T0 || !B || !hd){
+      if (!treat && !c.waited && B && hd){
+        c.waited = true; c.phase = 'wait'; c.t = 0; c.w = 0; if (c.food) c.food.visible = false;
+        if (window.V4BOND && V4BOND.react(d, 'pet')){}
+        else if (gst || !d.npc) v4ReactPlay(d, 'wag', 1.6);
+        try { showBubble(c.d === ESCORT.guest ? 'guest' : c.d.key, window.V4BOND ? V4BOND.line(c.d, 'pet') : (v4BubIsCat(c.d) ? '그르릉~' : '기분 좋아!'), 3400, 'happy bond'); } catch (eBq) {}
+        try { v4ActHide(); if (V4.toastKey && V4.toastKey.indexOf('dog:') === 0) v4HideToast(); } catch (eAh) {}
+        try { var _pnm = v4NameSay(d.name) || '아이'; if (S.strolling && d === ESCORT.guest) v4PetAsk(d, _pnm); else v4BondPillShow(d, _pnm + (v4HasBatchim(_pnm) ? '이가' : '가') + ' 좋아해요', 600000); } catch (eBp) {}
+        return;
+      }
+      v4PetEnd(false); return;
+    }
     var kneel = c.p.low && !c.os && B.shin.length === 2;   // 쪼그려 앉는 동작 파일이 안 맞는 옷(멜빵바지 · 반바지): 정강이만 뒤로 접어 무릎을 꿇는다
     var hold = v4PoseHold([B.spine, B.head, B.arm, B.fore, B.hand].concat(kneel ? B.shin : []));
     if (kneel){
@@ -247,3 +286,64 @@
     hold();
   }
   /* 산책 중인 아이도 3D 에서 톡 할 수 있게 — 판정 구 1개를 지금 나온 아이에게 붙인다 */
+
+  /* ---------- 채팅 바 위 토스트 자리 · 검정 리퀴드 3버튼 알약 + 꿈틀 상태 글씨 ---------- */
+  function v4BondActBark(d){
+    if (!d) return;
+    try { if (typeof v37PlayBark === 'function' && typeof v37BarkKindFor === 'function') v37PlayBark(v37BarkKindFor(d), true); else if (typeof v37BarkFor === 'function') v37BarkFor(d); } catch (e) {}
+  }
+  function v4BondActList(){
+    var A = [
+      ['쓰다듬기', 'pet', function(){ var d = V4BONDA.d; if (!d) return; V4BONDA.used.pet = 1; v4BondActBark(d); v4BondPillRefresh(); try { v4TapDog ? v4TapDog(d) : v4PetGo(d, 'pet'); } catch (e) {} }],
+      ['간식 주기', 'treat', function(){ var d = V4BONDA.d; if (!d) return; V4BONDA.used.treat = 1; v4BondActBark(d); v4BondPillRefresh(); try { if (!v4PetGo(d, 'treat')) v4TreatDog(d); } catch (e) {} }],
+      ['산책하기', 'walk', function(){ var d = V4BONDA.d; if (!d) return; v4BondActBark(d); try { v4BondPillHide(); if (window.V4BOND && V4BOND.startWalk && V4BOND.startWalk(d)) return; } catch (eSw) {} try { var room = ''; try { if (window.V4BOND && V4BOND._t && V4BOND._t.R && V4BOND._t.R.k) room = V4BOND._t.R.k.id; } catch (eR) {} v4WalkAsk({ id: d.id || '', name: d.name, room: room }); } catch (e) {} }]
+    ];
+    return A.filter(function(x){ return !V4BONDA.used[x[1]]; }).map(function(x){ return [x[0], x[2]]; });
+  }
+  function v4BondPillRefresh(){
+    var d = V4BONDA.d; if (!d || !V4ACT.on) return;
+    v4BondPillShow(d, V4BONDA.tx, 600000);
+  }
+  function v4BondPillShow(d, tx, ms){
+    if (!d) return false;
+    if (V4BONDA.d !== d){ V4BONDA.used = {}; }
+    V4BONDA.d = d; V4BONDA.tx = String(tx || ''); V4BONDA.until = performance.now() + (ms || 600000);
+    document.body.classList.add('v4-bond-act');
+    var el = v4Dom('v4act');
+    if (el){ el.style.alignItems = 'center'; var txE = v4Dom('v4act-tx'); if (txE) txE.style.textAlign = 'center'; var rw = v4Dom('v4act-row'); if (rw) rw.style.justifyContent = 'center'; }
+    var ok = v4ActShow(V4BONDA.tx, v4BondActList(), ms || 600000);
+    if (!ok){ document.body.classList.remove('v4-bond-act'); if (el){ el.style.alignItems = ''; } }
+    return ok;
+  }
+  function v4BondPillHide(){
+    try {
+      if (V4BONDA.d){ if (!V4BONDA.mute) V4BONDA.mute = {}; V4BONDA.mute[V4BONDA.d.key || V4BONDA.d.name] = performance.now() + 12000; }
+      document.body.classList.remove('v4-bond-act'); if (V4ACT.on) v4ActHide(); V4BONDA.d = null; V4BONDA.used = {};
+    } catch (e) {}
+  }
+  function v4BondPillTick(dt, now){
+    if (V4BONDA.d){
+      if (!V4BONDA.d.root || !V4BONDA.d.root.parent){ V4BONDA.d = null; v4BondPillHide(); return; }
+      if (S.tapActive && !V4PET.cur){ v4BondPillHide(); return; }
+      return;
+    }
+    if (V4ACT.on || V4PET.cur || V4.sheetOpen || V4.chatOpen || V4.drawerOpen || (window.V4SHARE && V4SHARE.active)) return;
+    try { if (typeof v4FeedIsOpen === 'function' && v4FeedIsOpen()) return; } catch (eF) {}
+    try { if ((typeof V52 !== 'undefined' && V52 && (V52.active || V52.kennel)) || (window.Map2dLive && Map2dLive.isOpen())) return; } catch (eV) {}
+    if (!S.human || !ROSTER || !(now > (V4BONDA.nextNear || 0))) return;
+    V4BONDA.nextNear = now + 250;
+    if (!V4BONDA.mute) V4BONDA.mute = {};
+    var H = S.human.root.position, best = null;
+    /* 자동 알약은 '달려온 반가운 아이'(bond) 한 마리만 — 운동장 NPC에게는 뜨지 않는다 */
+    try {
+      var R = (window.V4BOND && V4BOND._t) ? V4BOND._t.R : null;
+      if (R && R.d && R.phase !== 'home' && R.phase !== 'in' && R.d.root && R.d.root.parent && !R.d.inside){
+        var mk = R.d.key || R.d.name;
+        if (now >= (V4BONDA.mute[mk] || 0) && Math.hypot(H.x - R.d.root.position.x, H.z - R.d.root.position.z) < 1.25) best = R.d;
+      }
+    } catch (eR) {}
+    if (best){
+      var nm = v4NameSay(best.name) || '아이';
+      v4BondPillShow(best, nm + (v4HasBatchim(nm) ? '이가' : '가') + ' 가까이 왔어요', 600000);
+    }
+  }

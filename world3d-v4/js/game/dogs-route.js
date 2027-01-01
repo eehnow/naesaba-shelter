@@ -104,6 +104,12 @@
     return legM.concat([woM], yardM);
   }
   /* 3차 모션: 구역 동선이 정해졌으면 통로 출구 바로 앞까지만 '나가기'로 걷고, 거기서부터 천천히 함께 산책한다 */
+  function v4KenDoorStep(k){   // 문 중심에서 문 밖으로 한 걸음 (문 두께·벽 모서리로 옆으로 새지 않게)
+    try {
+      var dx = k.doorX - k.inX, dz = k.doorZ - k.inZ, l = Math.hypot(dx, dz) || 1;
+      return { x: k.doorX + dx / l * 0.22, z: k.doorZ + dz / l * 0.22 };
+    } catch (e) { return { x: k.doorX, z: k.doorZ }; }
+  }
   function v4RouteOutTo(k){
     if (k.room52) return v52EscOut(k);   // 12차 ①
     if (!V4ROUTE.on) return v49RouteFromKennel(k);

@@ -169,7 +169,7 @@
       gate: function(){ var cx = 0, cz = 0, n = FENCE_POLY.length; FENCE_POLY.forEach(function(p){ cx += p[0] / n; cz += p[1] / n; }); var dx = GATE_MID.x - cx, dz = GATE_MID.z - cz, l = Math.hypot(dx, dz) || 1; return { x: GATE_MID.x + dx / l * 1.3, z: GATE_MID.z + dz / l * 1.3 }; } });
   }
   function v4TodayInit(){
-    window.V4TODAY.init({ scene: S.scene, low: V4Q.tier === 'low', pt: 1 / Math.tan(S.camera.fov * Math.PI / 360), fence: L.fence.polygon.map(function(p){ return [wx(p[0]), wz(p[1])]; }),
+    window.V4TODAY.init({ scene: S.scene, low: V4Q.tier === 'low', camera: S.camera, pt: 1 / Math.tan(S.camera.fov * Math.PI / 360), fence: L.fence.polygon.map(function(p){ return [wx(p[0]), wz(p[1])]; }),
       time: function(){ return S.time; }, ready: function(){ return !!(NAV.ready && S.human); }, me: function(){ return S.human && S.human.root.position; }, spot: v4PoopSpotOk,
       walk: function(x, z){ v4GardenRunStop(); return !!startTapWalk(x, z, true); }, toast: function(s, ms){ v4Toast(s, null, ms, 'today'); } });
   }

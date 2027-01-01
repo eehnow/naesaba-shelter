@@ -66,7 +66,8 @@
   }
   function dress(){ var f = FALL[cur]; parts.m.visible = !!f; if (!f) return; var a = parts.m.geometry.attributes.color, c = new window.THREE.Color(); parts.s.forEach(function(s, i){ c.set(f[0][(s.k * f[0].length) | 0]); a.setXYZ(i, c.r, c.g, c.b); }); a.needsUpdate = true; parts.v = f[1]; }
   function tick(dt, cx, cz){
-    if (!parts || !parts.m.visible) return; parts.t += dt; var a = parts.m.geometry.attributes.position, t = parts.t;
+    if (!parts) return; parts.m.visible = !!FALL[cur] && !window.V4LIGHT_ON;   // 가벼운 모드: 꽃잎·낙엽 쉼
+    if (!parts.m.visible) return; parts.t += dt; var a = parts.m.geometry.attributes.position, t = parts.t;
     parts.s.forEach(function(s, i){ s.y -= dt * parts.v * (0.6 + s.k * 0.8) / 4.5; s.x += dt * 0.022 * (0.5 + s.k); if (s.y < 0) s.y += 1; var u = ((s.x - cx / 18) % 1 + 1) % 1, v = ((s.z - cz / 14) % 1 + 1) % 1; a.setXYZ(i, cx + (u - 0.5) * 18 + Math.sin(t * 1.3 + s.k * 40) * 0.22, 0.05 + s.y * 4.5, cz + (v - 0.5) * 14 + Math.cos(t * 1.1 + s.k * 31) * 0.18); }); a.needsUpdate = true;
   }
   window.V4SEASON = { now: now, set: set, names: NAMES, ko: KO, auto: function(){ return !picked(); }, byDate: byDate, ground: function(){ return GROUND[now()]; }, land: function(){ return LAND[now()]; }, on: function(f){ hooks.push(f); }, shader: shader, patch: patch, leafTree: leafTree, particles: particles, tick: tick };

@@ -108,22 +108,14 @@
     if (MOVE_ON){ try { Movement.work.tick(dt); Movement.tick(dt, v4WalkHeld()); } catch (eMvT) {} }   // 1단계 코어: 사람 → 동행견 순서로 이번 프레임 transform 단일 기록
     try { v4ReactTick(dt, now); } catch (eR2) {}   // 반응(앉기 등)이 mixer 애니메이션 뒤에 덮이도록 여기서 적용
     if (window.V4BOND){ try { V4BOND.tick(dt, now); } catch (eBo) { window.__bondErr = String(eBo && eBo.stack || eBo); } }   // 12-30: 뛰어오는 아이
+    try { v4Bodies(dt); } catch (eBd) { window.__bodyErr = String(eBd && eBd.stack || eBd); }   // 강아지·사람 겹침 풀기
     try { v4PetTick(dt); } catch (ePt) { V4PET.cur = null; }   // 12-30: 손이 머리에 닿게 (자리가 정해진 뒤)
+    try { v4PropCallTick(dt, now); } catch (ePc) {}
+    try { v4ShareTick(dt, now); } catch (eShk) {}
+    try { v4BondPillTick(dt, now); } catch (eBpt) {}
     updateTimers(now);
-    updateCamRubber(dt);   // v3.4 (#10): 좌우 회전 고무줄 복귀
-    var tw = S.cameraTween;
-    if (tw) {
-      tw.t = Math.min(1, tw.t + dt / tw.dur);
-      var e = 1 - Math.pow(1 - tw.t, 3);
-      S.camera.position.lerpVectors(tw.fromPos, tw.toPos, e);
-      S.controls.target.lerpVectors(tw.fromTarget, tw.toTarget, e);
-      if (tw.t >= 1) S.cameraTween = null;
-    } else if (S.followOn !== false) {
-      updateCamFollow(dt);   // v3.1: 캐릭터 이동 추적 (target + 카메라 같은 델타 lerp — 각도·거리 유지)
-    }
-    try { v4WheelZoomTick(dt); } catch (eWZ) {}
     try { if (typeof acctInterp === 'function') acctInterp(dt); } catch (eAc) {}
-    S.controls.update();
+    try { v4CameraFrame(dt); } catch (eCf) {}   // 카메라 이동은 이 한 곳에서만 (회전·줌·추적·클로즈업·프리셋·행렬 갱신)
     updateBubbles(now);
     if (typeof updateNet === 'function') updateNet(dt);   // v3.3: 다른 접속자 아바타·펫·이름표
     V36LOOP.frame++;

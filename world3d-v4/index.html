@@ -12,13 +12,13 @@
 <title>내사바 3D · 내사랑바둑이 1보호소</title>
 <link rel="stylesheet" href="css/game.css?v=4">
 <link rel="stylesheet" href="css/game-legacy.css?v=1">
-<link rel="stylesheet" href="css/game-hud.css?v=1">
+<link rel="stylesheet" href="css/game-hud.css?v=2">
 <link rel="stylesheet" href="css/game-sheet.css?v=1">
 <link rel="stylesheet" href="css/game-layout.css?v=1">
-<link rel="stylesheet" href="css/game-map.css?v=1">
+<link rel="stylesheet" href="css/game-map.css?v=5">
 <link rel="stylesheet" href="css/game-tones.css?v=1">
 <link rel="stylesheet" href="css/game-420.css?v=3">
-<link rel="stylesheet" href="css/game-p1.css?v=1">
+<link rel="stylesheet" href="css/game-p1.css?v=19">
 <link rel="stylesheet" href="css/game-p2.css?v=2">
 </head>
 <body>
@@ -37,7 +37,6 @@
   </div>
   <!-- 11차 ①: 같은 크기 유리 알약 4개 [2D][회전][♪][≡] -->
   <div class="v4hud-mid" id="v4hud-mid" role="group" aria-label="화면 조작">
-    <button type="button" id="v4-2d-btn" aria-label="2D 배치도 열기">2D</button>
     <button type="button" id="v4-rot" aria-label="가로 세로 전환"><i aria-hidden="true"></i></button>
     <div class="v4-bgm" id="v4-bgm-pill" role="group" aria-label="배경 음악">
       <button type="button" id="v4-bgm-toggle" class="v4-bgm-ico" aria-pressed="true" aria-label="소리 — 탭: 끄기/켜기 · 꾹 누르거나 끌기: 볼륨">
@@ -53,8 +52,12 @@
   </div>
   <div class="v4hud-right">
     <button type="button" id="v4-exit" aria-label="나가기 · 홈으로"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-    <button type="button" id="v4-closet-btn" aria-label="옷장 열기"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.3 8h11.4a2 2 0 0 1 2 2.3l-1.3 8.2a3 3 0 0 1-3 2.5H8.6a3 3 0 0 1-3-2.5L4.3 10.3a2 2 0 0 1 2-2.3z"/><path d="M9 11V6a3 3 0 0 1 6 0v5"/></svg></button>
   </div>
+</div>
+<div id="v4stick" aria-hidden="true" hidden><div id="v4stick-ring"></div><div id="v4stick-thumb"></div></div>
+<div id="v4zoompills" role="group" aria-label="화면 줌">
+  <button type="button" id="v4-zoom-in" aria-label="줌인">+</button>
+  <button type="button" id="v4-zoom-out" aria-label="줌아웃">−</button>
 </div>
 <button type="button" id="v4toast" aria-live="polite"></button>
 <!-- B4-2 : 복귀 선물 — 플로팅 클리어 라벨 + 톡하면 3D 상자가 열리고 바로 아래 한 줄 알약 -->
@@ -90,10 +93,26 @@
 <div id="v4scrim" hidden></div>
 <nav id="v4drawer" aria-label="메뉴" aria-hidden="true" hidden>
   <div class="v4d-list" role="menu" aria-label="메뉴 3칸">
+    <button type="button" class="v4d-item" data-v4d="map2d" role="menuitem">2D</button>
+    <button type="button" class="v4d-item" data-v4d="closet" role="menuitem">옷장</button>
     <button type="button" class="v4d-item" data-v4d="codex" role="menuitem">도감</button>
     <button type="button" class="v4d-item" data-v4d="me" role="menuitem">내 정보</button>
-    <button type="button" class="v4d-item" data-v4d="freecam" id="v4dFreeCam" role="menuitemcheckbox" aria-checked="false" aria-pressed="false" aria-label="완전 자유 시점 켜고 끄기">완전 자유 시점 끔</button>
-  </div>
+    <button type="button" class="v4d-item" data-v4d="pickdog" role="menuitem">아이 직접 정하기</button>
+    <div class="v4d-item v4d-camrow" id="v4dCamRow" role="group" aria-label="카메라 스타일">
+      <button type="button" class="v4d-camarrow" data-camstep="-1" aria-label="이전 시점">‹</button>
+      <span aria-live="polite"><b id="v4dCamName">포근뷰</b><small id="v4dCamNo">1/4</small></span>
+      <button type="button" class="v4d-camarrow" data-camstep="1" aria-label="다음 시점">›</button>
+    </div>
+    <button type="button" class="v4d-item" id="v4dSetBtn" aria-expanded="false" aria-controls="v4dSetBox">설정</button>
+    <div id="v4dSetBox" hidden>
+      <div class="v4d-item v4d-stickrow" role="group" aria-label="조이스틱 크기">
+        <span>조이스틱 크기</span>
+        <input type="range" id="v4dStickSize" min="30" max="120" step="2" value="56" aria-label="조이스틱 크기 조절">
+      </div>
+      <button type="button" class="v4d-item" id="v4dZoomShow" aria-pressed="true">+ − 버튼 보이기: 켬</button>
+      <button type="button" class="v4d-item" id="v4dLight">가벼운 모드: 자동</button>
+    </div>
+          </div>
 </nav>
 <div id="v4sheet" class="v4sheet" aria-hidden="true" hidden>
   <div class="cy-dash"><div class="cy-card">
@@ -134,9 +153,8 @@
   <div class="v42d-head">
     <b id="v42d-title">배치도</b>
     <div class="v42d-tools" role="tablist" aria-label="배치도 표시">
-      <button type="button" class="v42d-chip" data-maptog="name" role="tab" aria-selected="false">이름</button>
-      <button type="button" class="v42d-chip" data-maptog="num" role="tab" aria-selected="false">방 번호</button>
-      <button type="button" class="v42d-chip on" data-maptog="both" role="tab" aria-selected="true">둘 다</button>
+      <button type="button" class="v42d-chip on" data-maptog="name" role="button" aria-pressed="true">이름</button>
+      <button type="button" class="v42d-chip" data-maptog="num" role="button" aria-pressed="false">방 번호</button>
       <button type="button" class="v4d-close" id="v42d-close">닫기</button>
     </div>
   </div>
@@ -308,127 +326,131 @@
 <script src="js/activity/care-adapter.js?v=p2a"></script>
 <!-- 1단계 코어(2026-12-29): 이동·회전 단일 기록자 movement.js · 기본 ON · ?move=0 이면 구코드로 즉시 롤백(?move=1 도 ON) -->
 <script>window.MOVEMENT_ON = (new URLSearchParams(location.search).get('move') !== '0');</script>
-<script src="js/movement.js?v=mv8"></script>
+<script src="js/movement.js?v=mv12"></script>
 <!-- 4차(2026-12-29): 2D 배치도 라이브 플레이 map2d-live.js · 기본 ON · ?map2d=0 이면 기존 정적 배치도 그대로 -->
 <script>window.MAP2D_ON = (new URLSearchParams(location.search).get('map2d') !== '0');</script>
-<script src="js/map2d-live.js?v=m2l3"></script>
+<script src="js/map2d-live.js?v=m2l31"></script>
 <!-- 12-30: 판 바깥 넓은 들판(풍경 전용) -->
 <script src="js/data/map-models.js?v=1"></script>
 <script src="js/land.js?v=8"></script>
 <!-- 12-30: 사계절 -->
-<script src="js/season.js?v=5"></script>
-<script src="js/today.js?v=3"></script>
+<script src="js/season.js?v=6"></script>
+<script src="js/today.js?v=4"></script>
 <script src="js/outside.js?v=1"></script>
 <script src="js/plants-lod.js?v=1"></script>
 <!-- 12-30: 안 움직이는 건물·펜스 묶어 그리기 -->
 <script src="js/batch.js?v=3"></script>
 <!-- 12-30: 아이들이 나를 알아보기 (댓글 기억 · 이름 부르기 · 말투별 반응) -->
-<script src="js/bond.js?v=2"></script>
+<script src="js/bond.js?v=15"></script>
 <!-- 게임 자료표 (본문보다 먼저) -->
-<script src="js/data/shop-items.js?v=2"></script>
+<script src="js/data/shop-items.js?v=4"></script>
 <script src="js/data/outfits.js?v=1"></script>
 <script src="js/data/dog-skins.js?v=1"></script>
 <script src="js/data/dogs.js?v=1"></script>
-<script src="js/data/texts.js?v=1"></script>
+<script src="js/data/texts.js?v=2"></script>
+<script src="js/data/v4-state.js?v=1"></script>
 <!-- 화면 코드 (함수 선언만 · 본문보다 먼저) -->
 <script src="js/game/wb-util.js?v=1"></script>
 <script src="js/game/wb-tex.js?v=1"></script>
 <script src="js/game/wb-ground.js?v=1"></script>
 <script src="js/game/wb-walls.js?v=1"></script>
-<script src="js/game/wb-doors.js?v=1"></script>
+<script src="js/game/wb-doors.js?v=3"></script>
 <script src="js/game/wb-rooms.js?v=1"></script>
 <script src="js/game/wb-arch.js?v=1"></script>
 <script src="js/game/wb-greenhouse.js?v=1"></script>
-<script src="js/game/wb-shed.js?v=1"></script>
+<script src="js/game/wb-shed.js?v=2"></script>
 <script src="js/game/wb-props.js?v=1"></script>
 <script src="js/game/wb-windows.js?v=1"></script>
 <script src="js/game/wb-night.js?v=1"></script>
-<script src="js/game/wb-webgl.js?v=1"></script>
-<script src="js/game/world-build.js?v=1"></script>
-<script src="js/game/chars-cam.js?v=4"></script>
+<script src="js/game/wb-webgl.js?v=3"></script>
+<script src="js/game/world-build.js?v=2"></script>
+<script src="js/game/chars-cam.js?v=73"></script>
+<script src="js/game/see-through.js?v=1"></script>
 <script src="js/game/chars-load.js?v=1"></script>
-<script src="js/game/characters.js?v=2"></script>
+<script src="js/game/characters.js?v=3"></script>
 <script src="js/game/chars-stroll.js?v=1"></script>
 <script src="js/game/chars-route.js?v=1"></script>
 <script src="js/game/chars-pace.js?v=1"></script>
-<script src="js/game/pathfinding.js?v=1"></script>
-<script src="js/ui/hud.js?v=1"></script>
-<script src="js/game/farm-plants.js?v=3"></script>
+<script src="js/game/pathfinding.js?v=4"></script>
+<script src="js/ui/hud.js?v=8"></script>
+<script src="js/game/farm-plants.js?v=4"></script>
 <script src="js/game/farm-poop.js?v=1"></script>
 <script src="js/game/farm-tools.js?v=1"></script>
 <script src="js/game/farm-wardrobe.js?v=1"></script>
-<script src="js/game/farm.js?v=5"></script>
-<script src="js/game/props-op.js?v=1"></script>
+<script src="js/game/farm.js?v=14"></script>
+<script src="js/game/props-op.js?v=4"></script>
 <script src="js/game/props-walk.js?v=2"></script>
-<script src="js/game/props-walkmv.js?v=1"></script>
+<script src="js/game/props-walkmv.js?v=3"></script>
 <script src="js/game/props-sync.js?v=1"></script>
-<script src="js/game/props-tap.js?v=1"></script>
+<script src="js/game/props-tap.js?v=3"></script>
 <script src="js/game/props.js?v=3"></script>
 <script src="js/game/net-save.js?v=2"></script>
 <script src="js/game/online.js?v=6"></script>
 <script src="js/ui/account.js?v=2"></script>
 <script src="js/game/dogs-load.js?v=1"></script>
 <script src="js/game/dogs-roster.js?v=1"></script>
-<script src="js/game/dogs-kennel.js?v=1"></script>
-<script src="js/game/dogs-route.js?v=1"></script>
-<script src="js/game/dogs-guest.js?v=2"></script>
+<script src="js/game/dogs-kennel.js?v=4"></script>
+<script src="js/game/dogs-route.js?v=2"></script>
+<script src="js/game/dogs-guest.js?v=5"></script>
 <script src="js/game/dogs.js?v=5"></script>
-<script src="js/game/plants.js?v=1"></script>
+<script src="js/game/plants.js?v=4"></script>
 <script src="js/game/outfits.js?v=1"></script>
-<script src="js/game/weather-world.js?v=1"></script>
+<script src="js/game/weather-world.js?v=3"></script>
 <script src="js/game/yard-hero.js?v=1"></script>
 <script src="js/game/yard-anim.js?v=1"></script>
 <script src="js/game/yard-cape.js?v=1"></script>
 <script src="js/game/yard-npc.js?v=1"></script>
-<script src="js/game/yard-bar.js?v=2"></script>
+<script src="js/game/yard-bar.js?v=5"></script>
 <script src="js/game/yard-ops.js?v=1"></script>
-<script src="js/game/yard-gate.js?v=1"></script>
-<script src="js/game/yard-bark.js?v=1"></script>
-<script src="js/game/yard-weed.js?v=1"></script>
+<script src="js/game/yard-gate.js?v=3"></script>
+<script src="js/game/yard-bark.js?v=4"></script>
+<script src="js/game/yard-weed.js?v=3"></script>
 <script src="js/game/yard-critters.js?v=1"></script>
 <script src="js/game/yard-gear.js?v=1"></script>
 <script src="js/game/yard-mini.js?v=1"></script>
 <script src="js/game/yard.js?v=4"></script>
 <script src="js/ui/menu-overlay.js?v=1"></script>
 <script src="js/ui/menu-toast.js?v=1"></script>
-<script src="js/ui/menu-bgm.js?v=1"></script>
+<script src="js/ui/menu-bgm.js?v=2"></script>
 <script src="js/ui/menu-hud.js?v=1"></script>
-<script src="js/ui/menu-garden.js?v=1"></script>
-<script src="js/ui/menu-pick.js?v=1"></script>
-<script src="js/ui/menu.js?v=6"></script>
+<script src="js/ui/menu-garden.js?v=6"></script>
+<script src="js/ui/menu-pick.js?v=2"></script>
+<script src="js/ui/menu.js?v=9"></script>
 <script src="js/ui/voice-chat.js?v=1"></script>
 <script src="js/ui/voice-parse.js?v=1"></script>
 <script src="js/ui/voice-vc.js?v=1"></script>
 <script src="js/ui/voice-act.js?v=1"></script>
 <script src="js/ui/chat-voice.js?v=4"></script>
-<script src="js/ui/touch-walk.js?v=3"></script>
-<script src="js/ui/touch-pet.js?v=1"></script>
-<script src="js/ui/touch-act.js?v=2"></script>
+<script src="js/ui/touch-walk.js?v=4"></script>
+<script src="js/ui/touch-pet.js?v=16"></script>
+<script src="js/ui/touch-act.js?v=3"></script>
 <script src="js/ui/touch-tick.js?v=1"></script>
-<script src="js/ui/touch.js?v=8"></script>
-<script src="js/ui/care-donate.js?v=1"></script>
-<script src="js/ui/care-walk.js?v=4"></script>
+<script src="js/ui/v4-stick.js?v=11"></script>
+<script src="js/ui/touch.js?v=25"></script>
+<script src="js/ui/care-donate.js?v=2"></script>
+<script src="js/ui/share-treat.js?v=1"></script>
+<script src="js/ui/care-walk.js?v=5"></script>
 <script src="js/ui/care-auto.js?v=1"></script>
 <script src="js/ui/care-gift.js?v=7"></script>
 <script src="js/ui/care-list.js?v=1"></script>
-<script src="js/ui/care-prop.js?v=1"></script>
+<script src="js/ui/care-prop.js?v=4"></script>
 <script src="js/ui/care-rig.js?v=1"></script>
 <script src="js/ui/sound.js?v=2"></script>
-<script src="js/game/rooms-soft.js?v=1"></script>
+<script src="js/game/rooms-soft.js?v=3"></script>
 <script src="js/game/rooms-detour.js?v=1"></script>
 <script src="js/game/rooms-nav.js?v=1"></script>
 <script src="js/game/rooms-cam.js?v=1"></script>
-<script src="js/game/rooms-bar.js?v=1"></script>
-<script src="js/game/rooms-kennel.js?v=1"></script>
-<script src="js/game/rooms-route.js?v=1"></script>
-<script src="js/game/rooms-walk.js?v=1"></script>
+<script src="js/game/rooms-bar.js?v=2"></script>
+<script src="js/game/rooms-kennel.js?v=3"></script>
+<script src="js/game/rooms-route.js?v=2"></script>
+<script src="js/game/rooms-walk.js?v=2"></script>
 <script src="js/game/rooms-interact.js?v=1"></script>
 <script src="js/game/rooms-move.js?v=1"></script>
-<script src="js/game/rooms.js?v=4"></script>
-<script src="js/ui/shop.js?v=3"></script>
+<script src="js/game/rooms.js?v=11"></script>
+<script src="js/ui/shop.js?v=4"></script>
 <script src="js/ui/lottery.js?v=1"></script>
-<script src="js/ui/records.js?v=2"></script>
-<script src="js/ui/map-screen.js?v=1"></script>
+<script src="js/ui/records.js?v=3"></script>
+<script src="js/ui/map-screen.js?v=5"></script>
 <script>
 /* 화면 코드를 파일로 나눌 수 있게, 예전의 (function(){ … })() 감싸개를 벗겼습니다 (2026-12-31). 여기 선언한 이름은 js/ui/*.js 에서도 그대로 보입니다. */
   'use strict';
@@ -803,7 +825,7 @@
   var V4Q_KEY = 'naesaba-v4-world-quality';
   var V4Q = { tier: 'mid', manual: false, src: 'auto', mem: null, cores: null, rawDpr: 1, dpr: 1.5, applied: false, shadow: true, shadowEvery: 2, shadowUpdates: 0, particle: 1 };
   /* 12-30: 아이폰처럼 기기 정보를 안 알려 주는 폰 — 실제로 돌려 보고 버거우면 스스로 낮춘다.
-     5초씩 재서 3번 이어 초당 약 19장(그림 한 장 52ms)보다 느리면 낮음: 해상도·그림자·안개 거리를 바로 줄이고, 다음부터 14일은 나무도 적게 연다. 직접 고른 화질은 건드리지 않는다. */
+     5초씩 재서 3번 이어 초당 약 24장(그림 한 장 42ms)보다 느리면 낮음: 해상도·그림자·안개 거리를 바로 줄이고, 다음부터 14일은 나무도 적게 연다. 직접 고른 화질은 건드리지 않는다. */
   var V4QW = { KEY: 'naesaba-v4-world-slow', t: 0, n: 0, bad: 0, wait: 12000, done: false };
   try { v4QualityDetect(); } catch (eQ0) {}
 
@@ -1147,11 +1169,11 @@
      · 실제 이동량(MVH.lastMove · MVH.frameSpd · MVH.speed)으로 막힘 판정·애니메이션을 맞춘다 */
   /* 탭 이동 걸음 (12-29 · 한 곳에서 정한다) — 최종 목적지까지 남은 거리로:
        · 0.9 이하 = 감속 걷기 · 1.6 이상 = 달리기 · 그 사이 = 빠른 걷기 0.84 (runExit 0.85 보다 살짝 낮아 달리다가도 걷기로 내려온다)
-       · 6초 넘게 달리면 2.2초 빠른 걷기로 숨 고른 뒤 다시 달린다 (직접 시킨 새 목적지마다 체력 새로 · 길 다시 찾기는 같은 목적지라 이어진다)
-       · 텃밭 일을 이어서 할 때(S.tapCarry)는 다음 칸으로 가도 체력이 이어진다 — 달렸다 걸었다 · 멈춰서 일한 시간만큼 숨이 돌아온다
+       · 10초 넘게 달리면 5초 빠른 걷기로 숨 고른 뒤 다시 달린다 (기운은 목적지와 상관없이 하나 · 서 있으면 돌아온다) · 움직임은 절대 안 막는다
+       · 조이스틱은 끝까지 밀면 달리고(0.8 이상), 살짝 밀면 걷는다 · 걷는 동안 기운이 다시 찬다
        · 산책 중(아이와 함께)에도 달린다 — 아이가 따라올 수 있는 1.18 까지 (예전 0.62 상한 → 멀리 탭하면 한참 걸어가던 문제)
        · 데려다주기 0.72 · 견사에서 나올 때 0.98 상한은 그대로 · 달리기 클립이 없는 옷은 빠른 걷기까지만 */
-  var TAPPACE = { slowIn: 0.9, runFrom: 1.6, brisk: 0.84, withDog: 1.18, runMax: 6.0, breather: 2.2 };
+  var TAPPACE = { slowIn: 0.9, runFrom: 1.6, brisk: 0.84, withDog: 1.18, runMax: 10.0, breather: 5.0, fullPush: 0.8 };   // 10초 달리고 5초 걷기
 
   // ============================================================
   // v3.3 (2026-12-24 · 3단계) — Supabase 온라인 연동
@@ -1711,7 +1733,7 @@
   var V37BAR = { mode: null, k: null, dog: null, slot: null, open: false, t: 0, hideT: 0, hx: 0, hz: 0 };
 
   // ---------- #92/#106 소품 1탭 정보 — 하단 1줄 바(물품명만 · 12차 ③) ----------
-  var V37GRADE = { prop_wood_bench: '희귀', prop_cat_tower: '희귀', prop_blue_tank: '일반', prop_hose_reel: '일반', prop_bowl_stand: '일반', prop_donut_bed: '일반', prop_feed_bag: '일반', treat_bag: '일반', prop_toy_basket: '일반', snowman: '일반', food_bowl: '일반', water_bowl: '일반', rope_toy: '일반' };
+  var V37GRADE = { prop_wood_bench: '희귀', prop_cat_tower: '희귀', prop_blue_tank: '일반', prop_hose_reel: '일반', prop_bowl_stand: '일반', prop_donut_bed: '일반', prop_feed_bag: '일반', prop_toy_basket: '일반', snowman: '일반', food_bowl: '일반', water_bowl: '일반', rope_toy: '일반' };
 
   // ---------- #94/#95/#106 식물·밭 1탭 — 하단 1줄 바 (빈 밭 · [씨앗 심기] / 식물명 (N일 남음) · [물 주기]) ----------
   var V37PLOT = { slot: null, hideT: 0 };
@@ -1941,7 +1963,7 @@
          버튼들 자체가 함수여도 된다 → 0.3초마다 다시 읽어 달라졌을 때만 고친다
        · ms = 보이는 시간 (안 쓰면 7초) · 먼저 닫으려면 v4ActHide()
        · keep = 함수. 시간이 다 됐을 때 참이면 조금 더 보여 준다 */
-  var V4ACT = { on: false, text: null, shown: '', btns: [], src: null, keep: null, timer: 0, MS: 7000, DOING: /( 중| 중이에요| 출발| 심을게요)$/ };   // DOING = 지금 하고 있는 일 → 글자가 통통
+  var V4ACT = { on: false, text: null, shown: '', btns: [], src: null, keep: null, timer: 0, MS: 7000, DOING: /( 중| 중이에요| 출발| 심을게요|뛰어왔어요|줬어요|좋아해요|먹었어요)$/ };   // DOING = 지금 하고 있는 일 → 글자가 통통
   /* 씨앗 알약 */
   var V4SEED_DO = { plant: '씨앗 심는 중', water: '물 주는 중', weed: '잡초 뽑는 중' };
   var V4WALK_DO = { pet: ' 쓰다듬는 중', treat: '한테 간식 주는 중', rest: ' 앉아 쉬는 중', sniff: ' 냄새 맡는 중', greet: ' 눈 맞추는 중', stretch: ' 기지개 켜는 중', groom: ' 몸단장하는 중', squat: ' 볼일 보는 중' };
@@ -1956,7 +1978,7 @@
   /* ---------- 아래 시트 (명단 · 도감) ---------- */
 
   /* ---------- v4.11: 2D 배치도 — 제목 '배치도' · 핀치 줌/드래그 이동 · 라이브 DB 이름/방 번호 토글 ---------- */
-  var V4MAP = { open: false, scale: 1, min: 1, max: 8, tx: 0, ty: 0, w0: 0, h0: 0, mode: 'both', ptrs: {}, drag: null, pinch: null, lastFull: null, vw: 0, vh: 0, svg: false, svgLoading: false, shown: 0, total: 0 };
+  var V4MAP = { open: false, scale: 1, min: 1, max: 8, tx: 0, ty: 0, w0: 0, h0: 0, mode: 'name', showName: true, showNum: false, ptrs: {}, drag: null, pinch: null, lastFull: null, vw: 0, vh: 0, svg: false, svgLoading: false, shown: 0, total: 0 };
   var V4MAP_ASPECT = 584 / 442.5;
   var V4MAP_FULL_AT = 2.4;   // v4.16 (42번): 이 배율 이상이면 모든 이름을 줄바꿈해서 전부 표시
   /* 배치도(2D 지도) 화면 함수 → js/ui/map-screen.js */
@@ -2060,6 +2082,9 @@
      · 손은 매 프레임 실제 머리뼈를 따라간다 → 체급·자세가 달라도 닿는다. 걸음은 startTapWalk 한 곳(속도 규칙 공용)
      · 산책 중에는 들르기(V4DETOUR 'pet')로 잠깐 멈췄다가 그대로 이어서 걷는다 */
   var V4PET = { cur: null, head: {}, left: [], food: {}, hit: null, DELTA: 0.87, LOW: 0.37, PET_T: 4.3, TREAT_T: 3.4 };
+  var V4CUT = { init: 0, on: true, active: false, phase: '', t: 0, from: 0, to: 0, fromOut: 0, holdT: 1.5, durIn: 1.6, durOut: 1.4, coolUntil: 0, lastUser: 0, lastKind: '' };
+  var V4GS = { key: 'world3d_garden_shared', loaded: false, busy: false, pushBusy: false, pushT: null, lastPull: 0, timer: null };
+  var V4ZELDA = { init: 0, campInit: 0, preset: 0, on: true, want: false, blend: 0, prev: 0, prevF: 1, HYST: 1.5, DWELL: 1200, COOLDOWN: 4000, ENTER_DIST: 0.35, ENTER_DWELL: 250, cand: false, candAt: 0, flipAt: 0, inited: false, autoYaw: false };
   var V4PET_UP = new THREE.Vector3(0, 1, 0);
   var _petV = new THREE.Vector3();
 
@@ -2146,7 +2171,7 @@
     for (var pi0 = 0; pi0 < hits.length; pi0++){
       var hpk0 = hits[pi0].object.userData.pick; if (!hpk0 || hpk0.type !== 'plot') continue;
       var sl0 = slotAtHit(hpk0.ref, hits[pi0].point);
-      if (sl0 && !v4FeedIsOpen()){ v4PlotToast(sl0); return true; }
+      if (sl0 && !v4FeedIsOpen()){ v4PlotGo(sl0); return true; }
     }
     var wd = v4WeedAt(0, front ? front.distance : 1e9); if (wd) return v4WeedTap(wd);   // 견사·밭이 앞을 가리면 그쪽이 먼저
 
@@ -2224,9 +2249,10 @@
     { k: 'kkomul', t: '꼬물이방' },
     { k: 'cat', t: '고양이방' },
     { k: 'yard', t: '운동장' },
+    { k: 'tray', t: '임시 대기' },
     { k: 'office', t: '사무실' }
   ];
-  var V4_ROOM_LABEL = { all: '방 전체', left: '견사(좌)', right: '견사(우)', jjokomi: '쪼꼬미방', kkomul: '꼬물이방', cat: '고양이방', yard: '운동장', office: '사무실', away: '외출 · 병원', star: '별이 된 아이', adopted: '입양 간 아이', none: '기타' };
+  var V4_ROOM_LABEL = { all: '방 전체', left: '견사(좌)', right: '견사(우)', jjokomi: '쪼꼬미방', kkomul: '꼬물이방', cat: '고양이방', yard: '운동장', office: '사무실', tray: '임시 대기', away: '외출 · 병원', star: '별이 된 아이', adopted: '입양 간 아이', none: '기타' };
   var V4_YARD_IDS = ['yard', 'gani', 'gani2', '2-1', '2-2', '3-1', '3-2', '3-3', 'mungkeu'];
   var V4_ROOM_SUB = { gani: '간이견사 1', gani2: '간이견사 2', mungkeu: '뭉크방', '2-1': '외부 2칸 1번', '2-2': '외부 2칸 2번', '3-1': '외부 3칸 1번', '3-2': '외부 3칸 2번', '3-3': '외부 3칸 3번', yard: '운동장' };
   /* 도감 · 아이 명단 · 사진 팝업 화면 함수 → js/ui/records.js */
@@ -2326,6 +2352,9 @@
   var V4SOFT = { list: [], dirty: true, lastBuild: 0 };
   var V4DOORF = { on: true, force: null, out: null };   // force = { tag, until } : 지금 들어가 본 견사 문 1개만 강제로 열림 (5차 패치)
   var V4_SIT = { active: false, until: 0, y0: 0, y: 0, seatTopY: null, out: null };
+  var V4PC = { list: [] };
+  var V4BONDA = { d: null, tx: '', until: 0, bound: 0, used: {} };
+  var V4SHARE = { active: false, phase: '', pickMode: false, sp: '', label: '', sel: null, body: null, temps: [], hold: [], list: [], faded: false, origMat: [] };
 
   /* ---------- 73: 실물 GLB 없는 더미 항목 숨김 ---------- */
 
@@ -2380,7 +2409,7 @@
     prop_wood_bench: { kind: 'sit', label: '벤치에 앉기' }, prop_donut_bed: { kind: 'rest', label: '방석에 쉬기' },
     prop_cat_tower: { kind: 'cat', label: '캣타워에서 놀기' }, prop_bowl_stand: { kind: 'eat', label: '밥 먹기' },
     food_bowl: { kind: 'eat', label: '밥 먹기' }, water_bowl: { kind: 'drink', label: '물 마시기' },
-    rope_toy: { kind: 'play', label: '같이 놀기' }, prop_toy_basket: { kind: 'play', label: '장난감 꺼내기' }, treat_bag: { kind: 'treat', label: '간식 나눠주기' }
+    rope_toy: { kind: 'play', label: '같이 놀기' }, prop_toy_basket: { kind: 'play', label: '장난감 꺼내기' }
   };
 
   /* ---------- 75: 절차형 리액션 (뼈대 회전 · 근거리만) ---------- */
@@ -2442,7 +2471,7 @@
   window.addEventListener('pointerup', function(){ try { v4SfxFileRaw(V4SFX_FILES.pop); v4SfxFileRaw(V4SFX_FILES.cozy); } catch (e) {} try { var c = v4AudioCtx(); if (c) ['lofi_dog_1_small', 'lofi_dog_2_medium', 'lofi_dog_3_large', 'lofi_cat_1_normal', 'lofi_cat_2_chubby'].forEach(function(f){ v4LoadBuf(c, 'assets/sounds/' + f + '.mp3').catch(function(){}); }); } catch (eB) {} }, { once: true, capture: true });
 
   /* ---------- 87: 큰 후원품 소프트 우회 (A* · 통로 막힘 0) ---------- */
-  var V4_SOFT_R = { prop_wood_bench: 0.92, prop_cat_tower: 0.62, prop_bowl_stand: 0.58, prop_donut_bed: 0.62, prop_feed_bag: 0.6, treat_bag: 0.36, prop_blue_tank: 0.66, prop_hose_reel: 0.5, prop_toy_basket: 0.48, snowman: 0.62, rope_toy: 0.34, food_bowl: 0.36, water_bowl: 0.36 };
+  var V4_SOFT_R = { prop_wood_bench: 0.92, prop_cat_tower: 0.62, prop_bowl_stand: 0.58, prop_donut_bed: 0.62, prop_feed_bag: 0.6, prop_blue_tank: 0.66, prop_hose_reel: 0.5, prop_toy_basket: 0.48, snowman: 0.62, rope_toy: 0.34, food_bowl: 0.36, water_bowl: 0.36 };
 
   /* ---------- 87: 산책/에스코트 문 열림 필터 ---------- */
 
@@ -2599,8 +2628,10 @@
     strollClip: function(k, dur, react){ V4STR_ACTS.bond = { w: 0, dur: dur, react: react, clip: k }; return v4StrollAct('bond'); },
     bubble: function(key, tx, ms, edge){ return showBubble(key, tx, ms, 'happy bond' + (edge ? ' edge' : '')); },
     ask: function(tx, label, fn, ms){ if (!v4ActShow(tx, [[label, fn]], ms)) v4Toast(tx + ' ›', fn, 5000, 'bond:run'); },
+    ask3: function(d, tx, ms){ try { v4BondPillShow(d, tx, ms); } catch (eA3) {} },
+    zoom: function(){ try { v4CutStart('bond'); } catch (eZm) {} },
     coat: function(d){ return !d.coatRoot || !window.PetCoats || PetCoats.keep(S.renderer, d.coatRoot); },
-    unask: function(tx){ if (V4ACT.on && V4ACT.text === tx) v4ActHide(); },
+    unask: function(tx){ if (V4ACT.on && V4ACT.text === tx) v4ActHide(); try { v4BondPillHide(); } catch (eUp) {} },
     later: function(ms, fn){ P2.timers.push({ t: performance.now() + ms, fn: fn }); },
     visit: function(q){ v4VcVisit({ name: q.name, room: q.room }, v4NameSay(q.name) + ' 보러 가는 중...'); },
     free: function(){ return S.ready && S.human && !V4.chatOpen && !V52.active && !V52.kennel && !S.tapActive && !v4HardBusy() && !v4ToastBlocked() && !v4WalkActive() && !V4PET.cur && !P2.water && !V36_TOOL.anim && !(window.Map2dLive && Map2dLive.isOpen()) && !document.hidden; },

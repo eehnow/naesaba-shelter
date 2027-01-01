@@ -129,10 +129,10 @@
     ROSTER.guest = guest;
     guest.root.position.set(k.cx, 0, k.cz);
     var stand = v49KennelStand(k);
-    if (MOVE_ON) v4RoutePick();             // 3차 모션: 견사에서 만나는 순간 = 산책 시작 → 구역 추첨
     var outRoute = v4RouteOutTo(k);         // 견사 앞 → 통로 → 출구 → 산책 시작 자리
     // v4.16 (48번): 견사 안(cx) → 문 안쪽(in) → 문(door) → 복도 중심선 → 동쪽 출구 → 운동장 (순간이동 0)
-    ESCORT.path = [{ x: k.cx, z: k.cz }, { x: k.inX, z: k.inZ }, { x: k.doorX, z: k.doorZ }].concat(outRoute);
+    var _dstep = (typeof v4KenDoorStep === 'function') ? v4KenDoorStep(k) : null;   // 견사 가운데 통로 → 문 중심 → 문 밖 한 걸음
+    ESCORT.path = [{ x: k.cx, z: k.cz }, { x: k.inX, z: k.inZ }, { x: k.doorX, z: k.doorZ }].concat(_dstep ? [_dstep] : [], outRoute);
     ESCORT.t = 0; ESCORT.waitOut = 0; ESCORT.bubOut = 0; ESCORT.bubT = 0; ESCORT.bubBackT = 0;
     ESCORT.phase = 'out';
     if (k.room52){ outRoute = v52EscLeg(S.human.root.position, v49YardStart()); V52ESC.goal = outRoute[outRoute.length - 1]; }   // 12차 ①: 사람은 방 안 선 자리에서 바로 문으로
@@ -176,7 +176,15 @@
     return true;
   }
   function v35EscortReturn(){
-    if (ESCORT.phase === 'idle' || !ESCORT.k) return false;
+    if (ESCORT.phase === 'idle') return false;
+    if (!ESCORT.k && ESCORT.phase === 'stroll'){
+      try { if (ESCORT.guest){ ESCORT.guest.waitU = 1500; ESCORT.guest.tgt = null; } } catch (eNk0) {}
+      ESCORT.guest = null; ESCORT.guestName = null; ESCORT.phase = 'idle'; ESCORT.path = null; ESCORT.greet = null; ESCORT.walkId = ''; ROSTER.guest = null; S.edgeDog = null; S.strollGuest = null;
+      try { if (MOVE_ON) Movement.clearHuman(); } catch (eNk1) {}
+      if (typeof stopStrollPlain === 'function') stopStrollPlain();
+      return true;
+    }
+    if (!ESCORT.k) return false;
     var k = ESCORT.k;
     if (k.room52 && ESCORT.phase === 'go'){ v52EscCancel(); v4WalkStop(); return true; }   // 12차 ①
     if (S.strolling) stopStrollPlain();

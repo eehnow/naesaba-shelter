@@ -122,6 +122,8 @@
   }
   function v4CareAct(act, qid, qname, qroom){
     if (act === 'add'){ V4CARE.addMode = false; v4CloseSheet(); v4PickOpen(); return; }
+    if (act === 'feedrec'){ V4SHARE.pickMode = false; v4ShareChoose({ id: qid || '', name: qname, room: qroom || '' }); return; }
+    if (act === 'feedpick'){ v4SharePickOpen(); return; }
     if (act === 'roster'){ V4CARE.addMode = false; v4OpenRoster(); return; }
     if (act === 'recwalk'){ v4WalkAsk({ id: qid || '', name: qname, room: qroom }); try { if (V4.sheetOpen && V4.sheetKind === 'walkcare'){ var b0 = v4Dom('v4s-body'); if (b0) b0.innerHTML = v4CareSheetHtml(); } } catch (eRw) {} return; }
     if (act === 'randwalk'){ v4CareRandomWalk(); return; }   // 최근 산책 못 한 아이 자동 추천 → 데리러 가기

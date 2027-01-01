@@ -5,10 +5,30 @@
 'use strict';
   function v4WorldInit(){
     try { v4WrapRot(); } catch (e0) {}
+    try { v4StickInit(); } catch (eSk) {}
     var who = v4Dom('v4-who'); if (who) who.addEventListener('click', v4OpenMe);           // v4.9: v3 내 정보 · 아바타 · 도감
     var coinBtn = v4Dom('v4-coin-btn'); if (coinBtn) coinBtn.addEventListener('click', v4OpenShop);   // v4.9: v3 상점
     var cb = v4Dom('v4-closet-btn'); if (cb) cb.addEventListener('click', function(){ v4OpenShop('cloth'); });   // 옷장·상점 통합 버튼 (쇼핑백) → 통합 시트 의상 탭
     var ex = v4Dom('v4-exit'); if (ex) ex.addEventListener('click', v4BackOrHome);
+    var campRow = v4Dom('v4dCamRow');
+    if (campRow && !campRow.__cb){
+      campRow.__cb = true;
+      var sx = null, swiped = false;   // ‹ › 를 누르거나 그 줄을 옆으로 밀면 다음 시점
+      var step = function(n){ try { v4CampSet(V4ZELDA.preset + n); } catch (eCg) {} };
+      campRow.addEventListener('pointerdown', function(e){ sx = e.clientX; swiped = false; e.stopPropagation(); });
+      campRow.addEventListener('pointermove', function(e){
+        if (sx === null || Math.abs(e.clientX - sx) < 30) return;
+        swiped = true; step(e.clientX < sx ? 1 : -1); sx = null;
+      });
+      campRow.addEventListener('pointerup', function(){ sx = null; });
+      campRow.addEventListener('pointercancel', function(){ sx = null; });
+      campRow.addEventListener('click', function(e){
+        e.preventDefault(); e.stopPropagation(); if (swiped){ swiped = false; return; }
+        var b = e.target.closest ? e.target.closest('[data-camstep]') : null; if (b) step(+b.getAttribute('data-camstep'));
+      });
+    }
+    var zi = v4Dom('v4-zoom-in'); if (zi) zi.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); try { zoomBy(0.80); } catch (eZ1) {} });
+    var zo = v4Dom('v4-zoom-out'); if (zo) zo.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); try { zoomBy(1.25); } catch (eZ2) {} });
     var mb = v4Dom('v4-menu-btn'); if (mb) mb.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); v4OpenDrawer(); });   // v4.16 (18번): ≡ 재탭 = 닫기 토글
     var dc = v4Dom('v4drawer-close'); if (dc) dc.addEventListener('click', function(){ v4OpenDrawer(false); });
     var sc = v4Dom('v4scrim'); if (sc) sc.addEventListener('click', function(){ v4OpenDrawer(false); });
@@ -35,15 +55,21 @@
     if (dr) dr.addEventListener('click', function(e){
       var b = e.target.closest ? e.target.closest('[data-v4d]') : null; if (!b) return;
       var act = b.getAttribute('data-v4d');
-      if (act === 'roster'){ v4CloseDrawer(); v4OpenRoster(); }
+      if (act === 'map2d'){ v4CloseDrawer(); v4Open2D(); }
+      else if (act === 'closet'){ v4CloseDrawer(); v4OpenShop('cloth'); }
+      else if (act === 'roster'){ v4CloseDrawer(); v4OpenRoster(); }
       else if (act === 'map'){ v4CloseDrawer(); v4Open2D(); }
       else if (act === 'codex' || act === 'pedia'){ v4CloseDrawer(); v4OpenCodex(0); }
       else if (act === 'me'){ v4CloseDrawer(); v4OpenMe(); }
+      else if (act === 'pickdog'){ v4CloseDrawer(); v4PickOpen(); }
       else if (act === 'walk'){ v4CloseDrawer(); v4WalkToggle(); }
       else if (act === 'garden'){ v4CloseDrawer(); v4OpenGardenMini(); }
       else if (act === 'lottery'){ v4CloseDrawer(); v4LotteryOpen(); }
       else if (act === 'freecam'){ v4CloseDrawer(); toggleFreeCam(); }
+      else if (act === 'closeup'){ v4CloseDrawer(); v4CutToggle(); }
+      else if (act === 'zeldaview'){ v4CloseDrawer(); v4ZeldaToggle(); }
     });
+    v4SetInit(mb);
     v4scBind();
     var sclose = v4Dom('v4s-close'); if (sclose) sclose.addEventListener('click', v4CloseSheet);
     var cdxClose = v4Dom('codex-close'); if (cdxClose) cdxClose.addEventListener('click', function(){ closeSheet('codex'); });
@@ -231,9 +257,14 @@
       // 3) 카메라 — 13차 ③: 절대 거리 대신 '기본 거리 × 배율'로, 각도는 기본, 타깃은 사람 발밑 (다른 방향·해상도로 열어도 안 꼬인다)
       if (st.cam && S.camera && S.controls){
         var th = camHomeTheta(), ph = deg(CAM_VIEW_PHI), fit = fitDist(S.viewKey || 'home');
-        var k0 = (typeof st.cam.k === 'number' && isFinite(st.cam.k)) ? Math.max(0.14, Math.min(1.25, st.cam.k)) : 1, d = fit * k0;
+        var k0 = 1, d = fit;   // 새로고침·재접속 때는 항상 기본 줌 거리로 시작 (이전 수동 줌 배율 복원 안 함)
         var tg = new THREE.Vector3(S.human.root.position.x, 0.26, S.human.root.position.z);
         S.cameraTween = null; S.fitRef = fit; updateCameraLimits(fit);
+        try { if (S.camera.fov !== 9){ S.camera.fov = 9; S.camera.updateProjectionMatrix(); } } catch (eFv) {}
+        try { if (window.V4ZELDA){ V4ZELDA.inited = false; } } catch (eZl) {}
+        try { if (window.V4CUT){ V4CUT.active = false; V4CUT.phase = ''; V4CUT.t = 0; } } catch (eCt) {}
+        try { if (typeof FREE !== 'undefined' && FREE.on) applyFreeCam(false, true); } catch (eFr) {}
+        try { if (typeof ROTLOCK !== 'undefined' && !ROTLOCK.on) setRotLock(true, true); } catch (eRl) {}
         S.camera.position.set(tg.x + Math.sin(th) * Math.sin(ph) * d, tg.y + Math.cos(ph) * d, tg.z + Math.cos(th) * Math.sin(ph) * d);
         S.controls.target.copy(tg);
         S.followActive = true;   // 13차 ①: 복원 뒤에도 캐릭터를 따라간다
@@ -255,7 +286,7 @@
           ESCORT.guestName = st.esc.g || null;
           var guest = v35MakeGuest(k, st.esc.g);
           if (guest){ k.guestOut = true; k.items.forEach(function(it){ it.root.visible = false; }); ESCORT.guest = guest; ROSTER.guest = guest; ESCORT.k = k; ESCORT.phase = 'stroll'; S.edgeDog = guest; S.strollGuest = guest; }
-          if (st.esc.ph === 'stroll' || !guest){ if (MOVE_ON && guest) try { v4RoutePick(); } catch (eRp) {} if (typeof st.esc.wp === 'number') V4_WALKPOOP.left = st.esc.wp; startStrollPlain(); }   // 15차: 복원된 산책도 구역을 다시 뽑는다 (전엔 늘 운동장 기본 코스로 돌아옴)
+          if (st.esc.ph === 'stroll' || !guest){ if (typeof st.esc.wp === 'number') V4_WALKPOOP.left = st.esc.wp; startStrollPlain(); }   // 15차: 복원된 산책도 구역을 다시 뽑는다 (전엔 늘 운동장 기본 코스로 돌아옴)
           if (MOVE_ON && guest){ try { Movement.heel(guest); var hh0 = S.human.root.position, hy0 = S.human.root.rotation.y; Movement.teleport('dog', hh0.x - Math.sin(hy0) * 0.36, hh0.z - Math.cos(hy0) * 0.36, hy0); } catch (eMvRs) {} }   // 1단계 코어: 복원 시 동행견을 사람 옆으로 (씬 전환)
         } catch (eS) {}
       } else if (st.esc && k && st.esc.ph === 'go'){
@@ -267,4 +298,29 @@
       V4RES.lastRestored = { at: Date.now(), from: st.ts, hx: st.hx, hz: st.hz, open: '', esc: st.esc ? st.esc.ph : null, stroll: !!st.stroll };
       return true;
     } catch (e) { return false; }
+  }
+  /* ≡ 메뉴 안 '설정' — 세부 설정은 평소에 접어 둔다 (조이스틱 크기 · +/- 버튼 보이기) */
+  function v4SetZoomShow(show){
+    document.body.classList.toggle('v4-nozoom', !show);
+    var b = v4Dom('v4dZoomShow'); if (b){ b.textContent = '+ − 버튼 보이기: ' + (show ? '켬' : '끔'); b.setAttribute('aria-pressed', show ? 'true' : 'false'); }
+  }
+  function v4LightLabel(){
+    var b = v4Dom('v4dLight'); if (!b) return; var m = v4LightMode();
+    b.textContent = '가벼운 모드: ' + (m === 'on' ? '켬' : m === 'off' ? '끔' : '자동 (지금 ' + (window.V4LIGHT_ON ? '켬' : '끔') + ')');
+  }
+  function v4SetInit(menuBtn){
+    var btn = v4Dom('v4dSetBtn'), box = v4Dom('v4dSetBox'); if (!btn || !box) return;
+    var open = function(on){ box.hidden = !on; btn.setAttribute('aria-expanded', on ? 'true' : 'false'); };
+    btn.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); open(box.hidden); if (!box.hidden) try { box.scrollIntoView({ block: 'nearest' }); } catch (e1) {} });
+    if (menuBtn) menuBtn.addEventListener('click', function(){ open(false); });   // 메뉴를 새로 열면 다시 접힌 상태
+    var lb = v4Dom('v4dLight'); if (lb) lb.addEventListener('click', function(e){
+      e.preventDefault(); e.stopPropagation(); var m = v4LightMode(); v4LightSet(m === 'auto' ? 'on' : m === 'on' ? 'off' : 'auto'); v4LightLabel();
+    });
+    btn.addEventListener('click', v4LightLabel);
+    var show = true; try { show = localStorage.getItem('naesaba-zoom-hide') !== '1'; } catch (e2) {}
+    v4SetZoomShow(show);
+    var zb = v4Dom('v4dZoomShow'); if (zb) zb.addEventListener('click', function(e){
+      e.preventDefault(); e.stopPropagation(); show = !show; v4SetZoomShow(show);
+      try { localStorage.setItem('naesaba-zoom-hide', show ? '0' : '1'); } catch (e3) {}
+    });
   }
