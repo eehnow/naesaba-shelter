@@ -18,9 +18,8 @@
     if (!V52.inited || !kk || !kk.cell || !S.camera || !S.controls || !S.human) return false;
     if (V52.active || v4HardBusy()) return false;
     if (V52.kennel && V52.kennel.id === kk.id) return true;
-    var rm = v52KenRoom(kk), tag = v52KenDoorTag(kk.id), nms = (kk.names || []).filter(Boolean);
+    var rm = v52KenRoom(kk), nms = (kk.names || []).filter(Boolean);
     V52.kennel = { id: kk.id, rm: rm, goal: S.tapActive ? S.tapGoal : null };
-    V4DOORF.force = tag ? { tag: tag, until: Infinity } : null;
     v52KenCutMake(kk.id);
     v52CamSnap(); S.followActive = false; CAMROT.delta = 0; CAMROT.dphi = 0; V52.camPhi = rm.camPhi; V52.camDone = null;
     var d = v52FitDist(rm, V52.camTheta, deg(rm.camPhi), rm.pad);

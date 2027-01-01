@@ -22,7 +22,7 @@
 <link rel="stylesheet" href="css/game-map.css?v=5">
 <link rel="stylesheet" href="css/game-tones.css?v=1">
 <link rel="stylesheet" href="css/game-420.css?v=3">
-<link rel="stylesheet" href="css/game-p1.css?v=14">
+<link rel="stylesheet" href="css/game-p1.css?v=17">
 <link rel="stylesheet" href="css/game-p2.css?v=2">
 </head>
 <body>
@@ -102,15 +102,19 @@
     <button type="button" class="v4d-item" data-v4d="codex" role="menuitem">도감</button>
     <button type="button" class="v4d-item" data-v4d="me" role="menuitem">내 정보</button>
     <button type="button" class="v4d-item" data-v4d="pickdog" role="menuitem">아이 직접 정하기</button>
-    <div class="v4d-item v4d-stickrow" role="group" aria-label="조이스틱 크기">
-      <span>조이스틱 크기</span>
-      <input type="range" id="v4dStickSize" min="30" max="120" step="2" value="56" aria-label="조이스틱 크기 조절">
-    </div>
     <div class="v4d-item v4d-camrow" id="v4dCamRow" role="group" aria-label="카메라 스타일">
       <button type="button" class="v4d-camarrow" data-cam="animal" aria-pressed="false">동숲</button>
-      <button type="button" class="v4d-camarrow" data-cam="genshin" aria-pressed="false">원신</button>
       <button type="button" class="v4d-camarrow" data-cam="diablo" aria-pressed="false">디아블로</button>
       <button type="button" class="v4d-camarrow" data-cam="roblox" aria-pressed="false">로블록스</button>
+      <button type="button" class="v4d-camarrow" data-cam="genshin" aria-pressed="false">원신</button>
+    </div>
+    <button type="button" class="v4d-item" id="v4dSetBtn" aria-expanded="false" aria-controls="v4dSetBox">설정</button>
+    <div id="v4dSetBox" hidden>
+      <div class="v4d-item v4d-stickrow" role="group" aria-label="조이스틱 크기">
+        <span>조이스틱 크기</span>
+        <input type="range" id="v4dStickSize" min="30" max="120" step="2" value="56" aria-label="조이스틱 크기 조절">
+      </div>
+      <button type="button" class="v4d-item" id="v4dZoomShow" aria-pressed="true">+ − 버튼 보이기: 켬</button>
     </div>
           </div>
 </nav>
@@ -363,13 +367,14 @@
 <script src="js/game/wb-night.js?v=1"></script>
 <script src="js/game/wb-webgl.js?v=2"></script>
 <script src="js/game/world-build.js?v=2"></script>
-<script src="js/game/chars-cam.js?v=67"></script>
+<script src="js/game/chars-cam.js?v=68"></script>
+<script src="js/game/see-through.js?v=1"></script>
 <script src="js/game/chars-load.js?v=1"></script>
 <script src="js/game/characters.js?v=3"></script>
 <script src="js/game/chars-stroll.js?v=1"></script>
 <script src="js/game/chars-route.js?v=1"></script>
 <script src="js/game/chars-pace.js?v=1"></script>
-<script src="js/game/pathfinding.js?v=2"></script>
+<script src="js/game/pathfinding.js?v=3"></script>
 <script src="js/ui/hud.js?v=8"></script>
 <script src="js/game/farm-plants.js?v=4"></script>
 <script src="js/game/farm-poop.js?v=1"></script>
@@ -425,7 +430,7 @@
 <script src="js/ui/touch-act.js?v=3"></script>
 <script src="js/ui/touch-tick.js?v=1"></script>
 <script src="js/ui/v4-stick.js?v=9"></script>
-<script src="js/ui/touch.js?v=23"></script>
+<script src="js/ui/touch.js?v=24"></script>
 <script src="js/ui/care-donate.js?v=2"></script>
 <script src="js/ui/share-treat.js?v=1"></script>
 <script src="js/ui/care-walk.js?v=5"></script>
@@ -440,9 +445,9 @@
 <script src="js/game/rooms-nav.js?v=1"></script>
 <script src="js/game/rooms-cam.js?v=1"></script>
 <script src="js/game/rooms-bar.js?v=1"></script>
-<script src="js/game/rooms-kennel.js?v=1"></script>
-<script src="js/game/rooms-route.js?v=1"></script>
-<script src="js/game/rooms-walk.js?v=1"></script>
+<script src="js/game/rooms-kennel.js?v=2"></script>
+<script src="js/game/rooms-route.js?v=2"></script>
+<script src="js/game/rooms-walk.js?v=2"></script>
 <script src="js/game/rooms-interact.js?v=1"></script>
 <script src="js/game/rooms-move.js?v=1"></script>
 <script src="js/game/rooms.js?v=10"></script>
@@ -2090,7 +2095,7 @@
   var V4PET = { cur: null, head: {}, left: [], food: {}, hit: null, DELTA: 0.87, LOW: 0.37, PET_T: 4.3, TREAT_T: 3.4 };
   var V4CUT = { init: 0, on: true, active: false, phase: '', t: 0, from: 0, to: 0, fromOut: 0, holdT: 1.5, durIn: 1.6, durOut: 1.4, coolUntil: 0, lastUser: 0, lastKind: '' };
   var V4GS = { key: 'world3d_garden_shared', loaded: false, busy: false, pushBusy: false, pushT: null, lastPull: 0, timer: null };
-  var V4ZELDA = { init: 0, campInit: 0, preset: 2, on: true, want: false, blend: 0, prev: 0, prevF: 1, HYST: 1.5, DWELL: 1200, COOLDOWN: 4000, ENTER_DIST: 0.35, ENTER_DWELL: 250, cand: false, candAt: 0, flipAt: 0, inited: false, autoYaw: false };
+  var V4ZELDA = { init: 0, campInit: 0, preset: 0, on: true, want: false, blend: 0, prev: 0, prevF: 1, HYST: 1.5, DWELL: 1200, COOLDOWN: 4000, ENTER_DIST: 0.35, ENTER_DWELL: 250, cand: false, candAt: 0, flipAt: 0, inited: false, autoYaw: false };
   var V4PET_UP = new THREE.Vector3(0, 1, 0);
   var _petV = new THREE.Vector3();
 

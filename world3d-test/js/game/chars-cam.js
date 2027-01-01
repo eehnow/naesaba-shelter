@@ -83,20 +83,20 @@
      spin: peek = 살짝 돌렸다 손 떼면 복귀 / free = 돌린 그대로 / none = 고정 */
   function v4CampPresets(){ return [
     { id: 'animal',  name: '동숲',           span: 5.5, phi: 45, fov: 30, ty: 0.40, spin: 'peek' },
-    { id: 'genshin', name: '원신',           span: 2.8, phi: 74, fov: 50, ty: 0.60, spin: 'free', behind: true, follow: true, wall: true },
     { id: 'diablo',  name: '디아블로 이모탈', span: 9.0, phi: 38, fov: 32, ty: 0.38, spin: 'peek' },
-    { id: 'roblox',  name: '로블록스',       span: 3.8, phi: 68, fov: 70, ty: 0.55, spin: 'free', behind: true, wall: true }
+    { id: 'roblox',  name: '로블록스',       span: 3.8, phi: 68, fov: 70, ty: 0.55, spin: 'free', behind: true, wall: true },
+    { id: 'genshin', name: '원신',           span: 2.8, phi: 74, fov: 50, ty: 0.60, spin: 'free', behind: true, follow: true, wall: true }
   ]; }
   function v4CampInit(){
     if (V4ZELDA.campInit) return; V4ZELDA.campInit = 1;
-    var id = 'diablo';
+    var id = 'animal';
     try {
-      id = localStorage.getItem('naesaba-cam') || (localStorage.getItem('naesaba-v4-campreset7') === '1' ? 'roblox' : 'diablo');   // 예전에 고른 값 이어받기
+      id = localStorage.getItem('naesaba-cam') || (localStorage.getItem('naesaba-v4-campreset7') === '1' ? 'roblox' : 'animal');   // 예전에 고른 값 이어받기
     } catch (e) {}
-    var L = v4CampPresets(); V4ZELDA.preset = 2;
+    var L = v4CampPresets(); V4ZELDA.preset = 0;
     for (var i = 0; i < L.length; i++) if (L[i].id === id) V4ZELDA.preset = i;
   }
-  function v4CampPreset(){ v4CampInit(); var L = v4CampPresets(); return L[V4ZELDA.preset | 0] || L[2]; }
+  function v4CampPreset(){ v4CampInit(); var L = v4CampPresets(); return L[V4ZELDA.preset | 0] || L[0]; }
   function v4CamIndoor(){ return !!(typeof V52 !== 'undefined' && V52 && (V52.active || V52.kennel || V52.camT)); }
   function v4CamBaseTheta(){ return V4ZELDA.baseTheta != null ? V4ZELDA.baseTheta : camHomeTheta(); }
   function v4CamBasePhiDeg(){ return v4CampPreset().phi; }
@@ -210,18 +210,24 @@
     cam.position.set(t.x + r * Math.sin(ph) * Math.sin(th), t.y + r * Math.cos(ph), t.z + r * Math.sin(ph) * Math.cos(th));
     cam.lookAt(t);
   }
-  /* 손 뗀 뒤 복귀: 동숲 = 바로 / 방·견사 안 = 8초 뒤 천천히 / 원신·로블록스 = 돌린 그대로 */
+  /* 손 뗀 뒤 복귀: 동숲·디아블로 = 2초 뒤 1초 동안 / 방·견사 안 = 8초 뒤 천천히 / 원신·로블록스 = 돌린 그대로 */
   function updateCamRubber(dt){
     if (CAMROT.dragging || (typeof V52 !== 'undefined' && V52.camT)) return;
     var indoor = v4CamIndoor();
     if (!indoor && v4CampPreset().spin !== 'peek') return;
-    if (!CAMROT.delta && !CAMROT.dphi) return;
+    if (!CAMROT.delta && !CAMROT.dphi){ CAMROT.back = null; return; }
     var rdt = Math.max(0, Math.min(0.1, dt || 0.033));
     CAMROT.tSince = (CAMROT.tSince || 0) + rdt;
     if (indoor && CAMROT.tSince < 8) return;
-    var k = Math.exp(-rdt * (indoor ? 0.9 : 5));
+    if (!indoor && CAMROT.tSince < 2){ CAMROT.back = null; return; }   // 손을 떼도 2초는 돌려 본 화면 그대로
     CAMROT.delta -= Math.round(CAMROT.delta / (Math.PI * 2)) * Math.PI * 2;
-    CAMROT.delta *= k; CAMROT.dphi *= k;
+    if (indoor){ var k = Math.exp(-rdt * 0.9); CAMROT.delta *= k; CAMROT.dphi *= k; }
+    else {   // 그 다음 1초 동안 천천히 출발해 부드럽게 제자리
+      var b = CAMROT.back || (CAMROT.back = { d: CAMROT.delta, p: CAMROT.dphi, t: 0 });
+      b.t = Math.min(1, b.t + rdt);
+      var e = 1 - b.t * b.t * (3 - 2 * b.t);
+      CAMROT.delta = b.d * e; CAMROT.dphi = b.p * e;
+    }
     if (Math.abs(CAMROT.delta) < 0.004) CAMROT.delta = 0;
     if (Math.abs(CAMROT.dphi) < 0.004) CAMROT.dphi = 0;
     applyCamRot(CAMROT.delta, CAMROT.dphi);
@@ -518,4 +524,5 @@
     try { S.controls.update(); } catch (e6) {}
     try { v4CamWallClamp(dt); } catch (eCl) {}
     try { S.camera.updateMatrixWorld(true); S.camera.matrixWorldInverse.copy(S.camera.matrixWorld).invert(); } catch (e7) {}
+    try { if (typeof v4SeeThroughTick === 'function') v4SeeThroughTick(dt); } catch (e8) {}   // 가리는 나무·창살·작은 물건 비치게
   }
