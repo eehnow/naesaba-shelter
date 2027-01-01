@@ -319,12 +319,12 @@ function skeleton() {
     '    <div class="v3-header-row">',
     '      <div class="v3-brand">',
     '        <span class="v3-avatar-wrap" id="v3-avatar-wrap">',
-    '          <button type="button" class="v3-brand-ico-btn" id="v3-brand-ico-btn" aria-label="보호소 안내 보기" aria-haspopup="dialog">',
+    '          <button type="button" class="v3-brand-ico-btn" id="v3-brand-ico-btn" aria-label="내 정보 · 내 아바타 보기" aria-haspopup="dialog">',
     '            <img class="v3-brand-ico" id="v3-brand-ico" src="./icons/icon-192.png" alt="" width="24" height="24" decoding="async">',
     '          </button>',
     '          <span class="v3-lv-chip" id="v3-lv-chip" hidden>Lv.1</span>',
     '        </span>',
-    '        <button type="button" class="v3-brand-text-btn" id="v3-brand-btn" aria-label="내사바 · 보호소 안내 보기" aria-haspopup="dialog">',
+    '        <button type="button" class="v3-brand-text-btn" id="v3-brand-btn" aria-label="내사바 · 홈으로">',
     '          <span class="v3-brand-text">',
     '            <span class="v3-brand-name">내사바</span>',
     '            <span class="v3-brand-sub">1보호소 · 누산리</span>',
@@ -402,7 +402,7 @@ export function initShell() {
     if (name === currentTab) { retapTab(name); return; }
     setTab(name);
   });
-  if (refs.brandBtn) refs.brandBtn.addEventListener('click', function () { shelterInfo.open(); });
+  if (refs.brandBtn) refs.brandBtn.addEventListener('click', function () { if (currentTab === 'home') { try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {} } else setTab('home'); });
   /* v4.15(32번): 헤더 왼쪽 아이콘 — 로그인하면 본인 아바타 바스트샷(탭 → 내 정보), 로그인 전엔 앱 아이콘(탭 → 보호소 안내) */
   if (refs.brandIcoBtn) refs.brandIcoBtn.addEventListener('click', function () {
     if (currentState === 'LOGGED_IN') setTab('me');
