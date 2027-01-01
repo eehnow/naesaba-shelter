@@ -205,6 +205,7 @@
     if (!R || R.phase === 'home') return;
     var p = R.d.root.position, k = R.k; R.phase = 'home'; R.i = 0; R.t = 0; R.top = 0;
     G.bubble(R.d.key, plain(R.d, 'bye'), 2200); if (R.ask) G.unask(R.ask);
+    try { v4CutEarlyEnd(); } catch (eZe) {}
     R.path = k ? G.routeIn(k, p.x, p.z).concat(k.room52 ? [{ x: k.doorX, z: k.doorZ }, { x: k.inX, z: k.inZ }, { x: k.cx, z: k.cz }] : [{ x: k.doorX, z: k.doorZ }, { x: k.cx, z: k.cz }]) : leg(p, R.home);
   }
   function anim(d, run, dt){
@@ -233,12 +234,6 @@
       if (R.t > 15){ drop(); return; } if (!d.model || !G.coat(d) && R.t < 6) return;
       R.ok = true; d.root.visible = true; if (R.item) R.item.root.visible = false;
     }
-    if (!R.zoomed && R.ok && G.S.camera && d.root){
-      try {
-        var pv = new THREE.Vector3(d.root.position.x, d.root.position.y + (d.height || 0.45) * 0.6, d.root.position.z).project(G.S.camera);
-        if (pv.z < 1 && Math.abs(pv.x) < 0.96 && Math.abs(pv.y) < 0.96){ R.zoomed = true; if (G.zoom) G.zoom(); }
-      } catch (eZv) {}
-    }
     var pet = G.V4PET.cur && G.V4PET.cur.d === d;
     if (pet){ R.phase = R.phase === 'home' ? 'stay' : R.phase; R.until = Math.max(R.until, now + 11000); if (R.phase === 'come') R.phase = 'stay'; return; }   // 쓰다듬는 동안은 그쪽이 움직인다
     if (R.phase !== 'home' && (G.S.strolling || G.ESCORT.phase !== 'idle' || G.V52.active)){ goHome(); return; }
@@ -248,6 +243,12 @@
       R.phase = 'stay'; R.until = now + 20000; R.chat = 0; R.t = 0; R.greet = false;
     }
     if (R.phase === 'stay'){
+      if (!R.zoomed && R.ok && G.S.camera && d.root){
+        try {
+          var pv = new THREE.Vector3(d.root.position.x, d.root.position.y + (d.height || 0.45) * 0.6, d.root.position.z).project(G.S.camera);
+          if (pv.z < 1 && Math.abs(pv.x) < 0.8 && Math.abs(pv.y) < 0.8){ R.zoomed = true; if (G.zoom) G.zoom(); }
+        } catch (eZv) {}
+      }
       if (!d.trick){ anim(d, false, dt); var q = turn(d, Math.atan2(h.x - d.root.position.x, h.z - d.root.position.z), dt); if (!R.greet && q < 0.25) hello(now); }
       if (now > R.until && !d.trick || Math.hypot(h.x - d.root.position.x, h.z - d.root.position.z) > 2.2) goHome();
       return;

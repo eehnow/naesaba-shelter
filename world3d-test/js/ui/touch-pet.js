@@ -301,8 +301,10 @@
     if (!d) return false;
     V4BONDA.d = d; V4BONDA.tx = String(tx || ''); V4BONDA.until = performance.now() + (ms || 20000);
     document.body.classList.add('v4-bond-act');
+    var el = v4Dom('v4act');
+    if (el){ el.style.alignItems = 'center'; var tx = v4Dom('v4act-tx'); if (tx) tx.style.textAlign = 'center'; var rw = v4Dom('v4act-row'); if (rw) rw.style.justifyContent = 'center'; }
     var ok = v4ActShow(V4BONDA.tx, v4BondActList(), ms || 20000);
-    if (!ok) document.body.classList.remove('v4-bond-act');
+    if (!ok){ document.body.classList.remove('v4-bond-act'); if (el){ el.style.alignItems = ''; } }
     return ok;
   }
   function v4BondPillHide(){

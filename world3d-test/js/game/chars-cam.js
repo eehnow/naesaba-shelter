@@ -316,18 +316,19 @@
       return true;
     }
     if (kind !== 'feed' && pn - (V4CUT.lastUser || 0) < 1800) return false;
-    if (kind !== 'feed' && pn < (V4CUT.coolUntil || 0)) return false;
+    if (kind !== 'feed' && kind !== 'bond' && pn < (V4CUT.coolUntil || 0)) return false;
     var cur = S.camera.position.distanceTo(S.controls.target);
     if (!(cur > 0.01)) return false;
     var fit = (S.fitRef && S.fitRef > 0) ? S.fitRef : cur;
-    var factor = kind === 'feed' ? 0.82 : (strong ? 0.70 : 0.85);
+    var factor = kind === 'feed' ? 0.82 : kind === 'bond' ? 0.80 : (strong ? 0.70 : 0.85);
     var want = Math.min(cur * 0.98, fit * factor);
     var lo = (S.controls.minDistance || 2.6), hi = (S.controls.maxDistance || 80);
     want = Math.max(lo, Math.min(hi, want));
     if (want >= cur * 0.97) return false;
     V4CUT.active = true; V4CUT.phase = 'in'; V4CUT.t = 0;
     V4CUT.from = cur; V4CUT.to = want; V4CUT.fromOut = cur;
-    V4CUT.holdT = kind === 'feed' ? 30.0 : (strong ? 15.0 : 0.8);
+    V4CUT.holdT = kind === 'feed' ? 30.0 : kind === 'bond' ? 22.0 : (strong ? 15.0 : 0.8);
+    V4CUT.durInCur = kind === 'bond' ? 2.4 : V4CUT.durIn;
     V4CUT.lastKind = kind || 'strong';
     V4CUT.coolUntil = pn + 15000;
     return true;
@@ -352,9 +353,10 @@
     V4CUT.t += Math.max(0, Math.min(0.1, dt || 0.016));
     var want = cur;
     if (V4CUT.phase === 'in'){
-      var u = Math.min(1, V4CUT.t / V4CUT.durIn); u = 1 - Math.pow(1 - u, 3);
+      var durInV = V4CUT.durInCur || V4CUT.durIn;
+      var u = Math.min(1, V4CUT.t / durInV); u = 1 - Math.pow(1 - u, 3);
       want = V4CUT.from + (V4CUT.to - V4CUT.from) * u;
-      if (V4CUT.t >= V4CUT.durIn){ V4CUT.phase = 'hold'; V4CUT.t = 0; }
+      if (V4CUT.t >= durInV){ V4CUT.phase = 'hold'; V4CUT.t = 0; }
     } else if (V4CUT.phase === 'hold'){
       want = V4CUT.to;
       if (V4CUT.t >= V4CUT.holdT){ V4CUT.phase = 'out'; V4CUT.t = 0; V4CUT.fromOut = cur; }
