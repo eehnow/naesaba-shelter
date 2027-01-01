@@ -51,7 +51,7 @@
     S.fitRef = d; updateCameraLimits(d);   // v3.1: 직전 클로즈업의 maxDistance 에 카메라가 묶이지 않도록 먼저 한계 갱신
     if (key === 'home' && S.human && !Q.get('cam')){
       // #12: 첫 진입·시점 초기화는 캐릭터를 화면 정중앙에 (target = 캐릭터)
-      c.target.set(S.human.root.position.x, 0.26, S.human.root.position.z);
+      c.target.set(S.human.root.position.x, 0.38, S.human.root.position.z);
     }
     setCameraRaw(c.target, c.theta, c.phi, d, instant);
     S.viewKey = key;
@@ -291,13 +291,24 @@
       } catch (eDm) {}
     }
   }
+  function v4CamMinDist(){
+    /* 모든 줌 공통 최대 줌인 한계: 사람 전신(머리~발)이 화면 세로 약 86% 안에 들어오는 거리 — 전신/동물이 화면 밖으로 안 잘림 */
+    try {
+      var cam = S.camera, ctl = S.controls; if (!cam || !ctl) return 1.35;
+      var d = cam.position.distanceTo(ctl.target); if (!(d > 1e-4)) return 1.35;
+      var phi = Math.acos(Math.max(-1, Math.min(1, (cam.position.y - ctl.target.y) / d)));
+      var f = THREE.MathUtils.degToRad(cam.fov || 9);
+      var h = (typeof HUMAN_H === 'number' && HUMAN_H > 0) ? HUMAN_H : 0.8;
+      return Math.max(0.9, h * Math.sin(phi) / (2 * Math.tan(f / 2) * 0.86));
+    } catch (e) { return 1.35; }
+  }
   function updateCameraLimits(fit){
-    var full = fullFitDist();
+    var full = fullFitDist(), mn = v4CamMinDist();   // 모든 줌(안·밖·자유·프리셋) 같은 최소 거리
     if (FREE.on){
-      S.controls.minDistance = FREE_MIN_DIST;                 // v3.7 (#59): 초근접 얼굴 클로즈업까지
+      S.controls.minDistance = mn;
       S.controls.maxDistance = Math.max(full * 1.9, 80);       // 월드 전체 조망까지
     } else {
-      S.controls.minDistance = Math.max(2.6, fit * 0.14);
+      S.controls.minDistance = mn;
       S.controls.maxDistance = Math.max(fit * 1.25, full * 1.08);   // #12 최대 줌아웃 = 보호소 전체 한 화면 (가로 전체화면 여유 포함)
     }
     S.fullFit = full;
@@ -447,7 +458,7 @@
     v4CampInit();
     var b = V4ZELDA.blend || 0, p = v4CampPreset();
     return { b: b, phi: CAM_VIEW_PHI + b * (p.phi - CAM_VIEW_PHI), fov: 9 + (p.fov - 9) * b,
-      fwd: (p.fwd || 0) * b, ty: 0.26 + ((p.ty == null ? 0.26 : p.ty) - 0.26) * b,
+      fwd: 0, ty: 0.38,   // 화면 중심은 항상 사람(발밑 x,z · 시선 높이 0.38) — 프리셋 전방/높이 오프셋 제거
       distFactor: 1 + ((p.dist || 1) - 1) * b, theta: camHomeTheta() + b * deg(p.yaw || 0) };
   }
   function v4CamBasePhiDeg(){ return v4CampBasePhiDeg(); }
@@ -507,6 +518,7 @@
   function v4CameraFrame(dt){
     try { updateCamRubber(dt); } catch (e1) {}
     try { v4ZeldaTick(dt); } catch (e5) {}
+    try { if (S.controls && S.camera && !S.camDragging) S.controls.minDistance = v4CamMinDist(); } catch (eMd) {}   // 화각·각도에 맞춰 최소 거리 갱신(모든 줌 공통)
     var tw = S.cameraTween;
     if (tw){
       tw.t = Math.min(1, tw.t + dt / tw.dur);
