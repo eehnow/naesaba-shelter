@@ -82,10 +82,10 @@
   /* 값 조절은 여기 한 곳에서만: span = 기본 줌에서 화면 세로에 보이는 높이(작을수록 가까움) · phi = 바로 위(0°)에서 잰 각도 · fov = 화각
      spin: peek = 살짝 돌렸다 손 떼면 복귀 / free = 돌린 그대로 / none = 고정 */
   function v4CampPresets(){ return [
-    { id: 'animal',  name: '동숲',           span: 5.5, phi: 45, fov: 30, ty: 0.40, spin: 'peek' },
-    { id: 'diablo',  name: '디아블로 이모탈', span: 9.0, phi: 38, fov: 32, ty: 0.38, spin: 'peek' },
-    { id: 'roblox',  name: '로블록스',       span: 3.8, phi: 68, fov: 70, ty: 0.55, spin: 'free', behind: true, wall: true },
-    { id: 'genshin', name: '원신',           span: 2.8, phi: 74, fov: 50, ty: 0.60, spin: 'free', behind: true, follow: true, wall: true }
+    { id: 'animal',  name: '포근뷰',           span: 5.5, phi: 45, fov: 30, ty: 0.40, spin: 'peek' },
+    { id: 'diablo',  name: '하늘뷰', span: 9.0, phi: 38, fov: 32, ty: 0.38, spin: 'peek' },
+    { id: 'roblox',  name: '따라가기뷰',       span: 3.8, phi: 68, fov: 70, ty: 0.55, spin: 'free', behind: true, wall: true },
+    { id: 'genshin', name: '자유뷰',           span: 2.8, phi: 74, fov: 50, ty: 0.60, spin: 'free', behind: true, follow: true, wall: true }
   ]; }
   function v4CampInit(){
     if (V4ZELDA.campInit) return; V4ZELDA.campInit = 1;
