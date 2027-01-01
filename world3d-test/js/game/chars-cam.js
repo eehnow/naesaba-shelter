@@ -187,8 +187,8 @@
     var t = ctl.target;
     var dx = cam.position.x - t.x, dy = cam.position.y - t.y, dz = cam.position.z - t.z;
     var r = Math.sqrt(dx * dx + dy * dy + dz * dz); if (r < 1e-5) return;
-    var th = camHomeTheta() + delta;
-    var basePhi = deg(CAM_VIEW_PHI) + (V4ZELDA ? V4ZELDA.blend * deg(V4ZELDA.PHI - CAM_VIEW_PHI) : 0);
+    var th = v4CamBaseTheta() + delta;
+    var basePhi = deg(v4CamBasePhiDeg());
     var ph = ((typeof V52 !== 'undefined' && V52 && (V52.active || V52.kennel)) ? deg(V52.camPhi) : basePhi) + (dphi || 0);   // v52: 방 안 시점은 살짝 더 위에서 내려다봄
 
     var sp = Math.sin(ph);
@@ -221,7 +221,7 @@
       }
       /* 일반·완전 자유 동일: 동시 사방팔방 (좌우 yaw 자유 · 위아래 pitch 4°~88°) — 차이는 손 뗀 뒤 마그네틱 복귀 여부만 */
       var ndF = CAMROT.baseDelta - dx * CAM_ROT_K;
-      var basePhiD = deg(CAM_VIEW_PHI) + (V4ZELDA ? V4ZELDA.blend * deg(V4ZELDA.PHI - CAM_VIEW_PHI) : 0);
+      var basePhiD = deg(v4CamBasePhiDeg());
       var nphAbs = basePhiD + (CAMROT.baseDphi - dy * CAM_TILT_K);
       nphAbs = Math.max(deg(FREE_PITCH_MIN), Math.min(deg(FREE_PITCH_MAX), nphAbs));
       CAMROT.delta = ndF; CAMROT.dphi = nphAbs - deg(CAM_VIEW_PHI);
@@ -372,9 +372,28 @@
     }
     return best;
   }
-  function v4ZeldaEnabled(){ V4ZELDA.init = 1; return true; }   // 테스트 페이지: 젤다 뷰 항상 켜짐(설정 토글 제거)
+  function v4CampPresets(){ return [
+    { n: 1, name: '마을', phi: 50, fov: 9, dist: 1.00, fwd: 0, ty: 0.26, yaw: 0 },
+    { n: 2, name: '넓은 들판', phi: 72, fov: 26, dist: 0.46, fwd: 2.6, ty: 0.9, yaw: 0 },
+    { n: 3, name: '먼 지평선', phi: 82, fov: 38, dist: 0.38, fwd: 2.0, ty: 1.4, yaw: 0 },
+    { n: 4, name: '바람길', phi: 66, fov: 30, dist: 0.55, fwd: 2.2, ty: 0.7, yaw: -6 }
+  ]; }
+  function v4CampInit(){
+    if (V4ZELDA.campInit) return; V4ZELDA.campInit = 1;
+    try { var v = parseInt(localStorage.getItem('naesaba-v4-campreset'), 10); V4ZELDA.preset = (v >= 0 && v < 4) ? v : 1; } catch (e) { V4ZELDA.preset = 1; }
+  }
+  function v4CampPreset(){ v4CampInit(); var L = v4CampPresets(); var i = V4ZELDA.preset | 0; return L[Math.max(0, Math.min(L.length - 1, i))] || L[1]; }
+  function v4CampSet(i){
+    var L = v4CampPresets(); i = ((i % L.length) + L.length) % L.length;
+    V4ZELDA.preset = i; try { localStorage.setItem('naesaba-v4-campreset', String(i)); } catch (e) {}
+    v4ZeldaApplyBtn(); return L[i];
+  }
+  function v4CampBasePhiDeg(){ var p = v4CampPreset(); return CAM_VIEW_PHI + V4ZELDA.blend * (p.phi - CAM_VIEW_PHI); }
+  function v4CamBaseTheta(){ var p = v4CampPreset(); return camHomeTheta() + V4ZELDA.blend * deg(p.yaw || 0); }
+  function v4CamBasePhiDeg(){ return v4CampBasePhiDeg(); }
+  function v4ZeldaEnabled(){ v4CampInit(); return true; }
   function v4ZeldaApplyBtn(){
-    try { var b = document.getElementById('v4dZelda'); if (!b) return; var on = v4ZeldaEnabled(); b.textContent = on ? '울타리 밖 젤다 뷰 켬' : '울타리 밖 젤다 뷰 끔'; b.setAttribute('aria-checked', on ? 'true' : 'false'); b.setAttribute('aria-pressed', on ? 'true' : 'false'); } catch (e) {}
+    try { var b = document.getElementById('v4dCamName'); if (!b) return; var p = v4CampPreset(); b.textContent = p.n + '. ' + p.name; } catch (e) {}
   }
   function v4ZeldaToggle(){ return true; }
   function v4ZeldaTick(dt){
@@ -382,10 +401,10 @@
     var st = V4ZELDA; v4ZeldaEnabled();
     var H = S.human.root.position, inside = pipW(H.x, H.z, FENCE_POLY), fd = v4FenceDist(H.x, H.z);
     var nowZ = performance.now();
-    if (!st.inited){   // 새로고침·재접속·백그라운드 복귀: 현재 위치 기준으로 즉시 기본값 결정 (야외면 젤다 뷰가 기본)
+    if (!st.inited){
       st.inited = true;
-      if (!inside){ st.want = true; st.blend = 1; st.prev = 0; st.flipAt = nowZ; }
-      else { st.want = false; st.blend = 0; st.prev = 0; }
+      if (!inside){ st.want = true; st.blend = 1; st.prev = 0; st.prevF = 1; st.flipAt = nowZ; }
+      else { st.want = false; st.blend = 0; st.prev = 0; st.prevF = 1; }
       st.cand = null; st.candAt = 0;
     }
     var cand = inside ? (fd >= st.HYST ? false : null) : (fd >= st.HYST ? true : null);
@@ -404,18 +423,21 @@
     var diff = target - st.blend;
     if (Math.abs(diff) > 0.0008) st.blend += diff * (1 - Math.exp(-Math.max(0, Math.min(0.1, dt || 0.016)) * 2.2));
     else st.blend = target;
-    if (Math.abs(st.blend - st.prev) < 0.0002) return;
-    var cam = S.camera, ct = S.controls.target;
+    if (st.blend < 0.0005 && st.prev < 0.0005) return;
+    var p = v4CampPreset(), cam = S.camera, ct = S.controls.target, b = st.blend;
     applyCamRot(CAMROT.delta, CAMROT.dphi);
+    var th = v4CamBaseTheta() + CAMROT.delta;
+    var tx = H.x - Math.sin(th) * p.fwd * b, tz = H.z - Math.cos(th) * p.fwd * b, ty = 0.26 + (p.ty - 0.26) * b;
+    var dx = tx - ct.x, dy = ty - ct.y, dz = tz - ct.z;
+    ct.x = tx; ct.y = ty; ct.z = tz; cam.position.x += dx; cam.position.y += dy; cam.position.z += dz;
     var off = new THREE.Vector3().copy(cam.position).sub(ct), len = off.length();
     if (len > 1e-4){
-      var df = st.DIST; try { var _ls = v4LayoutSize(), _asp = (_ls.w || 1) / (_ls.h || 1); if (_asp < 0.9) df = 0.36; } catch (eZa) {}
-      var fNow = 1 + (df - 1) * st.blend, fPrev = 1 + (df - 1) * st.prev;
+      var fNow = 1 + (p.dist - 1) * b, fPrev = st.prevF || 1;
       var nd = Math.max(S.controls.minDistance || 2.6, Math.min(S.controls.maxDistance || 80, len * fNow / fPrev));
-      off.setLength(nd); cam.position.copy(ct).add(off);
+      off.setLength(nd); cam.position.copy(ct).add(off); st.prevF = fNow;
     }
-    var fov = 9 + (st.FOV - 9) * st.blend;
+    var fov = 9 + (p.fov - 9) * b;
     if (Math.abs(cam.fov - fov) > 0.01){ cam.fov = fov; cam.updateProjectionMatrix(); }
-    if (cam.position.y < ct.y + 0.9) cam.position.y = ct.y + 0.9;   // 지면 클리핑 방지
-    st.prev = st.blend;
+    if (cam.position.y < ct.y + 0.6) cam.position.y = ct.y + 0.6;
+    st.prev = b;
   }

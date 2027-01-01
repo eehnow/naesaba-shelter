@@ -9,6 +9,16 @@
     var coinBtn = v4Dom('v4-coin-btn'); if (coinBtn) coinBtn.addEventListener('click', v4OpenShop);   // v4.9: v3 상점
     var cb = v4Dom('v4-closet-btn'); if (cb) cb.addEventListener('click', function(){ v4OpenShop('cloth'); });   // 옷장·상점 통합 버튼 (쇼핑백) → 통합 시트 의상 탭
     var ex = v4Dom('v4-exit'); if (ex) ex.addEventListener('click', v4BackOrHome);
+    var campRow = v4Dom('v4dCamRow');
+    if (campRow && !campRow.__cb){
+      campRow.__cb = true;
+      var _campGo = function(dir){ try { var L = v4CampPresets(); v4CampSet((V4ZELDA.preset | 0) + dir); } catch (eCg) {} };
+      v4Dom('v4dCamPrev').addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); _campGo(-1); });
+      v4Dom('v4dCamNext').addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); _campGo(1); });
+      var _sx = null, _sy = null;
+      campRow.addEventListener('pointerdown', function(e){ _sx = e.clientX; _sy = e.clientY; });
+      campRow.addEventListener('pointerup', function(e){ if (_sx == null) return; var dx = e.clientX - _sx, dy = e.clientY - _sy; _sx = _sy = null; if (Math.abs(dx) > 28 && Math.abs(dx) > Math.abs(dy)){ e.preventDefault(); e.stopPropagation(); _campGo(dx < 0 ? 1 : -1); } });
+    }
     var zi = v4Dom('v4-zoom-in'); if (zi) zi.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); try { zoomBy(0.80); } catch (eZ1) {} });
     var zo = v4Dom('v4-zoom-out'); if (zo) zo.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); try { zoomBy(1.25); } catch (eZ2) {} });
     var mb = v4Dom('v4-menu-btn'); if (mb) mb.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); v4OpenDrawer(); });   // v4.16 (18번): ≡ 재탭 = 닫기 토글
