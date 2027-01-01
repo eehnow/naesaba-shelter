@@ -1,7 +1,7 @@
 /* 내사바 v4 · m-v1 · 로그인/가입 오버레이
    - GUEST 화면의 '로그인' 버튼 1개로만 열린다. (강제 닉네임 팝업 없음 — 닉네임은 가입 시 선택 입력)
-   - v5 (2026-12-27): 카카오·구글 간편 로그인(OAuth)을 큰 버튼으로 맨 위에 둔다.
-       · 카카오로 시작하기(노란색) · 구글로 시작하기(흰색) — provider: 'kakao' / 'google'
+   - v5 (2026-12-27): 구글 간편 로그인(OAuth)을 큰 버튼으로 맨 위에 둔다.
+       · 구글로 시작하기(흰색) — provider: 'google'
        · 아래 조용한 글씨 링크 '아이디로 로그인' · '직접 가입하기' 는 기본 접힘 — 눌렀을 때만 폼이 펼쳐진다.
        · 아이디로 로그인 폼 안에 '비밀번호를 잊으셨나요? 관리자에게 말씀해 주세요.' 한 줄.
        · 제공자가 아직 켜지지 않았으면(설정이 false) 버튼에 '준비 중' 표시를 띄우고,
@@ -40,7 +40,7 @@ const ERROR_TEXT = {
   unknown: '처리하지 못했어요. 잠시 후 다시 시도해 주세요.',
 };
 
-const OAUTH_NAME = { kakao: '카카오', google: '구글' };
+const OAUTH_NAME = { google: '구글' };
 const OAUTH_ERROR_TEXT = {
   offline: '인터넷에 연결돼 있지 않아요.',
   network: '인터넷 연결을 확인해 주세요.',
@@ -51,7 +51,6 @@ const OAUTH_ERROR_TEXT = {
 };
 
 /* 인라인 SVG 아이콘 (이모지 없음) */
-const KAKAO_SVG = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="#371D1E" d="M12 3.2c-5 0-9 3.2-9 7.2 0 2.5 1.6 4.7 4.1 6.1-.2 1-.8 3.4-.9 3.9-.1.5.2.5.5.3.3-.2 3.6-2.4 4.9-3.3.1 0 .3 0 .4 0 5 0 9-3.2 9-7.2S17 3.2 12 3.2Z"/></svg>';
 const GOOGLE_SVG = '<svg viewBox="0 0 48 48" width="22" height="22" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.6-.4-3.9Z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7Z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.1 0-9.5-3.2-11.2-7.7l-6.5 5C9.6 39.6 16.3 44 24 44Z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.3-2.3 4.2-4.2 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9Z"/></svg>';
 
 let built = false;
@@ -76,11 +75,6 @@ export function initLoginView() {
     '  <h2 class="v4-sheet-title" id="v4-login-title">로그인</h2>',
     '  <p class="v4-sheet-notice" id="v4-login-notice" hidden></p>',
     '  <div class="v4-oauth" id="v4-oauth">',
-    '    <button type="button" class="v4-oauth-btn v4-oauth-kakao" id="v4-oauth-kakao" data-provider="kakao">',
-    '      <span class="v4-oauth-ico" aria-hidden="true">' + KAKAO_SVG + '</span>',
-    '      <span class="v4-oauth-label">카카오로 시작하기</span>',
-    '      <span class="v4-oauth-badge" id="v4-oauth-badge-kakao" hidden>준비 중</span>',
-    '    </button>',
     '    <button type="button" class="v4-oauth-btn v4-oauth-google" id="v4-oauth-google" data-provider="google">',
     '      <span class="v4-oauth-ico" aria-hidden="true">' + GOOGLE_SVG + '</span>',
     '      <span class="v4-oauth-label">구글로 시작하기</span>',
@@ -128,9 +122,7 @@ export function initLoginView() {
     title: el.querySelector('#v4-login-title'),
     notice: el.querySelector('#v4-login-notice'),
     close: el.querySelector('#v4-login-close'),
-    oauthKakao: el.querySelector('#v4-oauth-kakao'),
     oauthGoogle: el.querySelector('#v4-oauth-google'),
-    oauthBadgeKakao: el.querySelector('#v4-oauth-badge-kakao'),
     oauthBadgeGoogle: el.querySelector('#v4-oauth-badge-google'),
     oauthErr: el.querySelector('#v4-oauth-err'),
     toLogin: el.querySelector('#v4-to-login'),
@@ -159,7 +151,6 @@ export function initLoginView() {
   });
 
   refs.close.addEventListener('click', function () { overlayManager.closeOverlay('login', 'close_button'); });
-  refs.oauthKakao.addEventListener('click', function () { onOAuthClick('kakao'); });
   refs.oauthGoogle.addEventListener('click', function () { onOAuthClick('google'); });
   refs.toSignup.addEventListener('click', function () { setPanel(panel === 'signup' ? 'none' : 'signup', true); });
   refs.toLogin.addEventListener('click', function () { setPanel(panel === 'login' ? 'none' : 'login', true); });
@@ -190,7 +181,6 @@ function setBusy(b) {
   if (!refs) return;
   refs.loginSubmit.disabled = busy;
   refs.signupSubmit.disabled = busy;
-  refs.oauthKakao.disabled = busy;
   refs.oauthGoogle.disabled = busy;
   el.classList.toggle('is-busy', busy);
   el.setAttribute('aria-busy', busy ? 'true' : 'false');
@@ -235,10 +225,9 @@ export function setMode(next) {
 
 /* 제공자 설정 확인 결과를 버튼에 반영: 켜져 있지 않으면 '준비 중' 배지를 띄운다 */
 function applyProviderBadge(provider, enabled) {
-  if (!refs) return;
-  const isKakao = provider === 'kakao';
-  const btn = isKakao ? refs.oauthKakao : refs.oauthGoogle;
-  const badge = isKakao ? refs.oauthBadgeKakao : refs.oauthBadgeGoogle;
+  if (!refs || provider !== 'google') return;
+  const btn = refs.oauthGoogle;
+  const badge = refs.oauthBadgeGoogle;
   if (!btn || !badge) return;
   const soon = enabled === false;
   btn.classList.toggle('is-soon', soon);
@@ -250,7 +239,6 @@ async function refreshOAuthBadges() {
   let st = null;
   try { st = await authService.checkOAuthProviders({ force: true }); } catch (e) { st = null; }
   if (!built || !refs) return;
-  applyProviderBadge('kakao', st && st.ok ? st.kakao : null);
   applyProviderBadge('google', st && st.ok ? st.google : null);
 }
 
