@@ -163,14 +163,15 @@
     // v3.8 (#66): 산책 동행견(ESCORT.guest) 우선 — 동행 중 목줄 상시 표시(깜빡임 0%) · 손↔목 거리 최대 0.60 wu 고정
     var _eph = (typeof ESCORT !== 'undefined' && ESCORT) ? ESCORT.phase : 'idle';
     /* 나갈 때(out)·산책(stroll)·데려다줄 때(back·in) 모두 목줄 유지 — 안으로 다 들어가면 종료 시 숨김 */
-    var _escP = (_eph === 'out' || _eph === 'back' || _eph === 'in');
+    var _escP = (_eph === 'out' || _eph === 'back');   // 'in' = 문 앞에서 목줄을 풀고 들여보낸다
     var D = ((_eph === 'stroll' && S.strolling) || _escP) ? (ESCORT.guest || null) : null;
     // v4.16 (49번): 실제 모델이 보이고 불투명할 때만 표시 (고아 목줄 0)
-    var show = !!(S.human && D && !(D.trick && D.trick.name));
+    var show = !!(S.human && D);   // 아이가 앉거나 볼일을 봐도 목줄은 그대로
     if (show && !v4GuestLeashReady(D)) show = false;
     if (show){ if (!v35LeashEnds()) show = false; }
-    var MAXD = _escP ? 2.4 : 0.60;
-    if (show && !_escP && (Math.hypot(_lB.x - _lA.x, _lB.z - _lA.z) > MAXD * 1.8 || v4LeashBlocked(_lA, _lB))) show = false;   // 산책 중 펜스·벽이 가로막으면 끔 (에스코트 중에는 문·통로를 지나도 유지)
+    var MAXD = 0.75;   // 목줄 길이는 언제나 하나: 늘지도 줄지도 않는다
+    if (show){ var _far = Math.hypot(_lB.x - _lA.x, _lB.z - _lA.z); if (_far <= MAXD) ESCORT.clip = D; else if (_far > 2.5) ESCORT.clip = null; show = ESCORT.clip === D; }   // 처음 곁에 왔을 때 채운다
+    if (!D) ESCORT.clip = null;
     if (show){
       var ddx = _lB.x - _lA.x, ddz = _lB.z - _lA.z, ddh = Math.hypot(ddx, ddz);
       if (MOVE_ON && window.Movement){
@@ -190,7 +191,7 @@
     var TS = LEASH.TS, RS = LEASH.RS;
     var arr = LEASH.mesh.geometry.attributes.position.array;
     var dist = _lA.distanceTo(_lB);
-    var sag = Math.min(0.18, 0.045 + dist * 0.10);
+    var sag = 2 * Math.max(0.01, Math.min(Math.sqrt(Math.max(0, (0.84 - dist) * 3 * dist / 8)), (_lA.y + _lB.y) / 2 - 0.03));   // 길이 0.84 가 남는 만큼 늘어져 보인다
     _lP.copy(_lA).add(_lB).multiplyScalar(0.5); _lP.y -= sag;
     var vi = 0;
     for (var i = 0; i <= TS; i++){

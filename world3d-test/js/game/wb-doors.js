@@ -44,7 +44,7 @@
   function updateDoors(dt){
     if (!DOORS.length || !S.human) return;
     var H = S.human.root.position, D = S.dog ? S.dog.root.position : null;
-    var _gOpen = 0;
+    var _gOpen = 0, _gw = null, _gShut = 0;
     for (var i = 0; i < DOORS.length; i++){
       var d = DOORS[i];
       if (d.gate && d.cur > _gOpen) _gOpen = d.cur;
@@ -55,8 +55,11 @@
       }
       if (d.gate){
         // v4.16 (19번 · 동물의 숲 정석): 관통 절대 금지 — 바깥쪽 ~107° 활짝 개방 '고정' (여닫기·스프링 흔들림 0) + 문짝 실제 충돌 ON
-        d.ang = deg(107); d.target = 1; d.cur = 1; d.nudge = 0;
-        var _gWant = d.base + d.dir * d.ang;
+        d.ang = deg(107); d.nudge = 0;
+        if (_gw === null){ _gw = typeof v4GateWant === 'function' && !v4GateWant(GATE.want !== 0) ? 0 : 1; GATE.want = _gw; }
+        d.target = _gw; d.cur += (_gw - d.cur) * Math.min(1, dt * (_gw ? 5 : 2.4)); if (Math.abs(_gw - d.cur) < 0.004) d.cur = _gw;
+        if (!_gw && d.cur < 0.25) _gShut++;
+        var _gWant = d.base + d.dir * d.ang * d.cur;
         if (d.leaf && Math.abs(d.leaf.rotation.y - _gWant) > 0.0005) d.leaf.rotation.y = _gWant;
         continue;
       }
@@ -72,14 +75,16 @@
       }
       var dh = Math.hypot(H.x - d.hx, H.z - d.hz);
       var dd = D ? Math.hypot(D.x - d.hx, D.z - d.hz) : 1e9;
+      var cm = typeof v4ComerAt === 'function' ? v4ComerAt(d) : null;   // 마중 아이가 나올 때 문이 열린다
+      var P = cm || D; if (cm) dd = Math.hypot(cm.x - d.hx, cm.z - d.hz);
       var dm = dh <= dd ? dh : dd;
       var forced = typeof v4DoorForced === 'function' && v4DoorForced(d);
-      var near = forced || (d.target ? (dm <= d.r + (d.closePad != null ? d.closePad : DOOR_AUTO.closePad)) : (dm <= d.r));
+      var near = forced || !!cm || (d.target ? (dm <= d.r + (d.closePad != null ? d.closePad : DOOR_AUTO.closePad)) : (dm <= d.r));
       if (near && !d.target){
         d.target = 1;
         if (d.autoDir && !forced){   // 멀리서 여는 문은 마지막 방향(기본 = 안쪽) 그대로
           _doorV.set(0, 0, 1).applyQuaternion(d.root.getWorldQuaternion(_doorQ));
-          var px = dh <= dd ? H.x : D.x, pz = dh <= dd ? H.z : D.z;
+          var px = dh <= dd ? H.x : P.x, pz = dh <= dd ? H.z : P.z;
           var side = (px - d.hx) * _doorV.x + (pz - d.hz) * _doorV.z;
           d.dir = side > 0 ? 1 : -1;
         }
@@ -93,5 +98,6 @@
       }
     }
     if (DOORS.length) GATE.open = _gOpen;
+    GATE.shut = GATE.doors.length > 0 && _gShut === GATE.doors.length;   // 닫혀 있을 때만 단단하다
     GATE.pass = true;   // v4 (#118): 정문 통과 판정 없음 — 항상 통과
   }

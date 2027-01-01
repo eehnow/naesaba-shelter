@@ -161,6 +161,7 @@
     var px = nx, pz = nz;
     var shut = (COLL.doors || []).filter(function(g){ return Math.hypot(g.ax - x, g.az - z) < 1.5 && v4DoorSolid(g, x, z, R); });
     var segs = shut.length ? COLL.segs.concat(shut) : COLL.segs;
+    if (typeof GATE !== 'undefined' && GATE.shut) segs = segs.concat(GATE.segs);   // 닫힌 정문
     for (var it = 0; it < 3; it++){
       for (var i = 0; i < segs.length; i++){
         var s = segs[i];

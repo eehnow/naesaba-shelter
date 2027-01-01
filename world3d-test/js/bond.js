@@ -285,9 +285,16 @@
       var fdx = tx - d.root.position.x, fdz = tz - d.root.position.z, fdd = Math.hypot(fdx, fdz);
       var fdist = Math.hypot(hx - d.root.position.x, hz - d.root.position.z);
       if (fdist > 1.15 && fdd > 0.05){
-        var fsp = Math.min(fdd, 1.25 * dt);
-        d.root.position.x += fdx / fdd * fsp; d.root.position.z += fdz / fdd * fsp;
-        turn(d, Math.atan2(fdx, fdz), dt); anim(d, true, dt);
+        var fp = d.root.position;   // 곧장 가지 않고 벽을 돌아서 따라온다
+        if (now > (R.fpAt || 0)){ R.fpAt = now + 600; R.fpath = leg(fp, { x: tx, z: tz }); R.fi = 0; }
+        var w = R.fpath[R.fi];
+        while (w && R.fi < R.fpath.length - 1 && Math.hypot(w.x - fp.x, w.z - fp.z) < 0.06) w = R.fpath[++R.fi];
+        var wx = w.x - fp.x, wz = w.z - fp.z, wl = Math.hypot(wx, wz);
+        if (wl > 0.02){
+          var fsp = Math.min(wl, 1.25 * dt);
+          fp.x += wx / wl * fsp; fp.z += wz / wl * fsp;
+          turn(d, Math.atan2(wx, wz), dt); anim(d, true, dt);
+        } else anim(d, false, dt);
       } else { anim(d, false, dt); turn(d, Math.atan2(hx - d.root.position.x, hz - d.root.position.z), dt); }
       return;
     }
@@ -370,6 +377,7 @@
     tick: tick, tone: tone, react: react, prep: prep, call: call, startWalk: startWalkWith,
     line: function(d, ev){ return say(d, ev); },
     at: function(key){ return key === 'bond:at' ? spotAt : null; },
+    comer: function(){ return R ? { root: R.d.root, id: R.k && R.ok ? R.k.id : '', moving: R.phase === 'come' || R.phase === 'home' } : null; },
     busy: function(){ return !!R || performance.now() - T.call < 8000 && T.call > 0; },
     _t: { M: M, T: T, PACK: PACK, act: act, start: start, home: goHome, get R(){ return R; }, memSay: memSay, when: when, said: saidNow }
   };
