@@ -33,61 +33,62 @@
     }, function(){ V4MAP.svgLoading = false; });
   }
   function v4MapFitFs(txt, aw, ah, maxFs){
-    var len = Math.max(1, String(txt || '').length), fs = Math.min(maxFs || 26, aw / (len * 0.62), ah / 1.08);
-    return Math.max(3.5, Math.min(maxFs || 26, fs));
+    var len = Math.max(1, String(txt || '').length), fs = Math.min(maxFs || 20, aw / (len * 0.70), ah / 1.16);
+    return Math.max(4, Math.min(maxFs || 20, fs));
   }
   function v4MapFitNames(names, aw, ah){
-    var fs = Math.min(26, ah, aw / 0.62);
-    for (var it = 0; it < 26; it++){
-      var cpl = Math.max(1, Math.floor(aw / (fs * 0.62))), lines = 0;
+    var fs = Math.min(20, ah / 1.14, aw / 0.70);
+    for (var it = 0; it < 30; it++){
+      var cpl = Math.max(1, Math.floor(aw / (fs * 0.70))), lines = 0;
       for (var i = 0; i < names.length; i++) lines += Math.max(1, Math.ceil(String(names[i] || '아이').length / cpl));
-      if (lines * fs * 1.06 <= ah) break;
-      fs *= 0.92;
+      if (lines * fs * 1.16 <= ah) break;
+      fs *= 0.93;
     }
-    return Math.max(3.5, fs);
+    return Math.max(4, fs);
   }
   function v4MapLabels(){
     var box = v4Dom('v42d-labels'); if (!box) return;
     if (!L || !L.cells){ box.innerHTML = ''; return; }
     var rows = V4DOGS.rows || [], byRoom = {};
     rows.forEach(function(d){ var r = String(d.room || ''); if (!r) return; (byRoom[r] = byRoom[r] || []).push(d); });
-    try {
-      var yl = byRoom['yard'];
-      (ROSTER.npcs || []).forEach(function(n){
-        if (!n || !n.name) return;
-        var all = (V4DOGS.rows || []).some(function(d){ return d.name === n.name; }) || (yl || []).some(function(d){ return d.name === n.name; });
-        if (!all){ (byRoom['yard'] = byRoom['yard'] || []).push({ name: n.name, id: 'npc_' + n.key }); }
-      });
-    } catch (eNp) {}
-    var sw = (V4MAP.w0 || 300);   // 기준 배율(1x) 픽셀 크기 — 실제 표시는 #v42d-labels 의 --zs 배율을 곱한다
+    var s = V4MAP.scale || 1, sw = (V4MAP.w0 || 300);
     var showName = !!V4MAP.showName, showNum = !!V4MAP.showNum;
-    var h = '';
+    var items = [], fits = [];
     L.cells.forEach(function(c){
+      if (c.id === 'yard') return;   // 운동장 야외 아이들 라벨은 표시 안 함
       var ds = byRoom[c.id] || [], has = ds.length > 0;
       var wantName = showName && has, wantNum = showNum && c.kind !== 'corridor';
       if (!wantName && !wantNum) return;
       var numTxt = c.kind === 'kennel' ? (v4KennelSub(c.id) || c.label || c.id) : (c.label || c.id);
       var names = ds.map(function(d){ return d.name || '아이'; });
-      var xp = (c.center[0] / 584 * 100).toFixed(3), yp = (c.center[1] / 442.5 * 100).toFixed(3);
-      var wp = ((Number(c.w) || 10) / 584 * 100).toFixed(3), hp = ((Number(c.d) || 10) / 442.5 * 100).toFixed(3);
-      var ang = Number(c.axisU_deg || 0); if (ang > 90) ang -= 180; else if (ang < -90) ang += 180;
       var cwPx = (Number(c.w) || 10) / 584 * sw, chPx = (Number(c.d) || 10) / 442.5 * sw;
-      var aw = Math.max(2, cwPx - 2), ah = Math.max(2, chPx - 2), fsN = 10, fsM = 8;
+      var aw = Math.max(2, cwPx * 0.80 - 2), ah = Math.max(2, chPx * 0.80 - 2);
+      var fsN = 10, fsM = 8, fit = 20;
       if (wantName && wantNum){
-        var nfs = v4MapFitFs(numTxt, aw, ah * 0.34, 16);
-        fsN = nfs; fsM = v4MapFitNames(names, aw, Math.max(3, ah - nfs * 1.28));
-      } else if (wantName){
-        fsM = v4MapFitNames(names, aw, ah);
-      } else {
-        fsN = v4MapFitFs(numTxt, aw, ah, 22);
-      }
-      h += '<div class="v42d-lb' + (has ? ' has-dogs' : ' n-only') + '" data-mroom="' + escAttr(c.id) + '" data-n="' + ds.length + '" style="left:' + xp + '%;top:' + yp + '%;width:' + wp + '%;height:' + hp + '%;--rot:' + ang.toFixed(2) + 'deg;--fs:' + fsM.toFixed(2) + 'px;--fsn:' + fsN.toFixed(2) + 'px">' +
-           (wantNum ? '<span class="v42d-n">' + escAttr(numTxt) + '</span>' : '') +
-           (wantName ? '<span class="v42d-nm">' + escAttr(names.join(', ')) + '</span>' : '') + '</div>';
+        fsN = v4MapFitFs(numTxt, aw, ah * 0.34, 16);
+        fsM = v4MapFitNames(names, aw, Math.max(3, ah - fsN * 1.28));
+        fit = fsM;
+      } else if (wantName){ fsM = v4MapFitNames(names, aw, ah); fit = fsM; }
+      else { fsN = v4MapFitFs(numTxt, aw, ah, 18); fit = fsN; }
+      items.push({ c: c, ds: ds, has: has, numTxt: numTxt, names: names, wantName: wantName, wantNum: wantNum, fsN: fsN, fsM: fsM, fit: fit });
+      fits.push(fit);
+    });
+    fits.sort(function(a, b){ return a - b; });
+    var med = fits.length ? fits[Math.floor(fits.length / 2)] : 8;
+    var cap = Math.max(5, Math.min(14, med));   // 평균값 기준으로 전체 크기 통일 (너무 큰 칸만 튀지 않게)
+    var h = '';
+    items.forEach(function(it){
+      var c = it.c, ds = it.ds;
+      var xp = (c.center[0] / 584 * 100).toFixed(3), yp = (c.center[1] / 442.5 * 100).toFixed(3);
+      var wp = ((Number(c.w) || 10) * 0.80 / 584 * 100).toFixed(3), hp = ((Number(c.d) || 10) * 0.80 / 442.5 * 100).toFixed(3);
+      var ang = Number(c.axisU_deg || 0); if (ang > 90) ang -= 180; else if (ang < -90) ang += 180;
+      var fsN = Math.min(it.fsN, cap), fsM = Math.min(it.fsM, cap);
+      h += '<div class="v42d-lb' + (it.has ? ' has-dogs' : ' n-only') + '" data-mroom="' + escAttr(c.id) + '" data-n="' + ds.length + '" style="left:' + xp + '%;top:' + yp + '%;width:' + wp + '%;height:' + hp + '%;--rot:' + ang.toFixed(2) + 'deg;--fs:' + fsM.toFixed(2) + 'px;--fsn:' + fsN.toFixed(2) + 'px">' +
+           (it.wantNum ? '<span class="v42d-n">' + escAttr(it.numTxt) + '</span>' : '') +
+           (it.wantName ? '<span class="v42d-nm">' + escAttr(it.names.join(', ')) + '</span>' : '') + '</div>';
     });
     box.innerHTML = h;
     V4MAP.total = box.children.length; V4MAP.shown = box.children.length;
-    try { v4MapCrowd(); } catch (eC0) {}
   }
   function v4MapNear(byRoom){
     if (!S.human || !L || !L.cells) return [];
