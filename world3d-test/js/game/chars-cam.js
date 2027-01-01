@@ -447,13 +447,19 @@
   }
   function v4CampPreset(){ v4CampInit(); var L = v4CampPresets(); var i = V4ZELDA.preset | 0; return L[Math.max(0, Math.min(L.length - 1, i))] || L[0]; }
   /* 프리셋마다 '처음 초기 설정 수치'를 한 번 계산해 기억해 두고, 프리셋을 바꾸면 그 수치 그대로 딱 되돌린다 */
+  var V4CAM_DEF_PCT = 15;   // 기본 줌 위치: 0(최대 줌인)~100(최대 줌아웃) 기준 15%
   function v4CampDefs(){
     v4CampInit();
     if (!V4ZELDA.baseFit || !V4ZELDA.defs){
-      V4ZELDA.baseFit = S.fitRef || (typeof fitDist === 'function' ? fitDist(S.viewKey || 'home') : 0) || 46.7;
+      var fit0 = S.fitRef || (typeof fitDist === 'function' ? fitDist(S.viewKey || 'home') : 0) || 46.7;
+      V4ZELDA.baseFit = fit0;
+      var full = (typeof fullFitDist === 'function') ? fullFitDist() : fit0 * 4;
+      var mx = Math.max(fit0 * 1.25, full * 1.08);
       var L = v4CampPresets(); V4ZELDA.defs = {};
       for (var i = 0; i < L.length; i++){
-        V4ZELDA.defs[i] = { fov: L[i].fov, phi: L[i].phi, dist: V4ZELDA.baseFit * (L[i].dist || 1), theta: camHomeTheta() + deg(L[i].yaw || 0) };
+        var mn = Math.max(0.9, 0.8 * Math.sin(deg(L[i].phi)) / (2 * Math.tan(deg(L[i].fov) / 2) * 0.86));   // 최대 줌인 거리(전신 86%)
+        var want = mn + (V4CAM_DEF_PCT / 100) * (mx - mn);   // 0~100 스케일에서 15%
+        V4ZELDA.defs[i] = { fov: L[i].fov, phi: L[i].phi, dist: want, distFactor: want / fit0, theta: camHomeTheta() + deg(L[i].yaw || 0) };
       }
     }
     return V4ZELDA.defs;
@@ -470,7 +476,7 @@
     cam.position.set(H.x + df.dist * Math.sin(pr) * Math.sin(df.theta), 0.38 + df.dist * Math.cos(pr), H.z + df.dist * Math.sin(pr) * Math.cos(df.theta));
     cam.fov = df.fov; cam.updateProjectionMatrix();
     try { updateCameraLimits(V4ZELDA.baseFit); } catch (eL) {}
-    V4ZELDA.prevF = (V4ZELDA.defs[i] ? v4CampPresets()[i].dist : 1) || 1; V4ZELDA.prev = 1; V4ZELDA.lastUser = performance.now();
+    V4ZELDA.prevF = df.distFactor || 1; V4ZELDA.prev = 1; V4ZELDA.lastUser = performance.now();
     try { ctl.update(); cam.updateMatrixWorld(true); } catch (eU) {}
   }
   function v4CampSet(i){
@@ -487,7 +493,8 @@
     var p = v4CampPreset(), b = 1, i = V4ZELDA.preset | 0;
     /* 모든 공간에서 선택한 프리셋 하나로 동작 (밖으로 나갈 때 자동으로 바뀌던 것 제거) */
     var th = camHomeTheta();   // 카메라 방향은 스와이프로만 바뀜(자동 회전 없음)
-    return { b: 1, phi: p.phi, fov: p.fov, fwd: 0, ty: 0.38, distFactor: p.dist || 1, theta: th };
+    var df = (typeof v4CampDefs === 'function') ? v4CampDefs() : null; var fac = (df && df[i]) ? df[i].distFactor : (p.dist || 1);
+    return { b: 1, phi: p.phi, fov: p.fov, fwd: 0, ty: 0.38, distFactor: fac, theta: th };
   }
   function v4CamBasePhiDeg(){ return v4CampBasePhiDeg(); }
   function v4ZeldaEnabled(){ v4CampInit(); return true; }
