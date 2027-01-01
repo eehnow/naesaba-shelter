@@ -330,18 +330,18 @@
     if (V4ACT.on || V4PET.cur || V4.sheetOpen || V4.chatOpen || V4.drawerOpen || (window.V4SHARE && V4SHARE.active)) return;
     try { if (typeof v4FeedIsOpen === 'function' && v4FeedIsOpen()) return; } catch (eF) {}
     try { if ((typeof V52 !== 'undefined' && V52 && (V52.active || V52.kennel)) || (window.Map2dLive && Map2dLive.isOpen())) return; } catch (eV) {}
-    if (!S.human || !ROSTER || !ROSTER.npcs || !(now > (V4BONDA.nextNear || 0))) return;
+    if (!S.human || !ROSTER || !(now > (V4BONDA.nextNear || 0))) return;
     V4BONDA.nextNear = now + 250;
     if (!V4BONDA.mute) V4BONDA.mute = {};
-    var H = S.human.root.position, best = null, bd = 1.25;
-    for (var i = 0; i < ROSTER.npcs.length; i++){
-      var d = ROSTER.npcs[i];
-      if (!d || !d.root || !d.root.parent || !d.model || d.inside || d.dead) continue;
-      if (d === ESCORT.guest && S.strolling) continue;
-      var mk = d.key || d.name; if (now < (V4BONDA.mute[mk] || 0)) continue;
-      var dd = Math.hypot(H.x - d.root.position.x, H.z - d.root.position.z);
-      if (dd < bd){ bd = dd; best = d; }
-    }
+    var H = S.human.root.position, best = null;
+    /* 자동 알약은 '달려온 반가운 아이'(bond) 한 마리만 — 운동장 NPC에게는 뜨지 않는다 */
+    try {
+      var R = (window.V4BOND && V4BOND._t) ? V4BOND._t.R : null;
+      if (R && R.d && R.phase !== 'home' && R.phase !== 'in' && R.d.root && R.d.root.parent && !R.d.inside){
+        var mk = R.d.key || R.d.name;
+        if (now >= (V4BONDA.mute[mk] || 0) && Math.hypot(H.x - R.d.root.position.x, H.z - R.d.root.position.z) < 1.25) best = R.d;
+      }
+    } catch (eR) {}
     if (best){
       var nm = v4NameSay(best.name) || '아이';
       v4BondPillShow(best, nm + (v4HasBatchim(nm) ? '이가' : '가') + ' 가까이 왔어요', 600000);
