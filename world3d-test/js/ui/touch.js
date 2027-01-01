@@ -59,6 +59,7 @@
       else if (act === 'freecam'){ v4CloseDrawer(); toggleFreeCam(); }
       else if (act === 'closeup'){ v4CloseDrawer(); v4CutToggle(); }
       else if (act === 'zeldaview'){ v4CloseDrawer(); v4ZeldaToggle(); }
+      else if (act === 'campyaw'){ v4CampYawToggle(); }
     });
     v4scBind();
     var sclose = v4Dom('v4s-close'); if (sclose) sclose.addEventListener('click', v4CloseSheet);
