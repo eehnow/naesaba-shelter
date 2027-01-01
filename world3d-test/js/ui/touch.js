@@ -241,7 +241,7 @@
         var tg = new THREE.Vector3(S.human.root.position.x, 0.26, S.human.root.position.z);
         S.cameraTween = null; S.fitRef = fit; updateCameraLimits(fit);
         try { if (S.camera.fov !== 9){ S.camera.fov = 9; S.camera.updateProjectionMatrix(); } } catch (eFv) {}
-        try { if (window.V4ZELDA){ V4ZELDA.blend = 0; V4ZELDA.prev = 0; } } catch (eZl) {}
+        try { if (window.V4ZELDA){ V4ZELDA.inited = false; } } catch (eZl) {}
         try { if (window.V4CUT){ V4CUT.active = false; V4CUT.phase = ''; V4CUT.t = 0; } } catch (eCt) {}
         try { if (typeof FREE !== 'undefined' && FREE.on) applyFreeCam(false, true); } catch (eFr) {}
         try { if (typeof ROTLOCK !== 'undefined' && !ROTLOCK.on) setRotLock(true, true); } catch (eRl) {}
