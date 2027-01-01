@@ -13,9 +13,18 @@
     var campRow = v4Dom('v4dCamRow');
     if (campRow && !campRow.__cb){
       campRow.__cb = true;
+      var sx = null, swiped = false;   // ‹ › 를 누르거나 그 줄을 옆으로 밀면 다음 시점
+      var step = function(n){ try { v4CampSet(V4ZELDA.preset + n); } catch (eCg) {} };
+      campRow.addEventListener('pointerdown', function(e){ sx = e.clientX; swiped = false; e.stopPropagation(); });
+      campRow.addEventListener('pointermove', function(e){
+        if (sx === null || Math.abs(e.clientX - sx) < 30) return;
+        swiped = true; step(e.clientX < sx ? 1 : -1); sx = null;
+      });
+      campRow.addEventListener('pointerup', function(){ sx = null; });
+      campRow.addEventListener('pointercancel', function(){ sx = null; });
       campRow.addEventListener('click', function(e){
-        var b = e.target.closest ? e.target.closest('[data-cam]') : null; if (!b) return;
-        e.preventDefault(); e.stopPropagation(); try { v4CampPick(b.getAttribute('data-cam')); } catch (eCg) {}
+        e.preventDefault(); e.stopPropagation(); if (swiped){ swiped = false; return; }
+        var b = e.target.closest ? e.target.closest('[data-camstep]') : null; if (b) step(+b.getAttribute('data-camstep'));
       });
     }
     var zi = v4Dom('v4-zoom-in'); if (zi) zi.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); try { zoomBy(0.80); } catch (eZ1) {} });
@@ -295,11 +304,19 @@
     document.body.classList.toggle('v4-nozoom', !show);
     var b = v4Dom('v4dZoomShow'); if (b){ b.textContent = '+ − 버튼 보이기: ' + (show ? '켬' : '끔'); b.setAttribute('aria-pressed', show ? 'true' : 'false'); }
   }
+  function v4LightLabel(){
+    var b = v4Dom('v4dLight'); if (!b) return; var m = v4LightMode();
+    b.textContent = '가벼운 모드: ' + (m === 'on' ? '켬' : m === 'off' ? '끔' : '자동 (지금 ' + (window.V4LIGHT_ON ? '켬' : '끔') + ')');
+  }
   function v4SetInit(menuBtn){
     var btn = v4Dom('v4dSetBtn'), box = v4Dom('v4dSetBox'); if (!btn || !box) return;
     var open = function(on){ box.hidden = !on; btn.setAttribute('aria-expanded', on ? 'true' : 'false'); };
     btn.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); open(box.hidden); if (!box.hidden) try { box.scrollIntoView({ block: 'nearest' }); } catch (e1) {} });
     if (menuBtn) menuBtn.addEventListener('click', function(){ open(false); });   // 메뉴를 새로 열면 다시 접힌 상태
+    var lb = v4Dom('v4dLight'); if (lb) lb.addEventListener('click', function(e){
+      e.preventDefault(); e.stopPropagation(); var m = v4LightMode(); v4LightSet(m === 'auto' ? 'on' : m === 'on' ? 'off' : 'auto'); v4LightLabel();
+    });
+    btn.addEventListener('click', v4LightLabel);
     var show = true; try { show = localStorage.getItem('naesaba-zoom-hide') !== '1'; } catch (e2) {}
     v4SetZoomShow(show);
     var zb = v4Dom('v4dZoomShow'); if (zb) zb.addEventListener('click', function(e){
