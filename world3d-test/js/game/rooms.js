@@ -113,22 +113,8 @@
     try { v4ShareTick(dt, now); } catch (eShk) {}
     try { v4BondPillTick(dt, now); } catch (eBpt) {}
     updateTimers(now);
-    updateCamRubber(dt);   // v3.4 (#10): 좌우 회전 고무줄 복귀
-    var tw = S.cameraTween;
-    if (tw) {
-      tw.t = Math.min(1, tw.t + dt / tw.dur);
-      var e = 1 - Math.pow(1 - tw.t, 3);
-      S.camera.position.lerpVectors(tw.fromPos, tw.toPos, e);
-      S.controls.target.lerpVectors(tw.fromTarget, tw.toTarget, e);
-      if (tw.t >= 1) S.cameraTween = null;
-    } else if (S.followOn !== false) {
-      updateCamFollow(dt);   // v3.1: 캐릭터 이동 추적 (target + 카메라 같은 델타 lerp — 각도·거리 유지)
-    }
-    try { v4WheelZoomTick(dt); } catch (eWZ) {}
-    try { v4CutTick(dt); } catch (eCTk) {}
-    try { v4ZeldaTick(dt); } catch (eZt) {}
     try { if (typeof acctInterp === 'function') acctInterp(dt); } catch (eAc) {}
-    S.controls.update();
+    try { v4CameraFrame(dt); } catch (eCf) {}   // 카메라 이동은 이 한 곳에서만 (회전·줌·추적·클로즈업·프리셋·행렬 갱신)
     updateBubbles(now);
     if (typeof updateNet === 'function') updateNet(dt);   // v3.3: 다른 접속자 아바타·펫·이름표
     V36LOOP.frame++;
