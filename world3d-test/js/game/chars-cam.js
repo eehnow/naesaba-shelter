@@ -442,7 +442,7 @@
     try {
       var v = parseInt(localStorage.getItem('naesaba-v4-campreset3'), 10); V4ZELDA.preset = (v >= 0 && v < 4) ? v : 0;   // 기본 1 마을, 모든 공간 공통
       if (!V4ZELDA.baseFit && S && S.fitRef) V4ZELDA.baseFit = S.fitRef;
-      V4ZELDA.autoYaw = localStorage.getItem('naesaba-v4-campyaw') === '1';   // 기본 OFF(멀미 방지) — 원할 때만 켜기
+      try { localStorage.removeItem('naesaba-v4-campyaw'); } catch (eAy) {}   // 천천히 도는 회전 기능 삭제
     } catch (e) { V4ZELDA.preset = 2; }
   }
   function v4CampPreset(){ v4CampInit(); var L = v4CampPresets(); var i = V4ZELDA.preset | 0; return L[Math.max(0, Math.min(L.length - 1, i))] || L[0]; }
@@ -491,11 +491,10 @@
   }
   function v4CamBasePhiDeg(){ return v4CampBasePhiDeg(); }
   function v4ZeldaEnabled(){ v4CampInit(); return true; }
-  function v4ZeldaApplyBtn(){
+  function v4ZeldaApplyBtn(){ try { var b = document.getElementById('v4dCamName'); if (!b) return; var p = v4CampPreset(); b.textContent = p.n + '. ' + p.name; } catch (e) {} }
     try { var b = document.getElementById('v4dCamName'); if (!b) return; var p = v4CampPreset(); b.textContent = p.n + '. ' + p.name; var yb = document.getElementById('v4dCampYaw'); if (yb){ yb.textContent = V4ZELDA.autoYaw ? '천천히 도는 회전 켬' : '천천히 도는 회전 끔'; yb.setAttribute('aria-checked', V4ZELDA.autoYaw ? 'true' : 'false'); yb.setAttribute('aria-pressed', V4ZELDA.autoYaw ? 'true' : 'false'); } } catch (e) {}
   }
   function v4ZeldaToggle(){ return true; }
-  function v4CampYawToggle(){ v4CampInit(); V4ZELDA.autoYaw = !V4ZELDA.autoYaw; try { localStorage.setItem('naesaba-v4-campyaw', V4ZELDA.autoYaw ? '1' : '0'); } catch (e) {} v4ZeldaApplyBtn(); return V4ZELDA.autoYaw; }
   function v4ZeldaTick(dt){
     if (!S.human || !S.camera || !S.controls || !FENCE_POLY || !FENCE_POLY.length) return;
     var st = V4ZELDA; v4ZeldaEnabled();
@@ -509,7 +508,6 @@
     if (Math.abs(diff) > 0.0008) st.blend += diff * (1 - Math.exp(-Math.max(0, Math.min(0.1, dt || 0.016)) * (target ? 2.8 : 2.2)));
     else st.blend = target;
     var cam = S.camera, ct = S.controls.target, b = 1, bv = v4CamBaseView();
-    if (st.autoYaw !== false && st.preset === 1 && !S.camDragging && !CAMROT.dragging && nowZ - (st.lastUser || 0) > 2500) CAMROT.delta += 0.045 * Math.max(0, Math.min(0.1, dt || 0.016));
     applyCamRot(CAMROT.delta, CAMROT.dphi);   // 회전은 하나의 알고리즘(기본각 + 사용자 delta/dphi)
     if (Math.abs(bv.distFactor - (st.prevF || 1)) > 1e-6){   // 프리셋 전환 중에만 기본 거리 배율을 부드럽게 맞춤 (조작 거리는 그대로)
       var off = new THREE.Vector3().copy(cam.position).sub(ct), len = off.length();
