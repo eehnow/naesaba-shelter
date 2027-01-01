@@ -98,7 +98,7 @@
     if (!V4STK.el) return;
     var idx = (typeof V4ZELDA !== 'undefined' && V4ZELDA) ? (V4ZELDA.preset | 0) : -1;
     var b = (typeof V4ZELDA !== 'undefined' && V4ZELDA) ? (V4ZELDA.blend || 0) : 0;
-    var show = (idx === 2 || idx === 3) && b > 0.5 && !v4StickModal();
+    var show = (idx === 2 || idx === 3) && !v4StickModal();   // 3·4는 모든 공간(견사·방 안 등 제외)에서
     if (!show){
       if (!V4STK.el.hidden) V4STK.el.hidden = true;
       if (V4STK.moving){ V4STK.moving = false; V4STK.vx = 0; V4STK.vy = 0; V4STK.mode = ''; V4STK.pid = null; v4StickApply(); v4StickStopMove(); }
@@ -117,10 +117,10 @@
         var wx = Math.cos(th) * V4STK.vx + Math.sin(th) * V4STK.vy;
         var wz = -Math.sin(th) * V4STK.vx + Math.cos(th) * V4STK.vy;
         var wl = Math.hypot(wx, wz) || 1; wx /= wl; wz /= wl;
-        var H = S.human.root.position, tx = H.x + wx * 1.6, tz = H.z + wz * 1.6;
+        var H = S.human.root.position, tx = H.x + wx * 2.8, tz = H.z + wz * 2.8;   // 멀리 목표 = 뻑뻑함 줄임
         S.tapActive = true; S.tapJoystick = true; S.tapRoute = [{ x: tx, z: tz }]; S.tapRi = 0; S.tapGoal = { x: tx, z: tz }; S.tapTarget = { x: tx, z: tz };
-        S.tapHumanSpd = 0.92; S.stuck = null; S.blockT = 0;
-        if (MOVE_ON && window.Movement) Movement.setTap({ tx: tx, tz: tz, want: 0.92, R: COLL.R, underStroll: false });
+        S.tapHumanSpd = 0.98; S.stuck = null; S.blockT = 0;
+        if (MOVE_ON && window.Movement) Movement.setTap({ tx: tx, tz: tz, want: 0.98, R: COLL.R, underStroll: false });
         if (S.mode !== 'Walk'){ S.mode = 'Walk'; try { applyMode(); } catch (e1) {} try { updateUI(); } catch (e2) {} }
         V4STK.moving = true;
       } catch (eMv) {}
