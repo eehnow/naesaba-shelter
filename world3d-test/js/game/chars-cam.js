@@ -131,7 +131,7 @@
         var d = Number(e.deltaY) || 0;
         if (e.deltaMode === 1) d *= 16; else if (e.deltaMode === 2) d *= 400;
         d = Math.max(-120, Math.min(120, d));
-        try { v4CutUserTouched(); } catch (eCT) {}
+        try { if (V4CUT.active) v4CutHandToUser(); else v4CutUserTouched(); } catch (eCT) {}
         var z = S.wheelZ || (S.wheelZ = { target: 0, on: false });
         if (!z.on){ z.target = S.camera.position.distanceTo(S.controls.target); z.on = true; }
         var f = Math.exp(d * (e.ctrlKey ? 0.006 : 0.0018));
@@ -230,7 +230,7 @@
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (OP && (OP.drag || (OP.on && OP.pressKey))) return;       // 운영자 소품 끌기 중에는 회전 금지
       CAMROT.pts = (CAMROT.pts || 0) + 1;
-      try { if (V4CUT.active) v4CutUserRelease(); if (CAMROT.pts > 1) v4CutUserTouched(); } catch (eCP) {}
+      try { if (CAMROT.pts > 1){ if (V4CUT.active) v4CutHandToUser(); else v4CutUserTouched(); } else if (V4CUT.active) v4CutUserRelease(); } catch (eCP) {}
       if (CAMROT.pts === 1){
         CAMROT.pid = e.pointerId; var _lp0 = v4LocalPt(e.clientX, e.clientY); CAMROT.x0 = _lp0.x; CAMROT.y0 = _lp0.y;
         CAMROT.baseDelta = CAMROT.delta; CAMROT.baseDphi = CAMROT.dphi; CAMROT.dragging = false; CAMROT.axis = null;
@@ -313,8 +313,23 @@
   function v4CutToggle(){ return true; }
   function v4CutUserTouched(){ try { V4CUT.lastUser = performance.now(); } catch (e) {} }
   function v4CutStop(){ if (!V4CUT.active) return; V4CUT.active = false; V4CUT.phase = ''; V4CUT.t = 0; }
+  /* 손가락(핀치)·휠이 시작되면 클로즈업을 즉시 완전히 끝내고 사용자가 맞춘 거리를 그대로 둔다 (out 보간 없음)
+     그 장면(쓰다듬기·간식 등) 동안에는 클로즈업을 다시 시작하지 않는다 */
+  function v4CutHandToUser(){
+    var pn = performance.now();
+    V4CUT.lastUser = pn; V4CUT.coolUntil = pn + 15000;
+    try { V4CUT.userLockScene = (typeof V4PET !== 'undefined' && V4PET && V4PET.cur) ? V4PET.cur : null; } catch (eLk) { V4CUT.userLockScene = null; }
+    if (!V4CUT.userLockScene) V4CUT.userLockUntil = pn + 15000;
+    v4CutStop();
+  }
   function v4CutStart(kind){
     if (!v4CutEnabled()) return false;
+    var pnLk = performance.now();
+    if (V4CUT.userLockScene){
+      try { if (typeof V4PET !== 'undefined' && V4PET && V4PET.cur && V4PET.cur === V4CUT.userLockScene) return false; } catch (eLk2) {}
+      V4CUT.userLockScene = null;
+    }
+    if (V4CUT.userLockUntil && pnLk < V4CUT.userLockUntil) return false;
     if (!S.controls || !S.camera || S.cameraTween) return false;
     if (typeof V52 !== 'undefined' && V52 && (V52.active || V52.kennel || V52.camT)) return false;
     if (S.camDragging || (S.wheelZ && S.wheelZ.on) || (typeof OP !== 'undefined' && OP && OP.drag)) return false;
