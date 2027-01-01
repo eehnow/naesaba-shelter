@@ -492,8 +492,6 @@
   function v4CamBasePhiDeg(){ return v4CampBasePhiDeg(); }
   function v4ZeldaEnabled(){ v4CampInit(); return true; }
   function v4ZeldaApplyBtn(){ try { var b = document.getElementById('v4dCamName'); if (!b) return; var p = v4CampPreset(); b.textContent = p.n + '. ' + p.name; } catch (e) {} }
-    try { var b = document.getElementById('v4dCamName'); if (!b) return; var p = v4CampPreset(); b.textContent = p.n + '. ' + p.name; var yb = document.getElementById('v4dCampYaw'); if (yb){ yb.textContent = V4ZELDA.autoYaw ? '천천히 도는 회전 켬' : '천천히 도는 회전 끔'; yb.setAttribute('aria-checked', V4ZELDA.autoYaw ? 'true' : 'false'); yb.setAttribute('aria-pressed', V4ZELDA.autoYaw ? 'true' : 'false'); } } catch (e) {}
-  }
   function v4ZeldaToggle(){ return true; }
   function v4ZeldaTick(dt){
     if (!S.human || !S.camera || !S.controls || !FENCE_POLY || !FENCE_POLY.length) return;
