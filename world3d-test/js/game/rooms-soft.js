@@ -90,6 +90,15 @@
       if (el > 0.002 && el < 0.14){ var m = Math.min(1, 0.3 * dt / el); a.p.x += ex * m; a.p.z += ez * m; }   // 벽에 몸이 박혀 있으면 천천히 빠져나온다
     }
   }
+  function v4RoomDoorNear(d){   // 네 방 문: 사람에게 가장 가까운 문 하나만, 가까이 왔을 때 열린다
+    if (!S.human) return false;
+    var H = S.human.root.position, best = null, bd = 1e9;
+    DOORS.forEach(function(o){
+      if (!o.ready || !o.tag || o.tag.indexOf('room:') !== 0 || V52.order.indexOf(o.tag.slice(5)) < 0) return;
+      var m = Math.hypot(H.x - o.hx, H.z - o.hz); if (m < bd){ bd = m; best = o; }
+    });
+    return best === d && bd <= d.r + (d.target ? DOOR_AUTO.closePad : 0);
+  }
   function v4DoorAllowed(d){
     if (!V4DOORF.on) return true;
     if (!d || d.gate) return true;
@@ -101,6 +110,7 @@
     var cell = tag.indexOf('kennel:') === 0 || tag.indexOf('room:') === 0;
     var corr = tag.indexOf('corr:') === 0, ow = V4DOORF.out;
     if (!esc && !st && corr && ow && ow.side && S.tapActive && S.tapRoute === ow.route && tag !== 'corr:' + ow.side) return false;   // 9차 ⑧: 데려다주고 혼자 걸어 나오는 길
+    if ((!esc || ESCORT.phase === 'stroll') && tag.indexOf('room:') === 0 && V52.order.indexOf(tag.slice(5)) >= 0) return v4RoomDoorNear(d);
     if (!esc && !st) return !cell;                     // 5차 패치: 견사·방 문은 평소에도 닫힘 · 이름 없는 통로 문만 근접 자동문
     var wantSide = (typeof ESCORT !== 'undefined' && ESCORT) ? v4SideOf(ESCORT.k) : '';
     if (wantSide && corr && tag !== 'corr:' + wantSide) return false;   // 9차 ⑧: 반대쪽 통로 문은 경로·손님 위치와 무관하게 닫힘
