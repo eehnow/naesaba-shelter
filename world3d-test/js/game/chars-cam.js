@@ -269,7 +269,7 @@
       if (count() === 1){
         CAMROT.pid = e.pointerId; CAMROT.x0 = pts[e.pointerId].x; CAMROT.y0 = pts[e.pointerId].y;
         CAMROT.baseDelta = CAMROT.delta; CAMROT.baseDphi = CAMROT.dphi;
-        if (V4CUT.active) v4CutUserRelease();
+        if (V4CUT.active && !v4ShareBusy()) v4CutUserRelease();
       } else {
         CAMROT.pid = null; gap0 = count() === 2 ? gap() : 0;
         if (V4CUT.active) v4CutHandToUser(); else v4CutUserTouched();
