@@ -125,6 +125,7 @@
     }
     try { v4WheelZoomTick(dt); } catch (eWZ) {}
     try { v4CutTick(dt); } catch (eCTk) {}
+    try { v4ZeldaTick(dt); } catch (eZt) {}
     try { if (typeof acctInterp === 'function') acctInterp(dt); } catch (eAc) {}
     S.controls.update();
     updateBubbles(now);
