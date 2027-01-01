@@ -57,6 +57,10 @@
     S.viewKey = key;
     // 13차 ①: 각도(yaw·틸트)는 고정한 채 위치만 캐릭터를 따라간다 (updateCamFollow · 어지러움 0)
   }
+  function v4CamHeadLiftY(y, dist){
+    var k = Math.max(0, Math.min(1, (4.2 - (dist || 99)) / 2.9));
+    return y + Math.max(0, 0.64 - y) * k;
+  }
   function zoomBy(f){
     if (!S.controls || !S.camera) return false;
     var t = S.controls.target;
@@ -265,7 +269,7 @@
       S.controls.minDistance = FREE_MIN_DIST;                 // v3.7 (#59): 초근접 얼굴 클로즈업까지
       S.controls.maxDistance = Math.max(full * 1.9, 80);       // 월드 전체 조망까지
     } else {
-      S.controls.minDistance = Math.max(2.6, fit * 0.14);
+      S.controls.minDistance = Math.max(1.35, fit * 0.03);   // 얼굴 클로즈업까지 가능하게 (기본 화면보다 훨씬 가까이)
       S.controls.maxDistance = Math.max(fit * 1.25, full * 1.08);   // #12 최대 줌아웃 = 보호소 전체 한 화면 (가로 전체화면 여유 포함)
     }
     S.fullFit = full;
@@ -437,6 +441,7 @@
     applyCamRot(CAMROT.delta, CAMROT.dphi);
     var th = v4CamBaseTheta() + CAMROT.delta;
     var tx = H.x - Math.sin(th) * p.fwd * b, tz = H.z - Math.cos(th) * p.fwd * b, ty = 0.26 + (p.ty - 0.26) * b;
+    try { ty = v4CamHeadLiftY(ty, cam.position.distanceTo(ct)); } catch (eTyl) {}
     var dx = tx - ct.x, dy = ty - ct.y, dz = tz - ct.z;
     ct.x = tx; ct.y = ty; ct.z = tz; cam.position.x += dx; cam.position.y += dy; cam.position.z += dz;
     var off = new THREE.Vector3().copy(cam.position).sub(ct), len = off.length();
