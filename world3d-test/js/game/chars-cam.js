@@ -273,10 +273,7 @@
 
   /* ---------- 액션 클로즈업 (쓰다듬기·간식 = 70% 1.5초 · 심기·물·잡초·수확 = 85% 짧게) ---------- */
   var _cutV = null;
-  function v4CutEnabled(){
-    if (!V4CUT.init){ V4CUT.init = 1; try { var v = localStorage.getItem('naesaba-v4-cut'); if (v === '0') V4CUT.on = false; } catch (e) {} }
-    return !!V4CUT.on;
-  }
+  function v4CutEnabled(){ V4CUT.init = 1; return true; }   // 테스트 페이지: 액션 클로즈업 항상 켜짐(설정 토글 제거)
   function v4CutApplyBtn(){
     try {
       var b = document.getElementById('v4dCloseup'); if (!b) return;
@@ -285,13 +282,7 @@
       b.setAttribute('aria-checked', on ? 'true' : 'false'); b.setAttribute('aria-pressed', on ? 'true' : 'false');
     } catch (e) {}
   }
-  function v4CutToggle(){
-    V4CUT.on = !v4CutEnabled(); V4CUT.init = 1;
-    try { localStorage.setItem('naesaba-v4-cut', V4CUT.on ? '1' : '0'); } catch (e) {}
-    v4CutApplyBtn(); if (!V4CUT.on) v4CutStop();
-    toast(V4CUT.on ? '액션 클로즈업 ON — 쓰다듬기·간식 때 살짝 가까이 보여 줘요' : '액션 클로즈업 OFF');
-    return V4CUT.on;
-  }
+  function v4CutToggle(){ return true; }
   function v4CutUserTouched(){ try { V4CUT.lastUser = performance.now(); } catch (e) {} }
   function v4CutStop(){ if (!V4CUT.active) return; V4CUT.active = false; V4CUT.phase = ''; V4CUT.t = 0; }
   function v4CutStart(kind){
@@ -381,15 +372,11 @@
     }
     return best;
   }
-  function v4ZeldaEnabled(){ if (!V4ZELDA.init){ V4ZELDA.init = 1; try { if (localStorage.getItem('naesaba-v4-zelda') === '0') V4ZELDA.on = false; } catch (e) {} } return !!V4ZELDA.on; }
+  function v4ZeldaEnabled(){ V4ZELDA.init = 1; return true; }   // 테스트 페이지: 젤다 뷰 항상 켜짐(설정 토글 제거)
   function v4ZeldaApplyBtn(){
     try { var b = document.getElementById('v4dZelda'); if (!b) return; var on = v4ZeldaEnabled(); b.textContent = on ? '울타리 밖 젤다 뷰 켬' : '울타리 밖 젤다 뷰 끔'; b.setAttribute('aria-checked', on ? 'true' : 'false'); b.setAttribute('aria-pressed', on ? 'true' : 'false'); } catch (e) {}
   }
-  function v4ZeldaToggle(){
-    V4ZELDA.on = !v4ZeldaEnabled(); V4ZELDA.init = 1;
-    try { localStorage.setItem('naesaba-v4-zelda', V4ZELDA.on ? '1' : '0'); } catch (e) {}
-    v4ZeldaApplyBtn(); toast(V4ZELDA.on ? '울타리 밖 젤다 뷰 ON — 논길·먼 산이 시원하게 보여요' : '울타리 밖 젤다 뷰 OFF'); return V4ZELDA.on;
-  }
+  function v4ZeldaToggle(){ return true; }
   function v4ZeldaTick(dt){
     if (!S.human || !S.camera || !S.controls || !FENCE_POLY || !FENCE_POLY.length) return;
     var st = V4ZELDA; v4ZeldaEnabled();
