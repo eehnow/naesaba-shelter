@@ -89,29 +89,8 @@
   }
   function v4PropBase(k){ return String(k || '').replace(/^(?:(?:dup_\d+|buy_[^_]+)_)+/, ''); }
   function v4GiveKey(base){ return 'buy_' + (V4SIM.on ? 'test' : String((NET.user && NET.user.id) || 'me').replace(/_/g, '').slice(0, 12)) + '_' + base; }
-  function v4TreatBag(){   // 간식 한 봉지 = 사료 포대 모델을 작게 · 산호색으로 + 뼈다귀 과자 3개 (새 모델 0)
-    var b = OP.props.prop_feed_bag && OP.props.prop_feed_bag.mesh, g = V4GIVE.bag; if (g || !b) return g || null;
-    var c = b.clone(true); c.position.set(0, 0, 0); c.rotation.y = 0; c.scale.multiplyScalar(0.6); c.visible = true;
-    c.traverse(function(o){ if (o.isMesh && o.material){ o.material = o.material.clone(); o.material.color.setRGB(2.6, 1.35, 1.05); } });
-    g = V4GIVE.bag = new THREE.Group(); g.add(c); g.position.y = b.position.y;
-    var z = new THREE.Box3().setFromObject(c).max.z + 0.03;
-    var P = [], N = [], mat;   // 과자 3개를 한 덩어리로 (그리기 1번)
-    [[-0.065, 0.5], [0.004, 1.5], [0.068, 2.5]].forEach(function(q){
-      var f = v4PetFood(false).clone(true); f.scale.setScalar(1.15); f.rotation.set(0, q[1], Math.PI / 2); f.position.set(q[0], 0.015, z); f.updateMatrixWorld(true);
-      f.children.forEach(function(o){ var e = o.geometry.toNonIndexed().applyMatrix4(o.matrixWorld).attributes; mat = o.material; [].push.apply(P, e.position.array); [].push.apply(N, e.normal.array); });
-    });
-    var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
-    g.add(new THREE.Mesh(geo, mat));
-    return g;
-  }
-  function v4TreatParty(x, z){   // 봉지 둘레의 아이들(셋까지)이 하나씩 받아 먹는다
-    var far = function(d){ return Math.hypot(d.root.position.x - x, d.root.position.z - z); }, g = ESCORT.guest;
-    var list = ((ROSTER && ROSTER.npcs) || []).concat(g ? [g] : []).filter(function(d){ return d && d.model && d.root && d.root.parent && far(d) < 4; }).sort(function(a, b){ return far(a) - far(b); }).slice(0, 3);
-    list.forEach(function(d, i){ setTimeout(function(){ if (d.root.parent) v4TreatYum(d); }, i * 350); });
-    return list.length;
-  }
   function v4GiveSrc(base){
-    if (base === 'treat_bag') return v4TreatBag();
+    if (base === 'treat_bag') return null;
     var m = OP.props[base] && OP.props[base].mesh;
     if (!m) YARD_PROPS.forEach(function(pd){ if (pd[0] === base) m = pd[6]; });
     return m || null;
@@ -131,7 +110,7 @@
   function v4GiveSync(){   // 다른 사람이 산 것 · 지난번에 산 것을 세운다
     if (!P2.hitMat || !S.scene) return;
     [V4SIM.on ? v4Sim().props : null, V4PS.shared].forEach(function(map){
-      Object.keys(map || {}).forEach(function(k){ var e = map[k]; if (V4GIVE.RE.test(k) && !OP.props[k] && e && isFinite(e.x) && isFinite(e.z) && !e.d) v4GiveMake(k, e); });
+      Object.keys(map || {}).forEach(function(k){ if (v4PropBase(k) === 'treat_bag') return; var e = map[k]; if (V4GIVE.RE.test(k) && !OP.props[k] && e && isFinite(e.x) && isFinite(e.z) && !e.d) v4GiveMake(k, e); });
     });
   }
   function v4GiveSpot(key){   // 내 캐릭터 가까이 → 없으면 운동장 한가운데 쪽 빈 자리
@@ -162,7 +141,7 @@
     (function step(){
       var t = (performance.now() - t0) / 1000, u = t - 0.45, k = u < 0 ? 1.12 : 1 - 0.26 * Math.exp(-5 * u) * Math.cos(18 * u);
       if (OP.drag && OP.drag.key === pr.key || u >= 0.9){ m.scale.copy(s0); if (!OP.drag) m.position.y = y0; return; }
-      if (u >= 0 && !hit){ hit = true; try { v4Sfx('giftbox'); } catch (eS) {} v4TapFxAt(pr.x, pr.z); sparkleAt(pr.x, 0.14, pr.z); if (v4PropBase(pr.key) === 'treat_bag') v4TreatParty(pr.x, pr.z); }
+      if (u >= 0 && !hit){ hit = true; try { v4Sfx('giftbox'); } catch (eS) {} v4TapFxAt(pr.x, pr.z); sparkleAt(pr.x, 0.14, pr.z);  }
       m.position.y = y0 + (u < 0 ? 2.4 * (1 - t * t / 0.2025) : 0);
       m.scale.set(s0.x / Math.sqrt(k), s0.y * k, s0.z / Math.sqrt(k));
       requestAnimationFrame(step);

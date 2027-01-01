@@ -127,10 +127,6 @@
       try { v4Sfx('dig'); } catch (eS) {}
       return true;
     }
-    if (act.kind === 'treat'){
-      v4Toast(v4TreatParty(x, z) ? '아이들과 간식을 나눠 먹어요' : nm + ' — 가까이 오면 아이들이 먹으러 와요', null, 2400, 'propact');
-      return true;
-    }
     if (act.kind === 'play'){
       var dg3 = v4NearestAnimal(x, z, false, 3.0);
       if (dg3){ v4ReactPlay(dg3, 'hop', 1.1); v4Toast((dg3.name || '아이') + '가 신나서 폴짝 뛰어요', null, 2200, 'propact'); }

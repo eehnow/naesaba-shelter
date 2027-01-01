@@ -105,6 +105,7 @@
   }
   function v4PetEnd(cancel){
     var c = V4PET.cur; if (!c) return; V4PET.cur = null;
+    try { v4CutEarlyEnd(); } catch (eCute) {}
     var d = c.d, gst = d === ESCORT.guest;
     if (c.food) c.food.visible = false;
     if (c.my != null && c.human.model) c.human.model.position.y = c.my;
@@ -115,7 +116,6 @@
     if (!gst) d.waitU = 1200;
     var key = gst ? 'guest' : d.key, nm = v4NameSay(d.name) || '아이';
     if (c.kind === 'treat'){
-      try { v4CutEarlyEnd(); } catch (eCutE) {}
       v4TreatYum(d);
       v4Toast(nm + '에게 간식 줬어요', null, 2000, 'dog:' + (d.key || nm));
     } else {
