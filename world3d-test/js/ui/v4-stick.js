@@ -1,6 +1,6 @@
 /* world3d-test · js/ui/v4-stick.js — 디아블로 이모탈(3)·원신(4) 프리셋용 초투명 가상 조이스틱
    · function 선언만 둡니다. v4StickInit() 은 touch.js v4WorldInit 에서 부릅니다.
-   · 조작: 안쪽 드래그 = 캐릭터 이동 / 길게 누르기(링) 후 드래그 = 위치 이동 / 길게 누르기(썸) 후 드래그·두 손가락 핀치 = 크기 조절
+   · 조작: 링을 누르거나 드래그 = 그 방향으로 바로 이동 / 가운데를 길게 누른 후 드래그 = 위치 이동 / 길게 누르기(썸) 후 드래그·두 손가락 핀치 = 크기 조절
    · 위치·크기는 프리셋(3·4)별로 localStorage 에 저장. */
 'use strict';
   var V4STK = { init: 0, el: null, ring: null, thumb: null, pid: null, mode: '', t0: 0, lp: 0, x0: 0, y0: 0,
@@ -32,6 +32,12 @@
     } catch (e) {}
     return false;
   }
+  /* 방향 = 조이스틱 가운데 → 손가락. 크게 벗어나도 각도는 그대로 */
+  function v4StickAim(ev){
+    var lim = V4STK.r * 0.85, vx = (ev.clientX - V4STK.ox) / lim, vy = (ev.clientY - V4STK.oy) / lim, m = Math.hypot(vx, vy);
+    if (m > 1){ vx /= m; vy /= m; }
+    V4STK.vx = vx; V4STK.vy = vy; v4StickApply();
+  }
   function v4StickInit(){
     if (V4STK.init) return; V4STK.init = 1;
     var e = document.getElementById('v4stick'); if (!e) return;
@@ -41,26 +47,25 @@
       try { v4AudioCtx(); } catch (eA) {}
       V4STK.pid = ev.pointerId; V4STK.x0 = ev.clientX; V4STK.y0 = ev.clientY; V4STK.t0 = performance.now();
       V4STK.mode = 'drag'; V4STK.sx = V4STK.cx; V4STK.sy = V4STK.cy; V4STK.moved = false;
+      var rc = e.getBoundingClientRect(); V4STK.ox = rc.left + rc.width / 2; V4STK.oy = rc.top + rc.height / 2;
       try { e.setPointerCapture(ev.pointerId); } catch (eP) {}
       clearTimeout(V4STK.lp);
+      /* 가운데 손잡이 밖을 누르면 끌 필요 없이 그 방향으로 바로 간다 */
+      if (Math.hypot(ev.clientX - V4STK.ox, ev.clientY - V4STK.oy) > V4STK.r * 0.34){ V4STK.moved = true; v4StickAim(ev); return; }
       V4STK.lp = setTimeout(function(){   // 길게 누르면 = 조이스틱 자체를 옮기는 모드 (크기 조절 아님)
         if (V4STK.pid !== ev.pointerId) return;
         V4STK.mode = 'move'; V4STK.moved = true; V4STK.vx = 0; V4STK.vy = 0; v4StickApply();
         e.classList.add('adj');
-      }, 320);
+      }, 500);
     });
     e.addEventListener('pointermove', function(ev){
       if (V4STK.pid !== ev.pointerId) return;
       var dx = ev.clientX - V4STK.x0, dy = ev.clientY - V4STK.y0;
-      if (V4STK.mode === 'drag' && !V4STK.moved && Math.hypot(dx, dy) > 14){ V4STK.moved = true; clearTimeout(V4STK.lp); }
+      if (V4STK.mode === 'drag' && !V4STK.moved && Math.hypot(dx, dy) > 6){ V4STK.moved = true; clearTimeout(V4STK.lp); }
       if (V4STK.mode === 'move'){
         V4STK.cx = V4STK.sx + dx; V4STK.cy = V4STK.sy + dy; v4StickApply(); return;
       }
-      if (V4STK.mode === 'drag' && V4STK.moved){
-        var lim = V4STK.r * 0.85;
-        V4STK.vx = Math.max(-1, Math.min(1, dx / lim)); V4STK.vy = Math.max(-1, Math.min(1, dy / lim));
-        v4StickApply();
-      }
+      if (V4STK.mode === 'drag' && V4STK.moved) v4StickAim(ev);
       try { ev.preventDefault(); } catch (e0) {}
     });
     function endStick(ev){

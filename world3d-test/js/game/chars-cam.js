@@ -84,7 +84,7 @@
   function v4CampPresets(){ return [
     { id: 'animal',  name: '동숲',           span: 5.5, phi: 45, fov: 30, ty: 0.40, spin: 'peek' },
     { id: 'genshin', name: '원신',           span: 2.8, phi: 74, fov: 50, ty: 0.60, spin: 'free', behind: true, follow: true, wall: true },
-    { id: 'diablo',  name: '디아블로 이모탈', span: 9.0, phi: 38, fov: 32, ty: 0.38, spin: 'none' },
+    { id: 'diablo',  name: '디아블로 이모탈', span: 9.0, phi: 38, fov: 32, ty: 0.38, spin: 'peek' },
     { id: 'roblox',  name: '로블록스',       span: 3.8, phi: 68, fov: 70, ty: 0.55, spin: 'free', behind: true, wall: true }
   ]; }
   function v4CampInit(){
@@ -254,7 +254,7 @@
     function gap(){ var k = Object.keys(pts), a = pts[k[0]], b = pts[k[1]]; return Math.hypot(a.x - b.x, a.y - b.y); }
     el.addEventListener('pointerdown', function(e){
       if (e.pointerType === 'mouse' && e.button !== 0) return;
-      if (OP && (OP.drag || (OP.on && OP.pressKey))) return;   // 운영자 소품 끌기 중에는 카메라 손대지 않음
+      if (OP && OP.drag) return;   // 소품을 끄는 중에만 카메라 손대지 않음 (소품 위에서 시작한 쓸기도 화면 돌리기)
       if (e.isPrimary) pts = {};   // 놓친 손가락 기록 청소
       pts[e.pointerId] = v4LocalPt(e.clientX, e.clientY);
       CAMRIG.lastDrag = performance.now(); CAMROT.dragging = false; S.camDragging = false; CAMROT.tSince = 0;
@@ -289,7 +289,7 @@
       var indoor = v4CamIndoor(), p = v4CampPreset();
       if (!indoor && p.spin === 'none') return;
       var nd = CAMROT.baseDelta - dx * CAM_ROT_K;
-      if (!indoor && p.spin === 'peek'){ CAMROT.delta = Math.max(-deg(35), Math.min(deg(35), nd)); CAMROT.dphi = Math.max(-deg(35), Math.min(deg(35), CAMROT.baseDphi - dy * CAM_ROT_K)); }   // 동숲: 위아래도 좌우만큼 (±35도)
+      if (!indoor && p.spin === 'peek'){ CAMROT.delta = Math.max(-deg(35), Math.min(deg(35), nd)); CAMROT.dphi = Math.max(-Math.min(deg(35), deg(p.phi - 10)), Math.min(deg(35), CAMROT.baseDphi - dy * CAM_ROT_K)); }   // 동숲: 위아래도 좌우만큼 (±35도)
       else {
         var base = indoor ? deg(V52.camPhi) : deg(p.phi);
         var lo = indoor ? deg(FREE_PITCH_MIN) : deg(10), hi = indoor ? deg(FREE_PITCH_MAX) : deg(88);
