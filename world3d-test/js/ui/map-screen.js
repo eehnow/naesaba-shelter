@@ -32,13 +32,25 @@
       } catch (e0) {}
     }, function(){ V4MAP.svgLoading = false; });
   }
+  function v4MapFitFs(txt, aw, ah, maxFs){
+    var len = Math.max(1, String(txt || '').length), fs = Math.min(maxFs || 26, aw / (len * 0.62), ah / 1.08);
+    return Math.max(3.5, Math.min(maxFs || 26, fs));
+  }
+  function v4MapFitNames(names, aw, ah){
+    var fs = Math.min(26, ah, aw / 0.62);
+    for (var it = 0; it < 26; it++){
+      var cpl = Math.max(1, Math.floor(aw / (fs * 0.62))), lines = 0;
+      for (var i = 0; i < names.length; i++) lines += Math.max(1, Math.ceil(String(names[i] || '아이').length / cpl));
+      if (lines * fs * 1.06 <= ah) break;
+      fs *= 0.92;
+    }
+    return Math.max(3.5, fs);
+  }
   function v4MapLabels(){
     var box = v4Dom('v42d-labels'); if (!box) return;
     if (!L || !L.cells){ box.innerHTML = ''; return; }
-    var rows = V4DOGS.rows || [];
-    var byRoom = {};
+    var rows = V4DOGS.rows || [], byRoom = {};
     rows.forEach(function(d){ var r = String(d.room || ''); if (!r) return; (byRoom[r] = byRoom[r] || []).push(d); });
-    /* v4.16 (42번): 야외 NPC(럭키·세모 등)도 운동장 칸에 이름 표시 */
     try {
       var yl = byRoom['yard'];
       (ROSTER.npcs || []).forEach(function(n){
@@ -47,47 +59,35 @@
         if (!all){ (byRoom['yard'] = byRoom['yard'] || []).push({ name: n.name, id: 'npc_' + n.key }); }
       });
     } catch (eNp) {}
-    var s = V4MAP.scale || 1, full = s >= V4MAP_FULL_AT, mode = V4MAP.mode || 'both';
-    var near = (mode === 'both') ? v4MapNear(byRoom) : [];
-    V4MAP.near = near;
-    var sw = (V4MAP.w0 || 300) * s;
+    var sw = (V4MAP.w0 || 300);   // 기준 배율(1x) 픽셀 크기 — 실제 표시는 #v42d-labels 의 --zs 배율을 곱한다
+    var showName = !!V4MAP.showName, showNum = !!V4MAP.showNum;
     var h = '';
     L.cells.forEach(function(c){
-      var ds = byRoom[c.id] || [];
-      var has = ds.length > 0;
-      /* 5차 패치: 기본은 방 숫자만 — 이름은 '이름' 칩이거나, 톡 한 방(pick) · 내 아바타와 가까운 1~2곳(near)만 */
-      var pick = mode === 'both' && c.id === V4MAP.pick;
-      var showNum = (mode === 'num' || mode === 'both') && c.kind !== 'corridor';
-      var showNm = has && (mode === 'name' || pick || near.indexOf(c.id) >= 0);
-      if (!showNum && !showNm) return;
-      if (!has && mode === 'name') return;
+      var ds = byRoom[c.id] || [], has = ds.length > 0;
+      var wantName = showName && has, wantNum = showNum && c.kind !== 'corridor';
+      if (!wantName && !wantNum) return;
       var numTxt = c.kind === 'kennel' ? (v4KennelSub(c.id) || c.label || c.id) : (c.label || c.id);
-      if (!full && !showNm && c.kind === 'kennel') numTxt = numTxt.replace(/번$/, '');   // 견사 칸은 좁다 — 숫자만
-      var namesTxt = '';
-      if (showNm){
-        if (pick || full){
-          namesTxt = ds.map(function(d){ return d.name || '아이'; }).join(', ');   // 끝까지 확대하면 모든 이름
-        } else {
-          namesTxt = (ds[0].name || '아이') + (ds.length > 1 ? ' 외 ' + (ds.length - 1) + '명' : '');
-        }
-      }
+      var names = ds.map(function(d){ return d.name || '아이'; });
       var xp = (c.center[0] / 584 * 100).toFixed(3), yp = (c.center[1] / 442.5 * 100).toFixed(3);
       var wp = ((Number(c.w) || 10) / 584 * 100).toFixed(3), hp = ((Number(c.d) || 10) / 442.5 * 100).toFixed(3);
       var ang = Number(c.axisU_deg || 0); if (ang > 90) ang -= 180; else if (ang < -90) ang += 180;
       var cwPx = (Number(c.w) || 10) / 584 * sw, chPx = (Number(c.d) || 10) / 442.5 * sw;
-      var fs = 7;
-      if (showNm){
-        if (full){ var ml = Math.max.apply(null, ds.map(function(d){ return String(d.name || '아이').length; })); fs = Math.max(2.4, Math.min(8, cwPx / Math.max(1, ml * 0.62), chPx / Math.max(1, ds.length * 1.15))); }
-        else { fs = Math.max(2.2, Math.min(6.5, cwPx / Math.max(1, namesTxt.length * 0.62), chPx * 0.62)); }
-      } else if (showNum){ fs = Math.max(2.4, Math.min(6.5, cwPx / Math.max(1, numTxt.length * 0.62))); }
-      h += '<div class="v42d-lb' + (has ? ' has-dogs' : ' n-only') + (showNm ? '' : ' num') + (pick && showNm ? ' pick' : '') + (full ? ' full' : ' compact') + '" data-mroom="' + escAttr(c.id) + '" data-n="' + ds.length + '" data-pri="' + (pick ? 2 : showNm && mode === 'both' ? 1 : 0) + '" style="left:' + xp + '%;top:' + yp + '%;width:' + wp + '%;height:' + hp + '%;--rot:' + ang.toFixed(2) + 'deg;--fs:' + fs.toFixed(2) + 'px">' +
-           (showNum ? '<span class="v42d-n">' + escAttr(numTxt) + '</span>' : '') +
-           (showNm ? '<span class="v42d-nm">' + escAttr(namesTxt) + '</span>' : '') + '</div>';
+      var aw = Math.max(2, cwPx - 2), ah = Math.max(2, chPx - 2), fsN = 10, fsM = 8;
+      if (wantName && wantNum){
+        var nfs = v4MapFitFs(numTxt, aw, ah * 0.34, 16);
+        fsN = nfs; fsM = v4MapFitNames(names, aw, Math.max(3, ah - nfs * 1.28));
+      } else if (wantName){
+        fsM = v4MapFitNames(names, aw, ah);
+      } else {
+        fsN = v4MapFitFs(numTxt, aw, ah, 22);
+      }
+      h += '<div class="v42d-lb' + (has ? ' has-dogs' : ' n-only') + '" data-mroom="' + escAttr(c.id) + '" data-n="' + ds.length + '" style="left:' + xp + '%;top:' + yp + '%;width:' + wp + '%;height:' + hp + '%;--rot:' + ang.toFixed(2) + 'deg;--fs:' + fsM.toFixed(2) + 'px;--fsn:' + fsN.toFixed(2) + 'px">' +
+           (wantNum ? '<span class="v42d-n">' + escAttr(numTxt) + '</span>' : '') +
+           (wantName ? '<span class="v42d-nm">' + escAttr(names.join(', ')) + '</span>' : '') + '</div>';
     });
     box.innerHTML = h;
-    V4MAP.total = box.children.length;
-    try { v4MapCrowd(); } catch (eC0) {}   // v4.16: 즉시 한 번 계산(레이아웃 강제) — rAF 지연으로 라벨이 겹쳐 보이는 순간 제거
-    v4MapCrowdSoon();
+    V4MAP.total = box.children.length; V4MAP.shown = box.children.length;
+    try { v4MapCrowd(); } catch (eC0) {}
   }
   function v4MapNear(byRoom){
     if (!S.human || !L || !L.cells) return [];
@@ -122,65 +122,12 @@
      줌아웃(compact)에서는 아이 많은 칸 우선으로 빈 곳에만 보이게 해서 깔끔하게 */
   function v4MapCrowd(){
     var box = v4Dom('v42d-labels'); if (!box) return;
-    var els = box.children; if (!els || !els.length) return;
-    var s = V4MAP.scale || 1, full = s >= V4MAP_FULL_AT;
-    var pri = [];
+    var els = box.children; if (!els) return;
     for (var i = 0; i < els.length; i++){
-      var e = els[i];
-      pri.push({ el: e, p: +e.getAttribute('data-pri') || 0, n: +e.getAttribute('data-n') || 0, i: i, has: e.classList.contains('has-dogs') });
+      var el = els[i];
+      el.style.visibility = 'visible'; el.style.marginTop = '0px'; el.style.marginLeft = '0px'; el.classList.remove('tiny');
     }
-    pri.sort(function(a, b){ return (b.p - a.p) || (b.n - a.n) || (a.i - b.i); });   // 톡 한 방 → 가까운 방 → 아이 많은 방 순서로 자리를 잡는다
-    var placed = [];
-    function hit(r){
-      for (var k = 0; k < placed.length; k++){
-        var p = placed[k];
-        if (r.left < p.r + 1 && r.right > p.l - 1 && r.top < p.b + 1 && r.bottom > p.t - 1) return true;
-      }
-      return false;
-    }
-    var shownN = 0;
-    var OFF = full ? [[0, 0], [0, -15], [0, 15], [-12, 0], [12, 0], [0, -30], [0, 30], [-12, -15], [12, 15]] : [[0, 0], [0, -10], [0, 10]];
-    for (var j = 0; j < pri.length; j++){
-      var it = pri[j], el = it.el;
-      el.style.visibility = 'visible';
-      el.style.marginTop = '0px'; el.style.marginLeft = '0px';
-      el.classList.remove('tiny');
-      var r = el.getBoundingClientRect();
-      if (r.width < 1) continue;
-      if (!hit(r)){ placed.push({ l: r.left, r: r.right, t: r.top, b: r.bottom }); shownN++; continue; }
-      var mustShow = full;   // v4.16: 확대(>=2.4배)에서만 전부 고정 표시 · 줌아웃(compact)에서는 겹치면 숨겨 깔끔하게
-      // 1) 밀어서 비켜 보기
-      var ok = false;
-      for (var o = 1; o < OFF.length && !ok; o++){
-        el.style.marginTop = OFF[o][1] + 'px'; el.style.marginLeft = OFF[o][0] + 'px';
-        var r2 = el.getBoundingClientRect();
-        if (!hit(r2)){ placed.push({ l: r2.left, r: r2.right, t: r2.top, b: r2.bottom }); ok = true; }
-      }
-      if (ok){ shownN++; continue; }
-      // 2) 글씨 한 단계 작게
-      el.style.marginTop = '0px'; el.style.marginLeft = '0px';
-      el.classList.add('tiny');
-      var r3 = el.getBoundingClientRect();
-      if (!hit(r3)){ placed.push({ l: r3.left, r: r3.right, t: r3.top, b: r3.bottom }); shownN++; continue; }
-      ok = false;
-      for (var o2 = 1; o2 < OFF.length && !ok; o2++){
-        el.style.marginTop = OFF[o2][1] + 'px'; el.style.marginLeft = OFF[o2][0] + 'px';
-        var r4 = el.getBoundingClientRect();
-        if (!hit(r4)){ placed.push({ l: r4.left, r: r4.right, t: r4.top, b: r4.bottom }); ok = true; }
-      }
-      if (ok){ shownN++; continue; }
-      if (mustShow){
-        // 3) 그래도 겹치면 — 숨기지 않고 보이게 두되, 덜 겹치는 자리로
-        el.classList.remove('tiny');
-        el.style.marginTop = '0px'; el.style.marginLeft = '0px';
-        var r5 = el.getBoundingClientRect();
-        placed.push({ l: r5.left, r: r5.right, t: r5.top, b: r5.bottom }); shownN++;
-      } else {
-        el.classList.remove('tiny'); el.style.marginTop = '0px'; el.style.marginLeft = '0px';
-        el.style.visibility = 'hidden';
-      }
-    }
-    V4MAP.shown = shownN;
+    V4MAP.shown = els.length;
   }
   function v4MapCrowdSoon(){ if (V4MAP.crowdT) return; V4MAP.crowdT = requestAnimationFrame(function(){ V4MAP.crowdT = 0; try { v4MapCrowd(); } catch (e) { V4MAP.crowdErr = String(e && e.stack || e); } }); }
   function v4MapApply(){
@@ -200,7 +147,7 @@
     /* v4.16 (42번): CSS scale 대신 실제 크기(width/height)를 키워 SVG 를 화면 픽셀에 맞춰 다시 래스터화 → 확대해도 선명 */
     w.style.width = sw.toFixed(2) + 'px'; w.style.height = sh.toFixed(2) + 'px';
     w.style.transform = 'translate3d(' + ox.toFixed(2) + 'px,' + oy.toFixed(2) + 'px,0)';
-    if (lbs) lbs.style.setProperty('--inv', '1');
+    if (lbs){ lbs.style.setProperty('--inv', '1'); lbs.style.setProperty('--zs', String(s)); }
     var full = s >= V4MAP_FULL_AT;
     if (full !== V4MAP.lastFull){ V4MAP.lastFull = full; v4MapLabels(); }
     else v4MapCrowdSoon();
@@ -285,12 +232,18 @@
     }, { passive: false });
     window.addEventListener('resize', function(){ if (V4MAP.open) setTimeout(function(){ try { v4MapApply(); } catch (e) {} }, 60); });
   }
-  function v4MapMode(m){
-    V4MAP.mode = (m === 'name' || m === 'num' || m === 'both') ? m : 'both';
+  function v4MapMode(tog){
+    if (tog === 'name') V4MAP.showName = !V4MAP.showName;
+    else if (tog === 'num') V4MAP.showNum = !V4MAP.showNum;
+    else if (tog === 'both'){ V4MAP.showName = true; V4MAP.showNum = true; }
+    V4MAP.mode = (V4MAP.showName && V4MAP.showNum) ? 'both' : (V4MAP.showName ? 'name' : (V4MAP.showNum ? 'num' : 'none'));
     V4MAP.lastFull = null;
     var el = v4Dom('v42d'); if (el){
       var bs = el.querySelectorAll('[data-maptog]');
-      for (var i = 0; i < bs.length; i++){ var on = bs[i].getAttribute('data-maptog') === V4MAP.mode; bs[i].classList.toggle('on', on); bs[i].setAttribute('aria-selected', on ? 'true' : 'false'); }
+      for (var i = 0; i < bs.length; i++){
+        var k = bs[i].getAttribute('data-maptog'), on = k === 'name' ? !!V4MAP.showName : (k === 'num' ? !!V4MAP.showNum : false);
+        bs[i].classList.toggle('on', on); bs[i].setAttribute('aria-pressed', on ? 'true' : 'false'); bs[i].setAttribute('aria-selected', on ? 'true' : 'false');
+      }
     }
     v4MapLabels();
   }
@@ -304,7 +257,7 @@
     v4OvlAdd('2d'); v4SyncSheetBody();
     try { v4MapBind(); } catch (e0) {}
     try { v4MapEnsureSvg(); } catch (eSvg) {}
-    try { v4MapMode(V4MAP.mode || 'both'); } catch (e1) {}
+    try { v4MapMode(''); } catch (e1) {}
     V4MAP.scale = 1; V4MAP.tx = 0; V4MAP.ty = 0; V4MAP.lastFull = null;
     try { v4MapApply(); } catch (e2) {}
     requestAnimationFrame(function(){ try { v4MapApply(); } catch (e) {} });
