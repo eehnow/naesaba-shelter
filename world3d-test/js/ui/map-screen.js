@@ -257,6 +257,7 @@
     v4ToastClear();   // 3D 에서 떠 있던 안내는 접는다 (2D 안내와 겹치지 않게)
     v4OvlAdd('2d'); v4SyncSheetBody();
     try { v4MapBind(); } catch (e0) {}
+    try { v4TblBind(); v4TblView('map'); } catch (eT) {}   // 열면 늘 지도부터
     try { v4MapEnsureSvg(); } catch (eSvg) {}
     try { v4MapMode(''); } catch (e1) {}
     V4MAP.scale = 1; V4MAP.tx = 0; V4MAP.ty = 0; V4MAP.lastFull = null;

@@ -19,7 +19,7 @@
 <link rel="stylesheet" href="css/game-hud.css?v=4">
 <link rel="stylesheet" href="css/game-sheet.css?v=1">
 <link rel="stylesheet" href="css/game-layout.css?v=3">
-<link rel="stylesheet" href="css/game-map.css?v=5">
+<link rel="stylesheet" href="css/game-map.css?v=6">
 <link rel="stylesheet" href="css/game-tones.css?v=1">
 <link rel="stylesheet" href="css/game-420.css?v=3">
 <link rel="stylesheet" href="css/game-p1.css?v=20">
@@ -171,6 +171,13 @@
       <button type="button" class="v42d-chip" data-maptog="num" role="button" aria-pressed="false">방 번호</button>
       <button type="button" class="v4d-close" id="v42d-close">닫기</button>
     </div>
+  </div>
+  <div class="v42d-seg" role="tablist" aria-label="보는 방법"><button type="button" class="on" data-v42view="map" role="tab" aria-selected="true">지도로 보기</button><button type="button" data-v42view="table" role="tab" aria-selected="false">표로 보기</button></div>
+  <div id="v42t" hidden>
+    <div class="v42t-tabs" role="tablist"><button type="button" class="on" data-ttab="L" role="tab">견사(좌)</button><button type="button" data-ttab="R" role="tab">견사(우)</button><button type="button" data-ttab="S" role="tab">작은 방</button><button type="button" data-ttab="E" role="tab">운동장·기타</button></div>
+    <input type="search" id="v42t-q" placeholder="아이 이름 찾기" aria-label="아이 이름 찾기" autocomplete="off">
+    <div class="v42t-body" id="v42t-body"></div>
+    <div class="v42t-bar" id="v42t-bar"></div>
   </div>
   <div class="v42d-view" id="v42d-view" aria-label="2D 배치도 — 두 손가락으로 확대, 끌어서 이동">
     <div class="v42d-world" id="v42d-world">
@@ -465,7 +472,8 @@
 <script src="js/ui/shop.js?v=price2"></script>
 <script src="js/ui/lottery.js?v=1"></script>
 <script src="js/ui/records.js?v=9"></script>
-<script src="js/ui/map-screen.js?v=5"></script>
+<script src="js/ui/map-screen.js?v=6"></script>
+<script src="js/ui/map-table.js?v=1"></script>
 <script>
 /* 화면 코드를 파일로 나눌 수 있게, 예전의 (function(){ … })() 감싸개를 벗겼습니다 (2026-12-31). 여기 선언한 이름은 js/ui/*.js 에서도 그대로 보입니다. */
   'use strict';
@@ -2001,6 +2009,7 @@
   /* ---------- v4.11: 2D 배치도 — 제목 '배치도' · 핀치 줌/드래그 이동 · 라이브 DB 이름/방 번호 토글 ---------- */
   var V4MAP = { open: false, scale: 1, min: 1, max: 8, tx: 0, ty: 0, w0: 0, h0: 0, mode: 'name', showName: true, showNum: false, ptrs: {}, drag: null, pinch: null, lastFull: null, vw: 0, vh: 0, svg: false, svgLoading: false, shown: 0, total: 0 };
   var V4MAP_ASPECT = 584 / 442.5;
+  var V4TBL = { view: 'map', tab: 'L', move: false, sel: {}, ask: null, busy: false, msg: '', undo: null, q: '' };   // 배치도 '표로 보기' (js/ui/map-table.js)
   var V4MAP_FULL_AT = 2.4;   // v4.16 (42번): 이 배율 이상이면 모든 이름을 줄바꿈해서 전부 표시
   /* 배치도(2D 지도) 화면 함수 → js/ui/map-screen.js */
   /* 5차 패치: 내 아바타와 아주 가까운 방 최대 2곳 (운동장은 늘 가깝고 아이 스티커에 이름이 있어 제외) */
