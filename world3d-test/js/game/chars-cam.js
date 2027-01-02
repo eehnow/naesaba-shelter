@@ -142,7 +142,7 @@
     try {
       var p = v4CampPreset(), L = v4CampPresets(), n = document.getElementById('v4dCamName'), no = document.getElementById('v4dCamNo');
       if (n) n.textContent = p.name;
-      if (no) no.textContent = (L.indexOf(p) + 1) + '/' + L.length;
+      if (no) no.textContent = (L.findIndex(function(x){ return x.id === p.id; }) + 1) + '/' + L.length;   // L은 새로 만든 목록이라 id로 찾아야 함(indexOf는 늘 0/4)
     } catch (e) {}
   }
   function v4ZeldaToggle(){ return true; }
