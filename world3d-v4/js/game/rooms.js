@@ -112,6 +112,8 @@
     try { v4PetTick(dt); } catch (ePt) { V4PET.cur = null; }   // 12-30: 손이 머리에 닿게 (자리가 정해진 뒤)
     try { v4PropCallTick(dt, now); } catch (ePc) {}
     try { v4ShareTick(dt, now); } catch (eShk) {}
+    try { v4WalkTwinTick(); } catch (eTw) {}   // 산책 나간 아이는 운동장에서 숨김 (같은 아이 둘 방지)
+    try { v4MoonTick(dt); } catch (eMn) {}   // 황금빛 달빛 백구
     try { v4BondPillTick(dt, now); } catch (eBpt) {}
     updateTimers(now);
     try { if (typeof acctInterp === 'function') acctInterp(dt); } catch (eAc) {}

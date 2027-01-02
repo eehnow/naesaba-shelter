@@ -25,7 +25,7 @@
         for (var mi = 0; mi < V37CRIT.mice.length; mi++){
           var mo = V37CRIT.mice[mi]; if (!mo || !mo.alive) continue;
           var dm = Math.hypot(H.x - mo.x, H.z - mo.z);
-          if (dm < 0.72 && dm < bd){ bd = dm; best = { key: 'mouse', text: '들쥐 쫓기 ›', fn: (function(m2){ return function(){ v4EscortCancelEarly('mouse'); if (v4HardBusy()) return; S.pendingMouse = m2; v4WorkGo(m2); }; })(mo) }; }
+          if (dm < 0.72 && dm < bd){ bd = dm; best = { key: 'mouse', text: '들쥐 쫓기 ›', fn: (function(m2){ return function(){ v4EscortCancelEarly('mouse'); if (v4HardBusy()) return; v37TapMouse(m2); }; })(mo) }; }
         }
       }
     } catch (eC) {}
@@ -49,7 +49,7 @@
       });
       /* 운동장 아이들(럭키·세모·레오·제이홉 …) — 피드 보기 */
       (ROSTER.npcs || []).forEach(function(dg){
-        if (!dg || !dg.root) return;
+        if (!dg || !dg.root || dg.walkHidden) return;
         var dd2 = Math.hypot(H.x - dg.root.position.x, H.z - dg.root.position.z);
         if (dd2 < 1.3 && dd2 < bd){
           bd = dd2;

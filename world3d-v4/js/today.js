@@ -42,7 +42,7 @@
       L.forEach(function(q){ k.add(ball(7, 5), c1, q[0], 0, q[1], 0.2, 0.07, 0.075).add(ball(6, 4), c2, q[0] + 0.24, 0.03, q[1], 0.07, 0.045, 0.045).add(new T.ConeGeometry(0.02, 0.09, 4), '#e39a3c', q[0] + 0.34, 0.03, q[1], 1, 1, 1, 0, 0, -Math.PI / 2); });
       g.add(k.mesh()); var W = new T.BufferGeometry(), pos = new Float32Array(L.length * 18), col = [], cc = new T.Color(); L.forEach(function(){ [c1, c1, c2, c1, c2, c1].forEach(function(h){ cc.set(h); col.push(cc.r, cc.g, cc.b); }); });
       W.setAttribute('position', new T.BufferAttribute(pos, 3)); W.setAttribute('color', new T.Float32BufferAttribute(col, 3)); var wm = new T.Mesh(W, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })); wm.frustumCulled = false; g.add(wm);
-      return { o: g, tick: function(){ var u = (t % 46) / 26; g.visible = u < 1; if (u >= 1) return; g.position.set(-19 + u * 40, 2.6 + Math.sin(t) * 0.1, 7 - u * 15); g.rotation.y = 0.36;
+      return { o: g, tick: function(){ var u = (t % 46) / 26; g.visible = u < 1; if (u >= 1) return; g.position.set(-19 + u * 40, 2.6 + Math.sin(t) * 0.1, -6.6 - u * 2.4); g.rotation.y = 0.06;
         L.forEach(function(q, j){ var f = Math.sin(t * 6 + j * 0.7) * 0.2, b = j * 18; pos.set([q[0] + 0.1, 0.03, q[1], q[0] - 0.1, 0.03, q[1], q[0] - 0.06, f, q[1] + 0.48, q[0] - 0.1, 0.03, q[1], q[0] + 0.1, 0.03, q[1], q[0] - 0.06, f, q[1] - 0.48], b); }); W.attributes.position.needsUpdate = true; } };
     } },
     boat: { say: '개울에 종이배가 떠내려가요', make: function(r){
@@ -125,10 +125,10 @@
   function starTex(){ var c = document.createElement('canvas'), g; c.width = c.height = 64; g = c.getContext('2d'); g.translate(32, 32); g.fillStyle = '#fff'; g.strokeStyle = 'rgba(214,150,40,.85)'; g.lineWidth = 3; g.beginPath(); for (var i = 0; i < 8; i++){ var a = i * Math.PI / 4, q = i % 2 ? 8 : 27; g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q); } g.closePath(); g.stroke(); g.fill(); return new T.CanvasTexture(c); }
   function book(){ try { var b = JSON.parse(localStorage.getItem(KEY)) || {}; return { d: b.d || '', k: b.k || {} }; } catch (e) { return { d: '', k: {} }; } }
   function putFind(){
-    var pool = Object.keys(FINDS).filter(function(k){ return !FINDS[k][1] || FINDS[k][1].indexOf(D.season) >= 0; }), id = turn(pool, D.n, 9)[0], r = rng(D.n * 31 + 5), s = null, a, i, o = (r() * SPOTS.length) | 0;
+    var pool = Object.keys(FINDS).filter(function(k){ return !FINDS[k][1] || FINDS[k][1].indexOf(D.season) >= 0; }), id = turn(pool, D.n, 9)[0], s = null, a, i, o = (Math.random() * SPOTS.length) | 0;   // 2027-01-02: 반짝이 자리 고정 → 랜덤
     D.find = id; if (!shift && book().d === D.key) return;                                   // 오늘 것은 벌써 찾았다
     for (i = 0; i < SPOTS.length && !s; i++){ a = SPOTS[(o + i * 5) % SPOTS.length]; if (C.spot(a[0], a[1])) s = a; } if (!s) return;
-    var k = new Kit(), g = new T.Group(); FINDS[id][2](k); var m = k.mesh(); m.scale.setScalar(1.35); m.rotation.y = r() * 6; g.add(m); var st = new T.Sprite(new T.SpriteMaterial({ map: starTex(), transparent: true, depthTest: false })); st.renderOrder = 8; g.add(st); g.position.set(s[0], 0.02, s[1]); ROOT.add(g);
+    var k = new Kit(), g = new T.Group(); FINDS[id][2](k); var m = k.mesh(); m.scale.setScalar(1.35); m.rotation.y = Math.random() * 6; g.add(m); var st = new T.Sprite(new T.SpriteMaterial({ map: starTex(), transparent: true, depthTest: false })); st.renderOrder = 8; g.add(st); g.position.set(s[0], 0.02, s[1]); ROOT.add(g);
     find = { id: id, g: g, m: m, st: st, x: s[0], z: s[1], go: 0, up: 0 };
   }
   function josa(w){ var c = w.charCodeAt(w.length - 1) - 0xAC00; return w + (c >= 0 && c % 28 ? '을' : '를'); }

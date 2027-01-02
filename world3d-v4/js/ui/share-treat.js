@@ -8,7 +8,6 @@
   }
   function v4ShareReset(){
     var st = V4SHARE; if (!st) return;
-    try { if (st.tapFn && S.renderer && S.renderer.domElement) S.renderer.domElement.removeEventListener('pointerdown', st.tapFn, true); } catch (e0) {}
     try { if (st.food) st.food.visible = false; } catch (e1) {}
     try { v4ShareFade(false); } catch (e2) {}
     try { v4CutEarlyEnd(); } catch (e3) {}
@@ -21,7 +20,7 @@
         if (d.mixer) d.mixer.stopAllAction();
       } catch (e5) {}
     });
-    st.active = false; st.phase = ''; st.pickMode = false; st.hold = []; st.temps = []; st.list = []; st.tapFn = null; st.food = null; st.body = null; st.sel = null;
+    st.active = false; st.phase = ''; st.pickMode = false; st.hold = []; st.temps = []; st.list = []; st.food = null; st.body = null; st.sel = null;
   }
   function v4ShareFade(on){
     try {
@@ -35,8 +34,18 @@
       }
     } catch (e) {}
   }
-  function v4ShareRec(){
-    try { var L = v4PickFind(''); if (L && L.length) return L[0]; } catch (e) {}
+  function v4SnackMap(){   // 아이별 마지막 간식 시각 — 이 폰에만 (v:1 저장값은 안 건드림)
+    try { var m = JSON.parse(localStorage.getItem('naesaba-v4-snacked') || '{}'); return m && typeof m === 'object' ? m : {}; } catch (e) { return {}; }
+  }
+  function v4SnackMark(d){
+    try { if (!d || !d.name) return; var m = v4SnackMap(); m[d.name] = Date.now(); localStorage.setItem('naesaba-v4-snacked', JSON.stringify(m)); } catch (e) {}
+  }
+  function v4ShareRec(){   // 간식 못 먹은 아이(없으면 먹은 지 가장 오래된 아이) 중에서 랜덤
+    try {
+      var m = v4SnackMap(), min = Infinity, pool = [];
+      (v4PickFind('') || []).forEach(function(d){ var t = m[d.name] || 0; if (t < min){ min = t; pool = [d]; } else if (t === min) pool.push(d); });
+      if (pool.length) return pool[(Math.random() * pool.length) | 0];
+    } catch (e) {}
     try { return v4CareRandPick(); } catch (e2) {}
     return null;
   }
@@ -72,7 +81,7 @@
   }
   function v4ShareBodyFor(d, nm){
     var arr = (ROSTER && ROSTER.npcs) || [];
-    for (var i = 0; i < arr.length; i++){ var n = arr[i]; if (n && n.name === d.name && n.model && n.root && n.root.parent && !n.bond && !n.inside) return { d: n, temp: false }; }
+    for (var i = 0; i < arr.length; i++){ var n = arr[i]; if (n && n.name === d.name && n.model && n.root && n.root.parent && !n.bond && !n.inside && !n.walkHidden) return { d: n, temp: false }; }
     try {
       if (ESCORT && ESCORT.guest && ESCORT.guest.name === d.name && ESCORT.guest.root && ESCORT.guest.root.parent) return { d: ESCORT.guest, temp: false };
     } catch (eG) {}
@@ -101,6 +110,9 @@
     V4SHARE.temps.push(g);
     return { d: g, temp: true };
   }
+  function v4ShareBusy(){   // 가는 중·먹이는 중: 바닥을 잘못 톡 해도 끊기지 않게
+    return !!(window.V4SHARE && V4SHARE.active && (V4SHARE.phase === 'travel' || V4SHARE.phase === 'feed'));
+  }
   function v4ShareChoose(d){
     if (!V4SHARE.active || !d) return false;
     V4SHARE.pickMode = false; V4SHARE.phase = 'travel'; V4SHARE.sel = { id: d.id || '', name: d.name, room: d.room || '' };
@@ -115,7 +127,7 @@
     if (ni >= 0){ var c = navCellXZ(ni); tx = c.x; tz = c.z; }
     V4SHARE.goal = null;
     try { startTapWalk(tx, tz, true); V4SHARE.goal = S.tapGoal; } catch (eW) {}
-    V4SHARE.travelT = performance.now() + 25000;
+    V4SHARE.travelT = performance.now() + 25000;   // 2027-01-02: 간식 주기에서도 클로즈업 줌 없음 (카메라 유지)
     return true;
   }
   function v4ShareSpotFront(){
@@ -156,10 +168,6 @@
     try { if (typeof window.v4ShareServerHook === 'function') window.v4ShareServerHook({ dog: st.sel, crop: st.sp, count: (st.list || []).length }); } catch (eH) {}
     v4ShareReset();
   }
-  function v4ShareSkip(){
-    var st = V4SHARE; if (!st.active || (st.phase !== 'feed' && st.phase !== 'eat')) return;
-    v4ShareFeedEnd();
-  }
   function v4ShareFeedBegin(){
     var st = V4SHARE, body = st.body && st.body.d; if (!body || !S.human) { v4ShareReset(); return; }
     st.phase = 'feed'; st.idx = 0;
@@ -178,9 +186,8 @@
       var sl = slots[i] || [0, 0];
       st.list.push({ d: d, tx: spot.x + sl[0], tz: spot.z + sl[1] + 0.10, ty: 0.02, act: 'munch' });
     });
-    st.list.forEach(function(c){ st.hold.push(c.d); try { v4ReactPlay ? 0 : 0; } catch (e) {} try { v4CutStart('feed'); } catch (eC) {} });
+    st.list.forEach(function(c){ st.hold.push(c.d); try { v4ReactPlay ? 0 : 0; } catch (e) {} });   // 2027-01-02: 먹이는 동안 줌 없음
     try { v4ShareFade(true); } catch (eF) {}
-    try { if (S.renderer && S.renderer.domElement){ st.tapFn = function(){ try { v4ShareSkip(); } catch (e) {} }; S.renderer.domElement.addEventListener('pointerdown', st.tapFn, true); } } catch (eTa) {}
     st.itemT = 0; st.itemPhase = 'come';
   }
   function v4ShareTick(dt, now){
@@ -199,7 +206,7 @@
     var d = c.d; if (!d || !d.root || !d.root.parent){ st.idx++; st.itemPhase = 'come'; return; }
     var arrived = v4ShareAnimalMove(c, dt || 0.016);
     if (st.itemPhase === 'come'){
-      if (arrived){ st.itemPhase = 'eat'; st.itemT = now + 1600; try { v4ReactPlay(d, 'munch', 1.8); } catch (eR) {} try { var F = v4PetFood(v4BubIsCat(d)); F.visible = true; F.position.set(d.root.position.x, d.root.position.y + (d.height || 0.45) * 0.45, d.root.position.z); F.scale.setScalar(Math.max(1.0, Math.min(1.6, (d.height || 0.45) * 3.0))); st.food = F; } catch (eFd) {} }
+      if (arrived){ st.itemPhase = 'eat'; st.itemT = now + 1600; v4SnackMark(d); try { v4ReactPlay(d, 'munch', 1.8); } catch (eR) {} try { var F = v4PetFood(v4BubIsCat(d)); F.visible = true; F.position.set(d.root.position.x, d.root.position.y + (d.height || 0.45) * 0.45, d.root.position.z); F.scale.setScalar(Math.max(1.0, Math.min(1.6, (d.height || 0.45) * 3.0))); st.food = F; } catch (eFd) {} }
     } else if (st.itemPhase === 'eat'){
       try { v4ShareFaceCam(d); var F = st.food; if (F && F.visible){ F.position.set(d.root.position.x, d.root.position.y + (d.height || 0.45) * 0.42, d.root.position.z); } } catch (eFe) {}
       if (now >= st.itemT){

@@ -45,7 +45,7 @@
       }
       else if (k === 'pet') v4PetArrive();   // 12-30: 산책 중 쓰다듬기 · 간식 — 끝나면 v4PetEnd 가 산책을 잇는다
       else if (k === 'weed'){ if (data && !data.pulled) v37PullWeed(data, true); V4DETOUR.workUntil = now + 3800; }
-      else if (k === 'mouse'){ if (data && data.alive) v37CatchMouse(data, true); V4DETOUR.workUntil = now + 3600; }
+      else if (k === 'mouse'){ if (S.pendingMouse === data) S.pendingMouse = null; if (data && data.alive) v37CatchMouse(data, true); V4DETOUR.workUntil = now + 3600; }
       else { V4DETOUR.workUntil = now + 200; }
       if (S.pendingPropAct){ try { v4PropActOnArrive(); } catch (ePa) {} }
     } catch (e) {}
@@ -53,6 +53,7 @@
   function v4DetourResume(){
     if (!V4DETOUR.active) return;
     var quiet = V4DETOUR.kind === 'pet';   // 쓰다듬은 뒤에는 '간식 주기' 안내만
+    if (V4DETOUR.kind === 'mouse' && S.pendingMouse && S.pendingMouse === V4DETOUR.data) S.pendingMouse = null;   // 2027-01-02: 산책 복귀 때 들쥐 얼음 방지
     V4DETOUR.active = false; V4DETOUR.kind = ''; V4DETOUR.data = null; V4DETOUR.phase = '';
     S.tapActive = false; S.tapRoute = null; S.tapTarget = null; S.tapHumanSpd = 0;
     S.strollPaused = false;   // 12차 보완: 산책을 이미 그만둔 뒤 detour 가 풀려도 '들르는 중' 표시가 남지 않게

@@ -317,6 +317,12 @@
       e.preventDefault(); e.stopPropagation(); var m = v4LightMode(); v4LightSet(m === 'auto' ? 'on' : m === 'on' ? 'off' : 'auto'); v4LightLabel();
     });
     btn.addEventListener('click', v4LightLabel);
+    btn.addEventListener('click', v4SyncBgmPill);
+    var vs = v4Dom('v4dVol'); if (vs) vs.addEventListener('input', function(){
+      var v = +vs.value;
+      if (v > 0 && !(P2 && P2.bgm && P2.bgm.on)) v4BgmToggle();   // 소리가 꺼져 있을 때 올리면 켜짐
+      v4BgmSetPct(v);
+    });
     var show = true; try { show = localStorage.getItem('naesaba-zoom-hide') !== '1'; } catch (e2) {}
     v4SetZoomShow(show);
     var zb = v4Dom('v4dZoomShow'); if (zb) zb.addEventListener('click', function(e){

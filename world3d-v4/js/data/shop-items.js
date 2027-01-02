@@ -16,12 +16,15 @@
        · 테스트 페이지(V4SIM.on)에서는 서버에 아무것도 보내지 않고 시험 동전으로만 산다
      ============================================================ */
   /* 동전 1개 = 100원. 값은 2026-12 한국 온라인 상점의 흔한 가격에서 0 두 개를 뺀 것 */
-  var V4_WEAR_PRICE = { volunteer_vest: 100, shorts_tee: 250, leggings: 450, trackpants: 450, navy_sweat: 500, overalls: 700, overalls_tee: 800, quilted_vest: 700, cardigan: 500, shirt_slacks: 800,
-    raincoat: 30000, coverall: 30000, kimjang_vest: 10000, puffer: 140000, dress: 60000 };   // 하늘색 후드티 = 기본(무료) · 같은 옷은 한 번 사면 여·남 함께
+  /* 2027-01-02 가격·등급 다시 정함: 일반 100~700 · 희귀 1,500~3,000 · 전설 6,000 */
+  var V4_WEAR_PRICE = { volunteer_vest: 100, shorts_tee: 150, leggings: 200, trackpants: 200, navy_sweat: 300, overalls: 400, overalls_tee: 400, cardigan: 500, shirt_slacks: 600, quilted_vest: 700,
+    raincoat: 1500, kimjang_vest: 2000, coverall: 2500, puffer: 3000, dress: 6000 };   // 하늘색 후드티 = 기본(무료) · 같은 옷은 한 번 사면 여·남 함께
 
   var V4_GIVE_PRICE = { food_bowl: 100, water_bowl: 100, rope_toy: 50, prop_feed_bag: 400, prop_donut_bed: 200, prop_toy_basket: 150, prop_bowl_stand: 350, snowman: 100, prop_hose_reel: 650, prop_blue_tank: 400, prop_wood_bench: 1500, prop_cat_tower: 1700 };
 
-  var V4_PET_PRICE = { dog: 500, cat: 500, pet_raincoat: 170, pet_jersey: 150, pet_flower_collar: 100, pet_check_knit: 170, pet_winter_coat: 300 };   // 입양비 · 펫 옷 (진짜 게임은 서버 목록 값이 정본 — 테스트 페이지에서만 덮어쓴다)
+  var V4_PET_PRICE = { dog: 500, cat: 500, pet_raincoat: 170, pet_jersey: 150, pet_flower_collar: 100, pet_check_knit: 170, pet_winter_coat: 1000 };   // 입양비 · 펫 옷 (진짜 게임은 서버 목록 값이 정본 — 테스트 페이지에서만 덮어쓴다)
+
+  var V4_PET_GRADE = { pet_winter_coat: '희귀' };   // 살 수 있는 펫 옷 중 등급 표시 (아이들은 등급을 매기지 않는다)
 
   var V4_TOOL_DEF = [['homi', '호미', 70], ['shovel', '삽', 100], ['dustpan_orange', '쓰레받기', 80], ['broom', '빗자루', 100]];
 

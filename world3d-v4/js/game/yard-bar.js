@@ -110,6 +110,11 @@
     if (act === 'plant'){
       if (rec && planted && day > 0){ toast('이미 식물이 자라고 있어요'); return; }
       if (v4Seeds() <= 0){ toast('씨앗이 없어요 — 산책하고 똥을 치우면 씨앗이 나와요'); return; }
+      if (slot.bed && slot.bed.kind === 'flower'){   // 2027-01-02: 화단 한 판 = 빈 칸을 한 번에 싹 심는다
+        if (!v37PlantBed(slot)) return;
+        try { v4CutStart('light'); } catch (eCp) {}
+        return;
+      }
       v4TakeSeed(1);
       v4PlantNow(slot);
       try { v4CutStart('light'); } catch (eCp) {}
@@ -162,7 +167,30 @@
       try { if (sp) v4ShareStart(sp); } catch (eSh) {}
     }
   }
-  function v4PlantNow(slot){
+  function v37PlantBed(slot){   // 2027-01-02: 화단 한 판의 빈 칸을 앞줄부터 가진 씨앗만큼 한 번에 심는다
+    var bed = slot && slot.bed, list = (bed && bed.slots) ? bed.slots.slice().sort(function(a, b){ return (a.idx || 0) - (b.idx || 0); }) : [slot];
+    var empties = [];
+    for (var i = 0; i < list.length; i++){
+      var s = list[i], r0 = v36RecOf(s), d0 = v36DayOf(r0);
+      if (!(r0 && v4PlotPlanted(s) && d0 > 0)) empties.push(s);
+    }
+    if (!empties.length){ toast('이미 식물이 자라고 있어요'); return 0; }
+    var seeds = v4Seeds(); if (seeds <= 0){ toast('씨앗이 없어요 — 산책하고 똥을 치우면 씨앗이 나와요'); return 0; }
+    var n = Math.min(seeds, empties.length), done = 0, legBefore = 0;
+    try { if (!ST.data) stLoadLocal(); legBefore = (ST.data && ST.data.legendSeeds) || 0; } catch (eL) {}
+    for (var j = 0; j < n; j++){
+      if (!v4TakeSeed(1)) break;
+      v4PlantNow(empties[j], true);
+      done++;
+    }
+    if (!done) return 0;
+    var legUsed = 0; try { legUsed = Math.max(0, legBefore - ((ST.data && ST.data.legendSeeds) || 0)); } catch (eLg) {}
+    toast('화단 ' + done + '칸에 새싹을 심었어요 · 남은 씨앗 ' + v4Seeds() + '알' + (legUsed ? ' · 전설의 씨앗 ' + legUsed + '알 사용' : ''));
+    try { v36PlayTool('plant', slot, 1.1); } catch (eT) {}
+    try { v4Sfx('dig'); } catch (eS) {}
+    return done;
+  }
+  function v4PlantNow(slot, silent){
     if (!slot) return;
     if (!ST.data) stLoadLocal();
     /* 화단 격자 한 칸을 통째로 새로 심는다 — 이전에 심었던 표시·기록(모델·종·저장값)을 먼저 정리 */
@@ -182,12 +210,11 @@
     }
     setSlotStage(slot, 1);
     addReward(0, 2);
-    toast(legUse ? '전설의 씨앗을 심었어요! 다 자라면 전설 식물이 돼요' : '새싹을 심었어요! 하루에 한 단계씩 자라요 · 남은 씨앗 ' + v4Seeds() + '알');
+    if (!silent) toast(legUse ? '전설의 씨앗을 심었어요! 다 자라면 전설 식물이 돼요' : '새싹을 심었어요! 하루에 한 단계씩 자라요 · 남은 씨앗 ' + v4Seeds() + '알');
     /* v4 QA Q17(12-28): 심는 즉시 상태 갱신·시각 피드백·도구 모션 확실히 */
     try { sparkleAt(slot.x, 0.16, slot.z); } catch (eSp0) {}
     try { v37PlotBarRefresh(slot); } catch (eRb0) {}
-    try { v36PlayTool('plant', slot, 1.1); } catch (eT) {}
-    try { v4Sfx('dig'); } catch (eS4) {}
+    if (!silent){ try { v36PlayTool('plant', slot, 1.1); } catch (eT) {} try { v4Sfx('dig'); } catch (eS4) {} }
   }
   function v37PlotBedName(slot){
     var bed = slot && slot.bed; if (!bed) return '';

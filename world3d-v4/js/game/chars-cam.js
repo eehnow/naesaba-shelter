@@ -140,7 +140,7 @@
     try {
       var p = v4CampPreset(), L = v4CampPresets(), n = document.getElementById('v4dCamName'), no = document.getElementById('v4dCamNo');
       if (n) n.textContent = p.name;
-      if (no) no.textContent = (L.indexOf(p) + 1) + '/' + L.length;
+      if (no) no.textContent = (L.findIndex(function(x){ return x.id === p.id; }) + 1) + '/' + L.length;   // L은 새로 만든 목록이라 id로 찾아야 함(indexOf는 늘 0/4)
     } catch (e) {}
   }
   function v4ZeldaToggle(){ return true; }
@@ -267,7 +267,7 @@
       if (count() === 1){
         CAMROT.pid = e.pointerId; CAMROT.x0 = pts[e.pointerId].x; CAMROT.y0 = pts[e.pointerId].y;
         CAMROT.baseDelta = CAMROT.delta; CAMROT.baseDphi = CAMROT.dphi;
-        if (V4CUT.active) v4CutUserRelease();
+        if (V4CUT.active && !v4ShareBusy()) v4CutUserRelease();
       } else {
         CAMROT.pid = null; gap0 = count() === 2 ? gap() : 0;
         if (V4CUT.active) v4CutHandToUser(); else v4CutUserTouched();
@@ -500,6 +500,7 @@
     if (!V4ZELDA.inited && S.human && S.controls){ V4ZELDA.inited = true; try { v4CampResetView(); } catch (eInit) {} }
     try { updateCamRubber(dt); } catch (e1) {}
     try { if (typeof v4StickTick === 'function') v4StickTick(dt); } catch (eStk) {}
+    try { if (typeof v4KeyMoveTick === 'function') v4KeyMoveTick(dt); } catch (eKy) {}
     var tw = S.cameraTween;
     if (tw){
       tw.t = Math.min(1, tw.t + dt / tw.dur);

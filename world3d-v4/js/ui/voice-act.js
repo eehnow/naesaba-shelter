@@ -35,6 +35,7 @@
     v4ReactSeq(d, [['hop', 0.9]]);
     showBubble(d.key, '냠냠! 고마워요', 1700, 'happy'); v37BarkFor(d);
     v4Toast(nm + '에게 간식 줬어요', null, 2000, 'vctreat');
+    try { v4SnackMark(d); } catch (eS) {}
     return true;
   }
   function v4VcDogDo(r){
@@ -128,7 +129,7 @@
     if (V4PET.cur){ v4PetEnd(true); did = true; }
     if (MOVE_ON && v4WorkCancel()) did = true;
     if (last && last.kind === 'walk' && !last.walking){   // 방금 말로 시작한 산책만 그만둔다 (전부터 걷던 산책은 그대로)
-      if (v4EscortCancelEarly('voice')) did = true; else if (S.strolling){ stopStroll(); did = true; }
+      if (v4EscortCancelEarly('voice')) did = true; else if (v4EscortCatOut()) did = v35EscortReturn(); else if (S.strolling){ stopStroll(); did = true; }
     } else if (V4DETOUR.active){ if (V4DETOUR.phase === 'work') v4DetourCancelWork(); v4DetourResume(); did = true; }
     else if (S.tapActive && !S.strolling && !v4EscortActive()){
       S.tapActive = false; S.tapTarget = null; S.tapRoute = null; S.tapGoal = null; S.stuck = null; S.escape = null; S.unstuck = null; S.blockT = 0; S.tapHumanSpd = 0;

@@ -15,7 +15,7 @@
         ['overalls', '멜빵바지', '일반', 'f_overalls_mixamo_pbr_lite'],
         ['puffer', '크림 숏패딩', '희귀', 'f_puffer_mixamo_pbr_lite'],
         ['cardigan', '니트 가디건', '일반', 'f_cardigan_mixamo_pbr_lite'],
-        ['dress', '퍼프 원피스', '희귀', 'f_dress_mixamo_pbr_lite'],
+        ['dress', '퍼프 원피스', '전설', 'f_dress_mixamo_pbr_lite'],
         ['raincoat', '노란 우비', '희귀', 'f_raincoat_mixamo_pbr_lite']
       ],
       m: [
