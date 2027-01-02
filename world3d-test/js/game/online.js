@@ -38,7 +38,9 @@
         peerLoad(id);
       }
       p.nickname = String(r.nickname || '봉사자'); p.level = r.level || 1; p.lastSeen = ts; p.state = r.state || 'idle';
-      p.tx = wx2; p.tz = wz2;
+      var still = !!p.db && Math.hypot(wx2 - p.db[0], wz2 - p.db[1]) < 0.05; p.db = [wx2, wz2]; p.mv = still ? 0 : (p.mv || 0) + 1;
+      /* 실시간 위치를 받는 사람은 5초 전 DB 값으로 끌지 않는다 (멈춰 있거나, DB 가 두 번 이어 움직였는데 실시간이 조용할 때만 맞춘다) */
+      if (!p.bcAt || (now - p.bcAt > 8000 && (still || p.mv >= 2))){ p.q = null; p.tx = wx2; p.tz = wz2; }
       if (r.pet_id !== undefined && r.pet_id !== p.petId){ p.petId = r.pet_id || ''; p.petEquip = r.pet_equip || null; }
       if (p.tag) p.tag.textContent = 'Lv.' + p.level + ' ' + p.nickname;
     });
@@ -107,7 +109,28 @@
     } catch (e) {}
     delete NET.peers[id];
   }
+  /* 2초마다 오는 지나온 길(점 목록)을 일정한 속도로 따라 걷는다 — 멈칫거림·벽 가로지르기 없이 */
+  function peerPath(p, tr){
+    var pts = (p.q || []).concat(tr.slice(-10).filter(function(a){ return a && typeof a[0] === 'number' && typeof a[1] === 'number' && isFinite(a[0]) && isFinite(a[1]); })).slice(-16);
+    if (!pts.length){ p.q = null; return; }
+    var len = 0, x = p.x, z = p.z;
+    pts.forEach(function(a){ len += Math.hypot(a[0] - x, a[1] - z); x = a[0]; z = a[1]; });
+    p.q = pts; p.pace = Math.min(PEER_FOLLOW.maxSpd * 1.5, len / 2.3); p.tx = x; p.tz = z;
+  }
+  function peerWalkPath(p, dt){
+    if (Math.hypot(p.tx - p.x, p.tz - p.z) >= PEER_FOLLOW.snap){ p.q = null; p.x = p.tx; p.z = p.tz; p.v = 0; p.snapped = (p.snapped || 0) + 1; return true; }
+    var left = Math.max(p.pace || 0, 0.25) * dt;
+    while (left > 0 && p.q.length){
+      var a = p.q[0], dx = a[0] - p.x, dz = a[1] - p.z, d = Math.hypot(dx, dz);
+      if (d <= left){ p.x = a[0]; p.z = a[1]; left -= d; p.q.shift(); }
+      else { p.x += dx / d * left; p.z += dz / d * left; left = 0; }
+    }
+    p.v = p.pace || 0;
+    if (!p.q.length){ p.q = null; p.v = 0; }
+    return false;
+  }
   function peerFollow(p, dt){   // → 이번 프레임에 바로 옮겼으면 true
+    if (p.q) return peerWalkPath(p, dt);
     var F = PEER_FOLLOW, dx = p.tx - p.x, dz = p.tz - p.z, d = Math.hypot(dx, dz);
     if (d >= F.snap){ p.x = p.tx; p.z = p.tz; p.v = 0; p.snapped = (p.snapped || 0) + 1; return true; }
     if (d < F.arrive){ p.x = p.tx; p.z = p.tz; p.v = 0; return false; }
@@ -174,7 +197,7 @@
   function acctDevId(){
     try { var k = 'naesaba_v4_acct_dev', v = sessionStorage.getItem(k); if (!v){ v = 'd' + Math.random().toString(36).slice(2) + Date.now().toString(36); sessionStorage.setItem(k, v); } return v; } catch (e) { return 'd0'; }
   }
-  function acctSt(){ if (!NET.ACCT) NET.ACCT = { dev: acctDevId(), moveTs: 0, lastPos: null, lastOut: '', lastSlots: '', lastProf: '', lastHello: 0, remote: null, remoteAt: 0, lastPeerSent: 0 }; return NET.ACCT; }
+  function acctSt(){ if (!NET.ACCT) NET.ACCT = { dev: acctDevId(), moveTs: 0, lastPos: null, lastOut: '', lastSlots: '', lastProf: '', lastHello: 0, remote: null, remoteAt: 0, lastPeerSent: 0, lastPosSent: 0, trail: [], trailAt: 0, peerDirty: false, posDirty: false, other: false }; return NET.ACCT; }
   function acctSend(msg){
     try {
       if (!NET.loggedIn || !NET.user || !CHAT_RT.ws || CHAT_RT.ws.readyState !== 1) return;
@@ -234,7 +257,8 @@
       if (S.tapActive || S.strolling) return;   // 이 기기가 직접 조작 중이면 그쪽 우선
       if (typeof msg.x !== 'number' || typeof msg.z !== 'number' || !isFinite(msg.x) || !isFinite(msg.z)) return;
       A.moveTs = msg.moveTs || Date.now();
-      A.remote = { x: msg.x, z: msg.z, yaw: typeof msg.y === 'number' ? msg.y : null };
+      var gap = Math.hypot(msg.x - S.human.root.position.x, msg.z - S.human.root.position.z);
+      A.remote = { x: msg.x, z: msg.z, yaw: typeof msg.y === 'number' ? msg.y : null, pace: Math.max(0.4, gap / 2) };   // 다음 위치가 올 때(2초)까지 고르게 걷는다
       A.remoteAt = Date.now();
       A.lastPos = { x: msg.x, z: msg.z, y: typeof msg.y === 'number' ? msg.y : 0 };
     } catch (e) {}
@@ -243,10 +267,11 @@
   function acctInterp(dt){
     try {
       var A = NET.ACCT, T = A && A.remote; if (!T || !S.human || !S.human.root) return;
+      if (S.tapActive || S.strolling){ A.remote = null; return; }   // 이 기기에서 움직이기 시작하면 따라가기 중단
       var dtt = Math.max(0, Math.min(0.05, dt || 0.033)), H = S.human.root;
       var dx = T.x - H.position.x, dz = T.z - H.position.z, d = Math.hypot(dx, dz);
       if (d < 0.012){ A.remote = null; return; }
-      var k = 1 - Math.exp(-dtt * 10); if (d > 5) k = 1;
+      var k = Math.min(1, (T.pace || 1) * dtt / d); if (d > 5) k = 1;
       var nx = H.position.x + dx * k, nz = H.position.z + dz * k;
       H.position.x = nx; H.position.z = nz;
       if (T.yaw != null){ var diff = T.yaw - H.rotation.y; diff = ((diff + Math.PI * 3) % (Math.PI * 2)) - Math.PI; H.rotation.y += diff * Math.min(1, dtt * 10); }
@@ -264,7 +289,9 @@
         NET.peers[id] = { uid: id, nickname: String(msg.nick || '봉사자'), level: msg.level || 1, x: msg.x, z: msg.z, tx: msg.x, tz: msg.z, yaw: msg.y || 0, root: null, ch: null, loading: true, lastSeen: ts, state: msg.st || 'idle', pet: null, petId: '', petEquip: null, tag: null };
         p = NET.peers[id]; peerLoad(id);
       }
-      p.nickname = String(msg.nick || p.nickname); p.level = msg.level || p.level; p.lastSeen = ts; p.tx = msg.x; p.tz = msg.z; p.state = msg.st || p.state;
+      p.nickname = String(msg.nick || p.nickname); p.level = msg.level || p.level; p.lastSeen = ts; p.state = msg.st || p.state; p.bcAt = Date.now();
+      if (Array.isArray(msg.tr)) peerPath(p, msg.tr);
+      else { p.q = null; p.tx = msg.x; p.tz = msg.z; }
       if (p.tag) p.tag.textContent = 'Lv.' + p.level + ' ' + p.nickname;
     } catch (e) {}
   }
@@ -274,6 +301,7 @@
       if (msg.t === 'peer'){ peerBroadcastApply(msg); return; }
       if (!NET.user || msg.uid !== NET.user.id) return;
       var A = acctSt(); if (msg.dev === A.dev) return;
+      A.other = true;   // 같은 계정의 다른 기기가 있을 때만 'pos' 를 보낸다
       if (msg.ts && Math.abs(Date.now() - msg.ts) > 15000) return;
       if (msg.t === 'pos'){ acctApplyPos(msg); }
       else if (msg.t === 'outfit'){ if (msg.o){ A.lastOut = msg.o + '|' + (msg.g || ''); acctApplyOutfit(msg); } }
@@ -312,14 +340,27 @@
     try {
       if (!NET.loggedIn || !NET.user || !CHAT_RT.ws || CHAT_RT.ws.readyState !== 1) return;
       var A = acctSt(), now = Date.now();
-      if (A.remote) return;   // 다른 기기 따라가는 중 = 내 위치를 되보내지 않는다
+      if (A.remote){ A.trail = []; A.peerDirty = false; A.posDirty = false; return; }   // 다른 기기 따라가는 중 = 내 위치를 되보내지 않는다
       if (!S || !S.human || !S.human.root) return;
       var H = S.human.root, p = { x: +H.position.x.toFixed(2), z: +H.position.z.toFixed(2), y: +H.rotation.y.toFixed(3) };
       var moved = !A.lastPos || Math.hypot(p.x - A.lastPos.x, p.z - A.lastPos.z) > 0.012 || Math.abs(p.y - A.lastPos.y) > 0.05;
-      if (moved){ A.lastPos = p; A.moveTs = now; acctSend({ t: 'pos', x: p.x, z: p.z, y: p.y, moveTs: now }); }
-      if (moved || now - (A.lastPeerSent || 0) > 2000){
-        A.lastPeerSent = now;
-        acctSend({ t: 'peer', x: p.x, z: p.z, y: p.y, nick: (NET.profile && NET.profile.nickname) || '', level: P2.level || 1, st: S.strolling ? 'stroll' : (S.tapActive ? 'walk' : 'idle') });
+      if (moved){
+        A.lastPos = p; A.moveTs = now;
+        if (!A.peerDirty){ A.peerDirty = true; if (now - A.lastPeerSent > 2500) A.lastPeerSent = now; A.trailAt = now - 450; }
+        if (!A.posDirty){ A.posDirty = true; if (now - A.lastPosSent > 2500) A.lastPosSent = now; }
+        if (now - A.trailAt >= 450){ A.trailAt = now; A.trail.push([p.x, p.z]); if (A.trail.length > 6) A.trail.shift(); }
+      }
+      /* 위치는 2초에 한 번만, 움직였을 때만 보낸다 (무료 한도 초당 100개). 가만히 있는 사람은 5초 접속 확인이 알려 준다. */
+      if (A.posDirty && now - A.lastPosSent >= 1900){
+        A.posDirty = false; A.lastPosSent = now;
+        if (A.other) acctSend({ t: 'pos', x: p.x, z: p.z, y: p.y, moveTs: A.moveTs });
+      }
+      if (A.peerDirty && now - A.lastPeerSent >= 1900){
+        A.peerDirty = false; A.lastPeerSent = now;
+        var tr = A.trail.slice(), last = tr[tr.length - 1];
+        if (!last || last[0] !== p.x || last[1] !== p.z) tr.push([p.x, p.z]);
+        A.trail = [];
+        acctSend({ t: 'peer', x: p.x, z: p.z, y: p.y, tr: tr, nick: (NET.profile && NET.profile.nickname) || '', level: P2.level || 1, st: S.strolling ? 'stroll' : (S.tapActive ? 'walk' : 'idle') });
       }
     } catch (e) {}
   }
@@ -423,7 +464,7 @@
       if (!m || m.topic !== CHAT_RT.topic) return;
       if (m.event === 'phx_reply' && m.ref === CHAT_RT.joinRef){
         CHAT_RT.ok = !!(m.payload && m.payload.status === 'ok');
-        if (CHAT_RT.ok){ CHAT_RT.retry = 0; chatPoll(true); try { acctSend({ t: 'hello' }); acctTick(); } catch (eAc) {} }   // 붙는 사이 빈 틈만 새 글로 메운다 + 기기 동기화
+        if (CHAT_RT.ok){ CHAT_RT.retry = 0; chatPoll(true); try { acctSt().other = false; acctSend({ t: 'hello' }); acctTick(); } catch (eAc) {} }   // 붙는 사이 빈 틈만 새 글로 메운다 + 기기 동기화
         return;
       }
       if (m.event === 'broadcast'){
