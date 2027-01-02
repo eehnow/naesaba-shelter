@@ -306,7 +306,43 @@
     } catch (e1) {}
     return false;
   }
-  function v4FeedPhotos(id){ var a = V4_DOG_PHOTOS[String(id)]; return Array.isArray(a) ? a.map(function(f){ return '../v4/assets/dogphotos/' + f; }) : []; }
+  /* 2027-01-02: 홈(v4)에서 새로 올린 사진은 Supabase dogs.photos(Storage URL)에 있다 — 3D 도 읽어서 최신 사진부터 보여 준다 */
+  function v4PhotosDbLoad(force){
+    if (!V4DOGS.photoMap){
+      try { var c = JSON.parse(localStorage.getItem('naesaba_v410_dogs_photos') || 'null'); if (c && c.map && typeof c.map === 'object'){ V4DOGS.photoMap = c.map; V4DOGS.photoTs = c.ts || 0; } } catch (e0) {}
+    }
+    if (!force && V4DOGS.photoTs && Date.now() - V4DOGS.photoTs < 120000 && V4DOGS.photoMap) return Promise.resolve(V4DOGS.photoMap);
+    if (V4DOGS.photoBusy && !force) return V4DOGS.photoBusy;
+    if (typeof sbGet !== 'function') return Promise.resolve(V4DOGS.photoMap || {});
+    var load = sbGet('dogs', 'select=id,photos&photos=neq.%5B%5D&updated_at=gte.2026-12-26T15%3A00%3A00.000Z&order=updated_at.desc&limit=20').then(function(rows){
+      V4DOGS.photoBusy = null;
+      var map = V4DOGS.photoMap || {};
+      (Array.isArray(rows) ? rows : []).forEach(function(r){
+        if (!r || !r.id) return;
+        var arr = Array.isArray(r.photos) ? r.photos.filter(function(u){ return typeof u === 'string' && /^(https?:|data:|\/)/.test(u); }) : [];
+        if (arr.length) map[String(r.id)] = arr;
+      });
+      V4DOGS.photoMap = map; V4DOGS.photoTs = Date.now();
+      try { localStorage.setItem('naesaba_v410_dogs_photos', JSON.stringify({ ts: V4DOGS.photoTs, map: map })); } catch (e1) {}
+      try {
+        if (typeof V4FEED !== 'undefined' && V4FEED.dog && v4Dom('v4feed') && v4Dom('v4feed').classList.contains('open')){
+          V4FEED.photos = v4FeedPhotos(V4FEED.id); V4FEED.idx = Math.min(V4FEED.idx || 0, Math.max(0, V4FEED.photos.length - 1)); v4FeedRender();
+        }
+      } catch (eF) {}
+      try { if (V4.sheetOpen && V4.sheetKind === 'walkcare'){ var b = v4Dom('v4s-body'); if (b) b.setAttribute('data-sig', ''); if (typeof v4CareTickSheet === 'function') v4CareTickSheet(); } } catch (eS) {}
+      return map;
+    }, function(){ V4DOGS.photoBusy = null; return V4DOGS.photoMap || {}; });
+    V4DOGS.photoBusy = load;
+    return load;
+  }
+  function v4FeedPhotos(id){
+    var sid = String(id || '');
+    try {
+      var db = V4DOGS.photoMap && V4DOGS.photoMap[sid];
+      if (Array.isArray(db) && db.length) return db.slice();
+    } catch (e0) {}
+    var a = V4_DOG_PHOTOS[sid]; return Array.isArray(a) ? a.map(function(f){ return '../v4/assets/dogphotos/' + f; }) : [];
+  }
   function v4FeedPenSvg(){ return '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.15-4.05L16.6 4.5a1.9 1.9 0 0 1 2.69 0l.21.21a1.9 1.9 0 0 1 0 2.69L8.05 18.85 4 20Z"/><path d="M14.7 6.4l2.9 2.9"/></svg>'; }
   function v4CanEditMemo(dog){   // 2027-01-02: 메모는 로그인 회원만 쓴다 — 로그아웃은 보기만
     try { return !!(dog && dog.id && typeof NET !== 'undefined' && NET && NET.loggedIn && NET.user); } catch (e) { return false; }
@@ -359,6 +395,7 @@
   function v4FeedShow(d, id){
     V4FEED.id = id || d.id || '';
     V4FEED.dog = d; V4FEED.photos = d.id ? v4FeedPhotos(d.id) : []; V4FEED.idx = 0;
+    try { v4PhotosDbLoad(false); } catch (ePhL) {}
     v4FeedRender();
     var el = v4Dom('v4feed'); if (!el) return;
     el.classList.add('open'); el.setAttribute('aria-hidden', 'false');
