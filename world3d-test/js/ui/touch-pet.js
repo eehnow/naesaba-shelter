@@ -83,7 +83,7 @@
   }
   function v4PetWalk(c, p){
     c.p = p; c.phase = 'go'; c.t = 0; c.on = false; c.sl = 0;
-    if (c.kind === 'treat' && !S.strolling && MOVE_ON && v4PetSlide(c, p)) return;   // 2027-01-02: 간식 줄 때 한 걸음 떼던 동작(발길질처럼 보임) 없앰
+    if (!S.strolling && MOVE_ON && v4PetSlide(c, p)) return;   // 2027-01-02: 간식·쓰다듬기 전에 한 걸음 떼던 동작(발길질처럼 보임) 없앰
     if (S.strolling){
       v4StrollDetourGo('pet', c, p.x, p.z);
       if (c.d === ESCORT.guest && MOVE_ON) Movement.act('pet', { dur: 60, face: { x: c.d.root.position.x + Math.sin(p.yaw), z: c.d.root.position.z + Math.cos(p.yaw) } });
