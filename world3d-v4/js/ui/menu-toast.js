@@ -40,6 +40,7 @@
     if (V4.toastKey.indexOf('dragdonor:') === 0) v4HideToast();
   }
   function v4Toast(text, onTap, ms, key, noGuard){
+    V4.toastSeq = (V4.toastSeq || 0) + 1;   // 새 안내를 불렀다는 표시 (말로 시킨 일의 확인용)
     if (window.Map2dLive && Map2dLive.toast(text, onTap, ms, noGuard)) return;   // 4차: 2D 로 노는 중에는 지도 위에 같은 토스트
     var t = v4Dom('v4toast'); if (!t) return;
     if (V4SC.open){ v4scMsg(text); return; }
@@ -68,6 +69,7 @@
     if (V4.toastKey && document.body.classList.contains('v4-toast-over')) V4TQ.list.push(it); else { v4ToastClear(); v4ToastShow(it); }
   }
   function v4ToastShow(it){
+    V4.toastSeq = (V4.toastSeq || 0) + 1;
     var t = v4Dom('v4toast'); if (!t) return;
     document.body.classList.toggle('v4-toast-over', !!it.over);
     var changed = (t.textContent !== it.text) || !t.classList.contains('on');

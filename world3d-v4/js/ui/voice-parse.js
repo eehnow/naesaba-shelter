@@ -86,6 +86,7 @@
       hi.gone = false; hi.info = f; hi.say = q;
       return hi;
     }
+    if (V4VC.TOY.test(t)){ var ty = v4VoiceName(t.replace(V4VC.TOYREST, ' ')); return hit('toy', ty && ty.sim >= 0.6 ? ty : null); }
     if (V4VC.WALK.test(t)) return hit('walk', v4VoiceName(t.replace(V4VC.WALK, ' ')));
     if (/산책$/.test(t) && t.length <= 8){   // '산책' · '벅스 산책'
       var n0 = v4VoiceName(t.replace(/산책$/, ' '));

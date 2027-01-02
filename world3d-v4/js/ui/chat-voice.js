@@ -42,7 +42,7 @@
       var fin = '', mid = '', alts = [], i, k;
       for (i = 0; i < ev.results.length; i++){ var x = ev.results[i]; if (x.isFinal){ fin += x[0].transcript; for (k = 0; k < x.length; k++) alts.push(x[k].transcript); } else mid += x[0].transcript; }
       if (V4MIC.token !== tk){   // [■] 뒤에 늦게 온 최종 글씨 — 아직 손대지 않았으면 고쳐 준다
-        var inp = v4Dom('v4-chat-input'); if (fin && V4MIC.late === tk && V4BAR.mode === 'typing' && inp && inp.value === V4MIC.lateText){ inp.value = fin.trim().slice(0, 120); V4MIC.lateText = inp.value; }
+        var inp = v4Dom('v4-chat-input'); if (fin && V4MIC.late === tk && V4BAR.mode === 'typing' && inp && inp.value === V4MIC.lateText){ inp.value = fin.trim().slice(0, 120); V4MIC.lateText = inp.value; V4MIC.voiceText = inp.value.trim(); }
         return;
       }
       V4MIC.interim = (fin + mid).trim(); V4MIC.final = mid ? '' : fin.trim(); v4MicLive();
@@ -61,6 +61,7 @@
     r.onend = function(){   // 최종 결과 없이 끝남 — 들은 글씨가 있으면 입력칸으로, 없으면 조용히 평소로
       if (V4MIC.token !== tk) return;
       var t = v4MicText(); V4MIC.rec = null; V4MIC.token++;
+      V4MIC.voiceText = t.slice(0, 120).trim();
       if (t || V4PICK.on) v4BarType(t); else v4BarClose(false);
     };
     V4MIC.rec = r; v4MicOpen();
@@ -68,13 +69,14 @@
   }
   function v4MicStop(){   // [■] 멈추고 글씨로
     var t = v4MicText(), tk = V4MIC.token; v4MicDrop(false);
-    V4MIC.late = tk; V4MIC.lateText = t.slice(0, 120); v4BarType(t);
+    V4MIC.late = tk; V4MIC.lateText = t.slice(0, 120); V4MIC.voiceText = V4MIC.lateText.trim(); v4BarType(t);
   }
   function v4MicSend(){ var t = v4MicText(); v4MicDrop(false); if (V4PICK.on){ v4PickOpen(v4PickHeard([t])); return; } v4BarClose(false); if (t) v4VoiceRun(t, true, true); }   // [↑] 지금까지 들은 말로 바로
   function v4BarInit(){
     var f = v4Dom('v4bar'), i = v4Dom('v4-chat-input'); if (!f || !i) return;
     /* 바 안 버튼을 누를 때 입력 포커스가 먼저 풀려 버튼이 바뀌는 것을 막는다 */
     f.addEventListener('mousedown', function(e){ if (e.target !== i) e.preventDefault(); });
+    i.addEventListener('input', function(){ V4MIC.voiceText = ''; });   // 손으로 고치면 '타이핑한 말'
     v4Dom('v4-bar-close').addEventListener('click', function(){ v4ChatToggle(false); });
     i.defaultPlaceholder = i.placeholder;
     v4Dom('v4-garden-btn').addEventListener('click', function(){ v4GardenAuto(); });

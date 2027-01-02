@@ -82,13 +82,29 @@
     return true;
   }
   function v4PetWalk(c, p){
-    c.p = p; c.phase = 'go'; c.t = 0; c.on = false;
+    c.p = p; c.phase = 'go'; c.t = 0; c.on = false; c.sl = 0;
+    if (!S.strolling && MOVE_ON && v4PetSlide(c, p)) return;   // 2027-01-02: 아이 앞에서는 발을 움직이지 않는다(발길질처럼 보임)
     if (S.strolling){
       v4StrollDetourGo('pet', c, p.x, p.z);
       if (c.d === ESCORT.guest && MOVE_ON) Movement.act('pet', { dur: 60, face: { x: c.d.root.position.x + Math.sin(p.yaw), z: c.d.root.position.z + Math.cos(p.yaw) } });
     } else startTapWalk(p.x, p.z, true);
+    if (S.strolling && MOVE_ON && v4PetSlide(c, p)) return;   // 산책 중에도 바로 앞이면 걸음 없이
     var rt = S.tapRoute, n = rt ? rt.length - 1 : -1;   // 길찾기는 칸(0.12) 가운데에서 끝난다 → 마지막 점만 정확한 자리로
     if (n >= 0 && Math.hypot(rt[n].x - p.x, rt[n].z - p.z) < 0.3){ rt[n] = { x: p.x, z: p.z }; S.tapGoal = rt[n]; if (S.tapRi === n) S.tapTarget = rt[n]; }
+  }
+  function v4PetSlide(c, p){   // 바로 앞(한두 걸음)이면 다리를 움직이지 않고 선 채로 자리만 맞춘다
+    var H = S.human.root.position, x = H.x, z = H.z, D = c.d.root.position, far = Math.hypot(p.x - x, p.z - z);
+    if (far > (Math.hypot(D.x - x, D.z - z) < 0.6 ? 0.6 : 0.32)) return false;   // 아이 가까이면 마지막 몇 걸음도 발을 안 뻗는다
+    for (var q = 0; q < COLL.segs.length; q++){ var g = COLL.segs[q]; if (segCross(x, z, p.x, p.z, g.ax, g.az, g.bx, g.bz)) return false; }
+    v4WorkCancel();
+    S.tapActive = false; S.tapTarget = null; S.tapRoute = null; S.tapGoal = null; S.tapHumanSpd = 0; S.mode = 'Idle';
+    if (!V4ANIM.oneshot) crossFadeTo(S.human, 'Idle', 0.2, false);
+    c.sl = 1;
+    Movement.slide({ fx: x, fz: z, tx: p.x, tz: p.z, dur: Math.max(0.35, far * 1.2), onDone: function(){
+      if (V4PET.cur !== c || c.phase !== 'go') return; c.sl = 0;
+      if (V4DETOUR.active && V4DETOUR.data === c) v4DetourArrive(); else v4PetArrive();   // 산책 중이면 산책을 멈춰 두고 쓰다듬는다
+    } });
+    return true;
   }
   function v4PetArrive(){   // 도착 — 그새 아이가 조금 움직였으면 다시 맞춰 선다(2번까지)
     var c = V4PET.cur; if (!c || c.phase !== 'go') return;
@@ -213,8 +229,9 @@
       v4PetClip(d, Math.abs(df) > 0.12 ? 'Walk' : 'Idle');
     }
     if (c.phase === 'go'){
-      var gone = S.strolling ? V4DETOUR.data !== c : (!S.tapActive || !S.tapGoal || Math.hypot(S.tapGoal.x - c.p.x, S.tapGoal.z - c.p.z) > 0.35);
+      var gone = c.sl ? (S.tapActive || (S.strolling && V4DETOUR.data !== c) || c.t > 2) : S.strolling ? V4DETOUR.data !== c : (!S.tapActive || !S.tapGoal || Math.hypot(S.tapGoal.x - c.p.x, S.tapGoal.z - c.p.z) > 0.35);
       if (gone && c.t > 0.1) v4PetEnd(true);   // 다른 데를 톡 했다
+      else if (!c.sl && !gone && MOVE_ON && c.t > 0.1) v4PetSlide(c, c.p);   // 멀리서 걸어와도 아이 앞에서는 걸음을 멈추고 선 채로
       return;
     }
     if (c.phase === 'wait'){

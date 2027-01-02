@@ -39,6 +39,7 @@
     g.position.set(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
     var wrap = new THREE.Group(); wrap.add(g);
     wrap.scale.setScalar(1 / Math.max(0.001, sz.y));   // 정규화 키 1 → 마리별 root.scale = height
+    wrap.userData.foot = { x: sz.x / Math.max(0.001, sz.y) / 2, z: sz.z / Math.max(0.001, sz.y) / 2 };   // 키 1 일 때 몸 반폭·반길이
     gltf.__sil = wrap;
     return wrap;
   }

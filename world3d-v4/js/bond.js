@@ -167,20 +167,21 @@
     return k && !k.guestOut && G.kenGuest(k, r.name) ? { k: k } : null;
   }
   function leg(a, b){ var q = G.plan(a.x, a.z, b.x, b.z); return q && q.length ? q : [{ x: b.x, z: b.z }]; }
-  function spot(from){   // 사람 앞, 아이가 오는 쪽
-    var h = G.S.human.root.position, a = Math.atan2(from.x - h.x, from.z - h.z), i, s;
-    for (i = 0; i < 9; i++){ var b = a + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.5; s = { x: h.x + Math.sin(b) * 0.44, z: h.z + Math.cos(b) * 0.44 }; if (G.reach(s.x, s.z)) return s; }
+  function spot(from, at, rad){   // 사람 앞(at 이 있으면 장난감 앞), 아이가 오는 쪽
+    var h = at || G.S.human.root.position, a = Math.atan2(from.x - h.x, from.z - h.z), i, s;
+    for (i = 0; i < 9; i++){ var b = a + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.5; s = { x: h.x + Math.sin(b) * (rad || 0.44), z: h.z + Math.cos(b) * (rad || 0.44) }; if (G.reach(s.x, s.z)) return s; }
     return null;
   }
-  function start(r, why){
+  function toySpot(from, toy){ return spot(from, toy, 0.22) || spot(from, toy, 0.44); }
+  function start(r, why, toy){
     if (R || !G.S.human) return false;
     var b = body(r); if (!b) return false;
     var d = b.d, k = b.k, goal, path;
     if (d){
       if (!d.model || d.trick || (G.V4PET.cur && G.V4PET.cur.d === d)) return false;
-      goal = spot(d.root.position); if (!goal) return false; path = leg(d.root.position, goal);
+      goal = toy ? toySpot(d.root.position, toy) : spot(d.root.position); if (!goal) return false; path = leg(d.root.position, goal);
     } else {
-      goal = spot({ x: k.doorX, z: k.doorZ }); if (!goal) return false;
+      goal = toy ? toySpot({ x: k.doorX, z: k.doorZ }, toy) : spot({ x: k.doorX, z: k.doorZ }); if (!goal) return false;
       d = G.makeGuest(k, r.name); if (!d) return false;
       d.key = 'bond:v'; d.npc = true; d.visitor = true; d.home = { x: k.cx, z: k.cz }; d.waitU = 900; d.roam = 0;
       G.adopt(d); d.root.visible = false;   // 털무늬까지 입은 뒤에 보인다
@@ -194,7 +195,7 @@
       (k.items || []).forEach(function(it){ if (it.name === r.name) b.item = it; });
     }
     d.bond = true; prep(d.type);
-    R = { d: d, k: k || null, item: b.item || null, home: { x: d.home.x, z: d.home.z }, path: path, i: 0, phase: 'come', goal: goal, t: 0, spd: 0, why: why, ok: !k, re: 0, until: 0, chat: 0 };
+    R = { d: d, k: k || null, item: b.item || null, home: { x: d.home.x, z: d.home.z }, path: path, i: 0, phase: 'come', goal: goal, toy: toy || null, zoomed: !!toy, t: 0, spd: 0, why: why, ok: !k, re: 0, until: 0, chat: 0 };
     return true;
   }
   function drop(){   // 제자리로 — 데려온 몸은 치우고 견사 아이를 다시 보인다
@@ -236,16 +237,16 @@
       R.ok = true; d.root.visible = true; if (R.item) R.item.root.visible = false;
     }
     var pet = G.V4PET.cur && G.V4PET.cur.d === d;
-    if (pet){ if (R.phase === 'come' || R.phase === 'follow') R.phase = 'stay'; else if (R.phase === 'home') R.phase = 'stay'; R.until = Math.max(R.until, now + 40000); return; }   // 쓰다듬는 동안은 그쪽이 움직인다
+    if (pet){ if (R.phase === 'come' || R.phase === 'follow' || R.phase === 'toy') R.phase = 'stay'; else if (R.phase === 'home') R.phase = 'stay'; R.until = Math.max(R.until, now + 40000); return; }   // 쓰다듬는 동안은 그쪽이 움직인다
     if (R.phase !== 'home' && (G.S.strolling || G.ESCORT.phase !== 'idle' || G.V52.active)){ goHome(); return; }
     if (R.phase === 'come'){
       if (R.k && !R.k.room52){
         var _px = d.root.position.x, _pz = d.root.position.z;
         if (!R.leftK && G.inCorridor && G.inCorridor(_px, _pz)) R.leftK = true;
         if (R.leftK && !R.rerouted && G.inCorridor && !G.inCorridor(_px, _pz)){
-          R.rerouted = true; var _sp = spot(d.root.position);
+          R.rerouted = true; var _sp = R.toy ? R.goal : spot(d.root.position);
           if (_sp){ R.goal = _sp; R.path = leg(d.root.position, _sp); R.i = 0; R.re = 0; }
-        } else if (R.rerouted && G.inCorridor && !G.inCorridor(_px, _pz) && now > (R.re || 0)){
+        } else if (!R.toy && R.rerouted && G.inCorridor && !G.inCorridor(_px, _pz) && now > (R.re || 0)){
           R.re = now + 700;
           if (Math.hypot(h.x - R.goal.x, h.z - R.goal.z) > 0.9){ var _sp2 = spot(d.root.position); if (_sp2){ R.goal = _sp2; R.path = leg(d.root.position, _sp2); R.i = 0; } }
         }
@@ -258,7 +259,22 @@
         }
       }
       var on = !move(dt); anim(d, on, dt); if (on) return;
+      if (R.toy){
+        var _q = d.root.position;
+        if (!R.toyFix && Math.hypot(_q.x - R.goal.x, _q.z - R.goal.z) > 0.15){ R.toyFix = 1; R.path = leg(_q, R.goal); R.i = 0; return; }
+        R.phase = 'toy'; R.until = now + 13000; R.next = 0; return;
+      }
       R.phase = 'stay'; R.until = now + 40000; R.chat = 0; R.t = 0; R.greet = false;
+    }
+    if (R.phase === 'toy'){   // 장난감 앞에서 덮치고 · 엎드려 놀자 하고 · 앞발질 — 13초 놀고 돌아간다
+      if (d.trick) return;
+      if (now > R.until){ goHome(); return; }
+      if (now >= R.next){
+        anim(d, false, dt); d.root.rotation.y = Math.atan2(R.toy.x - d.root.position.x, R.toy.z - d.root.position.z);
+        if (!R.next){ G.bark(d); G.bubble(d.key, '신난다!', 2200); }
+        G.seq(d, [['pounce', 1.1], ['bow', 1.5], ['paw', 1.3], ['hop', 0.9], ['wag', 1.4]]); R.next = now + 6400;
+      }
+      return;
     }
     if (R.phase === 'stay'){
       if (!R.zoomed && R.ok && G.S.camera && d.root){
@@ -372,9 +388,26 @@
     return true;
   }
 
+  /* ---------- 장난감 놀이 ---------- */
+  function play(q, toy){   // q = { name, room } · toy = { x, z } · 못 나오면 false
+    if (!G || !G.S.human) return false;
+    if (R){
+      if (R.d.name === q.name && R.phase !== 'home'){
+        var s = toySpot(R.d.root.position, toy); if (!s) return false;
+        if (R.ask) G.unask(R.ask);
+        if (R.phase !== 'come'){ R.path = leg(R.d.root.position, s); R.i = 0; R.top = 0; }
+        R.toy = toy; R.goal = s; R.toyFix = 0; R.zoomed = true; R.t = 0; R.phase = 'come';
+        return true;
+      }
+      drop();
+    }
+    return start(q, 'toy', toy);
+  }
+  function stopPlay(){ if (!R || !R.toy || R.phase === 'home') return false; goHome(); return true; }
+
   window.V4BOND = {
     init: function(g){ G = g; var s = document.createElement('style'); s.textContent = '#bubbles .bubble.bond{white-space:normal!important;border-radius:16px!important;padding:6px 12px 7px!important;background:rgba(52,44,34,.72)!important}#bubbles .bubble.bond .bub-tx{white-space:normal!important;width:max-content;max-width:min(230px,62vw);text-align:center;word-break:keep-all}'; document.head.appendChild(s); },
-    tick: tick, tone: tone, react: react, prep: prep, call: call, startWalk: startWalkWith,
+    tick: tick, tone: tone, react: react, prep: prep, call: call, startWalk: startWalkWith, play: play, stopPlay: stopPlay,
     line: function(d, ev){ return say(d, ev); },
     at: function(key){ return key === 'bond:at' ? spotAt : null; },
     comer: function(){ return R ? { root: R.d.root, id: R.k && R.ok ? R.k.id : '', moving: R.phase === 'come' || R.phase === 'home' } : null; },
