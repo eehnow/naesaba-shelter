@@ -95,13 +95,13 @@
       var leg = v49CorridorLeg(k.cx, V49CORR.xMouth);
       var yard = NAV.ready ? planRoute(mo.x, mo.z, ys.x, ys.z) : null;
       if (!yard || !yard.length) yard = [{ x: ys.x, z: ys.z }];
-      return leg.concat(yard);
+      return leg.concat([mo], yard);   // 통로 출구(mo)를 꼭 지나야 한다 · 빼면 벽을 가로지른다
     }
     var legM = v49CorridorLeg(k.cx, side === 'w' ? V49CORR.xMin : V49_MID_X);
     var woM = (side === 'w') ? v49WestOut() : v49MidOut(), apM = v49ApproachOf(side);
     var yardM = NAV.ready ? planRoute(apM.x, apM.z, ys.x, ys.z) : null;
     if (!yardM || !yardM.length) yardM = [{ x: ys.x, z: ys.z }];
-    return legM.concat([woM], yardM);
+    return legM.concat([woM, apM], yardM);   // apM 을 빼면 통로에서 곧장 가로질러 견사 벽을 뚫는다
   }
   /* 3차 모션: 구역 동선이 정해졌으면 통로 출구 바로 앞까지만 '나가기'로 걷고, 거기서부터 천천히 함께 산책한다 */
   function v4KenDoorStep(k){   // 문 중심에서 문 밖으로 한 걸음 (문 두께·벽 모서리로 옆으로 새지 않게)
