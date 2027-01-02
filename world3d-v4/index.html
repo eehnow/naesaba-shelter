@@ -12,7 +12,7 @@
 <title>내사바 3D · 내사랑바둑이 1보호소</title>
 <link rel="stylesheet" href="css/game.css?v=4">
 <link rel="stylesheet" href="css/game-legacy.css?v=1">
-<link rel="stylesheet" href="css/game-hud.css?v=3">
+<link rel="stylesheet" href="css/game-hud.css?v=4">
 <link rel="stylesheet" href="css/game-sheet.css?v=1">
 <link rel="stylesheet" href="css/game-layout.css?v=3">
 <link rel="stylesheet" href="css/game-map.css?v=5">
@@ -424,7 +424,7 @@
 <script src="js/ui/menu-toast.js?v=3"></script>
 <script src="js/ui/menu-bgm.js?v=3"></script>
 <script src="js/ui/menu-hud.js?v=2"></script>
-<script src="js/ui/menu-garden.js?v=7"></script>
+<script src="js/ui/menu-garden.js?v=8"></script>
 <script src="js/ui/menu-pick.js?v=2"></script>
 <script src="js/ui/menu.js?v=9"></script>
 <script src="js/ui/voice-chat.js?v=2"></script>
@@ -432,7 +432,7 @@
 <script src="js/ui/voice-vc.js?v=2"></script>
 <script src="js/ui/voice-act.js?v=4"></script>
 <script src="js/ui/chat-voice.js?v=5"></script>
-<script src="js/ui/touch-walk.js?v=5"></script>
+<script src="js/ui/touch-walk.js?v=6"></script>
 <script src="js/ui/touch-pet.js?v=22"></script>
 <script src="js/ui/touch-act.js?v=3"></script>
 <script src="js/ui/touch-tick.js?v=3"></script>
@@ -441,14 +441,14 @@
 <script src="js/ui/care-donate.js?v=2"></script>
 <script src="js/ui/share-treat.js?v=4"></script>
 <script src="js/ui/care-walk.js?v=5"></script>
-<script src="js/ui/care-auto.js?v=2"></script>
+<script src="js/ui/care-auto.js?v=3"></script>
 <script src="js/ui/care-gift.js?v=9"></script>
 <script src="js/ui/care-list.js?v=1"></script>
-<script src="js/ui/care-prop.js?v=5"></script>
+<script src="js/ui/care-prop.js?v=6"></script>
 <script src="js/ui/care-rig.js?v=1"></script>
 <script src="js/ui/sound.js?v=2"></script>
 <script src="js/game/rooms-soft.js?v=4"></script>
-<script src="js/game/rooms-detour.js?v=2"></script>
+<script src="js/game/rooms-detour.js?v=3"></script>
 <script src="js/game/rooms-nav.js?v=1"></script>
 <script src="js/game/rooms-cam.js?v=1"></script>
 <script src="js/game/rooms-bar.js?v=2"></script>
@@ -457,7 +457,7 @@
 <script src="js/game/rooms-walk.js?v=2"></script>
 <script src="js/game/rooms-interact.js?v=1"></script>
 <script src="js/game/rooms-move.js?v=1"></script>
-<script src="js/game/rooms.js?v=12"></script>
+<script src="js/game/rooms.js?v=13"></script>
 <script src="js/ui/shop.js?v=price2"></script>
 <script src="js/ui/lottery.js?v=1"></script>
 <script src="js/ui/records.js?v=8"></script>
@@ -2678,20 +2678,24 @@
       if (document.hidden){
         // v4.9: 백그라운드로 나갈 때 — 하던 자리 저장 + rAF 완전 정지 (배터리·발열 절약)
         try { v4SaveState(); } catch (eS0) {}
+        try { v4WalkStoreSave(); } catch (eWs0) {}
         if (V36LOOP.raf){ try { cancelAnimationFrame(V36LOOP.raf); } catch (eCA) {} V36LOOP.raf = 0; }
         V36LOOP.running = false;
         return;
       }
       // v4.11: 백그라운드에서 돌아오면 화면·시점 그대로 유지 — 저장본은 지워 앱을 완전히 껐다 켤 때(콜드 스타트)는 기본 뷰로 시작
       try { v4ClearState(); } catch (eC0) {}
+      try { v4WalkResumeRealtime(); } catch (eWv0) {}
       if (S.ready && !V36LOOP.running){ V36LOOP.last = 0; try { S.clock.getDelta(); } catch (eC) {} V36LOOP.raf = requestAnimationFrame(animate); }
       try { v4GroundHealSoon('visible'); } catch (eGh) {}   // 14차 ⑤: 바닥이 비었으면 다시 그린다
     });
     window.addEventListener('pagehide', function(){
       // v4.11: pagehide 가 보일 때(앱을 직접 닫음)면 콜드 스타트 → 저장본 삭제 / 숨겨진 채 넘어갈 때만 백그라운드 복귀용 저장
       try { if (document.hidden) v4SaveState(); else v4ClearState(); } catch (eP0) {}
+      try { v4WalkStoreSave(); } catch (ePs0) {}
     });
     window.addEventListener('pageshow', function(){
+      try { v4WalkResumeRealtime(); } catch (eWp1) {}
       if (S.ready && !V36LOOP.running && !document.hidden){ V36LOOP.last = 0; try { S.clock.getDelta(); } catch (eP1) {} V36LOOP.raf = requestAnimationFrame(animate); }
       try { v4GroundHealSoon('pageshow'); } catch (eGh1) {}
     });
