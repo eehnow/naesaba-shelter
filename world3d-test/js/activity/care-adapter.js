@@ -105,6 +105,7 @@
     if (r.existing) return r.entry;
     var e = r.entry;
     saveAndEval();
+    toast(e.name + ' 산책 대기열에 넣었어요 · 2분', null, 2400, 'careadd:' + e.id);
     call('sfx', 'gift');
     return e;
   }
