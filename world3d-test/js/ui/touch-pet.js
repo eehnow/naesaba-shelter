@@ -304,6 +304,7 @@
   }
   function v4BondPillShow(d, tx, ms){
     if (!d) return false;
+    if (S.strolling && d === ESCORT.guest) return v4WalkAct(tx);   // 산책 중인 아이는 산책 버튼으로 (바닥 톡에 안 닫힘)
     if (V4BONDA.d !== d){ V4BONDA.used = {}; }
     V4BONDA.d = d; V4BONDA.tx = String(tx || ''); V4BONDA.until = performance.now() + (ms || 600000);
     document.body.classList.add('v4-bond-act');

@@ -17,6 +17,7 @@
     try { v4WalkQueueTick(now); } catch (eWq) {}   /* 산책 대기열 — 한 마리 끝나면 다음 아이 자동 출발 */
     if (!S.strolling) V4WALKT.hi = false;
     else if (!V4WALKT.hi && ESCORT.guest && ESCORT.guest.ready && !V4PICK.on) V4WALKT.hi = (V4ACT.on && V4ACT.src !== v4WalkBtns) || v4WalkAct();   // 함께 걷기 시작하면 할 수 있는 행동을 한 번 보여 준다
+    else if (!V4ACT.on && !V4PICK.on && !V4.sheetOpen && !V4.drawerOpen && ESCORT.guest && ESCORT.guest.ready && v4WalkPoopLeft()) v4WalkAct();   // 치울 똥이 남아 있으면 똥치우기 버튼을 다시 보여 준다
     if (!S.strolling && !(MOVE_ON && ESCORT.phase === 'out')){ V4WALKT.ms = 0; V4WALKT.last = 0; return; }   // 3차 모션: 견사에서 만난 순간부터 산책 시간
     var d = V4WALKT.last ? now - V4WALKT.last : 0; V4WALKT.last = now;
     if (S.strollPaused || v4WalkHeld()) return;

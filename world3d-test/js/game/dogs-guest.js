@@ -145,12 +145,13 @@
     if (!MOVE_ON) v49StartRoute(outRoute, false);
     showBubble('human', '같이 나가자!', 1600, 'happy');   // v4.16 (47번): '나와~' 교정
   }
+  function v4EscortCatOut(){ return ESCORT.phase === 'out' && !!ESCORT.guest; }   // 데리고 나오는 중 — 화면 톡으로 사라지지 않는다
   function v4EscortPreMeet(){ return !S.strolling && (ESCORT.phase === 'go' || ESCORT.phase === 'out'); }
   function v4EscortMate(d){   // 지금 데리러 가는(데리고 나오는) 바로 그 아이 — 쓰다듬기·꼬리 흔들기는 취소 사유가 아니다
     return !!(d && ESCORT.k && (d === ESCORT.guest || (d.name === ESCORT.guestName && (ESCORT.k.items || []).indexOf(d) >= 0)));
   }
   function v4EscortCancelEarly(why){
-    if (S._arriving || !v4EscortPreMeet()) return false;
+    if (S._arriving || !v4EscortPreMeet() || v4EscortCatOut()) return false;
     var k = ESCORT.k, g = ESCORT.guest, wid = ESCORT.walkId, queued = ESCORT.queued;
     if (g){
       g.dead = true;   // 늦게 로드되는 모델 빌드 차단
