@@ -5,6 +5,37 @@
     item.type = v35PetTypeFor(item.name, item.kennel.id);
     item.variant = v35VariantFor(item.name, item.type, item.kennel.id);
   }
+  // 서 있는 견사 아이가 벽·펜스를 뚫지 않게: 긴 쪽을 보게 두고, 칸 안으로 당기고, 그래도 크면 살짝 줄인다
+  //   hx·hz = 몸 반폭·반길이(wu). 흐린 모습·선명한 모습 중 큰 값에 맞춘다
+  function v35KennelFit(item, hx, hz){
+    var k = item.kennel; if (!k) return;
+    item.fx = Math.max(item.fx || 0, hx); item.fz = Math.max(item.fz || 0, hz);
+    var a = deg(k.cell.axisU_deg || 0), ca = Math.cos(a), sa = Math.sin(a);
+    var open = k.id === 'R-W';   // 창고 ↔ 큰 방 사이 통로: 좌우는 뚫려 있고 앞뒤만 벽
+    var U = open ? 1 : wl(k.cell.w) / 2 - 0.05, V = wl(k.cell.d) / 2 - (open ? 0.015 : 0.05);
+    var deep = V >= U;
+    var s = Math.min(1, (deep ? U : V) / item.fx, (deep ? V : U) / item.fz), x = item.fx * s, z = item.fz * s;
+    var th = Math.atan2(Math.sin(item.yaw + a), Math.cos(item.yaw + a));   // 칸 기준 방향 (0 = 깊이 쪽)
+    var base = deep ? (Math.abs(th) > Math.PI / 2 ? Math.PI : 0) : (th >= 0 ? Math.PI / 2 : -Math.PI / 2);
+    var tilt = th - base, eu, ev;
+    for (var i = 0; ; i++){
+      if (i === 12) tilt = 0;
+      var c = Math.abs(Math.cos(base + tilt)), n = Math.abs(Math.sin(base + tilt));
+      eu = c * x + n * z; ev = n * x + c * z;
+      if (tilt === 0 || (eu <= U + 1e-6 && ev <= V + 1e-6)) break;
+      tilt *= 0.75;
+    }
+    var dx = item.home.x - k.cx, dz = item.home.z - k.cz;
+    var mu = Math.max(0, U - eu), mv = Math.max(0, V - ev);
+    var lx = Math.max(-mu, Math.min(mu, ca * dx + sa * dz)), lz = Math.max(-mv, Math.min(mv, -sa * dx + ca * dz));
+    item.root.position.x = k.cx + ca * lx - sa * lz; item.root.position.z = k.cz + sa * lx + ca * lz;
+    item.root.rotation.y = base + tilt - a;
+    [item.sil, item.sharp].forEach(function(o){
+      if (!o) return;
+      if (!o.userData.fullScale) o.userData.fullScale = o.scale.x;
+      o.scale.setScalar(o.userData.fullScale * s);
+    });
+  }
   // 견사 88마리 실루엣을 백그라운드에서 한 마리씩 지연 생성 (첫 로딩 부담 0)
   function v35BuildSilQueue(){
     ROSTER.silQueue = [];
@@ -20,10 +51,12 @@
       if (!tpl){ v35EnsureType(it.type, function(){}); break; }   // 로딩 중 — 다음 틱에 재시도
       ROSTER.silQueue.shift();
       try {
-        var sil = v35SilTemplate(tpl).clone(true);
+        var st = v35SilTemplate(tpl), sil = st.clone(true);
         sil.scale.setScalar(it.height);
+        sil.userData = { fullScale: it.height };
         sil.visible = true;
         it.root.add(sil); it.sil = sil; it.hasSil = true;
+        v35KennelFit(it, st.userData.foot.x * it.height, st.userData.foot.z * it.height);
         ROSTER.silReady++;
       } catch (e) {}
     }
@@ -47,6 +80,7 @@
     var b = v37BoundsOf(holder); var sz = b.getSize(new THREE.Vector3());
     src.position.set(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2);
     holder.scale.setScalar(it.height / Math.max(0.001, sz.y));
+    holder.userData.fullScale = holder.scale.x;
     holder.visible = false;
     it.root.add(holder);
     var mixer = new THREE.AnimationMixer(src); var actions = {};
@@ -54,6 +88,7 @@
     if (actions['Idle']){ actions['Idle'].play(); it.cur = actions['Idle']; }
     it.sharp = holder; it.mixer = mixer; it.actions = actions; it.static = false; v4HybAttach(it, tpl, it.type);
     it.coatRoot = src;
+    v35KennelFit(it, sz.x * holder.userData.fullScale / 2, sz.z * holder.userData.fullScale / 2);
     if (v35ApplyVariant(src, it.type, it.variant)){ if (it.variant.iro) ROSTER.irochi++; }
     else try { v36BrightenAnimal(src, it.type === 'cat_chubby' ? 'cat' : 'dog'); } catch (eBr) {}   // v3.7 (#40): 무늬를 못 입히는 기기는 원래 털 그대로
     ROSTER.sharpReady++;

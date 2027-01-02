@@ -60,6 +60,8 @@
     if ((open === undefined) ? !V4.chatOpen : !!open) v4BarType(); else v4BarClose(false);
   }
   function v4BarSend(txt){   // 글로 친 말은 명령이어도 항상 채팅에 올린다 · 명령이면 실행하고 평소로 · 채팅은 보내졌을 때만 비운다 (로그아웃·너무 빠르면 글씨를 남겨 둔다)
+    var spoken = !!V4MIC.voiceText && String(txt).trim() === V4MIC.voiceText; V4MIC.voiceText = '';
+    if (spoken && v4VoiceParse(txt).ok){ v4BarClose(false); return v4VoiceRun(txt, true, true).ok; }   // 2027-01-02: 말한 그대로 보낸 명령 = 채팅에 안 올린다
     if (v4VoiceParse(txt).ok){
       if (NET.loggedIn && NET.user && w3dChatWait()) return false;
       v4BarClose(false); return v4VoiceRun(txt).ok;

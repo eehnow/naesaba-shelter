@@ -81,6 +81,15 @@
       var st = Math.min(over * share, rate * dt);
       shift(a, dx * st, dz * st);
     }
+    if (V.dx || V.dz) ROSTER.npcs.concat(ROSTER.dogs || [], V52.active ? V52.dogs[V52.active] || [] : []).forEach(function(n, i, all){   // 2027-01-02: 발 앞에 있는 개·고양이는 발이 닿기 전에 옆으로 비킨다
+      if (!n || !n.root || !n.root.parent || n.root.visible === false || all.indexOf(n) !== i) return;
+      if (n === pet || n.root === esc || (S.dog && n.root === S.dog.root) || (comer && comer.moving && comer.root === n.root)) return;
+      var p = n.root.position, dx = p.x - H.x, dz = p.z - H.z, d = Math.hypot(dx, dz);
+      if (d > 0.46 || d < 1e-4 || (dx * V.dx + dz * V.dz) / d < 0.3) return;
+      if (n.trick){ if (!n.npc) return; v4NpcTrickStop(n); }
+      var side = dz * V.dx - dx * V.dz >= 0 ? 1 : -1, st = 1.8 * dt;
+      shift({ p: p }, -V.dz * side * st, V.dx * side * st);
+    });
     for (var i = 0; i < move.length; i++){
       var a = move[i];
       for (var j = 0; j < fixed.length; j++) apart(a, fixed[j], 1.6, 1);

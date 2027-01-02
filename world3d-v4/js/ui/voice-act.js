@@ -55,10 +55,32 @@
     v4Toast(ga + (happy ? ' 신나게 달려요!' : ' 달려요!'), null, 2000, 'vcdog');
     return true;
   }
+  function v4VcToy(r){   // 2027-01-02 로프토이 놀자: 부른 아이(없으면 가장 가까운 강아지)가 로프토이로 가서 놀고 돌아간다 — 길은 V4BOND 가 문으로 돌아간다
+    var key = Object.keys(OP.props).filter(function(k){ return v4PropBase(k) === 'rope_toy' && v4PropInteractive(k); })[0];
+    if (!key){ v4Toast('꺼내 놓은 로프토이가 없어요', null, 2200, 'vcnone'); return false; }
+    if (S.strolling || v4EscortActive()){ v4Toast('산책이 끝난 뒤에 같이 놀아요', null, 2200, 'vcnone'); return false; }
+    if (V52.active){ v4Toast('로프토이는 운동장에 있어요', null, 2200, 'vcnone'); return false; }
+    var toy = { x: OP.props[key].x, z: OP.props[key].z }, H = S.human.root.position;
+    var far = function(d){ return Math.hypot(d.root.position.x - H.x, d.root.position.z - H.z); };
+    var list = (ROSTER.dogs || []).filter(function(d){ return d && d.name && d.root && d.root.parent && d.root.visible !== false && !d.room52 && !d.visitor && !v4BubIsCat(d); })
+      .sort(function(a, b){ return far(a) - far(b); }).slice(0, 4).map(function(d){ return { name: d.name, room: d.npc || !d.kennel ? '' : d.kennel.id }; });
+    if (r.name) list.unshift({ name: r.name, room: (ROSTER.npcs || []).some(function(n){ return n.name === r.name; }) ? '' : r.room });
+    if (V4PET.cur) v4PetEnd(true);
+    for (var i = 0; i < list.length; i++){
+      (ROSTER.npcs || []).forEach(function(d){ if (d.name === list[i].name && d.trick) v4NpcTrickStop(d); });
+      if (!window.V4BOND || !V4BOND.play(list[i], toy)) continue;
+      var nm = v4NameSay(list[i].name), ga = nm + (v4HasBatchim(nm) ? '이' : '가'), other = r.name && list[i].name !== r.name, want = v4NameSay(r.name);
+      v4Toast((other ? want + (v4HasBatchim(want) ? '은' : '는') + ' 지금 못 와서 ' : '') + ga + ' 로프토이 놀러 가요', null, 2600, 'vctoy');
+      return true;
+    }
+    v4Toast('지금은 놀러 올 아이가 없어요', null, 2200, 'vcnone'); return false;
+  }
+  function v4VcSeen(){ return [V4.toastSeq || 0, V4TQ.list.length, V4ACT.on ? V4ACT.text : ''].join('|'); }   // 화면에 새 안내가 떴는지
   function v4VoiceAct(r){   // 알아들은 명령 실행 — 이미 있는 기능만 부른다
     var ok = false;
     if (r.gone){ v4Toast(v4NameSay(r.name) + (v4HasBatchim(v4NameSay(r.name)) ? '은' : '는') + ' 지금 보호소에 없어요', null, 2400, 'vcgone'); return false; }
     if (V4VC.DOGCMD.test(r.kind)) return v4VcDogDo(r);
+    if (r.kind === 'toy') return v4VcToy(r);
     if (r.kind === 'call') return !!window.V4BOND && V4BOND.call(r);
     if (r.kind === 'info') return v4VcInfo(r);
     if (r.kind === 'visit') return v4VcVisit(r, v4NameSay(r.name) + ' 보러 가는 중...');
@@ -114,7 +136,7 @@
     var nm = v4NameSay(r.name); return nm + (v4HasBatchim(nm) ? '을' : '를') + ' 찾았어요';
   }
   /* 명령이면 바로 실행 · 아니면 채팅만. 글로 친 말은 로그인했으면 항상 채팅에도 올린다.
-     quiet = 목소리·추천 말: 채팅에 올리지 않는다 — 명령은 내 화면에만 잠깐 말풍선, 명령이 아니면 입력칸에 넣어 직접 [↑] 로 보내게 한다 */
+     quiet = 목소리·추천 말: 채팅에 올리지 않고 말풍선도 띄우지 않는다 — 명령은 작은 안내(토스트)만, 명령이 아니면 입력칸에 넣어 직접 [↑] 로 보내게 한다 */
   /* 말로만: '아니야 · 아냐 · 취소' = 방금 말로 시킨 일 그만두기 (글로 친 채팅에는 적용하지 않는다) */
   function v4VcIsCancel(t){
     t = String(t || '').replace(/[.,!?~…]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -127,6 +149,7 @@
     ['pendingPlot', 'pendingWeed', 'pendingMouse', 'pendingGift', 'pendingPoop', 'pendingPropAct', 'pendingPlotLook'].forEach(function(k){ if (S[k]){ S[k] = null; did = true; } });
     if (V52.wantRoom){ V52.wantRoom = null; did = true; }
     if (V4PET.cur){ v4PetEnd(true); did = true; }
+    if (last && last.kind === 'toy' && window.V4BOND && V4BOND.stopPlay()) did = true;
     if (MOVE_ON && v4WorkCancel()) did = true;
     if (last && last.kind === 'walk' && !last.walking){   // 방금 말로 시작한 산책만 그만둔다 (전부터 걷던 산책은 그대로)
       if (v4EscortCancelEarly('voice')) did = true; else if (v4EscortCatOut()) did = v35EscortReturn(); else if (S.strolling){ stopStroll(); did = true; }
@@ -160,16 +183,17 @@
   function v4VoiceRun(text, quiet, heard){
     var txt = String(text == null ? '' : text).trim().slice(0, 120), r = v4VoiceParse(txt), o = { ok: r.ok, kind: r.kind, dogId: r.dogId, name: r.name, sim: r.sim, via: r.via || '', done: false, sent: false };
     if (!txt) return o;
-    if (heard && v4VcIsCancel(txt)){ try { showBubble('human', txt.slice(0, 40), 1500); } catch (eCb) {} o.ok = true; o.kind = 'cancel'; o.done = v4VcCancel(); return o; }
+    if (heard && v4VcIsCancel(txt)){ o.ok = true; o.kind = 'cancel'; o.done = v4VcCancel(); return o; }
     if (r.ok){
       try { v4ToastDropTips(); } catch (e0) {}
-      if (quiet){ try { showBubble('human', txt.slice(0, 40), 1500); } catch (eQb) {} }
+      var seen = v4VcSeen();
       var fd = v4VcFound(r), map = fd && window.Map2dLive && Map2dLive.isOpen();
       if (fd){ if (r.kind === 'info') v4ToastOver(fd, 1500, 'vcfound'); else if (!map) v4ToastFirst(fd, 1500, 'vcfound'); }
       var tw = heard && r.name && !/희|히/.test(r.name) ? v4VcTwins(r.name) : [];
       if (tw.length > 1){ try { v4VcAskTwin(r, tw); } catch (eTw) {} return o; }
       V4VCLAST = { kind: r.kind, at: performance.now(), walking: v4WalkActive(), vol: P2.bgm.vol };
       try { o.done = !!v4VoiceAct(r); } catch (e) {}
+      if (quiet && seen === v4VcSeen() && !v4ToastBlocked()) v4Toast('‘' + txt.slice(0, 20) + '’ ' + (o.done ? '알았어요' : '지금은 못 해요'), null, 1600, 'vcheard');   // 따로 뜬 안내가 없을 때만
       if (map && r.kind !== 'info'){ var mt = Map2dLive.probe().toast; v4Toast(fd + (mt ? ' · ' + mt : ''), null, 2600, 'vcfound'); }   // 2D 안내는 한 번에 한 줄이라 합쳐서
       if (!quiet && NET.loggedIn && NET.user){ try { o.sent = !!w3dChatSend(txt); } catch (e2) {} }   // 비로그인이면 행동만
     } else if (quiet) v4BarType(txt);
