@@ -68,7 +68,6 @@
         var gdM = (typeof ESCORT !== 'undefined' && ESCORT.guest) ? ESCORT.guest : null;
         if (gdM && gdM.root){ try { Movement.heel(gdM); } catch (eMvH) {} }
         try { S.mode = 'Walk'; applyMode(); updateUI(); } catch (e1) {}
-        try { if (!quiet) v4Toast('다시 산책을 이어가요', null, 1500, 'detourback'); } catch (e2) {}
         return;
       }
       S.strollBlend = 0;
@@ -76,7 +75,6 @@
       S.human.blendFrom = { x: H.x, z: H.z, yaw: S.human.root.rotation.y };
       if (gd && gd.root) gd.blendFrom = { x: gd.root.position.x, z: gd.root.position.z, yaw: gd.root.rotation.y };
       try { S.mode = 'Walk'; applyMode(); updateUI(); } catch (e1) {}
-      try { v4Toast('다시 산책을 이어가요', null, 1500, 'detourback'); } catch (e2) {}
     }
   }
   /* 1단계 코어(2026-12-29): 작업 중 맵 탭 = 작업을 보상 없이 취소 (확정 규칙)

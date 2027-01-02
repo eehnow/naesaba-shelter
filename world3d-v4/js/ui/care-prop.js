@@ -8,8 +8,7 @@
     var tx = pr.x, tz = pr.z + 0.52, ni = NAV.ready ? navNearestFree(tx, tz, 30, true) : -1;
     if (ni >= 0){ var c = navCellXZ(ni); tx = c.x; tz = c.z; }
     S.pendingPropAct = { key: key, until: performance.now() + 9000 };
-    var act = V4_PROP_ACT[v4PropBase(key)];
-    if (act && act.kind !== 'sit') v4Toast(v37PropName(key) + ' · ' + act.label + ' ›', null, 2400, 'propact:' + key);   // 2027-01-02: 벤치 앉기 안내 토스트 없앰
+    // 2027-01-02: 오브제(방석·물그릇·밥그릇·장난감 등) 안내 토스트 전부 제거
     startTapWalk(tx, tz, true);
     return true;
   }
