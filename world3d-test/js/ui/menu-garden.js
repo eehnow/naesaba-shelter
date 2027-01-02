@@ -94,14 +94,13 @@
     if (V4DETOUR.active) return V4DETOUR.kind === 'walk' ? '' : V4DETOUR.kind;
     return V4STR.act ? V4STR.act.name : '';
   }
-  function v4WalkBtns(){   // 지금 할 수 있는 것만: 아이와 걷는 중이면 쓰다듬기 · 간식 · 앉아, 치울 똥이 있으면 똥치우기
+  function v4WalkBtns(){   // 지금 할 수 있는 것만: 아이와 걷는 중이면 쓰다듬기 · 간식, 치울 똥이 있으면 똥치우기 (앉아 버튼은 2027-01-02 잠시 뺌 — 산책 동작 정리 뒤 다시 넣기)
     var g = ESCORT.guest, L = [], po = v4NearestOf((P2.poops || []).filter(function(p){ return p.alive; }));
     var st = function(k){ return function(){ var c = v4WalkDoing(); return c === k ? 'on' : V4DETOUR.active && c && c !== 'pet' && c !== 'treat' ? 'off' : ''; }; };   // 들른 일은 마저 끝내고
     var add = function(label, k, fn){ L.push([label, function(){ if (v4WalkDoing() !== k){ v4GardenRunStop(); fn(); } v4WalkAct(); }, st(k)]); };
     if (S.strolling && MOVE_ON && g && g.ready){
       add('쓰다듬기', 'pet', function(){ v4TapDog(g); });
       add('간식주기', 'treat', function(){ if (!v4PetGo(g, 'treat')) v4TreatDog(g); });
-      add('앉아', 'rest', function(){ if (V4PET.cur) v4PetEnd(true); if (V4DETOUR.active) v4DetourResume(); v4StrollActEnd(); if (v4StrollAct('rest')) V4STR.actLast = 'rest'; });
     }
     if (po && !(v4WalkActive() && v4KenAt(po.x, po.z, 0))) add('똥치우기', 'poop', function(){ v4PoopGo(); if (V4.toastKey === 'poopgo') v4HideToast(); });   // 말로 '똥 치워줘' 와 같은 길
     return L;
