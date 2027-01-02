@@ -308,6 +308,9 @@
   }
   function v4FeedPhotos(id){ var a = V4_DOG_PHOTOS[String(id)]; return Array.isArray(a) ? a.map(function(f){ return '../v4/assets/dogphotos/' + f; }) : []; }
   function v4FeedPenSvg(){ return '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.15-4.05L16.6 4.5a1.9 1.9 0 0 1 2.69 0l.21.21a1.9 1.9 0 0 1 0 2.69L8.05 18.85 4 20Z"/><path d="M14.7 6.4l2.9 2.9"/></svg>'; }
+  function v4CanEditMemo(dog){   // 2027-01-02: 메모는 로그인 회원만 쓴다 — 로그아웃은 보기만
+    try { return !!(dog && dog.id && typeof NET !== 'undefined' && NET && NET.loggedIn && NET.user); } catch (e) { return false; }
+  }
   function v4FeedRender(){
     var dog = V4FEED.dog; if (!dog) return;
     var info = v4RoomGroup(dog.room);
@@ -319,11 +322,19 @@
     if (memoBtn){
       var rowM = dog.id ? v4DogById(dog.id) : null;
       var memo = String(rowM ? (rowM.memo || '') : (dog.memo || '')).trim();
-      if (dog.id){
-        memoBtn.hidden = false;
-        memoBtn.innerHTML = '<span class="v4f-memo-tx' + (memo ? '' : ' empty') + '">' + escAttr(memo || '+ 아이 정보 추가') + '</span><span class="v4f-memo-pen" aria-label="연필">' + v4FeedPenSvg() + '</span>';
-        memoBtn.setAttribute('aria-label', memo ? ('아이 정보 고치기 · ' + memo) : '아이 정보 추가');
-      } else memoBtn.hidden = true;
+      var canMemo = v4CanEditMemo(dog);
+      if (dog.id && (canMemo || memo)){
+        memoBtn.hidden = false; memoBtn.disabled = !canMemo;
+        if (canMemo){
+          memoBtn.innerHTML = '<span class="v4f-memo-tx' + (memo ? '' : ' empty') + '">' + escAttr(memo || '+ 아이 정보 추가') + '</span><span class="v4f-memo-pen" aria-label="연필">' + v4FeedPenSvg() + '</span>';
+          memoBtn.setAttribute('aria-label', memo ? ('아이 정보 고치기 · ' + memo) : '아이 정보 추가');
+        } else {
+          memoBtn.innerHTML = '<span class="v4f-memo-tx">' + escAttr(memo) + '</span>';
+          memoBtn.setAttribute('aria-label', '아이 정보 · ' + memo);
+        }
+      } else {
+        memoBtn.hidden = true; memoBtn.disabled = true; memoBtn.innerHTML = '';
+      }
     }
     if (memoEdit) memoEdit.hidden = true;
     var statusTxt = info.status === 'adopted' ? '입양 간 아이' : info.status === 'star' ? '별이 된 아이' : '보호 중';
@@ -368,6 +379,7 @@
   }
   function v4FeedMemoEdit(open){
     var dog = V4FEED.dog; if (!dog || !dog.id) return;
+    if (open && !v4CanEditMemo(dog)) return;   // 2027-01-02: 로그아웃은 메모 편집칸이 열리지 않는다
     var mb = v4Dom('v4f-memo'), me = v4Dom('v4f-memo-edit'), inp = v4Dom('v4f-memo-input');
     if (!me || !inp) return;
     if (open){
@@ -376,24 +388,37 @@
       me.hidden = false; if (mb) mb.hidden = true;
       try { inp.focus(); } catch (e0) {}
     } else {
-      me.hidden = true; if (mb) mb.hidden = false;
+      me.hidden = true;
+      if (mb) mb.hidden = !(dog.id && (v4CanEditMemo(dog) || String((v4DogById(dog.id) || {}).memo || '').trim()));
     }
   }
   function v4FeedMemoSave(){
-    var dog = V4FEED.dog; if (!dog || !dog.id) return;
-    var inp = v4Dom('v4f-memo-input'); if (!inp) return;
+    var dog = V4FEED.dog; if (!v4CanEditMemo(dog)) return;
+    var inp = v4Dom('v4f-memo-input'), btn = v4Dom('v4f-memo-save');
+    if (!inp || V4FEED.memoBusy) return;
     var raw = String(inp.value || '').trim().slice(0, 60);
-    dog.memo = raw;
-    var row = v4DogById(dog.id); if (row) row.memo = raw;
-    try { if (V4DOGS.rows) localStorage.setItem(V4DOGS.key, JSON.stringify({ ts: V4DOGS.ts || 0, rows: V4DOGS.rows })); } catch (e0) {}
-    v4FeedRender();
-    try { if (typeof v4ToastOver === 'function') v4ToastOver('아이 정보를 저장했어요', 1600, 'memosave'); } catch (eT0) {}
-    if (typeof sbPatch !== 'function') return;
-    try {
-      sbPatch('dogs', 'id=eq.' + encodeURIComponent(dog.id), { memo: raw || null }).then(function(){}, function(){
+    if (typeof sbPatch !== 'function'){
+      try { if (typeof v4ToastOver === 'function') v4ToastOver('저장에 실패했어요 — 잠시 뒤 다시 시도해 주세요', 2400, 'memofail'); } catch (eT0) {}
+      return;
+    }
+    V4FEED.memoBusy = true;
+    if (btn){ btn.disabled = true; btn.textContent = '저장 중…'; }
+    var done = function(ok){
+      V4FEED.memoBusy = false;
+      if (btn){ btn.disabled = false; btn.textContent = '저장'; }
+      if (!ok){
         try { if (typeof v4ToastOver === 'function') v4ToastOver('저장에 실패했어요 — 잠시 뒤 다시 시도해 주세요', 2400, 'memofail'); } catch (eT) {}
-      });
-    } catch (e1) {}
+        return;   // 2027-01-02: 실제 실패 = 저장됨 표시 없음 · 입력칸 유지
+      }
+      dog.memo = raw;
+      var row = v4DogById(dog.id); if (row) row.memo = raw;
+      try { if (V4DOGS.rows) localStorage.setItem(V4DOGS.key, JSON.stringify({ ts: V4DOGS.ts || 0, rows: V4DOGS.rows })); } catch (e0) {}
+      v4FeedRender();
+      try { if (typeof v4ToastOver === 'function') v4ToastOver('아이 정보를 저장했어요', 1600, 'memosave'); } catch (eT1) {}
+    };
+    try {
+      sbPatch('dogs', 'id=eq.' + encodeURIComponent(dog.id), { memo: raw || null }).then(function(){ done(true); }, function(){ done(false); });
+    } catch (e1) { done(false); }
   }
   function v4FeedClose(){
     var el = v4Dom('v4feed'); if (!el) return;
