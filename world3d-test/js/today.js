@@ -125,10 +125,10 @@
   function starTex(){ var c = document.createElement('canvas'), g; c.width = c.height = 64; g = c.getContext('2d'); g.translate(32, 32); g.fillStyle = '#fff'; g.strokeStyle = 'rgba(214,150,40,.85)'; g.lineWidth = 3; g.beginPath(); for (var i = 0; i < 8; i++){ var a = i * Math.PI / 4, q = i % 2 ? 8 : 27; g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q); } g.closePath(); g.stroke(); g.fill(); return new T.CanvasTexture(c); }
   function book(){ try { var b = JSON.parse(localStorage.getItem(KEY)) || {}; return { d: b.d || '', k: b.k || {} }; } catch (e) { return { d: '', k: {} }; } }
   function putFind(){
-    var pool = Object.keys(FINDS).filter(function(k){ return !FINDS[k][1] || FINDS[k][1].indexOf(D.season) >= 0; }), id = turn(pool, D.n, 9)[0], r = rng(D.n * 31 + 5), s = null, a, i, o = (r() * SPOTS.length) | 0;
+    var pool = Object.keys(FINDS).filter(function(k){ return !FINDS[k][1] || FINDS[k][1].indexOf(D.season) >= 0; }), id = turn(pool, D.n, 9)[0], s = null, a, i, o = (Math.random() * SPOTS.length) | 0;   // 2027-01-02: 반짝이 자리 고정 → 랜덤
     D.find = id; if (!shift && book().d === D.key) return;                                   // 오늘 것은 벌써 찾았다
     for (i = 0; i < SPOTS.length && !s; i++){ a = SPOTS[(o + i * 5) % SPOTS.length]; if (C.spot(a[0], a[1])) s = a; } if (!s) return;
-    var k = new Kit(), g = new T.Group(); FINDS[id][2](k); var m = k.mesh(); m.scale.setScalar(1.35); m.rotation.y = r() * 6; g.add(m); var st = new T.Sprite(new T.SpriteMaterial({ map: starTex(), transparent: true, depthTest: false })); st.renderOrder = 8; g.add(st); g.position.set(s[0], 0.02, s[1]); ROOT.add(g);
+    var k = new Kit(), g = new T.Group(); FINDS[id][2](k); var m = k.mesh(); m.scale.setScalar(1.35); m.rotation.y = Math.random() * 6; g.add(m); var st = new T.Sprite(new T.SpriteMaterial({ map: starTex(), transparent: true, depthTest: false })); st.renderOrder = 8; g.add(st); g.position.set(s[0], 0.02, s[1]); ROOT.add(g);
     find = { id: id, g: g, m: m, st: st, x: s[0], z: s[1], go: 0, up: 0 };
   }
   function josa(w){ var c = w.charCodeAt(w.length - 1) - 0xAC00; return w + (c >= 0 && c % 28 ? '을' : '를'); }

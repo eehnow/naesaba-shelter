@@ -29,14 +29,18 @@
       }
     } catch (e) {}
   }
+  /* 종만 저장 — 시각(u)·수확 표시는 건드리지 않는다. 화면 갱신이 옛 작물을 '최신'으로 만들어 수확한 것이 되살아나던 것 방지 */
+  function v36KeepSpecies(slot){
+    try { if (ST.data && !ST.applying && ST.data.slots && ST.data.slots[slot.id] === slot.rec){ stSave(); v4GsPushSoon(); } } catch (e) {}
+  }
   function v36SyncSlot(slot){
     var rec = v36RecOf(slot);
     var day = v36DayOf(rec);
     slot.day = day;
-    if (rec && day >= 3 && !rec.sp){ rec.sp = rec.lsp || v35PickSpecies(slot); }
+    if (rec && day >= 3 && !rec.sp){ rec.sp = rec.lsp || v35PickSpecies(slot); v36KeepSpecies(slot); }
     var vs = v36VisualOf(day);
-    if (vs !== slot.stage) setSlotStage(slot, vs);
-    else if (vs === 4 && slot.mesh && slot.mesh.userData && slot.mesh.userData.v36day !== day) setSlotStage(slot, vs);   // 6일차 ↔ 7일차 모델 갱신
+    if (vs !== slot.stage) setSlotStage(slot, vs, true);
+    else if (vs === 4 && slot.mesh && slot.mesh.userData && slot.mesh.userData.v36day !== day) setSlotStage(slot, vs, true);   // 6일차 ↔ 7일차 모델 갱신
     return day;
   }
   function v36PlantTick(){
@@ -50,14 +54,14 @@
       }
     }
   }
-  function setSlotStage(slot, stage){
+  function setSlotStage(slot, stage, viewOnly){
     if (slot.mesh){ if (slot.mesh.parent) slot.mesh.parent.remove(slot.mesh); slot.mesh = null; }
     slot.stage = stage;
     slot.seq++;
-    v36SaveSlot(slot);
+    if (!viewOnly) v36SaveSlot(slot);   // viewOnly = 화면만 갱신
     if (stage === 0) return;
     slot.species = (slot.rec && slot.rec.sp) ? slot.rec.sp : (slot.species || null);
-    if (stage >= 3 && slot.rec && !slot.rec.sp){ slot.rec.sp = slot.rec.lsp || v35PickSpecies(slot); slot.species = slot.rec.sp; v36SaveSlot(slot); }
+    if (stage >= 3 && slot.rec && !slot.rec.sp){ slot.rec.sp = slot.rec.lsp || v35PickSpecies(slot); slot.species = slot.rec.sp; v36KeepSpecies(slot); }
     if (typeof v35SetSlotPlant === 'function'){ v35SetSlotPlant(slot, stage); return; }
   }
   function slotAtHit(bed, pt){

@@ -504,6 +504,7 @@
     if (!V4ZELDA.inited && S.human && S.controls){ V4ZELDA.inited = true; try { v4CampResetView(); } catch (eInit) {} }
     try { updateCamRubber(dt); } catch (e1) {}
     try { if (typeof v4StickTick === 'function') v4StickTick(dt); } catch (eStk) {}
+    try { if (typeof v4KeyMoveTick === 'function') v4KeyMoveTick(dt); } catch (eKy) {}
     var tw = S.cameraTween;
     if (tw){
       tw.t = Math.min(1, tw.t + dt / tw.dur);

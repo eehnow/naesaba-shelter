@@ -12,7 +12,7 @@
     if (!st){ V37CRIT.weedDay = dk; return; }
     if (st.day !== dk){ st.day = dk; st.pulled = []; try { stSave(); } catch (e) {} }
     V37CRIT.weedDay = dk;
-    var r = rng((v35Hash('weed|' + dk) || 1) >>> 0);
+    var r = Math.random;   // 2027-01-02: 날마다 같은 자리 고정 → 불러올 때마다 랜덤
     var spots = [];
     for (var t = 0; t < 600 && spots.length < 20; t++){   // #76: 상한 20개 캡
       var x = -13.8 + r() * 27.6, z = -10.4 + r() * 20.8;

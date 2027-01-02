@@ -87,6 +87,11 @@
       }
     } catch (e) {}
   }
+  function wxUpdateHud(){   // 2027-01-02: 게임 HUD(#v4-wx)에도 작게 표시 · 옛 #hud-wx 도 같이 갱신
+    var t = '김포 ' + (WX_LABEL[WX.kind] || '맑음') + (WX.temp != null ? ' · ' + Math.round(WX.temp) + '°' : '');
+    var el = document.getElementById('hud-wx'); if (el) el.textContent = t;
+    var e2 = document.getElementById('v4-wx'); if (e2) e2.textContent = t;
+  }
   function applyWeather(kind, silent){
     WX.kind = kind || 'clear';
     var isRain = (WX.kind === 'rain' || WX.kind === 'thunder');
@@ -98,8 +103,7 @@
     if (isRain && DOGOUT.cur !== 'raincoat' && DOGOUT.manual !== true){ setCompanionOutfit('raincoat'); }
     else if (!isRain && DOGOUT.auto && DOGOUT.manual !== true){ DOGOUT.auto = false; setCompanionOutfit('base'); }
     wxSoundOn(isRain && WX.sound);
-    var el = document.getElementById('hud-wx');
-    if (el) el.textContent = '김포 ' + (WX_LABEL[WX.kind] || '맑음') + (WX.temp != null ? ' · ' + Math.round(WX.temp) + '°' : '');
+    wxUpdateHud();
     if (!silent) toast('날씨 — ' + (WX_LABEL[WX.kind] || '맑음') + (isRain ? ' · 노란 우비 · 빗소리' : isSnow ? ' · 함박눈' : ''));
     if (WX.kind === 'thunder' && !silent){ try { v4ThunderPlay(false); } catch (eTh0) {} }   /* 1단계 대개편: 천둥 ①↔③ */
   }

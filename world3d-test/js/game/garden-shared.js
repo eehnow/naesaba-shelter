@@ -17,11 +17,17 @@
     Object.keys(localDel || {}).forEach(function(k){ var t = Number(localDel[k]) || 0; if (t > (outD[k] || 0)) outD[k] = t; });
     Object.keys(keys).forEach(function(k){
       var a = rs[k], b = localSlots ? localSlots[k] : null, ta = v4GsSlotTs(a), tb = v4GsSlotTs(b), pick = null;
-      if (a && b) pick = tb > ta ? b : (ta > tb ? a : ((b.w || []).length >= (a.w || []).length ? b : a));
+      if (a && b){
+        var pa = Number(a.p) || 0, pb = Number(b.p) || 0, wa = (a.w || []).length, wb = (b.w || []).length;
+        if (pa !== pb) pick = pb > pa ? b : a;   // 더 나중에 심은 쪽
+        else if (ta !== tb) pick = tb > ta ? b : a;
+        else if (a.sp && b.sp !== a.sp && wa >= wb) pick = a;   // 같은 시각이면 먼저 올라간 종으로 맞춘다
+        else pick = wb >= wa ? b : a;
+      }
       else pick = b || a || null;
       if (!pick) return;
       var ts = v4GsSlotTs(pick);
-      if (outD[k] && outD[k] >= ts) return;
+      if (outD[k] && outD[k] >= (Number(pick.p) || ts)) return;   // 심은 뒤에 수확한 칸은 되살리지 않는다
       outS[k] = pick;
     });
     return { slots: outS, del: outD };

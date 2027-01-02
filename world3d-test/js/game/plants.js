@@ -417,6 +417,7 @@
       ['nat_tall_weed', -4.8, 1.0, 0.5, 0]
     ];
     n3.forEach(function(e, ni){
+      if (e[0] === 'nat_wild_mushrooms' && typeof v37RandomGroundPoint === 'function'){ var mp = v37RandomGroundPoint(true); if (mp){ e[1] = mp.x; e[2] = mp.z; } }   // 2027-01-02: 버섯 자리 고정 → 불러올 때마다 랜덤
       if (typeof v37GroundOK === 'function' && !v37GroundOK(e[1], e[2], /^nat_(broadleaf|pine|willow)_tree/.test(e[0]), false)) return;   // v3.8 (#73~#75): 경계·밭·물가·내부 나무 전수 필터
       var wk = /^nat_(clover_patch|foxtail_grass|green_shrub|pampas_low|short_grass_tuft|small_weed|tall_weed)/.test(e[0]);
       v35LoadFile('assets/nature3/' + e[0] + '.glb', function(g){

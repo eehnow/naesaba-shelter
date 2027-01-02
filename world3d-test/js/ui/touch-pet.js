@@ -69,8 +69,7 @@
     if (o && o.d === d && o.phase === 'wait' && kind === 'treat'){
       o.kind = 'treat'; o.phase = 'do'; o.t = 0; o.on = false; o.w = 0; o.lean = 0; o.food = null;
       for (var j = V4_REACT.act.length - 1; j >= 0; j--) if (V4_REACT.act[j].d === d) v4ReactEnd(V4_REACT.act[j], j);
-      try { v4CutStart('strong'); } catch (eCt) {}
-      return true;
+      return true;   // 2027-01-02: 간식·쓰다듬기는 화면 줌 없이 현재 카메라 그대로
     }
     if (o) v4PetEnd(true);
     if (d.trick && d.npc && (kind === 'treat' || /^R_/.test(d.trick.name))) v4NpcTrickStop(d);
@@ -79,8 +78,7 @@
     if (!p) return false;
     for (var i = V4_REACT.act.length - 1; i >= 0; i--) if (V4_REACT.act[i].d === d) v4ReactEnd(V4_REACT.act[i], i);
     V4PET.cur = c; v4PetHold(d); if (window.V4BOND) V4BOND.prep(d.type);
-    try { v4CutStart('strong'); } catch (eCg) {}
-    v4PetWalk(c, p);
+    v4PetWalk(c, p);   // 2027-01-02: 간식·쓰다듬기 시작에 클로즈업 줌 없음
     return true;
   }
   function v4PetWalk(c, p){
@@ -109,7 +107,6 @@
     var k = v4ReactPlay(c.d, c.kind === 'treat' ? 'munch' : 'petted', c.kind === 'treat' ? V4PET.TREAT_T : V4PET.PET_T);
     if (k) k.side = c.p.side;
     showBubble(c.d === ESCORT.guest ? 'guest' : c.d.key, c.kind === 'treat' ? '킁킁, 맛있는 냄새!' : window.V4BOND ? V4BOND.line(c.d, 'pet') : v4BubIsCat(c.d) ? '그르릉~' : '기분 좋아!', c.kind === 'treat' ? 1800 : 3800, 'happy bond');
-    try { v4CutStart('strong'); } catch (eCut) {}
   }
   function v4PetEnd(cancel){
     var c = V4PET.cur; if (!c) return; V4PET.cur = null;
@@ -307,6 +304,7 @@
   }
   function v4BondPillShow(d, tx, ms){
     if (!d) return false;
+    if (S.strolling && d === ESCORT.guest) return v4WalkAct(tx);   // 산책 중인 아이는 산책 버튼으로 (바닥 톡에 안 닫힘)
     if (V4BONDA.d !== d){ V4BONDA.used = {}; }
     V4BONDA.d = d; V4BONDA.tx = String(tx || ''); V4BONDA.until = performance.now() + (ms || 600000);
     document.body.classList.add('v4-bond-act');
