@@ -68,10 +68,12 @@
       for (var i = 0; i < a.length; i += 4){
         if (a[i + 3] === 0) continue;
         var r = a[i], gg = a[i + 1], b = a[i + 2];
-        var isRib = (r > gg + 32 && r > b + 32);   // 빨간 리본 픽셀 / 크림 상자 픽셀
-        var col = isRib ? pal.rib : pal.box;
-        var l = (0.3 * r + 0.59 * gg + 0.11 * b) / (isRib ? 106 : 200);
-        var k = Math.max(0.55, Math.min(1.25, l));
+        // 2027-01-02: 리본(진한 빨강) 픽셀만 바꾼다 — 크림 상자(r-g ~35)는 그대로 두어 그림 깨짐 0
+        var isRib = (r - gg > 65 && r - b > 45 && gg < 150);
+        if (!isRib) continue;
+        var col = pal.rib;
+        var l = (0.3 * r + 0.59 * gg + 0.11 * b) / 84;
+        var k = Math.max(0.60, Math.min(1.25, l));
         a[i] = Math.min(255, Math.round(col[0] * k));
         a[i + 1] = Math.min(255, Math.round(col[1] * k));
         a[i + 2] = Math.min(255, Math.round(col[2] * k));
