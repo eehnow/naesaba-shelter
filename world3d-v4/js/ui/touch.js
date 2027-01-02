@@ -195,6 +195,7 @@
     try {
       if (!v4DogsCacheLoad()) setTimeout(function(){ try { v4DogsLoad(false); } catch (eLd) {} }, 2500);
       else setTimeout(function(){ try { v4DogsLoad(false); } catch (eLd2) {} }, 6000);
+      try { v4PhotosDbLoad(false); } catch (ePhD) {}
     } catch (eLd0) {}
     try { setTimeout(function(){ try { v4AutoSettle(true); } catch (eCE0) {} try { v4CareEval(true); } catch (eCE1) {} }, 2400); } catch (eLt) {}
     try { setTimeout(function(){ try { v4AutoSettle(false); } catch (eA9) {} }, 5200); } catch (eLt2) {}   /* dogs.id 명단 도착 후 2차 정산·선물상자 표시 */

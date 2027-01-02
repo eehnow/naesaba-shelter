@@ -48,8 +48,6 @@
     var k = (esc && esc.k) || meta.k || null;
     var gname = (esc && (esc.guestName || (esc.guest && esc.guest.name))) || meta.g || '';
     var wid = (esc && esc.walkId) || meta.wid || '';
-    var pay = !MOVE_ON;
-    try { if (MOVE_ON && typeof Movement !== 'undefined' && Movement.work && Movement.work.once) pay = Movement.work.once(wid ? 'walk:' + wid : ''); } catch (eP) { pay = false; }
     if (esc){
       if (esc.guest){
         esc.guest.dead = true;
@@ -65,11 +63,51 @@
     if (S.strolling) stopStrollPlain();
     else { S.mode = 'Idle'; try { applyMode(); } catch (eA) {} try { updateUI(); } catch (eUi) {} }
     V4WALKT.ms = 0; V4WALKT.last = 0; V4WALKT._st = 0; V4WALKT._sw = 0;
+    // 2027-01-02: 앱 밖에서 끝난 산책은 즉시 지급(토스트) 대신 완료만 기록 →
+    //   autoSettle 이 미수령 보상(bundle)으로 모아 운동장 3D 선물상자로 받게 한다
     if (gname || wid) { try { v4CareFinishWalk(gname, wid); } catch (eC) {} }
-    if (k && pay) { try { v4WalkRewardFinish(k, gname, wid); } catch (eR) {} }
     try { if (typeof V4WALKQ !== 'undefined') V4WALKQ.pending = true; } catch (eQ) {}
     v4WalkStoreClear();
     try { v4SyncWalkBtn(); } catch (eBtn) {}
+    try { setTimeout(function(){ try { v4AutoSettle(true); } catch (eAs) {} }, 120); } catch (eAt) {}
+  }
+  function v4WalkAdvancePath(ms){
+    if (!(ms > 0) || !S.human || !S.strolling) return false;
+    try {
+      var sp = (typeof V49_LOOP !== 'undefined' && V49_LOOP.speed) || 0.55;
+      var lane = (typeof V49_LOOP !== 'undefined' && V49_LOOP.lane) || 0.20;
+      S.strollDist = (S.strollDist || 0) + sp * (ms / 1000);
+      S.strollBlend = 1;
+      placeOnPath(S.human, S.strollDist, lane, 0, 1);
+      var H = S.human.root;
+      if (MOVE_ON){ try { Movement.teleport('human', H.position.x, H.position.z, H.rotation.y); } catch (eMv) {} }
+      S.human.blendFrom = { x: H.position.x, z: H.position.z, yaw: H.rotation.y };
+      var gd = (typeof ESCORT !== 'undefined' && ESCORT.guest) ? ESCORT.guest : (S.strollGuest || null);
+      if (gd && gd.root){
+        try { placeOnPath(gd, S.strollDist, -lane, 0.22, 1); gd.root.position.y = 0; } catch (eGp) {}
+        try {
+          if (MOVE_ON){ Movement.heel(gd); Movement.teleport('dog', gd.root.position.x, gd.root.position.z, gd.root.rotation.y); }
+        } catch (eGm) {}
+        gd.blendFrom = { x: gd.root.position.x, z: gd.root.position.z, yaw: gd.root.rotation.y };
+        S.edgeDog = gd;
+      }
+      // 카메라도 사람 새 자리 기준으로 바로 맞춘다 (예전 자리에서 끌려오지 않게)
+      try {
+        if (S.camera && S.controls){
+          var ct = S.controls.target;
+          if (typeof v4CamRigOn === 'function' && v4CamRigOn() && typeof v4CamPlace === 'function'){
+            if (typeof CAMRIG !== 'undefined'){ CAMRIG.lastX = null; CAMRIG.away = false; CAMRIG.glide = null; }
+            v4CamPlace(); try { S.controls.update(); } catch (eCu) {}
+          } else {
+            var dx = H.position.x - ct.x, dz = H.position.z - ct.z;
+            S.camera.position.x += dx; S.camera.position.z += dz;
+            ct.x = H.position.x; ct.z = H.position.z;
+            S.camera.lookAt(ct);
+          }
+        }
+      } catch (eCam) {}
+      return true;
+    } catch (eAp) { return false; }
   }
   function v4WalkResumeRealtime(){
     if (!S || !S.ready) return false;
@@ -84,6 +122,7 @@
       var MS = V4WALKT.MS || rec.MS || 120000;
       if (base + delta >= MS){ V4WALKT.ms = MS; v4WalkFinishNow({}); return true; }
       V4WALKT.ms = base + delta;
+      try { v4WalkAdvancePath(delta); } catch (eAdv) {}
     } else if (base > (V4WALKT.ms || 0)) V4WALKT.ms = base;
     V4WALKT._sw = Date.now();
     v4WalkStoreSave();
@@ -106,12 +145,11 @@
     var returning = rec.phase === 'back' || rec.phase === 'in';
     if (returning || elapsed >= MS){
       if (k){ k.guestOut = false; (k.items || []).forEach(function(it){ try { it.root.visible = true; } catch (eI) {} }); }
+      // 앱 밖에서 끝난 산책은 완료만 기록 → 부팅 뒤 autoSettle 이 선물상자(bundle)로 보여 준다
       try { if (rec.g || rec.wid) v4CareFinishWalk(rec.g || '', rec.wid || ''); } catch (eC) {}
-      try { if (k) v4WalkRewardFinish(k, rec.g || '', rec.wid || ''); } catch (eR) {}
       try { if (typeof V4WALKQ !== 'undefined') V4WALKQ.pending = true; } catch (eQ) {}
       V4WALKT.ms = 0; V4WALKT.last = 0;
       v4WalkStoreClear();
-      if (rec.g) { try { var nm = (typeof v4NameSay === 'function' ? v4NameSay(rec.g) : rec.g); v4Toast(nm + ' 산책이 끝났어요', null, 2200, 'walkdone'); } catch (eT) {} }
       return true;
     }
     if (!k && rec.g){ v4WalkStoreClear(); return false; }
@@ -132,7 +170,15 @@
     }
     V4WALKT.ms = Math.max(0, Math.min(MS - 1, elapsed));
     V4WALKT.last = (typeof performance !== 'undefined' && performance.now) ? performance.now() : 0;
+    try {
+      if (rec.hx != null && rec.hz != null){
+        S.human.root.position.x = rec.hx; S.human.root.position.z = rec.hz;
+        if (typeof rec.hy === 'number') S.human.root.rotation.y = rec.hy;
+        if (MOVE_ON && typeof Movement !== 'undefined') Movement.teleport('human', rec.hx, rec.hz, S.human.root.rotation.y);
+      }
+    } catch (eHp) {}
     startStrollPlain();
+    try { if (rec.active && delta > 0) v4WalkAdvancePath(delta); } catch (eAdvC) {}
     if (esc && esc.guest){
       try {
         if (MOVE_ON){ Movement.heel(esc.guest); var hh0 = S.human.root.position, hy0 = S.human.root.rotation.y; Movement.teleport('dog', hh0.x - Math.sin(hy0) * 0.36, hh0.z - Math.cos(hy0) * 0.36, hy0); }
