@@ -898,6 +898,7 @@
         try { v4TrialReady(); } catch (eTr) {}   // v4Trial
         postReady();   // 2026-12-25: embed 부모에게 준비 완료 알림
         try { v4RestoreState(); } catch (eRes) {}   // v4.11: 백그라운드 복귀(숨김 중 탭 재시작) 때만 복원 · 콜드 스타트는 저장본이 없어 기본 뷰(setCamera home)로 시작
+        try { v4WalkResumeCold(); } catch (eWcold) {}   // 2027-01-02: 앱을 껐다 켜도 산책이 실제 시간만큼 이어진다
       });
     }).catch(function(err){
       console.error('3D world failed', err);
