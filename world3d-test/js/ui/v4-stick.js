@@ -7,15 +7,30 @@
     cx: 0, cy: 0, r: 56, sx: 0, sy: 0, vx: 0, vy: 0, moving: false, cfgIdx: -1, pts: {},
     keys: {}, keyInit: 0, keyMoving: false };
   function v4StickKey(){ return 'naesaba-v4-stick-0'; }   // 카메라 스타일과 상관없이 조이스틱 자리는 하나
+  function v4StickViewSize(){   // 2027-01-02: 가로 전체화면(v4-land·v4-port 회전 포함) 실제 그리는 영역 크기
+    try { var ls = v4LayoutSize(); if (ls && ls.w > 0 && ls.h > 0) return ls; } catch (e) {}
+    return { w: window.innerWidth || 390, h: window.innerHeight || 800 };
+  }
+  function v4StickClamp(){   // 회전·크기 변경 뒤에도 조이스틱이 화면 안에 남게
+    var ls = v4StickViewSize(), r = Math.max(30, Math.min(120, V4STK.r || 56)), pad = 4;
+    V4STK.r = r;
+    if (!isFinite(V4STK.cx)) V4STK.cx = ls.w * 0.24;
+    if (!isFinite(V4STK.cy)) V4STK.cy = ls.h * 0.68;
+    V4STK.cx = Math.max(r + pad, Math.min(ls.w - r - pad, V4STK.cx));
+    V4STK.cy = Math.max(r + pad, Math.min(ls.h - r - pad, V4STK.cy));
+  }
   function v4StickLoad(idx){
-    var d = { x: Math.round((window.innerWidth || 390) * 0.24), y: Math.round((window.innerHeight || 800) * 0.68), r: 56 };   // 기본 위치를 조금 위로 (토스트 안 가리게)
+    var ls = v4StickViewSize();
+    var d = { x: Math.round(ls.w * 0.24), y: Math.round(ls.h * 0.68), r: 56 };   // 기본 위치를 조금 위로 (토스트 안 가리게)
     try { var j = JSON.parse(localStorage.getItem(v4StickKey(idx)) || 'null'); if (j && isFinite(j.x)){ d.x = +j.x; d.y = +j.y; } } catch (e) {}
     try { var gs = parseFloat(localStorage.getItem('naesaba-v4-stick-size')); if (isFinite(gs)) d.r = Math.max(30, Math.min(120, gs)); } catch (e2) {}   // 크기는 메뉴 설정값
+    d.x = Math.max(d.r + 4, Math.min(ls.w - d.r - 4, d.x)); d.y = Math.max(d.r + 4, Math.min(ls.h - d.r - 4, d.y));
     return d;
   }
   function v4StickSave(idx, d){ try { localStorage.setItem(v4StickKey(idx), JSON.stringify({ x: Math.round(d.x), y: Math.round(d.y), r: Math.round(d.r) })); } catch (e) {} }
   function v4StickApply(){
     var e = V4STK.el; if (!e) return;
+    v4StickClamp();
     var s = V4STK.r * 2;
     e.style.width = s + 'px'; e.style.height = s + 'px';
     e.style.left = Math.round(V4STK.cx - V4STK.r) + 'px'; e.style.top = Math.round(V4STK.cy - V4STK.r) + 'px';
@@ -179,6 +194,9 @@
       V4STK.cfgIdx = idx; var d = v4StickLoad(idx);
       V4STK.cx = d.x; V4STK.cy = d.y; V4STK.r = d.r; V4STK.vx = 0; V4STK.vy = 0; v4StickApply();
       try { var slNow = document.getElementById('v4dStickSize'); if (slNow) slNow.value = Math.round(V4STK.r); } catch (eSl) {}
+    } else {
+      var lsNow = v4StickViewSize();   // 2027-01-02: 가로/세로 전환·전체화면 크기 변경 때 화면 안으로 다시 맞춤
+      if (V4STK.lw !== lsNow.w || V4STK.lh !== lsNow.h){ V4STK.lw = lsNow.w; V4STK.lh = lsNow.h; v4StickApply(); }
     }
     var mag = Math.hypot(V4STK.vx, V4STK.vy);
     if (mag > 0.2 && S.strolling && !S.strollPaused && !(typeof V4DETOUR !== 'undefined' && V4DETOUR.active)){

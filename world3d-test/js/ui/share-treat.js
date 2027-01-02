@@ -127,8 +127,7 @@
     if (ni >= 0){ var c = navCellXZ(ni); tx = c.x; tz = c.z; }
     V4SHARE.goal = null;
     try { startTapWalk(tx, tz, true); V4SHARE.goal = S.tapGoal; } catch (eW) {}
-    V4SHARE.travelT = performance.now() + 25000;
-    try { v4CutStart('feed'); } catch (eCz) {}   // 간식 주기처럼 고르자마자 줌인
+    V4SHARE.travelT = performance.now() + 25000;   // 2027-01-02: 간식 주기에서도 클로즈업 줌 없음 (카메라 유지)
     return true;
   }
   function v4ShareSpotFront(){
@@ -187,7 +186,7 @@
       var sl = slots[i] || [0, 0];
       st.list.push({ d: d, tx: spot.x + sl[0], tz: spot.z + sl[1] + 0.10, ty: 0.02, act: 'munch' });
     });
-    st.list.forEach(function(c){ st.hold.push(c.d); try { v4ReactPlay ? 0 : 0; } catch (e) {} try { v4CutStart('feed'); } catch (eC) {} });
+    st.list.forEach(function(c){ st.hold.push(c.d); try { v4ReactPlay ? 0 : 0; } catch (e) {} });   // 2027-01-02: 먹이는 동안 줌 없음
     try { v4ShareFade(true); } catch (eF) {}
     st.itemT = 0; st.itemPhase = 'come';
   }
