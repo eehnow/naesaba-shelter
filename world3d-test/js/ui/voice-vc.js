@@ -49,7 +49,7 @@
     return best;
   }
   function v4ToastDropTips(){   // 지나가다 뜬 '○○ · 피드 보기 ›' 같은 안내는 비켜 준다 (보상·진행 안내는 그대로)
-    var mine = /^(?:v52in:|v52go:|vcgo:|vcvol$|vcnone$|vcgone$|vcnogo$|vcfound$|vcdog$|vctreat$)/;   // 12차 ⑤: 바로 앞 명령·방 안내는 새 명령 안내가 덮는다
+    var mine = /^(?:v52in:|v52go:|vcgo:|vcvol$|vcnone$|vcgone$|vcnogo$|vcfound$|vcdog$|vctreat$|vctoy$|vcheard$)/;   // 12차 ⑤: 바로 앞 명령·방 안내는 새 명령 안내가 덮는다
     V4TQ.list = V4TQ.list.filter(function(q){ return (!q.fn || q.key.indexOf('dragdonor:') === 0) && !mine.test(q.key); });
     if (mine.test(V4.toastKey)) v4ToastOff();
     var t = v4Dom('v4toast'); if (t && t.__fn && V4.toastKey.indexOf('dragdonor:') !== 0) v4HideToast();

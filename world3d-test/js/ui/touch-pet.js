@@ -82,13 +82,25 @@
     return true;
   }
   function v4PetWalk(c, p){
-    c.p = p; c.phase = 'go'; c.t = 0; c.on = false;
+    c.p = p; c.phase = 'go'; c.t = 0; c.on = false; c.sl = 0;
+    if (c.kind === 'treat' && !S.strolling && MOVE_ON && v4PetSlide(c, p)) return;   // 2027-01-02: 간식 줄 때 한 걸음 떼던 동작(발길질처럼 보임) 없앰
     if (S.strolling){
       v4StrollDetourGo('pet', c, p.x, p.z);
       if (c.d === ESCORT.guest && MOVE_ON) Movement.act('pet', { dur: 60, face: { x: c.d.root.position.x + Math.sin(p.yaw), z: c.d.root.position.z + Math.cos(p.yaw) } });
     } else startTapWalk(p.x, p.z, true);
     var rt = S.tapRoute, n = rt ? rt.length - 1 : -1;   // 길찾기는 칸(0.12) 가운데에서 끝난다 → 마지막 점만 정확한 자리로
     if (n >= 0 && Math.hypot(rt[n].x - p.x, rt[n].z - p.z) < 0.3){ rt[n] = { x: p.x, z: p.z }; S.tapGoal = rt[n]; if (S.tapRi === n) S.tapTarget = rt[n]; }
+  }
+  function v4PetSlide(c, p){   // 바로 앞(한두 걸음)이면 다리를 움직이지 않고 선 채로 자리만 맞춘다
+    var H = S.human.root.position, x = H.x, z = H.z;
+    if (Math.hypot(p.x - x, p.z - z) > 0.32) return false;
+    for (var q = 0; q < COLL.segs.length; q++){ var g = COLL.segs[q]; if (segCross(x, z, p.x, p.z, g.ax, g.az, g.bx, g.bz)) return false; }
+    v4WorkCancel();
+    S.tapActive = false; S.tapTarget = null; S.tapRoute = null; S.tapGoal = null; S.tapHumanSpd = 0; S.mode = 'Idle';
+    if (!V4ANIM.oneshot) crossFadeTo(S.human, 'Idle', 0.2, false);
+    c.sl = 1;
+    Movement.slide({ fx: x, fz: z, tx: p.x, tz: p.z, dur: 0.35, onDone: function(){ if (V4PET.cur === c && c.phase === 'go'){ c.sl = 0; v4PetArrive(); } } });
+    return true;
   }
   function v4PetArrive(){   // 도착 — 그새 아이가 조금 움직였으면 다시 맞춰 선다(2번까지)
     var c = V4PET.cur; if (!c || c.phase !== 'go') return;
@@ -213,7 +225,7 @@
       v4PetClip(d, Math.abs(df) > 0.12 ? 'Walk' : 'Idle');
     }
     if (c.phase === 'go'){
-      var gone = S.strolling ? V4DETOUR.data !== c : (!S.tapActive || !S.tapGoal || Math.hypot(S.tapGoal.x - c.p.x, S.tapGoal.z - c.p.z) > 0.35);
+      var gone = c.sl ? (S.tapActive || S.strolling || c.t > 2) : S.strolling ? V4DETOUR.data !== c : (!S.tapActive || !S.tapGoal || Math.hypot(S.tapGoal.x - c.p.x, S.tapGoal.z - c.p.z) > 0.35);
       if (gone && c.t > 0.1) v4PetEnd(true);   // 다른 데를 톡 했다
       return;
     }
