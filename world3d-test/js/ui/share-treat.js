@@ -81,7 +81,7 @@
   }
   function v4ShareBodyFor(d, nm){
     var arr = (ROSTER && ROSTER.npcs) || [];
-    for (var i = 0; i < arr.length; i++){ var n = arr[i]; if (n && n.name === d.name && n.model && n.root && n.root.parent && !n.bond && !n.inside) return { d: n, temp: false }; }
+    for (var i = 0; i < arr.length; i++){ var n = arr[i]; if (n && n.name === d.name && n.model && n.root && n.root.parent && !n.bond && !n.inside && !n.walkHidden) return { d: n, temp: false }; }
     try {
       if (ESCORT && ESCORT.guest && ESCORT.guest.name === d.name && ESCORT.guest.root && ESCORT.guest.root.parent) return { d: ESCORT.guest, temp: false };
     } catch (eG) {}

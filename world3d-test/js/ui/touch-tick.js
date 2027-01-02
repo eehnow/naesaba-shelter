@@ -49,7 +49,7 @@
       });
       /* 운동장 아이들(럭키·세모·레오·제이홉 …) — 피드 보기 */
       (ROSTER.npcs || []).forEach(function(dg){
-        if (!dg || !dg.root) return;
+        if (!dg || !dg.root || dg.walkHidden) return;
         var dd2 = Math.hypot(H.x - dg.root.position.x, H.z - dg.root.position.z);
         if (dd2 < 1.3 && dd2 < bd){
           bd = dd2;

@@ -145,6 +145,15 @@
     if (!MOVE_ON) v49StartRoute(outRoute, false);
     showBubble('human', '같이 나가자!', 1600, 'happy');   // v4.16 (47번): '나와~' 교정
   }
+  function v4WalkTwinTick(){   // 산책 데려 나온 아이와 같은 이름의 운동장 아이는 잠깐 숨긴다 (레오가 둘로 보이던 것)
+    var g = ESCORT.guest, s = S.strolling ? (S.strollGuest || S.edgeDog) : null;
+    (ROSTER.npcs || []).forEach(function(n){
+      if (!n || !n.root) return;
+      var twin = !!((g && g !== n && g.name === n.name) || (s && s !== n && s.name === n.name));
+      if (twin){ if (!n.walkHidden){ n.walkHidden = true; n.walkWas = n.root.visible; } n.root.visible = false; }
+      else if (n.walkHidden){ n.walkHidden = false; n.root.visible = n.walkWas !== false; }
+    });
+  }
   function v4EscortCatOut(){ return ESCORT.phase === 'out' && !!ESCORT.guest; }   // 데리고 나오는 중 — 화면 톡으로 사라지지 않는다
   function v4EscortPreMeet(){ return !S.strolling && (ESCORT.phase === 'go' || ESCORT.phase === 'out'); }
   function v4EscortMate(d){   // 지금 데리러 가는(데리고 나오는) 바로 그 아이 — 쓰다듬기·꼬리 흔들기는 취소 사유가 아니다
