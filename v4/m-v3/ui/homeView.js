@@ -247,7 +247,7 @@ function loadRecent() {
       const txt = oneLine(c && c.body);
       if (!pid || !t || !txt) return;
       const prev = latest.get(pid);
-      if (!prev || t > prev.ts) latest.set(pid, { ts: t, author: oneLine(c.author) || '누군가', body: txt, iso: c.created_at });
+      if (!prev || t > prev.ts) latest.set(pid, { ts: t, author: oneLine(c.author) || '손님', body: txt, iso: c.created_at });
     });
     const have = new Set(pool.map(function (p) { return String(p.id); }));
     const missing = [];
@@ -346,7 +346,7 @@ function loadRecent() {
           const t = tsOf(c.created_at);
           if (!txt || !t) return;
           const prev = latestOf.get(k);
-          if (!prev || t > prev.ts) latestOf.set(k, { ts: t, author: oneLine(c.author) || '누군가', body: txt, iso: c.created_at });
+          if (!prev || t > prev.ts) latestOf.set(k, { ts: t, author: oneLine(c.author) || '손님', body: txt, iso: c.created_at });
         });
       } catch (e1) { /* 댓글 수·최신 댓글은 없어도 고른 목록은 보여 준다 */ }
     }
@@ -444,7 +444,7 @@ function renderRecent(failed) {
     const cmtChip = p._cmtN > 0 ? '<span class="v3-recent-cmt">댓글 ' + p._cmtN + '</span>' : '';
     /* v4.23d: 그 글의 가장 최근 댓글 1개만 한 줄로 — 댓글이 없는 글은 이 줄을 아예 그리지 않는다(빈 여백 0) */
     const cmtLine = p._cmtBody
-      ? '<span class="v3-recent-cmtline" data-recent-cmtline><b>' + esc(p._cmtAuthor || '누군가') + '</b> · ' + esc(p._cmtBody) + '</span>'
+      ? '<span class="v3-recent-cmtline" data-recent-cmtline><b>' + esc(p._cmtAuthor || '손님') + '</b> · ' + esc(p._cmtBody) + '</span>'
       : '';
     const dogAttr = p._dogId ? ' data-dog-id="' + esc(p._dogId) + '"' : '';
     return '<button type="button" class="v3-recent-row' + (p._photoNews ? ' is-photo-news' : '') + '" data-post-id="' + esc(p.id) + '" data-post-tag="' + esc(tag) + '"' + dogAttr + '>' +
