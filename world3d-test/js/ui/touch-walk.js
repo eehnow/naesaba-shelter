@@ -48,8 +48,6 @@
     var k = (esc && esc.k) || meta.k || null;
     var gname = (esc && (esc.guestName || (esc.guest && esc.guest.name))) || meta.g || '';
     var wid = (esc && esc.walkId) || meta.wid || '';
-    var pay = !MOVE_ON;
-    try { if (MOVE_ON && typeof Movement !== 'undefined' && Movement.work && Movement.work.once) pay = Movement.work.once(wid ? 'walk:' + wid : ''); } catch (eP) { pay = false; }
     if (esc){
       if (esc.guest){
         esc.guest.dead = true;
@@ -65,11 +63,13 @@
     if (S.strolling) stopStrollPlain();
     else { S.mode = 'Idle'; try { applyMode(); } catch (eA) {} try { updateUI(); } catch (eUi) {} }
     V4WALKT.ms = 0; V4WALKT.last = 0; V4WALKT._st = 0; V4WALKT._sw = 0;
+    // 2027-01-02: 앱 밖에서 끝난 산책은 즉시 지급(토스트) 대신 완료만 기록 →
+    //   autoSettle 이 미수령 보상(bundle)으로 모아 운동장 3D 선물상자로 받게 한다
     if (gname || wid) { try { v4CareFinishWalk(gname, wid); } catch (eC) {} }
-    if (k && pay) { try { v4WalkRewardFinish(k, gname, wid); } catch (eR) {} }
     try { if (typeof V4WALKQ !== 'undefined') V4WALKQ.pending = true; } catch (eQ) {}
     v4WalkStoreClear();
     try { v4SyncWalkBtn(); } catch (eBtn) {}
+    try { setTimeout(function(){ try { v4AutoSettle(true); } catch (eAs) {} }, 120); } catch (eAt) {}
   }
   function v4WalkAdvancePath(ms){
     if (!(ms > 0) || !S.human || !S.strolling) return false;
@@ -145,12 +145,11 @@
     var returning = rec.phase === 'back' || rec.phase === 'in';
     if (returning || elapsed >= MS){
       if (k){ k.guestOut = false; (k.items || []).forEach(function(it){ try { it.root.visible = true; } catch (eI) {} }); }
+      // 앱 밖에서 끝난 산책은 완료만 기록 → 부팅 뒤 autoSettle 이 선물상자(bundle)로 보여 준다
       try { if (rec.g || rec.wid) v4CareFinishWalk(rec.g || '', rec.wid || ''); } catch (eC) {}
-      try { if (k) v4WalkRewardFinish(k, rec.g || '', rec.wid || ''); } catch (eR) {}
       try { if (typeof V4WALKQ !== 'undefined') V4WALKQ.pending = true; } catch (eQ) {}
       V4WALKT.ms = 0; V4WALKT.last = 0;
       v4WalkStoreClear();
-      if (rec.g) { try { var nm = (typeof v4NameSay === 'function' ? v4NameSay(rec.g) : rec.g); v4Toast(nm + ' 산책이 끝났어요', null, 2200, 'walkdone'); } catch (eT) {} }
       return true;
     }
     if (!k && rec.g){ v4WalkStoreClear(); return false; }
