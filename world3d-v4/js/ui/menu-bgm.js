@@ -16,6 +16,8 @@
       tg.setAttribute('aria-pressed', on ? 'true' : 'false');
       tg.setAttribute('aria-label', on ? '소리 켜짐 — 탭: 끄기 · 꾹 누르거나 끌기: 볼륨 막대' : '소리 꺼짐 — 탭: 켜기 · 꾹 누르거나 끌기: 볼륨 막대');
     }
+    var sl = v4Dom('v4dVol'); if (sl) sl.value = pct;   // 설정의 볼륨 막대도 같은 값
+    var st = v4Dom('v4dVolTx'); if (st) st.textContent = '볼륨 ' + (on ? pct + '%' : '끔');
     var pc = v4Dom('v4-bgm-pct'); if (pc) pc.textContent = (on ? '' : 'OFF ') + pct + '%';
     var fl = v4Dom('v4-bgm-fill'); if (fl) fl.style.height = pct + '%';
     var th = v4Dom('v4-bgm-thumb'); if (th) th.style.bottom = pct + '%';

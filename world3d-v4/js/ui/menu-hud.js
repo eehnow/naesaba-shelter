@@ -87,7 +87,7 @@
   function v4GardenRunStop(){ V4GDRUN.act = ''; V4GDRUN.auto = false; V4GDRUN.tried = {}; V4GDRUN.go = null; V4GDRUN.say = ''; S.tapCarry = false; }
   function v4PlantSay(){   // 이번에 실제로 심을 개수 — 빈 화단이 모자라면 그만큼만 · 산책 중에는 한 칸만 들른다
     var c = v4GardenCounts(), n = S.strolling ? 1 : Math.min(c.seeds, c.empty);
-    V4GDRUN.say = '씨앗 ' + (n < c.seeds ? c.seeds + '개 중 ' : '') + n + '개 심을게요'; V4GDRUN.sayT = performance.now() + 3000;
+    V4GDRUN.say = (S.strolling ? '씨앗 ' : '화단에 씨앗 ') + (n < c.seeds ? c.seeds + '개 중 ' : '') + n + '개 심을게요'; V4GDRUN.sayT = performance.now() + 3000;
   }
   function v4GardenDo(act, tg){   // 한 칸(잡초는 한 포기) — 산책 중이면 아이와 같이 들렀다 온다
     V4GDRUN.tried[tg.id] = 1;

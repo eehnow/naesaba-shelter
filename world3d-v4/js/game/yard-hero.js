@@ -105,7 +105,7 @@
     if (lb.getAttribute('data-g') === V37.gender) return;
     lb.setAttribute('data-g', V37.gender);
     lb.innerHTML = '';
-    v37HeroList(V37.gender).forEach(function(p){
+    v37HeroList(V37.gender).slice().sort(function(a, b){ return (V4_WEAR_PRICE[a[0]] || 0) - (V4_WEAR_PRICE[b[0]] || 0); }).forEach(function(p){
       var b = document.createElement('button'); b.type = 'button'; b.className = 'w-item';
       var artId = ({ hoodie_skyblue: 'cloth_old_hoodie', coverall: 'outfit_suit', overalls_tee: 'cloth_maid_apron', shorts_tee: 'outfit_tshirt', volunteer_vest: 'outfit_vest' })[p[0]] || 'outfit_tshirt';
       /* 67번: 전 24벌 2D 모델 포즈 WebP 1:1 (work/thumbs_pose/webp24 → assets/thumbs_pose) */
@@ -177,7 +177,7 @@
                    img: 'assets/thumbs_pose/' + g + '_' + p[0] + '.webp?v=p24' });
       });
     });
-    return out;
+    return v4ByPrice(out.map(function(o){ o.price = V4_WEAR_PRICE[o.oid] || 0; return o; }));
   }
   function v4OutfitById(id){ var a = v4Outfits24(); for (var i = 0; i < a.length; i++) if (a[i].id === id) return a[i]; return null; }
   function v4OutfitWearing(o){ return !!(o && V37.outfit === o.oid && V37.gender === o.g); }

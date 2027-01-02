@@ -106,7 +106,8 @@
     if (po && !(v4WalkActive() && v4KenAt(po.x, po.z, 0))) add('똥치우기', 'poop', function(){ v4PoopGo(); if (V4.toastKey === 'poopgo') v4HideToast(); });   // 말로 '똥 치워줘' 와 같은 길
     return L;
   }
+  function v4WalkPoopLeft(){ return (P2.poops || []).some(function(p){ return p.alive && p.ownerKey === 'guest'; }); }   // 산책 아이의 똥이 남아 있다
   function v4WalkAct(text){
-    try { document.body.classList.add('v4-walk-act'); } catch (eW) {}
-    return v4ActShow(text || v4WalkSay, v4WalkBtns, 0, function(){ return S.strolling && /^(pet|treat|poop)$/.test(v4WalkDoing()); });
+    try { document.body.classList.add('v4-walk-act'); document.body.classList.remove('v4-bond-act'); V4BONDA.d = null; V4BONDA.used = {}; } catch (eW) {}   // 지난 아이 알약 상태가 남아 있으면 바닥 톡에 산책 버튼까지 닫힌다
+    return v4ActShow(text || v4WalkSay, v4WalkBtns, 0, function(){ return S.strolling && (v4WalkPoopLeft() || /^(pet|treat|poop)$/.test(v4WalkDoing())); });
   }

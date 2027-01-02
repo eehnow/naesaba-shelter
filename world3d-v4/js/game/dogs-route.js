@@ -141,7 +141,7 @@
     return pts;
   }
   function v49WalkToKennel(k){   // 견사 탭 → 통로 코스로 걸어간다 (산책 시작 아님)
-    if (!k) return null; v4EscortCancelEarly('visit'); if (v52EscWaiting()) v52EscCancel(); v49StartRoute(v49RouteToKennel(k), true); return v49KennelStand(k);
+    if (!k || v4EscortCatOut()) return null; v4EscortCancelEarly('visit'); if (v52EscWaiting()) v52EscCancel(); v49StartRoute(v49RouteToKennel(k), true); return v49KennelStand(k);
   }
   function v4WalkRewardFinish(k, guestName, walkId){   // 산책 완료 보상 — 완료 1회당 +2 코인/+2 경험치 · 50/100/200/300회 마일스톤 (쿨타임 없음)
     var C0 = w3dCareExt(); if (C0) return C0.walkReward(k, guestName, walkId);

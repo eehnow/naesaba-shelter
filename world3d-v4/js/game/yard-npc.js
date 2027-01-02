@@ -63,12 +63,22 @@
     }
     return false;
   }
+  function v37InOffice(x, z){   // 2027-01-02: 사무실·쪼꼬미방 실내(건물 외곽선 안쪽) — 잡초·자연물 자리에서 뺀다
+    var poly = v37InOffice._poly;
+    if (!poly){
+      var vo = L && L.outlines && L.outlines.vhOffice;
+      if (!vo || vo.length < 3) return false;
+      poly = v37InOffice._poly = vo.map(function(p){ return [wx(p[0]), wz(p[1])]; });
+    }
+    return pipW(x, z, poly);
+  }
   function v37GroundOK(x, z, tree, needReach){
     if (!CO) return false;
     if (Math.abs(x) > CO.W / 2 - 0.5 || Math.abs(z) > CO.D / 2 - 0.5) return false;
     if (v37InRiver(x, z)) return false;
     if (v37InBed(x, z, tree ? 0.2 : 0.05)) return false;
     if (v37InCell(x, z, 0.1)) return false;
+    if (v37InOffice(x, z)) return false;
     if (FENCE_POLY && pipW(x, z, FENCE_POLY) && tree) return false;
     if (needReach && NAV.ready && !navReachable(x, z)) return false;
     return true;
@@ -98,7 +108,7 @@
     var H = S.human && S.human.root.position; if (!H) return null;
     var best = null, bd = 0.46;
     Object.keys(ROSTER.kennels).forEach(function(id){
-      var k = ROSTER.kennels[id]; if (k.guestOut) return;
+      var k = ROSTER.kennels[id]; if (k.guestOut || !k.items || !k.items.length) return;
       var d = v37KennelDist(k, H.x, H.z);
       if (d < bd){ bd = d; best = k; }
     });

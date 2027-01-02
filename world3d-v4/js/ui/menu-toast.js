@@ -120,7 +120,7 @@
       V4_BUB.nextNpcAt = now + 26000 + Math.random() * 18000;
       if (!ROSTER || !ROSTER.npcs || !ROSTER.npcs.length || !S.camera) return;
       var cands = [];
-      ROSTER.npcs.forEach(function(n){ if (n && n.root && n.root.parent && n.model && !n.bond) cands.push(n); });
+      ROSTER.npcs.forEach(function(n){ if (n && n.root && n.root.parent && n.model && !n.bond && !n.walkHidden) cands.push(n); });
       if (!cands.length) return;
       var d = cands[(Math.random() * cands.length) | 0];
       var tx = v4BubPoolLine(d); if (!tx) return;
