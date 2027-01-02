@@ -68,10 +68,17 @@
     var it = { text: String(text), fn: null, ms: ms || 1800, key: key, ng: false, over: true };
     if (V4.toastKey && document.body.classList.contains('v4-toast-over')) V4TQ.list.push(it); else { v4ToastClear(); v4ToastShow(it); }
   }
+  function v4WalkAddLine(n){   // 2027-01-02: 산책에 아이를 넣으면 상자 없이 글씨 한 줄 — 줄 세우지 않고 바로 바꿔 보여 준다
+    var text = '이어서 산책할 아이 ' + n + '마리';
+    if (window.Map2dLive && Map2dLive.toast(text, null, 2600)){ var m = document.getElementById('m2toast'); if (m) m.classList.add('plain'); return; }
+    v4ToastOff();
+    v4ToastShow({ text: text, fn: null, ms: 2600, key: 'walkadd', ng: false, over: v4ToastBlocked(), plain: true });
+  }
   function v4ToastShow(it){
     V4.toastSeq = (V4.toastSeq || 0) + 1;
     var t = v4Dom('v4toast'); if (!t) return;
     document.body.classList.toggle('v4-toast-over', !!it.over);
+    var pl = v4Dom('v4toast'); if (pl) pl.classList.toggle('plain', !!it.plain);
     var changed = (t.textContent !== it.text) || !t.classList.contains('on');
     if (changed) t.__t0 = performance.now();
     t.__ng = it.ng;

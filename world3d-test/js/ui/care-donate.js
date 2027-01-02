@@ -109,7 +109,6 @@
     var now = Date.now();
     var e = { id: 'q' + now.toString(36) + '_' + (q.length + 1), kind: 'walk', dogId: String(info.dogId || nm), name: nm, room: String(info.room || ''), start_at: now, ready_at: now + V4_CARE_WALK_MS, notified: false, walkId: 'w:q' + now.toString(36) + '_' + (q.length + 1), status: 'queued', completedAt: 0 };
     q.push(e); v4CareSave();
-    v4CareNotify(nm + ' 산책 대기열에 넣었어요 · 2분', 'careadd:' + e.id);
     try { v4Sfx('gift'); } catch (eS) {}
     return e;
   }
@@ -124,7 +123,7 @@
       for (var i = 0; i < L.length; i++){ if (L[i] && (L[i].name === d.name || (d.id && L[i].id === d.id))){ v4CareSay(nm + (v4HasBatchim(nm) ? '은' : '는') + ' 이미 산책 대기 중이에요'); return false; } }
       if (L.length >= 10){ v4CareSay('산책은 10마리까지예요 — 끝난 아이부터 이어서 산책해요'); return false; }
       L.push({ id: d.id || '', name: d.name, room: d.room || '' });
-      v4CareNotify(nm + ' 이어서 산책할 아이로 넣었어요', 'vcwalk');
+      v4WalkAddLine(L.length);   // 2027-01-02: 알약 여러 개 대신 글씨 한 줄
       return true;
     }
     return v4WalkStartNow(d);

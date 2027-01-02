@@ -8,7 +8,8 @@
      따로 켜고 끄는 값이 없으므로 어떻게 닫아도 멈춘 채로 남지 않는다 · 산책 시간도 그동안은 세지 않는다 */
   function v4WalkHeld(){ return MOVE_ON && V4PICK.on && v4WalkActive(); }
   function v4WalkToggle(){
-    /* 발바닥 = '우리 아이 고르기' 탭 열기 (산책은 고른 뒤 버튼으로 시작) */
+    /* 발바닥 = '우리 아이 고르기' 탭 열기 (산책은 고른 뒤 버튼으로 시작) · 산책 중이면 작은 메뉴 먼저 */
+    if (v4WalkActive() && v4PawMenu()) return true;
     try { v4OpenWalkSheet(); } catch (eW) {}
     v4SyncWalkBtn();
     return true;

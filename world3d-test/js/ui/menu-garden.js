@@ -39,7 +39,7 @@
     var L = (typeof V4ACT.src === 'function' ? V4ACT.src() : V4ACT.src) || [], row = v4Dom('v4act-row'), el = v4Dom('v4act'), key = L.map(function(b){ return b[0]; }).join('|');
     V4ACT.btns = L;
     if (V4ACT.key !== key){
-      V4ACT.key = key; row.innerHTML = L.map(function(b, i){ return '<button type="button" data-act="' + i + '">' + escAttr(b[0]) + '</button>'; }).join('');
+      V4ACT.key = key; row.innerHTML = L.map(function(b, i){ return '<button type="button" data-act="' + i + '"' + (b[3] ? ' class="' + b[3] + '"' : '') + '>' + escAttr(b[0]) + '</button>'; }).join('');
       el.classList.toggle('one', L.length === 1 && typeof V4ACT.src !== 'function');
       if (!el.hidden) document.body.style.setProperty('--v4act-h', el.offsetHeight + 'px');
     }
@@ -109,4 +109,13 @@
   function v4WalkAct(text){
     try { document.body.classList.add('v4-walk-act'); document.body.classList.remove('v4-bond-act'); V4BONDA.d = null; V4BONDA.used = {}; } catch (eW) {}   // 지난 아이 알약 상태가 남아 있으면 바닥 톡에 산책 버튼까지 닫힌다
     return v4ActShow(text || v4WalkSay, v4WalkBtns, 0, function(){ return S.strolling && (v4WalkPoopLeft() || /^(pet|treat|poop)$/.test(v4WalkDoing())); });
+  }
+  /* 2027-01-02: 산책 중 발바닥 = 작은 메뉴 (아이 이름 · 지금 할 수 있는 것 · 다른 아이는 작게) */
+  function v4PawBtns(){
+    return v4WalkBtns().concat([['다른 아이', function(){ try { v4OpenWalkSheet(); } catch (eW) {} v4SyncWalkBtn(); }, null, 'sub']]);
+  }
+  function v4PawMenu(){
+    if (V4ACT.on && V4ACT.src === v4PawBtns){ v4ActHide(); return true; }   // 한 번 더 누르면 닫는다
+    try { document.body.classList.add('v4-walk-act'); document.body.classList.remove('v4-bond-act'); V4BONDA.d = null; V4BONDA.used = {}; } catch (eW) {}
+    return v4ActShow(v4WalkSay, v4PawBtns, 0, function(){ return S.strolling && (v4WalkPoopLeft() || /^(pet|treat|poop)$/.test(v4WalkDoing())); });
   }
