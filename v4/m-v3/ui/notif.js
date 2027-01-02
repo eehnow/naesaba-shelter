@@ -65,6 +65,15 @@ function getArr(path) {
 }
 function tsOf(iso) { const t = Date.parse(String(iso || '')); return isNaN(t) ? 0 : t; }
 function inList(ids) { return 'in.(' + ids.map(encodeURIComponent).join(',') + ')'; }
+/* 2027-01-02: 사진 하트도 누가 눌렀는지 닉네임을 보여 준다 · 로그인 안 한 손님·예전 하트는 '손님'
+   아직 nickname 칸이 없는 DB 에서도 알림이 깨지지 않게, 실패하면 예전 조회로 한 번 더 읽는다 */
+function getDogLikes(ids) {
+  if (!ids.length) return Promise.resolve([]);
+  const q = 'dog_likes?select=dog_id,user_key,nickname,created_at&dog_id=' + inList(ids) + '&order=created_at.desc&limit=40';
+  return sbGet(q, { timeoutMs: 8000 }).then(arrOf).catch(function () {
+    return getArr('dog_likes?select=dog_id,user_key,created_at&dog_id=' + inList(ids) + '&order=created_at.desc&limit=40').then(function (r) { return r || []; });
+  });
+}
 function nickOfCtx() { return String(nicknameOf(authMachine.getContext()) || '').trim(); }
 function dogNameOf(id) {
   const lite = store.peekDogLite(id);
@@ -237,7 +246,7 @@ async function syncNow(force) {
     }
     if (myDogs.length) {
       jobs.push(getArr('dog_comments?select=id,dog_id,author_name,user_id,content,created_at&dog_id=' + inList(myDogs.slice(0, 40)) + '&order=created_at.desc&limit=30'));
-      jobs.push(getArr('dog_likes?select=dog_id,user_key,created_at&dog_id=' + inList(myDogs.slice(0, 40)) + '&order=created_at.desc&limit=40'));
+      jobs.push(getDogLikes(myDogs.slice(0, 40)));
     }
     if (myBoardCmtPosts.length) {
       jobs.push(getArr('board_comments?select=id,post_id,author,body,created_at&post_id=' + inList(myBoardCmtPosts.slice(0, 40)) + '&order=created_at.desc&limit=40'));
@@ -289,7 +298,7 @@ async function syncNow(force) {
     postComments.forEach(function (c) {
       if (!c || !c.id) return;
       boardSeenComment.add(String(c.id));
-      const who = String(c.author || '누군가');
+      const who = String(c.author || '손님');
       if (myNick && who === myNick) return;
       const pid = String(c.post_id || '');
       push({ id: 'bc:' + c.id, type: 'comment', label: '내 글에 댓글', who: who, text: String(c.body || ''), title: postTitle.get(pid) || '', iso: c.created_at, ts: tsOf(c.created_at), target: targetOfPost(pid) });
@@ -300,7 +309,7 @@ async function syncNow(force) {
       const lu = String(l.user_id || '');
       if (!lu || lu === u) return;
       const pid = String(l.post_id || '');
-      push({ id: 'bpl:' + pid + ':' + lu + ':' + String(l.created_at || ''), type: 'like', label: '내 글에 하트', who: nickByUid.get(lu) || '누군가', text: '', title: postTitle.get(pid) || '', iso: l.created_at, ts: tsOf(l.created_at), target: targetOfPost(pid) });
+      push({ id: 'bpl:' + pid + ':' + lu + ':' + String(l.created_at || ''), type: 'like', label: '내 글에 하트', who: nickByUid.get(lu) || '손님', text: '', title: postTitle.get(pid) || '', iso: l.created_at, ts: tsOf(l.created_at), target: targetOfPost(pid) });
     });
     /* 내 댓글(아이)에 달린 하트 */
     dogCmLikes.forEach(function (l) {
@@ -310,7 +319,7 @@ async function syncNow(force) {
       const cid = String(l.comment_id || '');
       const did = dogCdog.get(cid) || '';
       if (!did) return;
-      push({ id: 'cld:' + cid + ':' + lu + ':' + String(l.created_at || ''), type: 'like', label: '내 댓글에 하트', who: nickByUid.get(lu) || '누군가', text: '', title: dogNameOf(did), iso: l.created_at, ts: tsOf(l.created_at), target: { kind: 'dog', id: did } });
+      push({ id: 'cld:' + cid + ':' + lu + ':' + String(l.created_at || ''), type: 'like', label: '내 댓글에 하트', who: nickByUid.get(lu) || '손님', text: '', title: dogNameOf(did), iso: l.created_at, ts: tsOf(l.created_at), target: { kind: 'dog', id: did } });
     });
     /* 내 댓글(게시판)에 달린 하트 */
     boardCmLikes.forEach(function (l) {
@@ -320,7 +329,7 @@ async function syncNow(force) {
       const cid = String(l.comment_id || '');
       const pid = boardCpost.get(cid) || '';
       if (!pid) return;
-      push({ id: 'clb:' + cid + ':' + lu + ':' + String(l.created_at || ''), type: 'like', label: '내 댓글에 하트', who: nickByUid.get(lu) || '누군가', text: '', title: postTitle.get(pid) || '게시판 글', iso: l.created_at, ts: tsOf(l.created_at), target: targetOfPost(pid) });
+      push({ id: 'clb:' + cid + ':' + lu + ':' + String(l.created_at || ''), type: 'like', label: '내 댓글에 하트', who: nickByUid.get(lu) || '손님', text: '', title: postTitle.get(pid) || '게시판 글', iso: l.created_at, ts: tsOf(l.created_at), target: targetOfPost(pid) });
     });
     /* 내 사진이 있는 아이에 달린 새 댓글 */
     const dogSeenComment = new Set();
@@ -329,7 +338,7 @@ async function syncNow(force) {
       dogSeenComment.add(String(c.id));
       if ((c.user_id && String(c.user_id) === u) || (myNick && String(c.author_name || '') === myNick)) return;
       const did = String(c.dog_id || '');
-      push({ id: 'dc:' + c.id, type: 'comment', label: '내 사진에 댓글', who: String(c.author_name || '누군가'), text: String(c.content || ''), title: dogNameOf(did), iso: c.created_at, ts: tsOf(c.created_at), target: { kind: 'dog', id: did } });
+      push({ id: 'dc:' + c.id, type: 'comment', label: '내 사진에 댓글', who: String(c.author_name || '손님'), text: String(c.content || ''), title: dogNameOf(did), iso: c.created_at, ts: tsOf(c.created_at), target: { kind: 'dog', id: did } });
     });
     /* v4.23c: 내 댓글 뒤에 다른 사람이 새 댓글 — 내가 마지막으로 댓글 단 시각보다 뒤에 달린 댓글만
        · '내 글에 댓글' · '내 사진에 댓글' 로 이미 올라간 같은 댓글은 다시 넣지 않는다 */
@@ -340,7 +349,7 @@ async function syncNow(force) {
       const pid = String(c.post_id || '');
       const myLast = myBoardLatest.get(pid) || 0;
       if (!pid || !myLast) return;
-      const who = String(c.author || '누군가');
+      const who = String(c.author || '손님');
       if (myNick && who === myNick) return;
       if (tsOf(c.created_at) <= myLast) return;
       push({ id: 'bcf:' + cid, type: 'comment', label: '내 댓글 뒤에 새 댓글', who: who, text: String(c.body || ''), title: postTitle.get(pid) || '게시판 글', iso: c.created_at, ts: tsOf(c.created_at), target: targetOfPost(pid) });
@@ -354,14 +363,15 @@ async function syncNow(force) {
       if (!did || !myLast) return;
       if ((c.user_id && String(c.user_id) === u) || (myNick && String(c.author_name || '') === myNick)) return;
       if (tsOf(c.created_at) <= myLast) return;
-      push({ id: 'dcf:' + cid, type: 'comment', label: '내 댓글 뒤에 새 댓글', who: String(c.author_name || '누군가'), text: String(c.content || ''), title: dogNameOf(did), iso: c.created_at, ts: tsOf(c.created_at), target: { kind: 'dog', id: did } });
+      push({ id: 'dcf:' + cid, type: 'comment', label: '내 댓글 뒤에 새 댓글', who: String(c.author_name || '손님'), text: String(c.content || ''), title: dogNameOf(did), iso: c.created_at, ts: tsOf(c.created_at), target: { kind: 'dog', id: did } });
     });
     /* 내 사진이 있는 아이에 달린 하트 */
     myDogLikes.forEach(function (l) {
       if (!l) return;
       if (String(l.user_key || '') === uk) return;   /* 내가 누른 하트 */
       const did = String(l.dog_id || '');
-      push({ id: 'dl:' + did + ':' + String(l.user_key || '') + ':' + String(l.created_at || ''), type: 'like', label: '내 사진에 하트', who: '누군가', text: '', title: dogNameOf(did), iso: l.created_at, ts: tsOf(l.created_at), target: { kind: 'dog', id: did } });
+      const dWho = String(l.nickname || '').trim() || '손님';
+      push({ id: 'dl:' + did + ':' + String(l.user_key || '') + ':' + String(l.created_at || ''), type: 'like', label: '내 사진에 하트', who: dWho, text: '', title: dogNameOf(did), iso: l.created_at, ts: tsOf(l.created_at), target: { kind: 'dog', id: did } });
     });
 
     /* 중복 제거 + 최신순 40개 */

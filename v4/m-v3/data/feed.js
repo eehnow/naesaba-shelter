@@ -126,8 +126,19 @@ export async function toggleLike(dogId) {
   emit('like:' + id);
   try {
     if (next.me) {
+      /* 2027-01-02: 로그인한 사람의 하트에는 닉네임도 함께 남긴다 (로그인 안 한 손님·예전 하트는 null → 화면에서 '손님') */
+      let nick = '';
+      try { if (authMachine.getState() === 'LOGGED_IN') nick = String(nicknameOf(authMachine.getContext()) || '').trim().slice(0, 40); } catch (eN) {}
+      const likeRow = { dog_id: id, user_key: userKey() };
+      if (nick) likeRow.nickname = nick;
       try {
-        await sbPost('dog_likes', { dog_id: id, user_key: userKey() }, { allowPublic: true, prefer: 'return=minimal' });
+        try {
+          await sbPost('dog_likes', likeRow, { allowPublic: true, prefer: 'return=minimal' });
+        } catch (e) {
+          /* 아직 nickname 칸이 없을 때(DB 변경 전)는 예전처럼 두 칸만 저장한다 */
+          if (e && e.status === 400 && likeRow.nickname){ await sbPost('dog_likes', { dog_id: id, user_key: userKey() }, { allowPublic: true, prefer: 'return=minimal' }); }
+          else throw e;
+        }
       } catch (e) {
         if (!e || e.status !== 409) throw e;
       }
