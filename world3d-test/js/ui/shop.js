@@ -305,8 +305,9 @@
         if (kinds.indexOf(it.kind) < 0) return;
         var at = 'data-shop="' + escAttr(it.id) + '"', on;
         if (have[it.id]){
-          on = v4WearOn(it.id);
-          own.push(v4scCard(' own' + (on ? ' equipped' : ''), at, v4PetImgHtml(it), it.name || it.id, V4_PET_GRADE[it.id] || '', on ? '착용 중' : (WEAR_MAP[it.id] ? '착용하기' : '보유 중'), on ? 'on' : ''));
+          var moon = it.id === v4MoonState().id;
+          on = moon ? v4MoonOn() : v4WearOn(it.id);
+          own.push(v4scCard(' own' + (on ? ' equipped' : ''), at, v4PetImgHtml(it), it.name || it.id, V4_PET_GRADE[it.id] || '', moon ? (on ? '마당에 있음' : '부르기') : on ? '착용 중' : (WEAR_MAP[it.id] ? '착용하기' : '보유 중'), on ? 'on' : ''));
         } else if (it.rare || it.legend || !(Number(it.price) > 0)){
           lock.push(v4scCard(' not locked', at, '<span class="v4-noimg"></span><span class="v4-q" aria-hidden="true">?</span>', '? ' + (it.legend ? '전설' : '희귀') + ' 아이템', '', '보상 전용', 'gray'));
         } else not.push(v4scCard(' not', at, v4PetImgHtml(it), it.name || it.id, V4_PET_GRADE[it.id] || '', v4CoinTx(it.price), 'gold'));
@@ -401,6 +402,7 @@
     var it = null; (NET.catalog || []).forEach(function(c){ if (c.id === id) it = c; }); if (!it) return;
     var own = ownedBaseSet();
     if (own[id]){
+      if (id === v4MoonState().id){ v4MoonToggle(); return; }   // 황금빛 달빛 백구: 마당에 부르기 / 들여보내기
       var w = WEAR_MAP[id];
       if (!w){ toast(it.name + ' — 3D 착용 모델은 다음 단계에 준비돼요'); return; }
       var hp = null, pi = null, v2 = false;

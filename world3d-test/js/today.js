@@ -42,7 +42,7 @@
       L.forEach(function(q){ k.add(ball(7, 5), c1, q[0], 0, q[1], 0.2, 0.07, 0.075).add(ball(6, 4), c2, q[0] + 0.24, 0.03, q[1], 0.07, 0.045, 0.045).add(new T.ConeGeometry(0.02, 0.09, 4), '#e39a3c', q[0] + 0.34, 0.03, q[1], 1, 1, 1, 0, 0, -Math.PI / 2); });
       g.add(k.mesh()); var W = new T.BufferGeometry(), pos = new Float32Array(L.length * 18), col = [], cc = new T.Color(); L.forEach(function(){ [c1, c1, c2, c1, c2, c1].forEach(function(h){ cc.set(h); col.push(cc.r, cc.g, cc.b); }); });
       W.setAttribute('position', new T.BufferAttribute(pos, 3)); W.setAttribute('color', new T.Float32BufferAttribute(col, 3)); var wm = new T.Mesh(W, new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide })); wm.frustumCulled = false; g.add(wm);
-      return { o: g, tick: function(){ var u = (t % 46) / 26; g.visible = u < 1; if (u >= 1) return; g.position.set(-19 + u * 40, 2.6 + Math.sin(t) * 0.1, 7 - u * 15); g.rotation.y = 0.36;
+      return { o: g, tick: function(){ var u = (t % 46) / 26; g.visible = u < 1; if (u >= 1) return; g.position.set(-19 + u * 40, 2.6 + Math.sin(t) * 0.1, -6.6 - u * 2.4); g.rotation.y = 0.06;
         L.forEach(function(q, j){ var f = Math.sin(t * 6 + j * 0.7) * 0.2, b = j * 18; pos.set([q[0] + 0.1, 0.03, q[1], q[0] - 0.1, 0.03, q[1], q[0] - 0.06, f, q[1] + 0.48, q[0] - 0.1, 0.03, q[1], q[0] + 0.1, 0.03, q[1], q[0] - 0.06, f, q[1] - 0.48], b); }); W.attributes.position.needsUpdate = true; } };
     } },
     boat: { say: '개울에 종이배가 떠내려가요', make: function(r){
