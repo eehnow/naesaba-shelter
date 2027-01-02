@@ -75,7 +75,7 @@
     if (!S.human || !CO) return null;
     // 새 목적지(다른 곳 톡)면 이전 목적지의 밭 도착 대기(안내·실행)를 버린다 — 같은 목적지 재경로(끼임 탈출·우회)는 유지
     var _pg = S.tapGoal, _sameDest = !!(_pg && Math.hypot(_pg.x - x, _pg.z - z) < 0.3);
-    if (!_sameDest){ S.pendingPlot = null; S.pendingPlotLook = null; }
+    if (!_sameDest){ S.pendingPlot = null; S.pendingPlotLook = null; S.pendingMouse = null; }   // 2027-01-02: 다른 곳으로 가면 들쥐 추적 대기도 버림(얼음 방지)
     // v4.20 (101935): 산책 중 바닥 탭 = 먹통 0 — 산책을 끊지 않고 강아지와 같이 걸어갔다가 다시 산책으로 복귀
     if (S.strolling && !S._v4NoDetour && !(typeof V4DETOUR !== 'undefined' && V4DETOUR.active && S.strollPaused)){
       try { return v4StrollDetourGo('walk', null, x, z); } catch (eDt) {}

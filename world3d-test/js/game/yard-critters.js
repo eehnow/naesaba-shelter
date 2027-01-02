@@ -20,8 +20,17 @@
   function v37TapMouse(m){
     if (!m || !m.alive || !S.human) return;
     v4EscortCancelEarly('mouse');   // 14차 ①
+    if (!S.strolling && typeof v4HardBusy === 'function' && v4HardBusy()) return;   // 2027-01-02: 다른 동작 중이면 출발만 막고 pendingMouse 를 남기지 않는다
     var H = S.human.root.position;
-    if (Math.hypot(H.x - m.x, H.z - m.z) > 0.55){ S.pendingMouse = m; v4WorkGo(m); toast('들쥐를 쫓아가는 중...'); return; }
+    if (Math.hypot(H.x - m.x, H.z - m.z) > 0.55){
+      S.pendingMouse = null;
+      if (S.strolling && typeof v4StrollDetourGo === 'function'){   // 산책 중이면 detour 'mouse' 로 — 들쥐가 얼지 않게
+        if (!v4StrollDetourGo('mouse', m, m.x, m.z)) return;
+        toast('들쥐를 쫓아가는 중...'); return;
+      }
+      if (!v4WorkGo(m)) return;   // 2027-01-02: 출발 실패(다른 동작 등)면 pendingMouse 를 남기지 않는다
+      S.pendingMouse = m; toast('들쥐를 쫓아가는 중...'); return;
+    }
     v37CatchMouse(m, false);
   }
   function v37CatchMouse(m, walked){

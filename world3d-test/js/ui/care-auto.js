@@ -38,6 +38,66 @@
       if (!vis && inPick >= 0) P2.pick.splice(inPick, 1);
     } catch (e) {}
   }
+  function v4GiftPalette(){   // 2027-01-02: 선물 상자·리본을 날마다 다른 색으로 (상자색, 리본색)
+    return [
+      { box: [159, 216, 255], rib: [255, 190, 60] },
+      { box: [168, 236, 210], rib: [255, 122, 107] },
+      { box: [217, 199, 255], rib: [255, 224, 102] },
+      { box: [255, 208, 168], rib: [47, 183, 160] },
+      { box: [255, 240, 168], rib: [160, 107, 255] },
+      { box: [255, 201, 221], rib: [54, 181, 106] },
+      { box: [190, 230, 245], rib: [255, 105, 180] },
+      { box: [255, 225, 195], rib: [90, 140, 255] }
+    ];
+  }
+  function v4GiftDayPal(){
+    var arr = v4GiftPalette(), dk = '';
+    try { dk = dayKey(); } catch (e) {}
+    var ms = Date.parse(dk + 'T00:00:00Z'), n = isFinite(ms) ? Math.floor(ms / 86400000) : Math.floor(Date.now() / 86400000);
+    var idx = ((n % arr.length) + arr.length) % arr.length;
+    return { pal: arr[idx], idx: idx };
+  }
+  function v4GiftTintTex(tex, pal){
+    if (!tex || !tex.image) return null;
+    var w = tex.image.width || 512, h = tex.image.height || 512;
+    var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    var g = cv.getContext('2d'); if (!g) return null;
+    try { g.drawImage(tex.image, 0, 0, w, h); } catch (e0) { return null; }
+    try {
+      var d = g.getImageData(0, 0, w, h), a = d.data;
+      for (var i = 0; i < a.length; i += 4){
+        if (a[i + 3] === 0) continue;
+        var r = a[i], gg = a[i + 1], b = a[i + 2];
+        var isRib = (r > gg + 32 && r > b + 32);   // 빨간 리본 픽셀 / 크림 상자 픽셀
+        var col = isRib ? pal.rib : pal.box;
+        var l = (0.3 * r + 0.59 * gg + 0.11 * b) / (isRib ? 106 : 200);
+        var k = Math.max(0.55, Math.min(1.25, l));
+        a[i] = Math.min(255, Math.round(col[0] * k));
+        a[i + 1] = Math.min(255, Math.round(col[1] * k));
+        a[i + 2] = Math.min(255, Math.round(col[2] * k));
+      }
+      g.putImageData(d, 0, 0);
+    } catch (e1) { return null; }
+    var t = new THREE.CanvasTexture(cv);
+    t.flipY = tex.flipY; t.encoding = tex.encoding != null ? tex.encoding : THREE.sRGBEncoding;
+    if (tex.wrapS != null) t.wrapS = tex.wrapS; if (tex.wrapT != null) t.wrapT = tex.wrapT;
+    t.anisotropy = tex.anisotropy || 1; t.needsUpdate = true;
+    return t;
+  }
+  function v4GiftRecolor(m){
+    try {
+      var pal = v4GiftDayPal().pal;
+      m.traverse(function(o){
+        if (!o.isMesh || !o.material) return;
+        var mats = Array.isArray(o.material) ? o.material : [o.material];
+        mats.forEach(function(mt){
+          if (!mt || !mt.map) return;
+          var nt = v4GiftTintTex(mt.map, pal);
+          if (nt){ mt.map = nt; if (mt.color) mt.color.setRGB(1, 1, 1); mt.needsUpdate = true; }
+        });
+      });
+    } catch (e) {}
+  }
   function v4GiftEnsure(){
     if (V4GIFT.loadStarted) return;
     if (typeof loadGLB !== 'function' || !S || !S.scene || !P2.hitMat) return;
@@ -46,6 +106,7 @@
       loadGLB('assets/props_core/gift_box_coral.glb').then(function(gltf){
         try {
           var m = gltf.scene;
+          v4GiftRecolor(m);   // 2027-01-02: 날마다 상자·리본 색 변경
           m.traverse(function(o){ if (o.isMesh){ o.castShadow = true; o.receiveShadow = false; o.frustumCulled = false; } });
           var box = new THREE.Box3().setFromObject(m); var sz = box.getSize(new THREE.Vector3());
           var wrap = new THREE.Group();

@@ -149,10 +149,10 @@
     if (V4DOGS.busy) return Promise.resolve(V4DOGS.rows);
     if (!force && V4DOGS.rows && Date.now() - V4DOGS.ts < 120000) return Promise.resolve(V4DOGS.rows);
     V4DOGS.busy = true;
-    return sbGet('dogs', 'select=id,name,room_id,zone,absent,absent_note,gift_nickname&order=id.asc&limit=500').then(function(rows){
+    return sbGet('dogs', 'select=id,name,room_id,zone,absent,absent_note,gift_nickname,memo&order=id.asc&limit=500').then(function(rows){
       V4DOGS.busy = false;
       if (Array.isArray(rows) && rows.length){
-        V4DOGS.rows = rows.map(function(r){ return { id: String(r.id || ''), name: String(r.name || '').trim(), room: String(r.room_id || ''), absent: !!r.absent, note: String(r.absent_note || ''), gift: String(r.gift_nickname || ''), age: v4DogMonths(r.zone) }; });
+        V4DOGS.rows = rows.map(function(r){ return { id: String(r.id || ''), name: String(r.name || '').trim(), room: String(r.room_id || ''), absent: !!r.absent, note: String(r.absent_note || ''), gift: String(r.gift_nickname || ''), memo: String(r.memo || ''), age: v4DogMonths(r.zone) }; });
         V4DOGS.ts = Date.now();
         try { localStorage.setItem(V4DOGS.key, JSON.stringify({ ts: V4DOGS.ts, rows: V4DOGS.rows })); } catch (e) {}
         try { v4RosterApplyNames(); } catch (eN) {}
@@ -173,6 +173,13 @@
   }
   function v4DogById(id){ var r = V4DOGS.rows || []; for (var i = 0; i < r.length; i++) if (r[i].id === id) return r[i]; return null; }
   function v4DogByName(name){ var n = String(name || '').trim(); var r = V4DOGS.rows || []; for (var i = 0; i < r.length; i++) if (r[i].name === n) return r[i]; return null; }
+  function v4RosterShuffle(arr){   // 2027-01-02: 메인을 새로고침할 때마다 아이 순서를 섞는다 (한 번 불러오는 동안은 그대로)
+    if (!arr || arr.length < 2) return arr;
+    if (!V4DOGS._shuf) V4DOGS._shuf = ((Math.random() * 0x7fffffff) | 0) + 1;
+    var s = (V4DOGS._shuf + arr.length * 7919) | 0;
+    for (var i = arr.length - 1; i > 0; i--){ s = (Math.imul(s, 1664525) + 1013904223) | 0; var j = (s >>> 0) % (i + 1), t = arr[i]; arr[i] = arr[j]; arr[j] = t; }
+    return arr;
+  }
   function v4OpenRoster(){
     if (!V4DOGS.rows) { try { v4DogsCacheLoad(); } catch (e0) {} }
     var addM = !!(typeof V4CARE !== 'undefined' && V4CARE.addMode);
@@ -236,6 +243,7 @@
     var _wkMap = {}; try { _wkMap = addM ? v4CareWalkedMap() : {}; } catch (eWk0) {}
     var _qList = []; try { _qList = addM ? v4CareQueue() : []; } catch (eQl0) {}
     sections.forEach(function(sec){
+      v4RosterShuffle(sec.items);
       html += '<div class="v4r-gh">' + escAttr(sec.label) + ' <span>' + sec.items.length + '마리</span></div><div class="v4r-grid' + (addM ? ' v4r-list' : '') + '">';
       sec.items.forEach(function(x){
         var st = x.info.status === 'away' ? 'away' : (x.info.status === 'adopted' ? 'adopted' : 'protected');
@@ -299,12 +307,25 @@
     return false;
   }
   function v4FeedPhotos(id){ var a = V4_DOG_PHOTOS[String(id)]; return Array.isArray(a) ? a.map(function(f){ return '../v4/assets/dogphotos/' + f; }) : []; }
+  function v4FeedPenSvg(){ return '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.15-4.05L16.6 4.5a1.9 1.9 0 0 1 2.69 0l.21.21a1.9 1.9 0 0 1 0 2.69L8.05 18.85 4 20Z"/><path d="M14.7 6.4l2.9 2.9"/></svg>'; }
   function v4FeedRender(){
     var dog = V4FEED.dog; if (!dog) return;
     var info = v4RoomGroup(dog.room);
     var nameEl = v4Dom('v4f-name'), roomEl = v4Dom('v4f-room'), av = v4Dom('v4f-av'), media = v4Dom('v4f-media'), cap = v4Dom('v4f-cap'), tags = v4Dom('v4f-tags'), more = v4Dom('v4f-more');
     if (!nameEl) return;
     nameEl.textContent = dog.name || '아이';
+    /* 2027-01-02: 메인 피드에도 아이 한 줄 정보(연필 ✎) — 있으면 보여 주고, 누르면 고친다 */
+    var memoBtn = v4Dom('v4f-memo'), memoEdit = v4Dom('v4f-memo-edit');
+    if (memoBtn){
+      var rowM = dog.id ? v4DogById(dog.id) : null;
+      var memo = String(rowM ? (rowM.memo || '') : (dog.memo || '')).trim();
+      if (dog.id){
+        memoBtn.hidden = false;
+        memoBtn.innerHTML = '<span class="v4f-memo-tx' + (memo ? '' : ' empty') + '">' + escAttr(memo || '+ 아이 정보 추가') + '</span><span class="v4f-memo-pen" aria-label="연필">' + v4FeedPenSvg() + '</span>';
+        memoBtn.setAttribute('aria-label', memo ? ('아이 정보 고치기 · ' + memo) : '아이 정보 추가');
+      } else memoBtn.hidden = true;
+    }
+    if (memoEdit) memoEdit.hidden = true;
     var statusTxt = info.status === 'adopted' ? '입양 간 아이' : info.status === 'star' ? '별이 된 아이' : '보호 중';
     var roomTxt = info.g === 'away' ? (dog.note || '외출 · 부재중') : ((V4_ROOM_LABEL[info.g] || '보호소') + (info.sub ? ' ' + info.sub : ''));
     roomEl.textContent = roomTxt + ' · ' + statusTxt;
@@ -344,6 +365,35 @@
     for (var i = 0; i < rows.length; i++) if (rows[i].name === n){ v4FeedOpen(rows[i].id); return true; }
     v4FeedShow({ id: '', name: n, room: 'yard', absent: false, note: '', gift: '' }, '');
     return true;
+  }
+  function v4FeedMemoEdit(open){
+    var dog = V4FEED.dog; if (!dog || !dog.id) return;
+    var mb = v4Dom('v4f-memo'), me = v4Dom('v4f-memo-edit'), inp = v4Dom('v4f-memo-input');
+    if (!me || !inp) return;
+    if (open){
+      var rowM = v4DogById(dog.id);
+      inp.value = String(rowM ? (rowM.memo || '') : (dog.memo || ''));
+      me.hidden = false; if (mb) mb.hidden = true;
+      try { inp.focus(); } catch (e0) {}
+    } else {
+      me.hidden = true; if (mb) mb.hidden = false;
+    }
+  }
+  function v4FeedMemoSave(){
+    var dog = V4FEED.dog; if (!dog || !dog.id) return;
+    var inp = v4Dom('v4f-memo-input'); if (!inp) return;
+    var raw = String(inp.value || '').trim().slice(0, 60);
+    dog.memo = raw;
+    var row = v4DogById(dog.id); if (row) row.memo = raw;
+    try { if (V4DOGS.rows) localStorage.setItem(V4DOGS.key, JSON.stringify({ ts: V4DOGS.ts || 0, rows: V4DOGS.rows })); } catch (e0) {}
+    v4FeedRender();
+    try { if (typeof v4ToastOver === 'function') v4ToastOver('아이 정보를 저장했어요', 1600, 'memosave'); } catch (eT0) {}
+    if (typeof sbPatch !== 'function') return;
+    try {
+      sbPatch('dogs', 'id=eq.' + encodeURIComponent(dog.id), { memo: raw || null }).then(function(){}, function(){
+        try { if (typeof v4ToastOver === 'function') v4ToastOver('저장에 실패했어요 — 잠시 뒤 다시 시도해 주세요', 2400, 'memofail'); } catch (eT) {}
+      });
+    } catch (e1) {}
   }
   function v4FeedClose(){
     var el = v4Dom('v4feed'); if (!el) return;

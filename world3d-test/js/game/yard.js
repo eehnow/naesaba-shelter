@@ -9,7 +9,7 @@
       var gl = 0.05, K = GH_ARCH_BASE + GH_ARCH_LEGK * HV - gl, b = GH_ARCH_BRATIO * HV;
       var topY = gl + K + b;
       parent.updateMatrixWorld(true);
-      [Math.min.apply(null, archU), Math.max.apply(null, archU)].forEach(function(u, i){
+      archU.forEach(function(u, i){   // 2027-01-02: 양 끝만 → 뼈대 아치 꼭지점마다 전구
         var mat = regEmis(new THREE.MeshStandardMaterial({ color: '#fff7dd', emissive: new THREE.Color('#ffd27a'), emissiveIntensity: 0.12, roughness: 0.4, metalness: 0 }), 'bulb4');
         put(parent, new THREE.SphereGeometry(0.055, 12, 10), mat, u, topY - 0.14, 0, 0, false, false);
         put(parent, new THREE.CylinderGeometry(0.008, 0.008, 0.09, 6), M(PAL.arch), u, topY - 0.05, 0, 0, false, false);
@@ -81,7 +81,7 @@
     try {
       if (S.pendingPlot && now > S.pendingPlot.until){ S.pendingPlot = null; }
       if (S.pendingWeed && S.pendingWeed.pulled) S.pendingWeed = null;
-      if (S.pendingMouse && !S.pendingMouse.alive) S.pendingMouse = null;
+      if (S.pendingMouse && (!S.pendingMouse.alive || (!S.tapActive && !(typeof V4DETOUR !== 'undefined' && V4DETOUR.active && V4DETOUR.data === S.pendingMouse)))) S.pendingMouse = null;   // 2027-01-02: 쫓아가지 않는데 pending 남아 들쥐가 얼지 않게
       if (S.pendingGift && now > S.pendingGift.until && !S.tapActive) S.pendingGift = null;
     } catch (e4) {}
   }
